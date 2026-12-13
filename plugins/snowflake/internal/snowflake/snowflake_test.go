@@ -15,6 +15,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -1234,11 +1235,11 @@ func scriptedTarget() *fakeTarget {
 			[]string{"name", "owner", "assigned_to_users", "granted_to_roles", "granted_roles", "created", "comment"},
 			[]driver.Value{"REPORTER", "USERADMIN", int64(3), int64(1), int64(2), now, ""}).
 		on(`AS "granted_on"`,
-			[]string{"privilege", "granted_on", "name", "grant_option", "granted_by", "created"},
-			[]driver.Value{"USAGE", "DATABASE", "TESTDB", false, "SYSADMIN", now}).
+			[]string{"privilege", "granted_on", "name", "grant_option", "granted_by", "created", "grantee"},
+			[]driver.Value{"USAGE", "DATABASE", "TESTDB", false, "SYSADMIN", now, "REPORTER"}).
 		on(`"role" AS "role"`,
-			[]string{"role", "granted_by", "created"},
-			[]driver.Value{"REPORTER", "SECURITYADMIN", now}).
+			[]string{"role", "granted_by", "created", "grantee"},
+			[]driver.Value{"REPORTER", "SECURITYADMIN", now, "SVC"}).
 		on(`AS "login_name"`,
 			[]string{"name", "login_name", "display_name", "email", "disabled", "must_change_password", "has_rsa_public_key", "default_role", "default_warehouse", "default_namespace", "last_success_login", "created", "owner", "comment"},
 			[]driver.Value{"SVC", "svc@example.com", "Service", "svc@example.com", false, false, true, "SYSADMIN", "COMPUTE_WH", "TESTDB.PUBLIC", now, now, "USERADMIN", ""}).
@@ -1299,4 +1300,64 @@ func TestDangerousActionsDeclareCriticalityAndTargets(t *testing.T) {
 			t.Fatalf("%s target/phrase = %q/%q, want %q/%q", a.ID, a.Target, a.ConfirmPhrase, w[0], w[1])
 		}
 	}
+}
+
+func TestGrantRevokeRowActionsResolveFromTheRow(t *testing.T) {
+	s := newSession(t, scriptedTarget(), nil)
+	h := contribtest.NewHarness(t, routes())
+	actions := map[string]plugin.Action{}
+	for _, a := range New().Manifest().Actions {
+		actions[a.ID] = a
+	}
+	cases := []struct {
+		source  string
+		params  map[string]string
+		action  string
+		grantee string
+		want    map[string]string
+	}{
+		{"snowflake.role.grants", map[string]string{"role": "REPORTER"}, "snowflake.role.revoke", "role",
+			map[string]string{"role": "REPORTER", "privilege": "USAGE", "granted_on": "DATABASE", "object": "TESTDB"}},
+		{"snowflake.user.grants", map[string]string{"user": "SVC"}, "snowflake.user.role.revoke", "user",
+			map[string]string{"user": "SVC", "role": "REPORTER"}},
+	}
+	for _, tc := range cases {
+		out := h.Call(context.Background(), tc.source, plugin.Session(s), tc.params, nil, nil)
+		raw, err := json.Marshal(out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var page struct {
+			Items []map[string]any `json:"items"`
+		}
+		if err := json.Unmarshal(raw, &page); err != nil || len(page.Items) == 0 {
+			t.Fatalf("%s: no rows: %s", tc.source, raw)
+		}
+		got := resolveRecordParams(t, actions[tc.action].Params, page.Items[0])
+		for key, want := range tc.want {
+			if got[key] != want {
+				t.Fatalf("%s param %q = %q, want %q (row actions only see the row)", tc.action, key, got[key], want)
+			}
+		}
+	}
+}
+
+var templateParam = regexp.MustCompile(`\$\{([^}]*)\}`)
+
+// resolveRecordParams fills params the way a table row action does: the row is
+// the record and its (absent) ref is the resource, so ${resource.*} is empty.
+func resolveRecordParams(t *testing.T, params map[string]string, row map[string]any) map[string]string {
+	t.Helper()
+	out := map[string]string{}
+	for key, tmpl := range params {
+		out[key] = templateParam.ReplaceAllStringFunc(tmpl, func(m string) string {
+			expr := templateParam.FindStringSubmatch(m)[1]
+			field, ok := strings.CutPrefix(expr, "record.")
+			if !ok || row[field] == nil {
+				return ""
+			}
+			return fmt.Sprint(row[field])
+		})
+	}
+	return out
 }

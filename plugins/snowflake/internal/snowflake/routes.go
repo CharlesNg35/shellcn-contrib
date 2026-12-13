@@ -1086,6 +1086,7 @@ func listRoleGrants(rc *plugin.RequestContext) (any, error) {
 			{Alias: "grant_option", Expr: `TO_BOOLEAN("grant_option")`},
 			{Alias: "granted_by", Expr: `"granted_by"`},
 			{Alias: "created", Expr: `"created_on"`},
+			{Alias: "grantee", Expr: `"grantee_name"`},
 		},
 		Order: `"granted_on", "name", "privilege"`,
 	}
@@ -1287,6 +1288,7 @@ func listUserGrants(rc *plugin.RequestContext) (any, error) {
 			{Alias: "role", Expr: `"role"`},
 			{Alias: "granted_by", Expr: `"granted_by"`},
 			{Alias: "created", Expr: `"created_on"`},
+			{Alias: "grantee", Expr: `"grantee_name"`},
 		},
 		Order: `"role"`,
 	}
