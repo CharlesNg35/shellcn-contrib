@@ -100,7 +100,8 @@ func resources() []plugin.ResourceType {
 			Kind: "instance", Title: "Cluster", List: plugin.DataSource{RouteID: "pulsar.overview"},
 			Columns: []plugin.Column{{Key: "admin_url", Label: "Admin API URL"}},
 			Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "Pulsar"}, Tabs: []plugin.Panel{
-				{Key: "instance-overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+				{
+					Key: "instance-overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: "pulsar.overview"},
 					Config: plugin.ObjectDetailConfig{RawToggle: true, Sections: []plugin.ObjectDetailSection{
 						{Title: "Connection", Fields: []plugin.ObjectDetailField{
@@ -115,7 +116,8 @@ func resources() []plugin.ResourceType {
 							{Key: "tenant", Label: "Default tenant"},
 							{Key: "namespace", Label: "Default namespace"},
 						}},
-					}}},
+					}},
+				},
 			}},
 		},
 		{
@@ -127,19 +129,25 @@ func resources() []plugin.ResourceType {
 				Detail:  []string{"pulsar.tenant.update", "pulsar.tenant.delete"},
 			},
 			Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}"}, Tabs: []plugin.Panel{
-				{Key: "tenant-overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+				{
+					Key: "tenant-overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: "pulsar.tenant.read", Params: map[string]string{"tenant": "${resource.name}"}},
 					Config: plugin.ObjectDetailConfig{RawToggle: true, Sections: []plugin.ObjectDetailSection{{Title: "Tenant", Fields: []plugin.ObjectDetailField{
 						{Key: "name", Label: "Name", Copy: true},
 						{Key: "namespaces", Label: "Namespaces", Type: plugin.ColumnNumber},
 						{Key: "admin_roles", Label: "Admin roles", Type: plugin.ColumnJSON},
 						{Key: "allowed_clusters", Label: "Allowed clusters", Type: plugin.ColumnJSON},
-					}}}}},
-				{Key: "tenant-namespaces", Label: "Namespaces", Icon: icon("folder"), Type: plugin.PanelTable,
+					}}}},
+				},
+				{
+					Key: "tenant-namespaces", Label: "Namespaces", Icon: icon("folder"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: "pulsar.namespaces.list", Params: map[string]string{"tenant": "${resource.name}"}},
-					Config: plugin.TableConfig{Columns: namespaceColumns(), ActionIDs: []string{"pulsar.namespace.create"},
+					Config: plugin.TableConfig{
+						Columns: namespaceColumns(), ActionIDs: []string{"pulsar.namespace.create"},
 						RowActionIDs: []string{"pulsar.namespace.delete"}, DefaultSort: &plugin.SortKey{Field: "name"},
-						EmptyText: "This tenant has no namespaces yet.", RefreshIntervalMs: 30000, Exportable: true}},
+						EmptyText: "This tenant has no namespaces yet.", RefreshIntervalMs: 30000, Exportable: true,
+					},
+				},
 			}},
 		},
 		{
@@ -150,14 +158,20 @@ func resources() []plugin.ResourceType {
 				Detail: []string{"pulsar.namespace.retention", "pulsar.namespace.unload", "pulsar.namespace.delete"},
 			},
 			Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.namespace}/${resource.name}"}, Tabs: []plugin.Panel{
-				{Key: "namespace-topics", Label: "Topics", Icon: icon("radio-tower"), Type: plugin.PanelTable,
+				{
+					Key: "namespace-topics", Label: "Topics", Icon: icon("radio-tower"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: "pulsar.topics.list", Params: namespaceParams()},
-					Config: plugin.TableConfig{Columns: topicColumns(), ActionIDs: []string{"pulsar.topic.create"},
+					Config: plugin.TableConfig{
+						Columns: topicColumns(), ActionIDs: []string{"pulsar.topic.create"},
 						RowActionIDs: []string{"pulsar.topic.delete"}, DefaultSort: &plugin.SortKey{Field: "name"},
-						EmptyText: "This namespace has no topics yet.", RefreshIntervalMs: 15000, Exportable: true}},
-				{Key: "namespace-policies", Label: "Policies", Icon: icon("shield"), Type: plugin.PanelObjectDetail,
+						EmptyText: "This namespace has no topics yet.", RefreshIntervalMs: 15000, Exportable: true,
+					},
+				},
+				{
+					Key: "namespace-policies", Label: "Policies", Icon: icon("shield"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: "pulsar.namespace.policies", Params: namespaceParams()},
-					Config: plugin.ObjectDetailConfig{RawToggle: true, Sections: namespaceSections()}},
+					Config: plugin.ObjectDetailConfig{RawToggle: true, Sections: namespaceSections()},
+				},
 			}},
 		},
 		{
@@ -172,40 +186,65 @@ func resources() []plugin.ResourceType {
 				},
 			},
 			Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}"}, Tabs: []plugin.Panel{
-				{Key: "topic-stats", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+				{
+					Key: "topic-stats", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: "pulsar.topic.stats", Params: topicParams()},
-					Config: plugin.ObjectDetailConfig{RawToggle: true, Sections: topicSections()}},
-				{Key: "topic-subscriptions", Label: "Subscriptions", Icon: icon("users"), Type: plugin.PanelTable,
+					Config: plugin.ObjectDetailConfig{RawToggle: true, Sections: topicSections()},
+				},
+				{
+					Key: "topic-subscriptions", Label: "Subscriptions", Icon: icon("users"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: "pulsar.subscriptions.list", Params: topicParams()},
-					Config: plugin.TableConfig{Columns: subscriptionColumns(), ActionIDs: []string{"pulsar.subscription.create"},
+					Config: plugin.TableConfig{
+						Columns: subscriptionColumns(), ActionIDs: []string{"pulsar.subscription.create"},
 						RowActionIDs: []string{"pulsar.subscription.clear", "pulsar.subscription.delete"},
 						DefaultSort:  &plugin.SortKey{Field: "name"}, EmptyText: "No subscriptions on this topic.",
-						RefreshIntervalMs: 10000, Exportable: true}},
-				{Key: "topic-producers", Label: "Producers", Icon: icon("send"), Type: plugin.PanelTable,
+						RefreshIntervalMs: 10000, Exportable: true,
+					},
+				},
+				{
+					Key: "topic-producers", Label: "Producers", Icon: icon("send"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: "pulsar.producers.list", Params: topicParams()},
-					Config: plugin.TableConfig{Columns: producerColumns(), ActionIDs: []string{"pulsar.message.produce"},
-						EmptyText: "No producer is connected to this topic.", RefreshIntervalMs: 10000, Exportable: true}},
-				{Key: "topic-consumers", Label: "Consumers", Icon: icon("download"), Type: plugin.PanelTable,
+					Config: plugin.TableConfig{
+						Columns: producerColumns(), ActionIDs: []string{"pulsar.message.produce"},
+						EmptyText: "No producer is connected to this topic.", RefreshIntervalMs: 10000, Exportable: true,
+					},
+				},
+				{
+					Key: "topic-consumers", Label: "Consumers", Icon: icon("download"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: "pulsar.consumers.list", Params: topicParams()},
-					Config: plugin.TableConfig{Columns: consumerColumns(), EmptyText: "No consumer is connected to this topic.",
-						RefreshIntervalMs: 10000, Exportable: true}},
-				{Key: "topic-partitions", Label: "Partitions", Icon: icon("columns-3"), Type: plugin.PanelTable,
+					Config: plugin.TableConfig{
+						Columns: consumerColumns(), EmptyText: "No consumer is connected to this topic.",
+						RefreshIntervalMs: 10000, Exportable: true,
+					},
+				},
+				{
+					Key: "topic-partitions", Label: "Partitions", Icon: icon("columns-3"), Type: plugin.PanelTable,
 					Source:      &plugin.DataSource{RouteID: "pulsar.topic.partitions", Params: topicParams()},
 					VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "partitioned", Op: plugin.OpEq, Value: true}}},
-					Config: plugin.TableConfig{Columns: partitionColumns(), DefaultSort: &plugin.SortKey{Field: "partition"},
-						EmptyText: "This topic is not partitioned.", RefreshIntervalMs: 15000, Exportable: true}},
-				{Key: "topic-messages", Label: "Messages", Icon: icon("mail"), Type: plugin.PanelTable,
+					Config: plugin.TableConfig{
+						Columns: partitionColumns(), DefaultSort: &plugin.SortKey{Field: "partition"},
+						EmptyText: "This topic is not partitioned.", RefreshIntervalMs: 15000, Exportable: true,
+					},
+				},
+				{
+					Key: "topic-messages", Label: "Messages", Icon: icon("mail"), Type: plugin.PanelTable,
 					Source:      &plugin.DataSource{RouteID: "pulsar.messages.list", Params: topicParams()},
 					VisibleWhen: browsableTopic(),
-					Config: plugin.TableConfig{Columns: messageColumns(), ActionIDs: []string{"pulsar.message.produce"},
-						EmptyText: "No messages are retained on this topic.", Exportable: true, RowClick: plugin.RowClickDetail}},
-				{Key: "topic-tail", Label: "Live tail", Icon: icon("activity"), Type: plugin.PanelLogStream,
+					Config: plugin.TableConfig{
+						Columns: messageColumns(), ActionIDs: []string{"pulsar.message.produce"},
+						EmptyText: "No messages are retained on this topic.", Exportable: true, RowClick: plugin.RowClickDetail,
+					},
+				},
+				{
+					Key: "topic-tail", Label: "Live tail", Icon: icon("activity"), Type: plugin.PanelLogStream,
 					Source: &plugin.DataSource{RouteID: "pulsar.messages.consume", Method: plugin.MethodWS, Params: topicParams()},
 					Config: plugin.LogStreamConfig{Controls: []plugin.StreamControl{{
 						Param: "position", Label: "Start from",
 						OptionsSource: &plugin.DataSource{RouteID: "pulsar.messages.positions"},
-					}}}},
-				{Key: "topic-schema", Label: "Schema", Icon: icon("file-code"), Type: plugin.PanelObjectDetail,
+					}}},
+				},
+				{
+					Key: "topic-schema", Label: "Schema", Icon: icon("file-code"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: "pulsar.topic.schema", Params: topicParams()},
 					Config: plugin.ObjectDetailConfig{RawToggle: true, Sections: []plugin.ObjectDetailSection{{Title: "Schema", Fields: []plugin.ObjectDetailField{
 						{Key: "type", Label: "Type", Type: plugin.ColumnBadge},
@@ -214,8 +253,10 @@ func resources() []plugin.ResourceType {
 						{Key: "timestamp", Label: "Registered at", Type: plugin.ColumnDateTime},
 						{Key: "properties", Label: "Properties", Type: plugin.ColumnJSON},
 						{Key: "data", Label: "Definition"},
-					}}}}},
-				{Key: "topic-internal", Label: "Internal", Icon: icon("hard-drive"), Type: plugin.PanelObjectDetail,
+					}}}},
+				},
+				{
+					Key: "topic-internal", Label: "Internal", Icon: icon("hard-drive"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: "pulsar.topic.internal_stats", Params: topicParams()},
 					Config: plugin.ObjectDetailConfig{RawToggle: true, Sections: []plugin.ObjectDetailSection{{Title: "Managed ledger", Fields: []plugin.ObjectDetailField{
 						{Key: "entriesAddedCounter", Label: "Entries added", Type: plugin.ColumnNumber},
@@ -227,7 +268,8 @@ func resources() []plugin.ResourceType {
 						{Key: "state", Label: "State", Type: plugin.ColumnBadge},
 						{Key: "ledgers", Label: "Ledgers", Type: plugin.ColumnJSON},
 						{Key: "cursors", Label: "Cursors", Type: plugin.ColumnJSON},
-					}}}}},
+					}}}},
+				},
 			}},
 		},
 		{
@@ -241,25 +283,36 @@ func resources() []plugin.ResourceType {
 				},
 			},
 			Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}"}, Tabs: []plugin.Panel{
-				{Key: "subscription-overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+				{
+					Key: "subscription-overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: "pulsar.subscription.read", Params: subscriptionParams()},
-					Config: plugin.ObjectDetailConfig{RawToggle: true, Sections: subscriptionSections()}},
-				{Key: "subscription-consumers", Label: "Consumers", Icon: icon("users"), Type: plugin.PanelTable,
+					Config: plugin.ObjectDetailConfig{RawToggle: true, Sections: subscriptionSections()},
+				},
+				{
+					Key: "subscription-consumers", Label: "Consumers", Icon: icon("users"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: "pulsar.consumers.list", Params: subscriptionParams()},
-					Config: plugin.TableConfig{Columns: consumerColumns(), EmptyText: "No consumer is attached to this subscription.",
-						RefreshIntervalMs: 10000, Exportable: true}},
-				{Key: "subscription-messages", Label: "Backlog", Icon: icon("mail"), Type: plugin.PanelTable,
+					Config: plugin.TableConfig{
+						Columns: consumerColumns(), EmptyText: "No consumer is attached to this subscription.",
+						RefreshIntervalMs: 10000, Exportable: true,
+					},
+				},
+				{
+					Key: "subscription-messages", Label: "Backlog", Icon: icon("mail"), Type: plugin.PanelTable,
 					Source:      &plugin.DataSource{RouteID: "pulsar.messages.list", Params: subscriptionParams()},
 					VisibleWhen: browsableTopic(),
-					Config: plugin.TableConfig{Columns: messageColumns(), EmptyText: "This subscription has no readable backlog.",
-						Exportable: true, RowClick: plugin.RowClickDetail}},
+					Config: plugin.TableConfig{
+						Columns: messageColumns(), EmptyText: "This subscription has no readable backlog.",
+						Exportable: true, RowClick: plugin.RowClickDetail,
+					},
+				},
 			}},
 		},
 		{
 			Kind: "cluster", Title: "Clusters", List: plugin.DataSource{RouteID: "pulsar.clusters.list"},
 			Columns: clusterColumns(),
 			Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}"}, Tabs: []plugin.Panel{
-				{Key: "cluster-overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+				{
+					Key: "cluster-overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: "pulsar.cluster.read", Params: map[string]string{"cluster": "${resource.name}"}},
 					Config: plugin.ObjectDetailConfig{RawToggle: true, Sections: []plugin.ObjectDetailSection{{Title: "Cluster", Fields: []plugin.ObjectDetailField{
 						{Key: "name", Label: "Name", Copy: true},
@@ -268,21 +321,24 @@ func resources() []plugin.ResourceType {
 						{Key: "brokerServiceUrl", Label: "Broker service URL", Copy: true},
 						{Key: "brokerServiceUrlTls", Label: "Broker service URL (TLS)", Copy: true},
 						{Key: "peerClusterNames", Label: "Peer clusters", Type: plugin.ColumnJSON},
-					}}}}},
+					}}}},
+				},
 			}},
 		},
 		{
 			Kind: "broker", Title: "Brokers", List: plugin.DataSource{RouteID: "pulsar.brokers.list"},
 			Columns: brokerColumns(),
 			Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}"}, Tabs: []plugin.Panel{
-				{Key: "broker-overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+				{
+					Key: "broker-overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: "pulsar.broker.read", Params: map[string]string{"cluster": "${resource.namespace}", "broker": "${resource.name}"}},
 					Config: plugin.ObjectDetailConfig{RawToggle: true, Sections: []plugin.ObjectDetailSection{{Title: "Broker", Fields: []plugin.ObjectDetailField{
 						{Key: "broker", Label: "Broker", Copy: true},
 						{Key: "cluster", Label: "Cluster", Copy: true},
 						{Key: "owned_namespaces", Label: "Owned namespaces", Type: plugin.ColumnNumber},
 						{Key: "namespaces", Label: "Namespace bundles", Type: plugin.ColumnJSON},
-					}}}}},
+					}}}},
+				},
 			}},
 		},
 	}
@@ -292,41 +348,67 @@ func actions() []plugin.Action {
 	return []plugin.Action{
 		{ID: "pulsar.tenant.create", Label: "Create tenant", Icon: icon("plus"), RouteID: "pulsar.tenant.create"},
 		{ID: "pulsar.tenant.update", Label: "Edit", Icon: icon("pencil"), RouteID: "pulsar.tenant.update", Params: map[string]string{"tenant": "${resource.name}"}},
-		{ID: "pulsar.tenant.delete", Label: "Delete", Icon: icon("trash-2"), RouteID: "pulsar.tenant.delete", Params: map[string]string{"tenant": "${resource.name}"},
-			Confirm: true, Target: "tenant ${resource.name}", ConfirmText: "Delete this tenant? It must have no namespaces left.", Bulk: true, OnSuccess: &plugin.ActionSuccess{Navigate: plugin.NavigateList}},
+		{
+			ID: "pulsar.tenant.delete", Label: "Delete", Icon: icon("trash-2"), RouteID: "pulsar.tenant.delete", Params: map[string]string{"tenant": "${resource.name}"},
+			Confirm: true, Target: "tenant ${resource.name}", ConfirmText: "Delete this tenant? It must have no namespaces left.", Bulk: true, OnSuccess: &plugin.ActionSuccess{Navigate: plugin.NavigateList},
+		},
 
 		{ID: "pulsar.namespace.create", Label: "Create namespace", Icon: icon("plus"), RouteID: "pulsar.namespace.create", Params: map[string]string{"tenant": "${resource.name}"}},
 		{ID: "pulsar.namespace.retention", Label: "Set retention", Icon: icon("archive"), RouteID: "pulsar.namespace.retention", Params: namespaceParams()},
-		{ID: "pulsar.namespace.unload", Label: "Unload", Icon: icon("power"), RouteID: "pulsar.namespace.unload", Params: namespaceParams(),
-			Confirm: true, Target: "namespace ${resource.namespace}/${resource.name}", ConfirmText: "Unload this namespace? Every producer and consumer on it is disconnected while the bundles move."},
-		{ID: "pulsar.namespace.delete", Label: "Delete", Icon: icon("trash-2"), RouteID: "pulsar.namespace.delete", Params: namespaceParams(),
-			Confirm: true, Target: "namespace ${resource.namespace}/${resource.name}", ConfirmText: "Delete this namespace and every topic in it?", Bulk: true, OnSuccess: &plugin.ActionSuccess{Navigate: plugin.NavigateList}},
+		{
+			ID: "pulsar.namespace.unload", Label: "Unload", Icon: icon("power"), RouteID: "pulsar.namespace.unload", Params: namespaceParams(),
+			Confirm: true, Target: "namespace ${resource.namespace}/${resource.name}", ConfirmText: "Unload this namespace? Every producer and consumer on it is disconnected while the bundles move.",
+		},
+		{
+			ID: "pulsar.namespace.delete", Label: "Delete", Icon: icon("trash-2"), RouteID: "pulsar.namespace.delete", Params: namespaceParams(),
+			Confirm: true, Target: "namespace ${resource.namespace}/${resource.name}", ConfirmText: "Delete this namespace and every topic in it?", Bulk: true, OnSuccess: &plugin.ActionSuccess{Navigate: plugin.NavigateList},
+		},
 
 		{ID: "pulsar.topic.create", Label: "Create topic", Icon: icon("plus"), RouteID: "pulsar.topic.create", Params: namespaceParams()},
 		{ID: "pulsar.topic.compact", Label: "Compact", Icon: icon("layers"), RouteID: "pulsar.topic.compact", Params: topicParams()},
-		{ID: "pulsar.topic.unload", Label: "Unload", Icon: icon("power"), RouteID: "pulsar.topic.unload", Params: topicParams(),
-			Confirm: true, Target: "topic ${resource.uid}", ConfirmText: "Unload this topic? Connected producers and consumers reconnect through another broker."},
-		{ID: "pulsar.topic.terminate", Label: "Terminate", Icon: icon("octagon-x"), RouteID: "pulsar.topic.terminate", Params: topicParams(),
-			Confirm: true, Target: "topic ${resource.uid}", ConfirmText: "Terminate this topic? No message can ever be published to it again."},
-		{ID: "pulsar.topic.delete", Label: "Delete", Icon: icon("trash-2"), RouteID: "pulsar.topic.delete", Params: topicParams(),
-			Confirm: true, Target: "topic ${resource.uid}", ConfirmText: "Delete this topic and every message stored in it?", Bulk: true, OnSuccess: &plugin.ActionSuccess{Navigate: plugin.NavigateList}},
-		{ID: "pulsar.topic.schema.delete", Label: "Delete schema", Icon: icon("file-x"), RouteID: "pulsar.topic.schema.delete", Params: topicParams(),
-			Confirm: true, Target: "topic ${resource.uid}", ConfirmText: "Delete every registered schema version for this topic?"},
+		{
+			ID: "pulsar.topic.unload", Label: "Unload", Icon: icon("power"), RouteID: "pulsar.topic.unload", Params: topicParams(),
+			Confirm: true, Target: "topic ${resource.uid}", ConfirmText: "Unload this topic? Connected producers and consumers reconnect through another broker.",
+		},
+		{
+			ID: "pulsar.topic.terminate", Label: "Terminate", Icon: icon("octagon-x"), RouteID: "pulsar.topic.terminate", Params: topicParams(),
+			Confirm: true, Target: "topic ${resource.uid}", ConfirmText: "Terminate this topic? No message can ever be published to it again.",
+		},
+		{
+			ID: "pulsar.topic.delete", Label: "Delete", Icon: icon("trash-2"), RouteID: "pulsar.topic.delete", Params: topicParams(),
+			Confirm: true, Target: "topic ${resource.uid}", ConfirmText: "Delete this topic and every message stored in it?", Bulk: true, OnSuccess: &plugin.ActionSuccess{Navigate: plugin.NavigateList},
+		},
+		{
+			ID: "pulsar.topic.schema.delete", Label: "Delete schema", Icon: icon("file-x"), RouteID: "pulsar.topic.schema.delete", Params: topicParams(),
+			Confirm: true, Target: "topic ${resource.uid}", ConfirmText: "Delete every registered schema version for this topic?",
+		},
 
-		{ID: "pulsar.message.produce", Label: "Produce", Icon: icon("send"), RouteID: "pulsar.message.produce", Params: topicParams(),
-			Confirm: true, ConfirmText: "Publish this message to the topic?"},
+		{
+			ID: "pulsar.message.produce", Label: "Produce", Icon: icon("send"), RouteID: "pulsar.message.produce", Params: topicParams(),
+			Confirm: true, ConfirmText: "Publish this message to the topic?",
+		},
 
 		{ID: "pulsar.subscription.create", Label: "Create subscription", Icon: icon("user-plus"), RouteID: "pulsar.subscription.create", Params: topicParams()},
-		{ID: "pulsar.subscription.skip", Label: "Skip messages", Icon: icon("skip-forward"), RouteID: "pulsar.subscription.skip", Params: subscriptionParams(),
-			Confirm: true, Target: "subscription ${resource.name} on ${resource.namespace}", ConfirmText: "Skip messages on this subscription? They are acknowledged without being delivered."},
-		{ID: "pulsar.subscription.clear", Label: "Clear backlog", Icon: icon("eraser"), RouteID: "pulsar.subscription.clear", Params: subscriptionParams(),
-			Confirm: true, Target: "subscription ${resource.name} on ${resource.namespace}", ConfirmText: "Clear the whole backlog? Every pending message is acknowledged and never delivered.", Bulk: true},
-		{ID: "pulsar.subscription.reset", Label: "Reset cursor", Icon: icon("history"), RouteID: "pulsar.subscription.reset", Params: subscriptionParams(),
-			Confirm: true, Target: "subscription ${resource.name} on ${resource.namespace}", ConfirmText: "Reset this cursor? Connected consumers are disconnected and the delivery position moves."},
-		{ID: "pulsar.subscription.expire", Label: "Expire messages", Icon: icon("clock"), RouteID: "pulsar.subscription.expire", Params: subscriptionParams(),
-			Confirm: true, Target: "subscription ${resource.name} on ${resource.namespace}", ConfirmText: "Expire the older part of this backlog? Those messages are acknowledged and never delivered."},
-		{ID: "pulsar.subscription.delete", Label: "Delete", Icon: icon("trash-2"), RouteID: "pulsar.subscription.delete", Params: subscriptionParams(),
-			Confirm: true, Target: "subscription ${resource.name} on ${resource.namespace}", ConfirmText: "Delete this subscription and its cursor?", Bulk: true},
+		{
+			ID: "pulsar.subscription.skip", Label: "Skip messages", Icon: icon("skip-forward"), RouteID: "pulsar.subscription.skip", Params: subscriptionParams(),
+			Confirm: true, Target: "subscription ${resource.name} on ${resource.namespace}", ConfirmText: "Skip messages on this subscription? They are acknowledged without being delivered.",
+		},
+		{
+			ID: "pulsar.subscription.clear", Label: "Clear backlog", Icon: icon("eraser"), RouteID: "pulsar.subscription.clear", Params: subscriptionParams(),
+			Confirm: true, Target: "subscription ${resource.name} on ${resource.namespace}", ConfirmText: "Clear the whole backlog? Every pending message is acknowledged and never delivered.", Bulk: true,
+		},
+		{
+			ID: "pulsar.subscription.reset", Label: "Reset cursor", Icon: icon("history"), RouteID: "pulsar.subscription.reset", Params: subscriptionParams(),
+			Confirm: true, Target: "subscription ${resource.name} on ${resource.namespace}", ConfirmText: "Reset this cursor? Connected consumers are disconnected and the delivery position moves.",
+		},
+		{
+			ID: "pulsar.subscription.expire", Label: "Expire messages", Icon: icon("clock"), RouteID: "pulsar.subscription.expire", Params: subscriptionParams(),
+			Confirm: true, Target: "subscription ${resource.name} on ${resource.namespace}", ConfirmText: "Expire the older part of this backlog? Those messages are acknowledged and never delivered.",
+		},
+		{
+			ID: "pulsar.subscription.delete", Label: "Delete", Icon: icon("trash-2"), RouteID: "pulsar.subscription.delete", Params: subscriptionParams(),
+			Confirm: true, Target: "subscription ${resource.name} on ${resource.namespace}", ConfirmText: "Delete this subscription and its cursor?", Bulk: true,
+		},
 	}
 }
 

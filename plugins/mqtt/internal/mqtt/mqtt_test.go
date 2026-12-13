@@ -441,7 +441,7 @@ func TestSysValueMatchesBrokerPrefixes(t *testing.T) {
 	s.recordSys(testMessage{topic: "$SYS/broker/uptime", payload: []byte("1200 seconds")})
 	s.recordSys(testMessage{topic: "$SYS/brokers/emqx@127.0.0.1/clients/connected", payload: []byte("7")})
 	if got := s.sysValue("uptime"); got != "1200 seconds" {
-		t.Fatalf("mosquitto-style $SYS lookup: %q", got)
+		t.Fatalf("flat $SYS/broker lookup: %q", got)
 	}
 	if got := s.sysNumber("clients/connected"); got != float64(7) {
 		t.Fatalf("emqx-style $SYS lookup: %v", got)
@@ -806,21 +806,6 @@ func TestRescanRequiresAConnection(t *testing.T) {
 	}
 	if stats := s.stats(); stats.Topics != 0 {
 		t.Fatalf("rescan should drop the cache before re-subscribing: %#v", stats)
-	}
-}
-
-func TestScanBudgetCoversTheRequestedPage(t *testing.T) {
-	budget := func(q url.Values) int {
-		return scanBudget(plugin.NewRequestContext(context.Background(), plugin.User{}, nil, nil, q, nil))
-	}
-	if got := budget(nil); got != scanLimit {
-		t.Fatalf("first page budget = %d, want %d", got, scanLimit)
-	}
-	if got := budget(url.Values{"cursor": {"4000"}, "limit": {"50"}}); got != 4051 {
-		t.Fatalf("deep page budget = %d, want the walk to reach past row 4050", got)
-	}
-	if got := budget(url.Values{"cursor": {"bogus"}, "limit": {"50"}}); got != scanLimit {
-		t.Fatalf("unparsable cursor budget = %d, want %d", got, scanLimit)
 	}
 }
 

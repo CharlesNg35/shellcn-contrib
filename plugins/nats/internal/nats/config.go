@@ -5,7 +5,6 @@ import (
 	"crypto/tls"
 	"fmt"
 	"net"
-	"strings"
 	"time"
 
 	natsclient "github.com/nats-io/nats.go"
@@ -45,22 +44,18 @@ func configSchema() plugin.Schema {
 			{Key: "name", Label: "Client name", Type: plugin.FieldText, Default: plugin.DefaultClientName},
 		}},
 		{Name: "Authentication", Fields: []plugin.Field{
-			{Key: "auth", Label: "Authentication", Type: plugin.FieldSelect, Required: true, Default: "none", Options: []plugin.Option{
+			configschema.AuthSelect("none", []plugin.Option{
 				{Label: "None", Value: "none"},
 				{Label: "Username and password", Value: "password"},
 				{Label: "Token", Value: "token"},
 				{Label: "Stored username and password", Value: "stored_password"},
 				{Label: "Stored token", Value: "stored_token"},
-			}},
-			{Key: "username", Label: "Username", Type: plugin.FieldText, VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: "password"}}}},
-			{Key: "password", Label: "Password", Type: plugin.FieldPassword, Secret: true, VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: "password"}}}},
-			{Key: "token", Label: "Token", Type: plugin.FieldPassword, Secret: true, VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: "token"}}}},
-			{Key: basicCredentialField, Label: "Stored username and password", Type: plugin.FieldCredentialRef, Required: true, Credential: &plugin.CredentialSelector{
-				Kind: plugin.CredentialKindBasicAuth, Protocols: []string{protocolName},
-			}, VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: "stored_password"}}}},
-			{Key: tokenCredentialField, Label: "Stored token", Type: plugin.FieldCredentialRef, Required: true, Credential: &plugin.CredentialSelector{
-				Kind: plugin.CredentialKindBearerToken, Protocols: []string{protocolName},
-			}, VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: "stored_token"}}}},
+			}),
+			configschema.UsernameField(configschema.AuthIs("password")),
+			configschema.PasswordField(configschema.AuthIs("password")),
+			{Key: "token", Label: "Token", Type: plugin.FieldPassword, Secret: true, VisibleWhen: configschema.AuthIs("token")},
+			configschema.StoredCredentialField(basicCredentialField, "Stored username and password", plugin.CredentialKindBasicAuth, protocolName, "", configschema.AuthIs("stored_password")),
+			configschema.StoredCredentialField(tokenCredentialField, "Stored token", plugin.CredentialKindBearerToken, protocolName, "", configschema.AuthIs("stored_token")),
 		}},
 		configschema.TLSGroup(),
 		{Name: "Safety", Fields: []plugin.Field{
@@ -73,7 +68,7 @@ func configSchema() plugin.Schema {
 }
 
 func parseOptions(cfg plugin.ConnectConfig) (options, error) {
-	urls := splitURLs(cfg.String("urls"))
+	urls := configval.List(cfg.String("urls"))
 	if len(urls) == 0 {
 		return options{}, fmt.Errorf("%w: at least one NATS server is required", plugin.ErrInvalidInput)
 	}
@@ -136,19 +131,6 @@ func connectOptions(cfg plugin.ConnectConfig, opts options) []natsclient.Option 
 	}
 	if opts.TLSConfig != nil {
 		out = append(out, natsclient.Secure(opts.TLSConfig))
-	}
-	return out
-}
-
-func splitURLs(raw string) []string {
-	parts := strings.FieldsFunc(raw, func(r rune) bool {
-		return r == ',' || r == '\n' || r == '\r' || r == '\t'
-	})
-	out := make([]string, 0, len(parts))
-	for _, part := range parts {
-		if s := strings.TrimSpace(part); s != "" {
-			out = append(out, s)
-		}
 	}
 	return out
 }

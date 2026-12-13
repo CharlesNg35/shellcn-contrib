@@ -25,7 +25,7 @@ import (
 // stays a reasonable size even on a topic of multi-megabyte messages.
 const maxPayloadPreview = 64 << 10
 
-func messagePositions(rc *plugin.RequestContext) (any, error) {
+func messagePositions(*plugin.RequestContext) (any, error) {
 	items := positionOptions()
 	total := len(items)
 	return plugin.Page[plugin.Option]{Items: items, Total: &total}, nil

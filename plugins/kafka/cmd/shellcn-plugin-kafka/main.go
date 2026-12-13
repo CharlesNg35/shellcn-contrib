@@ -1,3 +1,4 @@
+// Command shellcn-plugin-kafka runs the Kafka plugin.
 package main
 
 import (

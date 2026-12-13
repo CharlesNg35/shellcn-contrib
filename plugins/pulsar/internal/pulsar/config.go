@@ -44,9 +44,6 @@ type options struct {
 }
 
 func configSchema() plugin.Schema {
-	authIs := func(mode string) *plugin.Condition {
-		return &plugin.Condition{AllOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: mode}}}
-	}
 	return plugin.Schema{Groups: []plugin.Group{
 		{Name: "Cluster", Fields: []plugin.Field{
 			{Key: "admin_url", Label: "Admin API URL", Type: plugin.FieldURL, Required: true, Default: defaultAdminURL, Placeholder: "https://pulsar.example.internal:8080", Help: "Broker or proxy web service URL that serves the /admin/v2 REST API."},
@@ -55,22 +52,18 @@ func configSchema() plugin.Schema {
 			{Key: "namespace", Label: "Default namespace", Type: plugin.FieldText, Default: defaultNamespace, Placeholder: defaultNamespace},
 		}},
 		{Name: "Authentication", Fields: []plugin.Field{
-			{Key: "auth", Label: "Authentication", Type: plugin.FieldSelect, Required: true, Default: "none", Options: []plugin.Option{
+			configschema.AuthSelect("none", []plugin.Option{
 				{Label: "None", Value: "none"},
 				{Label: "JWT token", Value: "token"},
 				{Label: "Stored bearer token", Value: "token_credential"},
 				{Label: "Username and password", Value: "basic"},
 				{Label: "Stored username & password", Value: "basic_credential"},
-			}},
-			{Key: "token", Label: "JWT token", Type: plugin.FieldPassword, Secret: true, Required: true, VisibleWhen: authIs("token")},
-			{Key: tokenCredentialField, Label: "Stored bearer token", Type: plugin.FieldCredentialRef, Required: true, Credential: &plugin.CredentialSelector{
-				Kind: plugin.CredentialKindBearerToken, Protocols: []string{protocolName},
-			}, VisibleWhen: authIs("token_credential")},
-			{Key: "username", Label: "Username", Type: plugin.FieldText, Required: true, VisibleWhen: authIs("basic")},
-			{Key: "password", Label: "Password", Type: plugin.FieldPassword, Secret: true, Required: true, VisibleWhen: authIs("basic")},
-			{Key: plugin.CredentialRefField, Label: "Stored username & password", Type: plugin.FieldCredentialRef, Required: true, Credential: &plugin.CredentialSelector{
-				Kind: plugin.CredentialKindBasicAuth, Protocols: []string{protocolName},
-			}, VisibleWhen: authIs("basic_credential")},
+			}),
+			{Key: "token", Label: "JWT token", Type: plugin.FieldPassword, Secret: true, Required: true, VisibleWhen: configschema.AuthIs("token")},
+			configschema.StoredCredentialField(tokenCredentialField, "Stored bearer token", plugin.CredentialKindBearerToken, protocolName, "", configschema.AuthIs("token_credential")),
+			{Key: "username", Label: "Username", Type: plugin.FieldText, Required: true, VisibleWhen: configschema.AuthIs("basic")},
+			{Key: "password", Label: "Password", Type: plugin.FieldPassword, Secret: true, Required: true, VisibleWhen: configschema.AuthIs("basic")},
+			configschema.StoredCredentialField(plugin.CredentialRefField, "Stored username & password", plugin.CredentialKindBasicAuth, protocolName, "", configschema.AuthIs("basic_credential")),
 		}},
 		configschema.TLSGroup(
 			configschema.TLSModeField(configschema.TLSMode{}),

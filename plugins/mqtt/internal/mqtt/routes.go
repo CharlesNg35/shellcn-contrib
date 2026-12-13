@@ -20,6 +20,7 @@ import (
 
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
+	"github.com/charlesng35/shellcn-contrib/shared/sessions"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -76,7 +77,11 @@ func qosOptionList() []plugin.Option {
 }
 
 func mqttSession(rc *plugin.RequestContext) (*Session, error) {
-	return unwrap(rc.Session)
+	return sessions.As[*Session](rc.Session, plugin.ErrInvalidInput)
+}
+
+func writableSession(rc *plugin.RequestContext) (*Session, error) {
+	return sessions.As[*Session](rc.Session, plugin.ErrInvalidInput, ensureWritable)
 }
 
 // scanLimit caps how far a listing walks a paginated backend, so a sorted or
@@ -98,21 +103,6 @@ type scanPage struct {
 func pageScan(rc *plugin.RequestContext, rows []row, truncated bool, budget int) (scanPage, error) {
 	page, err := paging.CappedRows(rc, rows, truncated, budget)
 	return scanPage{Page: page.Page, Truncated: page.Truncated, ScanLimit: page.ScanLimit}, err
-}
-
-// scanBudget is how far one request walks: scanLimit, but never short of the end
-// of the page being asked for, so a deep page keeps walking instead of stopping
-// at the cap with rows the client can no longer reach.
-func scanBudget(rc *plugin.RequestContext) int {
-	req, err := rc.Page()
-	if err != nil {
-		return scanLimit
-	}
-	offset, err := paging.Offset(req.Cursor)
-	if err != nil {
-		return scanLimit
-	}
-	return max(scanLimit, offset+req.Limit+1)
 }
 
 func overview(rc *plugin.RequestContext) (any, error) {
@@ -362,11 +352,8 @@ func rescanRetained(rc *plugin.RequestContext) (any, error) {
 }
 
 func clearRetained(rc *plugin.RequestContext) (any, error) {
-	s, err := mqttSession(rc)
+	s, err := writableSession(rc)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	topic := reqparam.Value(rc, "topic")
@@ -383,11 +370,8 @@ func clearRetained(rc *plugin.RequestContext) (any, error) {
 }
 
 func publishMessage(rc *plugin.RequestContext) (any, error) {
-	s, err := mqttSession(rc)
+	s, err := writableSession(rc)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	var req struct {

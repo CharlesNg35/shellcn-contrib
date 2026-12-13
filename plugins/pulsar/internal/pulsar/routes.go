@@ -164,7 +164,7 @@ func produceSchema() *plugin.Schema {
 }
 
 func pulsarSession(rc *plugin.RequestContext) (*Session, error) {
-	return unwrap(rc.Session)
+	return sessions.As[*Session](rc.Session, plugin.ErrInvalidInput)
 }
 
 func scopeTenant(rc *plugin.RequestContext, s *Session) string {

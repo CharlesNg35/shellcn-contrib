@@ -77,16 +77,14 @@ func configSchema() plugin.Schema {
 			{Key: "keep_alive", Label: "Keep alive", Type: plugin.FieldDuration, Default: "30s"},
 		}},
 		{Name: "Authentication", Fields: []plugin.Field{
-			{Key: "auth", Label: "Authentication", Type: plugin.FieldSelect, Required: true, Default: "none", Options: []plugin.Option{
+			configschema.AuthSelect("none", []plugin.Option{
 				{Label: "None", Value: "none"},
 				{Label: "Username and password", Value: "password"},
 				{Label: "Stored username and password", Value: "stored_password"},
-			}},
-			{Key: "username", Label: "Username", Type: plugin.FieldText, VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: "password"}}}},
-			{Key: "password", Label: "Password", Type: plugin.FieldPassword, Secret: true, VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: "password"}}}},
-			{Key: basicCredentialField, Label: "Stored username and password", Type: plugin.FieldCredentialRef, Required: true, Credential: &plugin.CredentialSelector{
-				Kind: plugin.CredentialKindBasicAuth, Protocols: []string{protocolName},
-			}, VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: "stored_password"}}}},
+			}),
+			configschema.UsernameField(configschema.AuthIs("password")),
+			configschema.PasswordField(configschema.AuthIs("password")),
+			configschema.StoredCredentialField(basicCredentialField, "Stored username and password", plugin.CredentialKindBasicAuth, protocolName, "", configschema.AuthIs("stored_password")),
 		}},
 		configschema.TLSGroup(
 			configschema.TLSModeField(configschema.TLSMode{}),
@@ -94,7 +92,7 @@ func configSchema() plugin.Schema {
 		),
 		{Name: "Observation", Fields: []plugin.Field{
 			{Key: "observe", Label: "Observe topics", Type: plugin.FieldToggle, Default: true, Help: "Keeps a background subscription so the topic tree, retained snapshot, and recent messages have data."},
-			{Key: "observe_filter", Label: "Observe filter", Type: plugin.FieldText, Default: defaultObserveFilter, Placeholder: "sensors/#", VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "observe", Op: plugin.OpEq, Value: true}}}},
+			{Key: "observe_filter", Label: "Observe filter", Type: plugin.FieldText, Default: defaultObserveFilter, Placeholder: "sensors/#", VisibleWhen: configschema.Equals("observe", true)},
 			{Key: "sys_metrics", Label: "Collect $SYS metrics", Type: plugin.FieldToggle, Default: true},
 			{Key: "topic_limit", Label: "Topic limit", Type: plugin.FieldNumber, Default: defaultTopicLimit, Help: "Maximum distinct topics held in the observation cache.", Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 1}, {Type: plugin.ValidatorMax, Value: 50000}}},
 			{Key: "message_limit", Label: "Message buffer", Type: plugin.FieldNumber, Default: defaultMessageLimit, Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 1}, {Type: plugin.ValidatorMax, Value: plugin.MaxPageLimit}}},
@@ -106,11 +104,9 @@ func configSchema() plugin.Schema {
 				{Label: "API key", Value: "api_key"},
 				{Label: "Stored API key", Value: "stored_api_key"},
 			}, VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "emqx_url", Op: plugin.OpNotEmpty}}}},
-			{Key: "emqx_api_key", Label: "API key", Type: plugin.FieldText, VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "emqx_auth", Op: plugin.OpEq, Value: "api_key"}}}},
-			{Key: "emqx_api_secret", Label: "Secret key", Type: plugin.FieldPassword, Secret: true, VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "emqx_auth", Op: plugin.OpEq, Value: "api_key"}}}},
-			{Key: emqxCredentialField, Label: "Stored API key", Type: plugin.FieldCredentialRef, Required: true, Credential: &plugin.CredentialSelector{
-				Kind: plugin.CredentialKindAPIToken, Protocols: []string{protocolName},
-			}, VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "emqx_auth", Op: plugin.OpEq, Value: "stored_api_key"}}}},
+			{Key: "emqx_api_key", Label: "API key", Type: plugin.FieldText, VisibleWhen: configschema.Equals("emqx_auth", "api_key")},
+			{Key: "emqx_api_secret", Label: "Secret key", Type: plugin.FieldPassword, Secret: true, VisibleWhen: configschema.Equals("emqx_auth", "api_key")},
+			configschema.StoredCredentialField(emqxCredentialField, "Stored API key", plugin.CredentialKindAPIToken, protocolName, "", configschema.Equals("emqx_auth", "stored_api_key")),
 		}},
 		{Name: "Safety", Fields: []plugin.Field{
 			configschema.ReadOnlyField("Blocks publish, retained-message removal, and client kicks."),

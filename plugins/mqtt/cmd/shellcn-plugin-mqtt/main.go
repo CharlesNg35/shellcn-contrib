@@ -1,3 +1,4 @@
+// Command shellcn-plugin-mqtt runs the MQTT plugin.
 package main
 
 import (

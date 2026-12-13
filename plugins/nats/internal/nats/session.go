@@ -8,7 +8,6 @@ import (
 	natsclient "github.com/nats-io/nats.go"
 
 	"github.com/charlesng35/shellcn-contrib/shared/readonly"
-	"github.com/charlesng35/shellcn-contrib/shared/sessions"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -67,10 +66,6 @@ func (s *Session) Close() error {
 		s.conn.Close()
 	}
 	return nil
-}
-
-func unwrap(sess plugin.Session) (*Session, error) {
-	return sessions.As[*Session](sess, plugin.ErrInvalidInput)
 }
 
 func ensureWritable(s *Session) error {

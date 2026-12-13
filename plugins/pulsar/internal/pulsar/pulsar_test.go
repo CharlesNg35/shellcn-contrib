@@ -636,7 +636,7 @@ func TestAdminErrorsMapToSentinels(t *testing.T) {
 }
 
 func TestHealthCheckToleratesANonSuperuserToken(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusForbidden)
 		_, _ = w.Write([]byte(`{"reason":"Don't have admin permission"}`))
 	}))
@@ -1025,7 +1025,7 @@ func (m *adminMock) mux() http.Handler {
 	mux.HandleFunc("GET /admin/v2/clusters", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, []string{"standalone"})
 	})
-	mux.HandleFunc("GET /admin/v2/clusters/{cluster}", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /admin/v2/clusters/{cluster}", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, map[string]any{"serviceUrl": "http://localhost:8080", "brokerServiceUrl": "pulsar://localhost:6650"})
 	})
 	mux.HandleFunc("GET /admin/v2/brokers", func(w http.ResponseWriter, _ *http.Request) {

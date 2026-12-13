@@ -42,16 +42,14 @@ func configSchema() plugin.Schema {
 			{Key: "vhost", Label: "Virtual host", Type: plugin.FieldText, Default: "/", Placeholder: "/"},
 		}},
 		{Name: "Authentication", Fields: []plugin.Field{
-			{Key: "auth", Label: "Authentication", Type: plugin.FieldSelect, Required: true, Default: "password", Options: []plugin.Option{
+			configschema.AuthSelect("password", []plugin.Option{
 				{Label: "None", Value: "none"},
 				{Label: "Username and password", Value: "password"},
 				{Label: "Stored username & password", Value: "credential"},
-			}},
-			{Key: "username", Label: "Username", Type: plugin.FieldText, Default: "guest", VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: "password"}}}},
-			{Key: "password", Label: "Password", Type: plugin.FieldPassword, Secret: true, VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: "password"}}}},
-			{Key: credentialIDField, Label: "Stored username & password", Type: plugin.FieldCredentialRef, Required: true, Credential: &plugin.CredentialSelector{
-				Kind: plugin.CredentialKindBasicAuth, Protocols: []string{protocolName},
-			}, VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: "credential"}}}},
+			}),
+			{Key: "username", Label: "Username", Type: plugin.FieldText, Default: "guest", VisibleWhen: configschema.AuthIs("password")},
+			configschema.PasswordField(configschema.AuthIs("password")),
+			configschema.StoredCredentialField(credentialIDField, "Stored username & password", plugin.CredentialKindBasicAuth, protocolName, "", configschema.AuthIs("credential")),
 		}},
 		configschema.TLSGroup(
 			configschema.TLSModeField(configschema.TLSMode{}),

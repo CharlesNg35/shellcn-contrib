@@ -15,7 +15,6 @@ import (
 	mqttclient "github.com/eclipse/paho.mqtt.golang"
 
 	"github.com/charlesng35/shellcn-contrib/shared/readonly"
-	"github.com/charlesng35/shellcn-contrib/shared/sessions"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -327,7 +326,7 @@ func (s *Session) stats() observationStats {
 }
 
 // sysValue reads a $SYS metric by topic suffix, because brokers disagree on the
-// prefix: mosquitto publishes $SYS/broker/uptime and EMQX $SYS/brokers/<node>/uptime.
+// prefix: most brokers publish $SYS/broker/uptime, EMQX $SYS/brokers/<node>/uptime.
 func (s *Session) sysValue(suffix string) string {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -495,10 +494,6 @@ func clipPayload(payload []byte) ([]byte, bool) {
 		}
 	}
 	return clipped, true
-}
-
-func unwrap(sess plugin.Session) (*Session, error) {
-	return sessions.As[*Session](sess, plugin.ErrInvalidInput)
 }
 
 func ensureWritable(s *Session) error {

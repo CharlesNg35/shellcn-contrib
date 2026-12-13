@@ -13,6 +13,7 @@ import (
 
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn-contrib/shared/readonly"
+	"github.com/charlesng35/shellcn-contrib/shared/sessions"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -87,7 +88,11 @@ func publishSchema() *plugin.Schema {
 }
 
 func rabbitSession(rc *plugin.RequestContext) (*Session, error) {
-	return unwrap(rc.Session)
+	return sessions.As[*Session](rc.Session, plugin.ErrInvalidInput)
+}
+
+func writableSession(rc *plugin.RequestContext) (*Session, error) {
+	return sessions.As[*Session](rc.Session, plugin.ErrInvalidInput, ensureWritable)
 }
 
 func overview(rc *plugin.RequestContext) (any, error) {
@@ -173,29 +178,25 @@ func hasColumn(columns, field string) bool {
 }
 
 func treeQueues(rc *plugin.RequestContext) (any, error) {
-	page, err := queuesPage(rc)
-	if err != nil {
-		return nil, err
-	}
-	nodes := make([]plugin.TreeNode, 0, len(page.Items))
-	for _, item := range page.Items {
-		name, vhost := fmt.Sprint(item["name"]), fmt.Sprint(item["vhost"])
-		ref := plugin.ResourceIdentity{Kind: "queue", Namespace: vhost, Name: name, UID: vhost + "/" + name}
-		nodes = append(nodes, plugin.TreeNode{Key: "queue:" + ref.UID, Label: name, Icon: icon("list"), Ref: &ref, Leaf: true})
-	}
-	return plugin.Page[plugin.TreeNode]{Items: nodes, NextCursor: page.NextCursor, Total: page.Total}, nil
+	return vhostLeaves(rc, queuesPage, "queue", "list")
 }
 
 func treeExchanges(rc *plugin.RequestContext) (any, error) {
-	page, err := exchangesPage(rc)
+	return vhostLeaves(rc, exchangesPage, "exchange", "shuffle")
+}
+
+// vhostLeaves lists one page of a vhost-scoped resource as tree leaves keyed
+// by "<vhost>/<name>".
+func vhostLeaves(rc *plugin.RequestContext, list func(*plugin.RequestContext) (plugin.Page[row], error), kind, iconName string) (any, error) {
+	page, err := list(rc)
 	if err != nil {
 		return nil, err
 	}
 	nodes := make([]plugin.TreeNode, 0, len(page.Items))
 	for _, item := range page.Items {
 		name, vhost := fmt.Sprint(item["name"]), fmt.Sprint(item["vhost"])
-		ref := plugin.ResourceIdentity{Kind: "exchange", Namespace: vhost, Name: name, UID: vhost + "/" + name}
-		nodes = append(nodes, plugin.TreeNode{Key: "exchange:" + ref.UID, Label: name, Icon: icon("shuffle"), Ref: &ref, Leaf: true})
+		ref := plugin.ResourceIdentity{Kind: kind, Namespace: vhost, Name: name, UID: vhost + "/" + name}
+		nodes = append(nodes, plugin.TreeNode{Key: kind + ":" + ref.UID, Label: name, Icon: icon(iconName), Ref: &ref, Leaf: true})
 	}
 	return plugin.Page[plugin.TreeNode]{Items: nodes, NextCursor: page.NextCursor, Total: page.Total}, nil
 }
@@ -255,11 +256,8 @@ func queueMessages(rc *plugin.RequestContext) (any, error) {
 }
 
 func createQueue(rc *plugin.RequestContext) (any, error) {
-	s, err := rabbitSession(rc)
+	s, err := writableSession(rc)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	var req struct {
@@ -280,22 +278,16 @@ func createQueue(rc *plugin.RequestContext) (any, error) {
 }
 
 func purgeQueue(rc *plugin.RequestContext) (any, error) {
-	s, err := rabbitSession(rc)
+	s, err := writableSession(rc)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	return actionResult{OK: true}, s.delete(rc.Ctx, "/api/queues/"+apiVHost(vhostParam(rc))+"/"+apiName(rc.Param("queue"))+"/contents")
 }
 
 func deleteQueue(rc *plugin.RequestContext) (any, error) {
-	s, err := rabbitSession(rc)
+	s, err := writableSession(rc)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	return actionResult{OK: true}, s.delete(rc.Ctx, "/api/queues/"+apiVHost(vhostParam(rc))+"/"+apiName(rc.Param("queue")))
@@ -350,11 +342,8 @@ func exchangeBindings(rc *plugin.RequestContext) (any, error) {
 }
 
 func createExchange(rc *plugin.RequestContext) (any, error) {
-	s, err := rabbitSession(rc)
+	s, err := writableSession(rc)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	var req struct {
@@ -377,11 +366,8 @@ func createExchange(rc *plugin.RequestContext) (any, error) {
 }
 
 func deleteExchange(rc *plugin.RequestContext) (any, error) {
-	s, err := rabbitSession(rc)
+	s, err := writableSession(rc)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	return actionResult{OK: true}, s.delete(rc.Ctx, "/api/exchanges/"+apiVHost(vhostParam(rc))+"/"+apiName(rc.Param("exchange")))
@@ -440,11 +426,8 @@ func decodeBindingSpec(token string) (bindingSpec, error) {
 }
 
 func createBinding(rc *plugin.RequestContext) (any, error) {
-	s, err := rabbitSession(rc)
+	s, err := writableSession(rc)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	var req struct {
@@ -467,11 +450,8 @@ func createBinding(rc *plugin.RequestContext) (any, error) {
 }
 
 func deleteBinding(rc *plugin.RequestContext) (any, error) {
-	s, err := rabbitSession(rc)
+	s, err := writableSession(rc)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	spec, err := decodeBindingSpec(rc.Param("spec"))
@@ -527,11 +507,8 @@ func publishQueueMessage(rc *plugin.RequestContext) (any, error) {
 }
 
 func publishToExchange(rc *plugin.RequestContext, exchange, defaultRoutingKey string) (any, error) {
-	s, err := rabbitSession(rc)
+	s, err := writableSession(rc)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	var req struct {

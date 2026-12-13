@@ -45,16 +45,14 @@ func configSchema() plugin.Schema {
 			{Key: "client_id", Label: "Client ID", Type: plugin.FieldText, Default: plugin.DefaultClientName},
 		}},
 		{Name: "Authentication", Fields: []plugin.Field{
-			{Key: "auth", Label: "Authentication", Type: plugin.FieldSelect, Required: true, Default: "none", Options: []plugin.Option{
+			configschema.AuthSelect("none", []plugin.Option{
 				{Label: "None", Value: "none"},
 				{Label: "SASL/PLAIN", Value: "plain"},
 				{Label: "Stored SASL/PLAIN credential", Value: "credential"},
-			}},
-			{Key: "username", Label: "Username", Type: plugin.FieldText, VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: "plain"}}}},
-			{Key: "password", Label: "Password", Type: plugin.FieldPassword, Secret: true, VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: "plain"}}}},
-			{Key: credentialIDField, Label: "Stored SASL/PLAIN credential", Type: plugin.FieldCredentialRef, Required: true, Credential: &plugin.CredentialSelector{
-				Kind: plugin.CredentialKindBasicAuth, Protocols: []string{protocolName},
-			}, VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: "credential"}}}},
+			}),
+			configschema.UsernameField(configschema.AuthIs("plain")),
+			configschema.PasswordField(configschema.AuthIs("plain")),
+			configschema.StoredCredentialField(credentialIDField, "Stored SASL/PLAIN credential", plugin.CredentialKindBasicAuth, protocolName, "", configschema.AuthIs("credential")),
 		}},
 		configschema.TLSGroup(),
 		{Name: "Safety", Fields: []plugin.Field{

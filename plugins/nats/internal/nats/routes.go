@@ -7,12 +7,13 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 
 	natsclient "github.com/nats-io/nats.go"
 
+	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
+	"github.com/charlesng35/shellcn-contrib/shared/sessions"
 	"github.com/charlesng35/shellcn-contrib/shared/treenode"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -83,7 +84,11 @@ func publishSchema() *plugin.Schema {
 }
 
 func natsSession(rc *plugin.RequestContext) (*Session, error) {
-	return unwrap(rc.Session)
+	return sessions.As[*Session](rc.Session, plugin.ErrInvalidInput)
+}
+
+func writableSession(rc *plugin.RequestContext) (*Session, error) {
+	return sessions.As[*Session](rc.Session, plugin.ErrInvalidInput, ensureWritable)
 }
 
 func overview(rc *plugin.RequestContext) (any, error) {
@@ -117,21 +122,6 @@ const scanLimit = 1000
 
 type scanPage = paging.Capped[row]
 
-// scanBudget is how far one request walks: scanLimit, but never short of the end
-// of the page being asked for, so a deep page keeps walking instead of stopping
-// at the cap with rows the client can no longer reach.
-func scanBudget(rc *plugin.RequestContext) int {
-	req, err := rc.Page()
-	if err != nil {
-		return scanLimit
-	}
-	offset := 0
-	if parsed, convErr := strconv.Atoi(req.Cursor); convErr == nil && parsed > 0 {
-		offset = parsed
-	}
-	return max(scanLimit, offset+req.Limit+1)
-}
-
 func treeStreams(rc *plugin.RequestContext) (any, error) {
 	page, err := streamsPage(rc)
 	if err != nil {
@@ -150,7 +140,7 @@ func streamsPage(rc *plugin.RequestContext) (scanPage, error) {
 	// out at the cap does not leave it parked on an unread channel.
 	ctx, cancel := context.WithCancel(rc.Ctx)
 	defer cancel()
-	budget := scanBudget(rc)
+	budget := paging.ScanBudget(rc, scanLimit)
 	rows := []row{}
 	truncated := false
 	for info := range s.js.Streams(natsclient.Context(ctx)) {
@@ -184,11 +174,8 @@ func streamOverview(rc *plugin.RequestContext) (any, error) {
 }
 
 func createStream(rc *plugin.RequestContext) (any, error) {
-	s, err := natsSession(rc)
+	s, err := writableSession(rc)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	var req struct {
@@ -206,7 +193,7 @@ func createStream(rc *plugin.RequestContext) (any, error) {
 	if req.Storage == "memory" {
 		storage = natsclient.MemoryStorage
 	}
-	_, err = s.js.AddStream(&natsclient.StreamConfig{Name: req.Name, Subjects: splitSubjects(req.Subjects), Storage: storage, Replicas: req.Replicas, MaxMsgs: req.MaxMsgs, MaxBytes: req.MaxBytes})
+	_, err = s.js.AddStream(&natsclient.StreamConfig{Name: req.Name, Subjects: configval.List(req.Subjects), Storage: storage, Replicas: req.Replicas, MaxMsgs: req.MaxMsgs, MaxBytes: req.MaxBytes})
 	return actionResult{OK: err == nil}, natsErr(err)
 }
 
@@ -219,11 +206,8 @@ type streamUpdateRequest struct {
 }
 
 func updateStream(rc *plugin.RequestContext) (any, error) {
-	s, err := natsSession(rc)
+	s, err := writableSession(rc)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	name := reqparam.Value(rc, "stream")
@@ -251,7 +235,7 @@ func updateStream(rc *plugin.RequestContext) (any, error) {
 func applyStreamUpdate(current natsclient.StreamConfig, req streamUpdateRequest) (natsclient.StreamConfig, error) {
 	cfg := current
 	if req.Subjects != nil {
-		subjects := splitSubjects(*req.Subjects)
+		subjects := configval.List(*req.Subjects)
 		if len(subjects) == 0 {
 			return natsclient.StreamConfig{}, fmt.Errorf("%w: at least one subject is required", plugin.ErrInvalidInput)
 		}
@@ -270,7 +254,7 @@ func applyStreamUpdate(current natsclient.StreamConfig, req streamUpdateRequest)
 		cfg.MaxBytes = *req.MaxBytes
 	}
 	if req.MaxAge != nil {
-		age, err := parseMaxAge(*req.MaxAge)
+		age, err := configval.OptionalDuration(*req.MaxAge, "max_age", "24h")
 		if err != nil {
 			return natsclient.StreamConfig{}, err
 		}
@@ -279,27 +263,9 @@ func applyStreamUpdate(current natsclient.StreamConfig, req streamUpdateRequest)
 	return cfg, nil
 }
 
-func parseMaxAge(raw string) (time.Duration, error) {
-	trimmed := strings.TrimSpace(raw)
-	if trimmed == "" || trimmed == "0" {
-		return 0, nil
-	}
-	age, err := time.ParseDuration(trimmed)
-	if err != nil {
-		return 0, fmt.Errorf("%w: max_age must be a duration (e.g. 24h)", plugin.ErrInvalidInput)
-	}
-	if age < 0 {
-		return 0, fmt.Errorf("%w: max_age cannot be negative", plugin.ErrInvalidInput)
-	}
-	return age, nil
-}
-
 func purgeStream(rc *plugin.RequestContext) (any, error) {
-	s, err := natsSession(rc)
+	s, err := writableSession(rc)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	err = s.js.PurgeStream(reqparam.Value(rc, "stream"))
@@ -307,11 +273,8 @@ func purgeStream(rc *plugin.RequestContext) (any, error) {
 }
 
 func deleteStream(rc *plugin.RequestContext) (any, error) {
-	s, err := natsSession(rc)
+	s, err := writableSession(rc)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	err = s.js.DeleteStream(reqparam.Value(rc, "stream"))
@@ -325,7 +288,7 @@ func listConsumers(rc *plugin.RequestContext) (any, error) {
 	}
 	ctx, cancel := context.WithCancel(rc.Ctx)
 	defer cancel()
-	budget := scanBudget(rc)
+	budget := paging.ScanBudget(rc, scanLimit)
 	stream := reqparam.Value(rc, "stream")
 	streams := []string{stream}
 	truncated := false
@@ -375,11 +338,8 @@ func consumerOverview(rc *plugin.RequestContext) (any, error) {
 }
 
 func createConsumer(rc *plugin.RequestContext) (any, error) {
-	s, err := natsSession(rc)
+	s, err := writableSession(rc)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	var req struct {
@@ -402,11 +362,8 @@ func createConsumer(rc *plugin.RequestContext) (any, error) {
 }
 
 func deleteConsumer(rc *plugin.RequestContext) (any, error) {
-	s, err := natsSession(rc)
+	s, err := writableSession(rc)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	err = s.js.DeleteConsumer(reqparam.Value(rc, "stream"), reqparam.Value(rc, "consumer"))
@@ -446,11 +403,8 @@ func listMessages(rc *plugin.RequestContext) (any, error) {
 }
 
 func publishMessage(rc *plugin.RequestContext) (any, error) {
-	s, err := natsSession(rc)
+	s, err := writableSession(rc)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	var req struct {
@@ -489,11 +443,8 @@ func publishMessage(rc *plugin.RequestContext) (any, error) {
 }
 
 func deleteMessage(rc *plugin.RequestContext) (any, error) {
-	s, err := natsSession(rc)
+	s, err := writableSession(rc)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	seq, err := strconv.ParseUint(rc.Param("sequence"), 10, 64)
@@ -540,19 +491,6 @@ func messageRow(stream string, msg *natsclient.RawStreamMsg) row {
 		"headers":  headers,
 		"data":     string(msg.Data),
 	}
-}
-
-func splitSubjects(raw string) []string {
-	parts := strings.FieldsFunc(raw, func(r rune) bool {
-		return r == ',' || r == '\n' || r == '\r' || r == '\t'
-	})
-	out := make([]string, 0, len(parts))
-	for _, part := range parts {
-		if s := strings.TrimSpace(part); s != "" {
-			out = append(out, s)
-		}
-	}
-	return out
 }
 
 func natsErr(err error) error {

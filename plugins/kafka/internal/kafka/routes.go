@@ -14,6 +14,7 @@ import (
 
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
+	"github.com/charlesng35/shellcn-contrib/shared/sessions"
 	"github.com/charlesng35/shellcn-contrib/shared/treenode"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -80,7 +81,11 @@ func produceSchema() *plugin.Schema {
 }
 
 func kafkaSession(rc *plugin.RequestContext) (*Session, error) {
-	return unwrap(rc.Session)
+	return sessions.As[*Session](rc.Session, plugin.ErrInvalidInput)
+}
+
+func writableSession(rc *plugin.RequestContext) (*Session, error) {
+	return sessions.As[*Session](rc.Session, plugin.ErrInvalidInput, ensureWritable)
 }
 
 func overview(rc *plugin.RequestContext) (any, error) {
@@ -221,11 +226,8 @@ func listMessages(rc *plugin.RequestContext) (any, error) {
 }
 
 func createTopic(rc *plugin.RequestContext) (any, error) {
-	s, err := kafkaSession(rc)
+	s, err := writableSession(rc)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	var req struct {
@@ -268,11 +270,8 @@ func validatePartitionCount(topic string, count, current int32) error {
 }
 
 func alterTopicConfig(rc *plugin.RequestContext) (any, error) {
-	s, err := kafkaSession(rc)
+	s, err := writableSession(rc)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	var req struct {
@@ -294,11 +293,8 @@ func alterTopicConfig(rc *plugin.RequestContext) (any, error) {
 }
 
 func addPartitions(rc *plugin.RequestContext) (any, error) {
-	s, err := kafkaSession(rc)
+	s, err := writableSession(rc)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	var req struct {
@@ -321,11 +317,8 @@ func addPartitions(rc *plugin.RequestContext) (any, error) {
 }
 
 func deleteTopic(rc *plugin.RequestContext) (any, error) {
-	s, err := kafkaSession(rc)
+	s, err := writableSession(rc)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	err = s.admin.DeleteTopic(reqparam.Value(rc, "topic"))
@@ -334,11 +327,8 @@ func deleteTopic(rc *plugin.RequestContext) (any, error) {
 }
 
 func produceMessage(rc *plugin.RequestContext) (any, error) {
-	s, err := kafkaSession(rc)
+	s, err := writableSession(rc)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	var req struct {
@@ -550,11 +540,8 @@ func newestOffsets(s *Session, rows []row) map[partitionKey]int64 {
 }
 
 func deleteGroup(rc *plugin.RequestContext) (any, error) {
-	s, err := kafkaSession(rc)
+	s, err := writableSession(rc)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	err = s.admin.DeleteConsumerGroup(reqparam.Value(rc, "group"))
@@ -572,11 +559,8 @@ func offsetResetSchema() *plugin.Schema {
 }
 
 func resetGroupOffsets(rc *plugin.RequestContext) (any, error) {
-	s, err := kafkaSession(rc)
+	s, err := writableSession(rc)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	var req struct {

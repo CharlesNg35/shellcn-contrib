@@ -11,7 +11,7 @@ import (
 	"strings"
 
 	"github.com/charlesng35/shellcn-contrib/shared/httperr"
-	"github.com/charlesng35/shellcn-contrib/shared/sessions"
+	"github.com/charlesng35/shellcn-contrib/shared/jsonlist"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -105,18 +105,16 @@ type pagedList struct {
 }
 
 func (p *pagedList) UnmarshalJSON(data []byte) error {
-	if trimmed := bytes.TrimLeft(data, " \t\r\n"); len(trimmed) > 0 && trimmed[0] == '[' {
-		var items []row
-		if err := json.Unmarshal(data, &items); err != nil {
-			return err
-		}
+	type envelope pagedList
+	var items []row
+	var out envelope
+	bare, err := jsonlist.Decode(data, &items, &out)
+	if err != nil {
+		return err
+	}
+	if bare {
 		*p = pagedList{Items: items}
 		return nil
-	}
-	type envelope pagedList
-	var out envelope
-	if err := json.Unmarshal(data, &out); err != nil {
-		return err
 	}
 	*p = pagedList(out)
 	p.Paginated = true
@@ -142,8 +140,4 @@ func rabbitHTTPError(status int, data []byte) error {
 		message = strings.TrimSpace(string(data))
 	}
 	return httperr.Mapper{Service: "RabbitMQ API"}.Error(status, message)
-}
-
-func unwrap(sess plugin.Session) (*Session, error) {
-	return sessions.As[*Session](sess, plugin.ErrInvalidInput)
 }

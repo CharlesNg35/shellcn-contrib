@@ -269,7 +269,7 @@ func startMosquittoContainer(ctx context.Context, t *testing.T) string {
 	// The image's default config only listens on loopback inside the container;
 	// /mosquitto-no-auth.conf ships an anonymous listener on 1883.
 	run(ctx, t, "docker", "run", "-d", "--rm", "--name", name, "-p", "127.0.0.1::1883",
-		"eclipse-mosquitto:2", "mosquitto", "-c", "/mosquitto-no-auth.conf")
+		"eclipse-mosquitto:2", "mosquitto", "-c", "/mosquitto-no-auth.conf") //nolint:misspell // Eclipse Mosquitto image and binary names
 	t.Cleanup(func() {
 		cleanupCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
@@ -289,7 +289,7 @@ func startMosquittoContainer(ctx context.Context, t *testing.T) string {
 			return address
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("mosquitto container did not become ready: %v", err)
+			t.Fatalf("broker container did not become ready: %v", err)
 		}
 		time.Sleep(250 * time.Millisecond)
 	}

@@ -1,7 +1,6 @@
 package mqtt
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -13,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/charlesng35/shellcn-contrib/shared/httperr"
+	"github.com/charlesng35/shellcn-contrib/shared/jsonlist"
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -46,18 +46,16 @@ type emqxMeta struct {
 }
 
 func (l *emqxList) UnmarshalJSON(data []byte) error {
-	if trimmed := bytes.TrimLeft(data, " \t\r\n"); len(trimmed) > 0 && trimmed[0] == '[' {
-		var items []row
-		if err := json.Unmarshal(data, &items); err != nil {
-			return err
-		}
+	type envelope emqxList
+	var items []row
+	var out envelope
+	bare, err := jsonlist.Decode(data, &items, &out)
+	if err != nil {
+		return err
+	}
+	if bare {
 		*l = emqxList{Data: items}
 		return nil
-	}
-	type envelope emqxList
-	var out envelope
-	if err := json.Unmarshal(data, &out); err != nil {
-		return err
 	}
 	*l = emqxList(out)
 	l.Paginated = true
@@ -163,10 +161,10 @@ func emqxPage(rc *plugin.RequestContext, client *emqxClient, apiPath string, que
 	}
 	result := scanPage{Page: plugin.Page[row]{Items: rows}}
 	if out.Meta.HasNext {
-		result.Page.NextCursor = strconv.Itoa(number * size)
+		result.NextCursor = strconv.Itoa(number * size)
 	}
 	if total, ok := emqxTotal(out.Meta, offset, len(rows)); ok {
-		result.Page.Total = &total
+		result.Total = &total
 	}
 	return result, nil
 }
@@ -188,7 +186,7 @@ func emqxTotal(meta emqxMeta, offset, rows int) (int, bool) {
 }
 
 func emqxScan(rc *plugin.RequestContext, client *emqxClient, apiPath string, query url.Values, decorate func(row) row) (scanPage, error) {
-	budget := scanBudget(rc)
+	budget := paging.ScanBudget(rc, scanLimit)
 	rows := []row{}
 	truncated := false
 	for number := 1; ; number++ {

@@ -17,7 +17,6 @@ import (
 
 	"github.com/charlesng35/shellcn-contrib/shared/httperr"
 	"github.com/charlesng35/shellcn-contrib/shared/readonly"
-	"github.com/charlesng35/shellcn-contrib/shared/sessions"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -226,8 +225,4 @@ func reasonOf(data []byte) string {
 
 func ensureWritable(s *Session) error {
 	return readonly.Check(s.opts.ReadOnly)
-}
-
-func unwrap(sess plugin.Session) (*Session, error) {
-	return sessions.As[*Session](sess, plugin.ErrInvalidInput)
 }
