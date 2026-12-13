@@ -1,3 +1,4 @@
+// Command shellcn-plugin-jaeger runs the Jaeger plugin.
 package main
 
 import (

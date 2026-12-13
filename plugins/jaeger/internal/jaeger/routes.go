@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charlesng35/shellcn-contrib/shared/listtree"
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
-	"github.com/charlesng35/shellcn-contrib/shared/treenode"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -28,7 +28,7 @@ type tracesResponse struct {
 func Routes() []plugin.Route {
 	return []plugin.Route{
 		{ID: rid("overview"), Method: plugin.MethodGet, Path: "/overview", Permission: "jaeger.read", Risk: plugin.RiskSafe, AuditEvent: rid("overview"), Handle: overview},
-		{ID: rid("services.tree"), Method: plugin.MethodGet, Path: "/tree/services", Permission: "jaeger.services.read", Risk: plugin.RiskSafe, AuditEvent: rid("services.tree"), Handle: treeServices},
+		{ID: rid("services.tree"), Method: plugin.MethodGet, Path: "/tree/services", Permission: "jaeger.services.read", Risk: plugin.RiskSafe, AuditEvent: rid("services.tree"), Handle: listtree.Leaves(listServices, "service", "service:", icon("box"))},
 		{ID: rid("services.list"), Method: plugin.MethodGet, Path: "/services", Permission: "jaeger.services.read", Risk: plugin.RiskSafe, AuditEvent: rid("services.list"), Handle: listServices},
 		{ID: rid("operations.list"), Method: plugin.MethodGet, Path: "/services/{service}/operations", Permission: "jaeger.operations.read", Risk: plugin.RiskSafe, AuditEvent: rid("operations.list"), Handle: listOperations},
 		{ID: rid("traces.list"), Method: plugin.MethodGet, Path: "/services/{service}/traces", Permission: "jaeger.traces.read", Risk: plugin.RiskSafe, AuditEvent: rid("traces.list"), Handle: listTraces},
@@ -47,26 +47,12 @@ func overview(rc *plugin.RequestContext) (any, error) {
 	return row{"services": len(services)}, nil
 }
 
-func treeServices(rc *plugin.RequestContext) (any, error) {
-	res, err := listServices(rc)
-	if err != nil {
-		return nil, err
-	}
-	page := res.(plugin.Page[row])
-	nodes := treenode.Leaves(page.Items, "service", "service:", icon("box"))
-	return plugin.Page[plugin.TreeNode]{Items: nodes, Total: page.Total}, nil
-}
-
 func listServices(rc *plugin.RequestContext) (any, error) {
 	services, err := fetchServices(rc)
 	if err != nil {
 		return nil, err
 	}
-	rows := make([]row, 0, len(services))
-	for _, service := range services {
-		rows = append(rows, row{"name": service, "ref": plugin.ResourceIdentity{Kind: "service", Name: service, UID: service}})
-	}
-	return paging.Rows(rc, rows)
+	return paging.Rows(rc, listtree.Named(services, "service"))
 }
 
 func listOperations(rc *plugin.RequestContext) (any, error) {
@@ -235,7 +221,7 @@ func asRows(v any) []row {
 		rows := make([]row, 0, len(items))
 		for _, item := range items {
 			if m, ok := item.(map[string]any); ok {
-				rows = append(rows, row(m))
+				rows = append(rows, m)
 			}
 		}
 		return rows

@@ -1,3 +1,4 @@
+// Command shellcn-plugin-influxdb runs the InfluxDB plugin.
 package main
 
 import (

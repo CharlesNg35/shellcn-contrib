@@ -1,3 +1,4 @@
+// Command shellcn-plugin-prometheus runs the Prometheus plugin.
 package main
 
 import (

@@ -84,6 +84,7 @@ func measurementQueryConfig() plugin.QueryEditorConfig {
 
 func statusParams() map[string]string    { return map[string]string{"status": "${resource.name}"} }
 func namespaceParams() map[string]string { return map[string]string{"namespace": "${resource.name}"} }
+
 func measurementParams() map[string]string {
 	return map[string]string{"namespace": "${resource.namespace}", "measurement": "${resource.name}"}
 }

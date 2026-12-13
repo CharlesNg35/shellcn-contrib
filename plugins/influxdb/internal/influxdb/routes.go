@@ -13,22 +13,23 @@ import (
 	"time"
 
 	"github.com/charlesng35/shellcn-contrib/shared/auditresult"
+	"github.com/charlesng35/shellcn-contrib/shared/listtree"
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
+	"github.com/charlesng35/shellcn-contrib/shared/querystream"
 	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
-	"github.com/charlesng35/shellcn-contrib/shared/treenode"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
 func routes() []plugin.Route {
 	return []plugin.Route{
-		{ID: rid("status.tree"), Method: plugin.MethodGet, Path: "/tree/status", Permission: "influxdb.status.read", Risk: plugin.RiskSafe, AuditEvent: rid("status.tree"), Handle: statusTree},
+		{ID: rid("status.tree"), Method: plugin.MethodGet, Path: "/tree/status", Permission: "influxdb.status.read", Risk: plugin.RiskSafe, AuditEvent: rid("status.tree"), Handle: listtree.Leaves(statusList, "status", "status:", icon("activity"))},
 		{ID: rid("status.list"), Method: plugin.MethodGet, Path: "/status", Permission: "influxdb.status.read", Risk: plugin.RiskSafe, AuditEvent: rid("status.list"), Handle: statusList},
 		{ID: rid("status.read"), Method: plugin.MethodGet, Path: "/status/{status}", Permission: "influxdb.status.read", Risk: plugin.RiskSafe, AuditEvent: rid("status.read"), Handle: statusRead},
-		{ID: rid("namespaces.tree"), Method: plugin.MethodGet, Path: "/tree/namespaces", Permission: "influxdb.namespaces.read", Risk: plugin.RiskSafe, AuditEvent: rid("namespaces.tree"), Handle: namespaceTree},
+		{ID: rid("namespaces.tree"), Method: plugin.MethodGet, Path: "/tree/namespaces", Permission: "influxdb.namespaces.read", Risk: plugin.RiskSafe, AuditEvent: rid("namespaces.tree"), Handle: listtree.Nodes(namespaceList, namespaceNode)},
 		{ID: rid("namespaces.list"), Method: plugin.MethodGet, Path: "/namespaces", Permission: "influxdb.namespaces.read", Risk: plugin.RiskSafe, AuditEvent: rid("namespaces.list"), Handle: namespaceList},
 		{ID: rid("namespace.read"), Method: plugin.MethodGet, Path: "/namespaces/{namespace}", Permission: "influxdb.namespaces.read", Risk: plugin.RiskSafe, AuditEvent: rid("namespace.read"), Handle: namespaceRead},
-		{ID: rid("measurements.tree"), Method: plugin.MethodGet, Path: "/tree/measurements", Permission: "influxdb.measurements.read", Risk: plugin.RiskSafe, AuditEvent: rid("measurements.tree"), Handle: measurementTree},
+		{ID: rid("measurements.tree"), Method: plugin.MethodGet, Path: "/tree/measurements", Permission: "influxdb.measurements.read", Risk: plugin.RiskSafe, AuditEvent: rid("measurements.tree"), Handle: listtree.Nodes(measurementList, measurementNode)},
 		{ID: rid("measurements.list"), Method: plugin.MethodGet, Path: "/measurements", Permission: "influxdb.measurements.read", Risk: plugin.RiskSafe, AuditEvent: rid("measurements.list"), Handle: measurementList},
 		{ID: rid("measurement.rows"), Method: plugin.MethodGet, Path: "/measurements/{namespace}/{measurement}/rows", Permission: "influxdb.measurements.data.read", Risk: plugin.RiskSafe, AuditEvent: rid("measurement.rows"), Handle: measurementRows},
 		{ID: rid("measurement.fields"), Method: plugin.MethodGet, Path: "/measurements/{namespace}/{measurement}/fields", Permission: "influxdb.measurements.read", Risk: plugin.RiskSafe, AuditEvent: rid("measurement.fields"), Handle: measurementFields},
@@ -48,23 +49,8 @@ var statusRows = []row{
 	{"name": "config", "description": "Resolved non-secret plugin options"},
 }
 
-func statusTree(rc *plugin.RequestContext) (any, error) {
-	res, err := statusList(rc)
-	if err != nil {
-		return nil, err
-	}
-	page := res.(plugin.Page[row])
-	nodes := treenode.Leaves(page.Items, "status", "status:", icon("activity"))
-	return plugin.Page[plugin.TreeNode]{Items: nodes, Total: page.Total}, nil
-}
-
 func statusList(rc *plugin.RequestContext) (any, error) {
-	rows := cloneRows(statusRows)
-	for _, item := range rows {
-		name := fmt.Sprint(item["name"])
-		item["ref"] = plugin.ResourceIdentity{Kind: "status", Name: name, UID: name}
-	}
-	return paging.Rows(rc, rows)
+	return paging.Rows(rc, listtree.WithRefs(statusRows, "status"))
 }
 
 func statusRead(rc *plugin.RequestContext) (any, error) {
@@ -87,24 +73,6 @@ func statusRead(rc *plugin.RequestContext) (any, error) {
 	}
 }
 
-func namespaceTree(rc *plugin.RequestContext) (any, error) {
-	res, err := namespaceList(rc)
-	if err != nil {
-		return nil, err
-	}
-	page := res.(plugin.Page[row])
-	nodes := make([]plugin.TreeNode, 0, len(page.Items))
-	for _, item := range page.Items {
-		name := fmt.Sprint(item["name"])
-		ref := plugin.ResourceIdentity{Kind: "namespace", Name: name, UID: name}
-		nodes = append(nodes, plugin.TreeNode{
-			Key: "namespace:" + name, Label: name, Icon: icon("database"), Ref: &ref,
-			Leaf: true, ResourceKind: "measurement", ListParams: map[string]string{"namespace": name},
-		})
-	}
-	return plugin.Page[plugin.TreeNode]{Items: nodes, Total: page.Total}, nil
-}
-
 func namespaceList(rc *plugin.RequestContext) (any, error) {
 	s, err := session(rc)
 	if err != nil {
@@ -115,8 +83,7 @@ func namespaceList(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	for _, item := range rows {
-		name := fmt.Sprint(item["name"])
-		item["ref"] = plugin.ResourceIdentity{Kind: "namespace", Name: name, UID: name}
+		item["ref"] = listtree.Ref("namespace", fmt.Sprint(item["name"]))
 	}
 	return paging.Rows(rc, rows)
 }
@@ -139,20 +106,20 @@ func namespaceRead(rc *plugin.RequestContext) (any, error) {
 	return nil, plugin.ErrNotFound
 }
 
-func measurementTree(rc *plugin.RequestContext) (any, error) {
-	res, err := measurementList(rc)
-	if err != nil {
-		return nil, err
+func namespaceNode(item row) plugin.TreeNode {
+	name := fmt.Sprint(item["name"])
+	ref := listtree.Ref("namespace", name)
+	return plugin.TreeNode{
+		Key: "namespace:" + name, Label: name, Icon: icon("database"), Ref: &ref,
+		Leaf: true, ResourceKind: "measurement", ListParams: map[string]string{"namespace": name},
 	}
-	page := res.(plugin.Page[row])
-	nodes := make([]plugin.TreeNode, 0, len(page.Items))
-	for _, item := range page.Items {
-		name := fmt.Sprint(item["name"])
-		namespace := fmt.Sprint(item["namespace"])
-		ref := plugin.ResourceIdentity{Kind: "measurement", Namespace: namespace, Name: name, UID: namespace + "." + name}
-		nodes = append(nodes, plugin.TreeNode{Key: "measurement:" + namespace + ":" + name, Label: name, Icon: icon("table-2"), Ref: &ref, Leaf: true})
-	}
-	return plugin.Page[plugin.TreeNode]{Items: nodes, Total: page.Total}, nil
+}
+
+func measurementNode(item row) plugin.TreeNode {
+	name := fmt.Sprint(item["name"])
+	namespace := fmt.Sprint(item["namespace"])
+	ref := plugin.ResourceIdentity{Kind: "measurement", Namespace: namespace, Name: name, UID: namespace + "." + name}
+	return plugin.TreeNode{Key: "measurement:" + namespace + ":" + name, Label: name, Icon: icon("table-2"), Ref: &ref, Leaf: true}
 }
 
 func measurementList(rc *plugin.RequestContext) (any, error) {
@@ -189,23 +156,19 @@ func measurementRows(rc *plugin.RequestContext) (any, error) {
 }
 
 func measurementFields(rc *plugin.RequestContext) (any, error) {
-	s, err := session(rc)
-	if err != nil {
-		return nil, err
-	}
-	rows, err := fields(rc.Ctx, s, reqparam.Value(rc, "namespace"), measurementParam(rc))
-	if err != nil {
-		return nil, err
-	}
-	return paging.Rows(rc, rows)
+	return measurementPage(rc, fields)
 }
 
 func measurementTags(rc *plugin.RequestContext) (any, error) {
+	return measurementPage(rc, tags)
+}
+
+func measurementPage(rc *plugin.RequestContext, load func(context.Context, *Session, string, string) ([]row, error)) (any, error) {
 	s, err := session(rc)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := tags(rc.Ctx, s, reqparam.Value(rc, "namespace"), measurementParam(rc))
+	rows, err := load(rc.Ctx, s, reqparam.Value(rc, "namespace"), measurementParam(rc))
 	if err != nil {
 		return nil, err
 	}
@@ -217,34 +180,25 @@ func queryStream(rc *plugin.RequestContext, stream plugin.ClientStream) error {
 	if err != nil {
 		return err
 	}
-	enc := json.NewEncoder(stream)
-	dec := json.NewDecoder(stream)
-	for {
-		var req sqldb.QueryRequest
-		if err := dec.Decode(&req); err != nil {
-			return nil
-		}
-		result, err := executeQuery(stream.Context(), s, queryNamespace(rc, s), req)
+	return querystream.Serve(stream, func(ctx context.Context, req sqldb.QueryRequest) (any, error) {
+		result, err := executeQuery(ctx, s, queryNamespace(rc, s), req)
 		params := sqldb.AuditParams(sqldb.QueryAudit{
 			Query: req.Query, Statements: sqldb.SplitStatements(req.Query), Confirmed: req.Confirm,
 			ReadOnlyMode: s.opts.ReadOnly, RequiresReview: statementNeedsReview(req.Query),
 		})
 		rc.Audit(queryAuditResult(err), params, err)
-		if err != nil {
-			payload := map[string]any{"error": err.Error()}
-			var confirmErr confirmationError
-			if strings.Contains(err.Error(), "requires confirmation") || errors.As(err, &confirmErr) {
-				payload["requiresConfirmation"] = true
-				payload["confirmMessage"] = "This InfluxDB operation can write data or change schema. Review it before running."
-			}
-			if err := enc.Encode(payload); err != nil {
-				return err
-			}
-			continue
-		}
-		if err := enc.Encode(result); err != nil {
-			return err
-		}
+		return result, err
+	}, confirmationFields)
+}
+
+func confirmationFields(err error) map[string]any {
+	var confirmErr confirmationError
+	if !strings.Contains(err.Error(), "requires confirmation") && !errors.As(err, &confirmErr) {
+		return nil
+	}
+	return map[string]any{
+		"requiresConfirmation": true,
+		"confirmMessage":       "This InfluxDB operation can write data or change schema. Review it before running.",
 	}
 }
 
@@ -690,23 +644,19 @@ func v3Databases(ctx context.Context, s *Session) ([]row, error) {
 }
 
 func v3SQLRows(ctx context.Context, s *Session, db, query string) ([]row, error) {
-	q := url.Values{"format": []string{"jsonl"}}
-	if db != "" {
-		q.Set("db", db)
-	}
-	resp, err := s.client.raw(ctx, http.MethodPost, "/api/v3/query_sql", q, "application/json", mustJSON(row{"q": query}), "application/json")
-	if err != nil {
-		return nil, err
-	}
-	return parseJSONOrJSONLRows(resp)
+	return v3QueryRows(ctx, s, "/api/v3/query_sql", db, query)
 }
 
 func v3InfluxQLRows(ctx context.Context, s *Session, db, query string) ([]row, error) {
+	return v3QueryRows(ctx, s, "/api/v3/query_influxql", db, query)
+}
+
+func v3QueryRows(ctx context.Context, s *Session, path, db, query string) ([]row, error) {
 	q := url.Values{"format": []string{"jsonl"}}
 	if db != "" {
 		q.Set("db", db)
 	}
-	resp, err := s.client.raw(ctx, http.MethodPost, "/api/v3/query_influxql", q, "application/json", mustJSON(row{"q": query}), "application/json")
+	resp, err := s.client.raw(ctx, http.MethodPost, path, q, "application/json", mustJSON(row{"q": query}), "application/json")
 	if err != nil {
 		return nil, err
 	}
@@ -970,18 +920,6 @@ func rowsFromAny(v any) []row {
 	var rows []row
 	_ = json.Unmarshal(raw, &rows)
 	return rows
-}
-
-func cloneRows(in []row) []row {
-	out := make([]row, len(in))
-	for i, item := range in {
-		next := row{}
-		for k, v := range item {
-			next[k] = v
-		}
-		out[i] = next
-	}
-	return out
 }
 
 func mustJSON(v any) []byte {

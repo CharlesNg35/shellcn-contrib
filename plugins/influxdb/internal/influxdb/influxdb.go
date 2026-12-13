@@ -3,18 +3,18 @@ package influxdb
 
 import (
 	"context"
-	"crypto/tls"
 	"fmt"
-	"net/url"
 	"strings"
 	"time"
 
+	"github.com/charlesng35/shellcn-contrib/shared/cockpit"
 	"github.com/charlesng35/shellcn-contrib/shared/configschema"
 	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/dbcred"
+	"github.com/charlesng35/shellcn-contrib/shared/manifestbase"
+	"github.com/charlesng35/shellcn-contrib/shared/restconn"
 	"github.com/charlesng35/shellcn-contrib/shared/searchrest"
 	"github.com/charlesng35/shellcn-contrib/shared/sessions"
-	"github.com/charlesng35/shellcn-contrib/shared/tlsconf"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -45,12 +45,8 @@ const iconSVG = `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128
 type Plugin struct{}
 
 type Options struct {
+	restconn.Base
 	Mode            string
-	Endpoint        string
-	Auth            authHeader
-	TLSConfig       *tls.Config
-	Timeout         time.Duration
-	PageLimit       int
 	Org             string
 	DefaultDatabase string
 	QueryLanguage   string
@@ -75,23 +71,20 @@ type actionResult struct {
 func New() plugin.Plugin { return Plugin{} }
 
 func (Plugin) Manifest() plugin.Manifest {
-	return plugin.Manifest{
-		APIVersion:          plugin.CurrentAPIVersion,
-		Name:                protocolName,
-		Version:             "0.1.0",
-		Title:               "InfluxDB",
-		Description:         "InfluxDB cockpit for v3, v2, and v1 time-series APIs with database/bucket browsing, measurements, schema, data preview, queries, and line protocol writes.",
-		Icon:                plugin.Icon{Type: plugin.IconSVG, Value: iconSVG},
-		Category:            plugin.CategoryObservability,
-		Config:              configSchema(),
-		Capabilities:        []plugin.Capability{"timeseries", "query", "measurements", "line_protocol"},
-		SupportedTransports: []plugin.Transport{plugin.TransportDirect},
-		Layout:              plugin.LayoutSidebarTree,
-		Tree:                tree(),
-		Resources:           resources(),
-		Actions:             actions(),
-		Streams:             []plugin.Stream{{ID: rid("query"), Kind: plugin.StreamQuery, RouteID: rid("query")}},
-	}
+	return cockpit.DirectTree(plugin.Manifest{
+		Version:      "0.1.0",
+		Name:         protocolName,
+		Title:        "InfluxDB",
+		Description:  "InfluxDB cockpit for v3, v2, and v1 time-series APIs with database/bucket browsing, measurements, schema, data preview, queries, and line protocol writes.",
+		Icon:         manifestbase.SVG(iconSVG),
+		Category:     plugin.CategoryObservability,
+		Config:       configSchema(),
+		Capabilities: []plugin.Capability{"timeseries", "query", "measurements", "line_protocol"},
+		Tree:         tree(),
+		Resources:    resources(),
+		Actions:      actions(),
+		Streams:      []plugin.Stream{manifestbase.Stream(plugin.StreamQuery, rid("query"))},
+	})
 }
 
 func (Plugin) Routes() []plugin.Route { return routes() }
@@ -102,14 +95,8 @@ func (Plugin) Connect(ctx context.Context, cfg plugin.ConnectConfig) (plugin.Ses
 		return nil, err
 	}
 	s := &Session{
-		client: newClient(clientOptions{
-			Endpoint:  opts.Endpoint,
-			Auth:      opts.Auth,
-			TLSConfig: opts.TLSConfig,
-			Timeout:   opts.Timeout,
-			Dialer:    cfg.Net.DialContext,
-		}),
-		opts: opts,
+		client: newClient(opts.Base, cfg.Net.DialContext),
+		opts:   opts,
 	}
 	return s, s.HealthCheck(ctx)
 }
@@ -129,50 +116,29 @@ func (s *Session) Close() error {
 
 func parseOptions(cfg plugin.ConnectConfig) (Options, error) {
 	mode := configval.String(cfg.Config["api_mode"], modeV3)
-	endpoint := strings.TrimSpace(cfg.String("endpoint"))
-	if endpoint == "" {
-		if mode == modeV3 {
-			endpoint = "http://localhost:8181"
-		} else {
-			endpoint = "http://localhost:8086"
-		}
+	defaultEndpoint := "http://localhost:8086"
+	if mode == modeV3 {
+		defaultEndpoint = "http://localhost:8181"
 	}
-	u, err := url.Parse(endpoint)
-	if err != nil || u.Scheme == "" || u.Host == "" {
-		return Options{}, fmt.Errorf("%w: endpoint must be an absolute URL", plugin.ErrInvalidInput)
+	base, err := restconn.Parse(cfg, restconn.Spec{
+		Endpoint:  defaultEndpoint,
+		Timeout:   defaultTimeout,
+		PageLimit: defaultPageLimit,
+		Auth:      func(cfg plugin.ConnectConfig) (authHeader, error) { return parseAuth(cfg, mode) },
+	})
+	if err != nil {
+		return Options{}, err
 	}
-	opts := Options{
+	return Options{
+		Base:            base,
 		Mode:            mode,
-		Endpoint:        strings.TrimRight(u.String(), "/"),
-		Timeout:         configval.Duration(cfg.Config["timeout"], defaultTimeout),
-		PageLimit:       configval.Int(cfg.Config["page_limit"], defaultPageLimit, 1, plugin.MaxPageLimit),
 		Org:             strings.TrimSpace(cfg.String("org")),
 		DefaultDatabase: strings.TrimSpace(cfg.String("database")),
 		QueryLanguage:   queryLanguage(cfg.Config, mode),
 		ReadOnly:        configval.Bool(cfg.Config["read_only"], true),
 		ConfirmWrites:   configval.Bool(cfg.Config["confirm_writes"], true),
 		Lookback:        configval.String(cfg.Config["lookback"], "-1h"),
-	}
-	switch opts.Mode {
-	case modeV3, modeV2, modeV1:
-	default:
-		return Options{}, fmt.Errorf("%w: unsupported InfluxDB API mode %q", plugin.ErrInvalidInput, opts.Mode)
-	}
-	auth, err := parseAuth(cfg, opts.Mode)
-	if err != nil {
-		return Options{}, err
-	}
-	opts.Auth = auth
-	tlsConfig, err := tlsconf.Config(tlsconf.Options{
-		Mode:          configval.String(cfg.Config["tls_mode"], "disable"),
-		Host:          u.Hostname(),
-		CACertificate: cfg.String("ca_certificate"),
-	})
-	if err != nil {
-		return Options{}, err
-	}
-	opts.TLSConfig = tlsConfig
-	return opts, nil
+	}, nil
 }
 
 func parseAuth(cfg plugin.ConnectConfig, mode string) (authHeader, error) {

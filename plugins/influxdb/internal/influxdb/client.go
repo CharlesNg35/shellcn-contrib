@@ -3,7 +3,6 @@ package influxdb
 import (
 	"bytes"
 	"context"
-	"crypto/tls"
 	"encoding/csv"
 	"encoding/json"
 	"fmt"
@@ -12,19 +11,11 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"time"
 
 	"github.com/charlesng35/shellcn-contrib/shared/httperr"
+	"github.com/charlesng35/shellcn-contrib/shared/restconn"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
-
-type clientOptions struct {
-	Endpoint  string
-	Auth      authHeader
-	TLSConfig *tls.Config
-	Timeout   time.Duration
-	Dialer    func(context.Context, string, string) (net.Conn, error)
-}
 
 type client struct {
 	http     *http.Client
@@ -32,16 +23,11 @@ type client struct {
 	auth     authHeader
 }
 
-func newClient(opts clientOptions) *client {
-	transport := &http.Transport{}
-	transport.TLSClientConfig = opts.TLSConfig
-	if opts.Dialer != nil {
-		transport.DialContext = opts.Dialer
-	}
+func newClient(base restconn.Base, dialer func(context.Context, string, string) (net.Conn, error)) *client {
 	return &client{
-		http:     &http.Client{Transport: transport, Timeout: opts.Timeout},
-		endpoint: strings.TrimRight(opts.Endpoint, "/"),
-		auth:     opts.Auth,
+		http:     base.HTTPClient(dialer),
+		endpoint: strings.TrimRight(base.Endpoint, "/"),
+		auth:     base.Auth,
 	}
 }
 
