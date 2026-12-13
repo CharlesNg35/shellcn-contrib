@@ -182,3 +182,11 @@ func actionIDs(config plugin.PanelConfig) []string {
 	}
 	return nil
 }
+
+func TestDeletingADatabaseOrBucketIsCritical(t *testing.T) {
+	for _, r := range New().Routes() {
+		if r.ID == rid("namespace.delete") && !r.Critical {
+			t.Fatal("namespace.delete must be critical")
+		}
+	}
+}

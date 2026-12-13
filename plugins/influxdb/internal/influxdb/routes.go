@@ -34,7 +34,7 @@ func routes() []plugin.Route {
 		{ID: rid("completion"), Method: plugin.MethodGet, Path: "/completion", Permission: "influxdb.query.execute", Risk: plugin.RiskSafe, AuditEvent: rid("completion"), Handle: completionRoute},
 		{ID: rid("write"), Method: plugin.MethodPost, Path: "/namespaces/{namespace}/write", Permission: "influxdb.write", Risk: plugin.RiskWrite, AuditEvent: rid("write"), Input: writeSchema(), Handle: writeLineProtocol},
 		{ID: rid("namespace.create"), Method: plugin.MethodPost, Path: "/namespaces", Permission: "influxdb.namespaces.write", Risk: plugin.RiskWrite, AuditEvent: rid("namespace.create"), Input: namespaceCreateSchema(), Handle: createNamespace},
-		{ID: rid("namespace.delete"), Method: plugin.MethodDelete, Path: "/namespaces/{namespace}", Permission: "influxdb.namespaces.delete", Risk: plugin.RiskDestructive, AuditEvent: rid("namespace.delete"), Handle: deleteNamespace},
+		{ID: rid("namespace.delete"), Method: plugin.MethodDelete, Path: "/namespaces/{namespace}", Permission: "influxdb.namespaces.delete", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: rid("namespace.delete"), Handle: deleteNamespace},
 	}
 }
 
