@@ -383,3 +383,16 @@ func visibleFields(schema plugin.Schema, overrides map[string]any) map[string]bo
 	}
 	return out
 }
+
+func TestSingleObjectDeletesAreNotCritical(t *testing.T) {
+	for _, r := range New().Routes() {
+		if r.Critical {
+			t.Errorf("route %q must not be critical: it removes one node, relationship, index or constraint", r.ID)
+		}
+	}
+	for _, a := range New().Manifest().Actions {
+		if a.ID == rid("schema.drop") && a.Target != "${resource.name} in ${resource.namespace}" {
+			t.Errorf("schema.drop target = %q", a.Target)
+		}
+	}
+}
