@@ -72,18 +72,20 @@ func icon(name string) plugin.Icon {
 	return plugin.Icon{Type: plugin.IconLucide, Value: name}
 }
 
+const userTarget = "user ${record.username}"
+
 func actions() []plugin.Action {
 	return []plugin.Action{
 		{ID: "etcd.lease.grant", Label: "Grant lease", Icon: icon("plus"), RouteID: "etcd.lease.grant"},
-		{ID: "etcd.lease.revoke", Label: "Revoke", Icon: icon("trash-2"), RouteID: "etcd.lease.revoke", Params: map[string]string{"id": "${record.id}"}, Confirm: true, ConfirmText: "Revoke this lease? Keys bound to it are deleted.", Bulk: true},
+		{ID: "etcd.lease.revoke", Label: "Revoke", Icon: icon("trash-2"), RouteID: "etcd.lease.revoke", Params: map[string]string{"id": "${record.id}"}, Target: "lease ${record.id}", Confirm: true, ConfirmText: "Revoke this lease? Keys bound to it are deleted.", Bulk: true},
 		{ID: "etcd.user.create", Label: "Add user", Icon: icon("user-plus"), RouteID: "etcd.user.create"},
-		{ID: "etcd.user.grant_role", Label: "Grant role", Icon: icon("shield-plus"), RouteID: "etcd.user.grant_role", Params: map[string]string{"username": "${record.username}"}},
-		{ID: "etcd.user.revoke_role", Label: "Revoke role", Icon: icon("shield-minus"), RouteID: "etcd.user.revoke_role", Params: map[string]string{"username": "${record.username}"}, Confirm: true, ConfirmText: "Revoke a role from this user?"},
-		{ID: "etcd.user.delete", Label: "Delete", Icon: icon("trash-2"), RouteID: "etcd.user.delete", Params: map[string]string{"username": "${record.username}"}, Confirm: true, ConfirmText: "Delete this user?", Bulk: true},
+		{ID: "etcd.user.grant_role", Label: "Grant role", Icon: icon("shield-plus"), RouteID: "etcd.user.grant_role", Params: map[string]string{"username": "${record.username}"}, Target: userTarget, ConfirmPhrase: "${record.username}", Confirm: true, ConfirmText: "Grant a role to this user?"},
+		{ID: "etcd.user.revoke_role", Label: "Revoke role", Icon: icon("shield-minus"), RouteID: "etcd.user.revoke_role", Params: map[string]string{"username": "${record.username}"}, Target: userTarget, ConfirmPhrase: "${record.username}", Confirm: true, ConfirmText: "Revoke a role from this user?"},
+		{ID: "etcd.user.delete", Label: "Delete", Icon: icon("trash-2"), RouteID: "etcd.user.delete", Params: map[string]string{"username": "${record.username}"}, Target: userTarget, Confirm: true, ConfirmText: "Delete this user?", Bulk: true},
 		{ID: "etcd.role.create", Label: "Add role", Icon: icon("plus"), RouteID: "etcd.role.create"},
-		{ID: "etcd.role.delete", Label: "Delete", Icon: icon("trash-2"), RouteID: "etcd.role.delete", Params: map[string]string{"name": "${record.name}"}, Confirm: true, ConfirmText: "Delete this role?", Bulk: true},
-		{ID: "etcd.maintenance.compact", Label: "Compact", Icon: icon("archive"), RouteID: "etcd.maintenance.compact", Confirm: true, ConfirmText: "Compact history up to a revision? Older revisions are permanently discarded."},
-		{ID: "etcd.maintenance.defragment", Label: "Defragment", Icon: icon("hard-drive"), RouteID: "etcd.maintenance.defragment", Confirm: true, ConfirmText: "Defragment the backend database on the connected endpoint?"},
+		{ID: "etcd.role.delete", Label: "Delete", Icon: icon("trash-2"), RouteID: "etcd.role.delete", Params: map[string]string{"name": "${record.name}"}, Target: "role ${record.name}", Confirm: true, ConfirmText: "Delete this role?", Bulk: true},
+		{ID: "etcd.maintenance.compact", Label: "Compact", Icon: icon("archive"), RouteID: "etcd.maintenance.compact", ConfirmPhrase: "compact", Confirm: true, ConfirmText: "Compact history up to a revision? Older revisions are permanently discarded."},
+		{ID: "etcd.maintenance.defragment", Label: "Defragment", Icon: icon("hard-drive"), RouteID: "etcd.maintenance.defragment", ConfirmPhrase: "defragment", Confirm: true, ConfirmText: "Defragment the backend database on the connected endpoint?"},
 	}
 }
 
