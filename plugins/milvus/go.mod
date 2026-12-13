@@ -6,7 +6,7 @@ replace github.com/charlesng35/shellcn-contrib/shared => ../../shared
 
 require (
 	github.com/charlesng35/shellcn-contrib/shared v0.0.0-00010101000000-000000000000
-	github.com/charlesng35/shellcn/sdk v0.1.26
+	github.com/charlesng35/shellcn/sdk v0.1.27-0.20261213054854-0a73e5627bff
 	github.com/milvus-io/milvus-proto/go-api/v2 v2.6.17
 	github.com/milvus-io/milvus/client/v2 v2.6.5
 	google.golang.org/grpc v1.83.2
@@ -134,5 +134,3 @@ require (
 	k8s.io/apimachinery v0.32.3 // indirect
 	sigs.k8s.io/yaml v1.4.0 // indirect
 )
-
-replace github.com/charlesng35/shellcn/sdk => /tmp/claude-1000/-home-ubuntu-projects-charlesng-shellcn/598a1b93-44ed-4bfd-86e9-e43056523f5f/scratchpad/shellcn-sdk/sdk

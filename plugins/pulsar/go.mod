@@ -7,7 +7,7 @@ replace github.com/charlesng35/shellcn-contrib/shared => ../../shared
 require (
 	github.com/apache/pulsar-client-go v0.21.0
 	github.com/charlesng35/shellcn-contrib/shared v0.0.0-00010101000000-000000000000
-	github.com/charlesng35/shellcn/sdk v0.1.26
+	github.com/charlesng35/shellcn/sdk v0.1.27-0.20261213054854-0a73e5627bff
 )
 
 require (
@@ -77,5 +77,3 @@ require (
 	sigs.k8s.io/structured-merge-diff/v4 v4.4.2 // indirect
 	sigs.k8s.io/yaml v1.4.0 // indirect
 )
-
-replace github.com/charlesng35/shellcn/sdk => /tmp/claude-1000/-home-ubuntu-projects-charlesng-shellcn/598a1b93-44ed-4bfd-86e9-e43056523f5f/scratchpad/shellcn-sdk/sdk

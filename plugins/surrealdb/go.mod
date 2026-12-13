@@ -3,7 +3,7 @@ module github.com/charlesng35/shellcn-contrib/plugins/surrealdb
 go 1.26.12
 
 require (
-	github.com/charlesng35/shellcn/sdk v0.1.26
+	github.com/charlesng35/shellcn/sdk v0.1.27-0.20261213054854-0a73e5627bff
 	github.com/surrealdb/surrealdb.go v1.4.0
 )
 
@@ -33,5 +33,3 @@ require (
 	google.golang.org/grpc v1.83.2 // indirect
 	google.golang.org/protobuf v1.36.12-0.20260120151049-f2248ac996af // indirect
 )
-
-replace github.com/charlesng35/shellcn/sdk => /tmp/claude-1000/-home-ubuntu-projects-charlesng-shellcn/598a1b93-44ed-4bfd-86e9-e43056523f5f/scratchpad/shellcn-sdk/sdk
