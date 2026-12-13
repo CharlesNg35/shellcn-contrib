@@ -150,7 +150,7 @@ func zoneResource() plugin.ResourceType {
 		Columns: zoneColumns(),
 		Actions: plugin.ResourceActions{
 			Row:    []string{rid("zone.pause"), rid("zone.unpause")},
-			Detail: []string{rid("cache.purge"), rid("zone.pause"), rid("zone.unpause")},
+			Detail: []string{rid("cache.purge"), rid("cache.purge_all"), rid("zone.pause"), rid("zone.unpause")},
 		},
 		Detail: plugin.DetailView{
 			Header:     plugin.HeaderSpec{Title: "${resource.name}", StatusField: "status", Severities: statusSeverities()},
@@ -242,11 +242,14 @@ func actions() []plugin.Action {
 	return []plugin.Action{
 		{ID: rid("dns.create"), Label: "Create DNS record", Icon: icon("plus"), RouteID: rid("dns.create"), Params: zoneParams(), Confirm: true, OnSuccess: &plugin.ActionSuccess{SelectTab: "dns"}},
 		{ID: rid("dns.update"), Label: "Edit DNS record", Icon: icon("pencil"), RouteID: rid("dns.update"), Params: dnsParams(), Confirm: true, OnSuccess: &plugin.ActionSuccess{SelectTab: "dns"}},
-		{ID: rid("dns.delete"), Label: "Delete DNS record", Icon: icon("trash"), RouteID: rid("dns.delete"), Params: dnsParams(), Confirm: true, ConfirmText: "Delete this Cloudflare DNS record?"},
-		{ID: rid("cache.purge"), Label: "Purge cache", Icon: icon("refresh-cw"), RouteID: rid("cache.purge"), Params: zoneParams(), Confirm: true, ConfirmText: "Purge selected Cloudflare cache objects?"},
-		{ID: rid("zone.pause"), Label: "Pause zone", Icon: icon("pause"), RouteID: rid("zone.pause"), Params: zoneParams(), Confirm: true},
+		{ID: rid("dns.delete"), Label: "Delete DNS record", Icon: icon("trash"), RouteID: rid("dns.delete"), Params: dnsParams(), Confirm: true, Target: "${resource.name} (${resource.uid})", ConfirmText: "Delete this Cloudflare DNS record?"},
+		{ID: rid("cache.purge"), Label: "Purge cache", Icon: icon("refresh-cw"), RouteID: rid("cache.purge"), Params: zoneParams(), Confirm: true, Target: "zone ${resource.name}", ConfirmText: "Purge selected Cloudflare cache objects?"},
+		{ID: rid("cache.purge_all"), Label: "Purge everything", Icon: icon("flame"), RouteID: rid("cache.purge_all"), Params: zoneParams(), Confirm: true, Target: "zone ${resource.name}",
+			ConfirmText: "Purge every cached object of this zone? Every request goes to the origin until the cache warms again."},
+		{ID: rid("zone.pause"), Label: "Pause zone", Icon: icon("pause"), RouteID: rid("zone.pause"), Params: zoneParams(), Confirm: true, Target: "zone ${resource.name}",
+			ConfirmText: "Pause Cloudflare on this zone? Traffic goes straight to the origin without the WAF, caching or DDoS protection."},
 		{ID: rid("zone.unpause"), Label: "Unpause zone", Icon: icon("play"), RouteID: rid("zone.unpause"), Params: zoneParams(), Confirm: true},
-		{ID: rid("page_rule.delete"), Label: "Delete page rule", Icon: icon("trash"), RouteID: rid("page_rule.delete"), Params: pageRuleParams(), Confirm: true},
+		{ID: rid("page_rule.delete"), Label: "Delete page rule", Icon: icon("trash"), RouteID: rid("page_rule.delete"), Params: pageRuleParams(), Confirm: true, Target: "page rule ${resource.name}"},
 		{ID: rid("zone.setting.update"), Label: "Update setting", Icon: icon("save"), RouteID: rid("zone.setting.update"), Params: settingParams(), Confirm: true},
 	}
 }

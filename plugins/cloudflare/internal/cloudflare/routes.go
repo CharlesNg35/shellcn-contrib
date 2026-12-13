@@ -37,7 +37,7 @@ func routes() []plugin.Route {
 		{ID: rid("account.read"), Method: plugin.MethodGet, Path: "/accounts/{account}", Permission: "cloudflare.accounts.read", Risk: plugin.RiskSafe, AuditEvent: rid("account.read"), Handle: accountRead},
 		{ID: rid("zones.list"), Method: plugin.MethodGet, Path: "/zones", Permission: "cloudflare.zones.read", Risk: plugin.RiskSafe, AuditEvent: rid("zones.list"), Handle: zonesList},
 		{ID: rid("zone.read"), Method: plugin.MethodGet, Path: "/zones/{zone}", Permission: "cloudflare.zones.read", Risk: plugin.RiskSafe, AuditEvent: rid("zone.read"), Handle: zoneRead},
-		{ID: rid("zone.pause"), Method: plugin.MethodPost, Path: "/zones/{zone}/pause", Permission: "cloudflare.zones.write", Risk: plugin.RiskWrite, AuditEvent: rid("zone.pause"), Handle: zonePause},
+		{ID: rid("zone.pause"), Method: plugin.MethodPost, Path: "/zones/{zone}/pause", Permission: "cloudflare.zones.write", Risk: plugin.RiskPrivileged, AuditEvent: rid("zone.pause"), Handle: zonePause},
 		{ID: rid("zone.unpause"), Method: plugin.MethodPost, Path: "/zones/{zone}/unpause", Permission: "cloudflare.zones.write", Risk: plugin.RiskWrite, AuditEvent: rid("zone.unpause"), Handle: zoneUnpause},
 		{ID: rid("dns.list"), Method: plugin.MethodGet, Path: "/dns_records", Permission: "cloudflare.dns.read", Risk: plugin.RiskSafe, AuditEvent: rid("dns.list"), Handle: dnsList},
 		{ID: rid("dns.read"), Method: plugin.MethodGet, Path: "/zones/{zone}/dns_records/{record}", Permission: "cloudflare.dns.read", Risk: plugin.RiskSafe, AuditEvent: rid("dns.read"), Handle: dnsRead},
@@ -45,6 +45,7 @@ func routes() []plugin.Route {
 		{ID: rid("dns.update"), Method: plugin.MethodPut, Path: "/zones/{zone}/dns_records/{record}", Permission: "cloudflare.dns.write", Risk: plugin.RiskWrite, AuditEvent: rid("dns.update"), Input: dnsRecordSchema(true), Handle: dnsUpdate},
 		{ID: rid("dns.delete"), Method: plugin.MethodDelete, Path: "/zones/{zone}/dns_records/{record}", Permission: "cloudflare.dns.delete", Risk: plugin.RiskDestructive, AuditEvent: rid("dns.delete"), Handle: dnsDelete},
 		{ID: rid("cache.purge"), Method: plugin.MethodPost, Path: "/zones/{zone}/purge_cache", Permission: "cloudflare.cache.purge", Risk: plugin.RiskDestructive, AuditEvent: rid("cache.purge"), Input: cachePurgeSchema(), Handle: cachePurge},
+		{ID: rid("cache.purge_all"), Method: plugin.MethodPost, Path: "/zones/{zone}/purge_cache/everything", Permission: "cloudflare.cache.purge", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: rid("cache.purge_all"), Handle: cachePurgeAll},
 		{ID: rid("rulesets.list"), Method: plugin.MethodGet, Path: "/rulesets", Permission: "cloudflare.rulesets.read", Risk: plugin.RiskSafe, AuditEvent: rid("rulesets.list"), Handle: rulesetsList},
 		{ID: rid("ruleset.read"), Method: plugin.MethodGet, Path: "/zones/{zone}/rulesets/{ruleset}", Permission: "cloudflare.rulesets.read", Risk: plugin.RiskSafe, AuditEvent: rid("ruleset.read"), Handle: rulesetRead},
 		{ID: rid("waf.list"), Method: plugin.MethodGet, Path: "/waf/rulesets", Permission: "cloudflare.rulesets.read", Risk: plugin.RiskSafe, AuditEvent: rid("waf.list"), Handle: wafList},
@@ -226,19 +227,16 @@ func cachePurge(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	var in struct {
-		Everything bool     `json:"everything"`
-		Files      []string `json:"files"`
-		Tags       []string `json:"tags"`
-		Hosts      []string `json:"hosts"`
-		Prefixes   []string `json:"prefixes"`
+		Files    []string `json:"files"`
+		Tags     []string `json:"tags"`
+		Hosts    []string `json:"hosts"`
+		Prefixes []string `json:"prefixes"`
 	}
 	if err := rc.Bind(&in); err != nil {
 		return nil, err
 	}
 	body := row{}
 	switch {
-	case in.Everything:
-		body["purge_everything"] = true
 	case len(in.Files) > 0:
 		body["files"] = in.Files
 	case len(in.Tags) > 0:
@@ -248,8 +246,19 @@ func cachePurge(rc *plugin.RequestContext) (any, error) {
 	case len(in.Prefixes) > 0:
 		body["prefixes"] = in.Prefixes
 	default:
-		return nil, fmt.Errorf("%w: choose everything, files, tags, hosts, or prefixes", plugin.ErrInvalidInput)
+		return nil, fmt.Errorf("%w: choose files, tags, hosts, or prefixes; purging everything has its own action", plugin.ErrInvalidInput)
 	}
+	return purgeCache(rc, body)
+}
+
+func cachePurgeAll(rc *plugin.RequestContext) (any, error) {
+	if err := ensureWritable(rc); err != nil {
+		return nil, err
+	}
+	return purgeCache(rc, row{"purge_everything": true})
+}
+
+func purgeCache(rc *plugin.RequestContext, body row) (any, error) {
 	var env cfEnvelope[row]
 	if err := cfDo(rc, http.MethodPost, "/zones/"+url.PathEscape(requiredParam(rc, "zone"))+"/purge_cache", body, &env); err != nil {
 		return nil, err
@@ -938,7 +947,6 @@ func dnsRecordSchema(update bool) *plugin.Schema {
 
 func cachePurgeSchema() *plugin.Schema {
 	return &plugin.Schema{Groups: []plugin.Group{{Name: "Purge", Fields: []plugin.Field{
-		{Key: "everything", Label: "Purge everything", Type: plugin.FieldToggle, Default: false},
 		{Key: "files", Label: "Files", Type: plugin.FieldArray, ItemLabel: "URL", AddLabel: "Add URL", Item: &plugin.Field{Key: "url", Label: "URL", Type: plugin.FieldURL}},
 		{Key: "tags", Label: "Cache tags", Type: plugin.FieldArray, ItemLabel: "Tag", AddLabel: "Add tag", Item: &plugin.Field{Key: "tag", Label: "Tag", Type: plugin.FieldText}},
 		{Key: "hosts", Label: "Hosts", Type: plugin.FieldArray, ItemLabel: "Host", AddLabel: "Add host", Item: &plugin.Field{Key: "host", Label: "Host", Type: plugin.FieldText}},

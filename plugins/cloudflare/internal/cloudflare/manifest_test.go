@@ -124,3 +124,24 @@ func routeMap(routes []plugin.Route) map[string]plugin.Route {
 	}
 	return out
 }
+
+func TestPurgeEverythingIsACriticalRouteOfItsOwn(t *testing.T) {
+	routes := routeMap(routes())
+	if !routes[rid("cache.purge_all")].Critical || routes[rid("cache.purge")].Critical {
+		t.Fatal("only purging the whole zone cache is critical")
+	}
+	for _, f := range cachePurgeSchema().Groups[0].Fields {
+		if f.Key == "everything" {
+			t.Fatal("selective purge must not offer purging everything")
+		}
+	}
+	if routes[rid("zone.pause")].Risk != plugin.RiskPrivileged {
+		t.Fatal("pausing a zone drops its protection and must be privileged")
+	}
+	for _, a := range actions() {
+		risk := routes[a.RouteID].Risk
+		if (risk == plugin.RiskDestructive || risk == plugin.RiskPrivileged) && a.Target == "" {
+			t.Errorf("dangerous action %s must name its target", a.ID)
+		}
+	}
+}
