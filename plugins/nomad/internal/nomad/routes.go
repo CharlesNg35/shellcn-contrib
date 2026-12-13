@@ -53,7 +53,7 @@ func routes() []plugin.Route {
 		{ID: "nomad.job.evaluate", Method: plugin.MethodPost, Path: "/jobs/{job}/evaluate", Permission: "nomad.jobs.write", Risk: plugin.RiskWrite, AuditEvent: "nomad.job.evaluate", Handle: evaluateJob},
 		{ID: "nomad.job.periodic", Method: plugin.MethodPost, Path: "/jobs/{job}/periodic", Permission: "nomad.jobs.write", Risk: plugin.RiskWrite, AuditEvent: "nomad.job.periodic", Handle: forcePeriodicJob},
 		{ID: "nomad.job.stop", Method: plugin.MethodDelete, Path: "/jobs/{job}", Permission: "nomad.jobs.delete", Risk: plugin.RiskDestructive, AuditEvent: "nomad.job.stop", Handle: stopJob},
-		{ID: "nomad.job.purge", Method: plugin.MethodDelete, Path: "/jobs/{job}/purge", Permission: "nomad.jobs.delete", Risk: plugin.RiskDestructive, AuditEvent: "nomad.job.purge", Handle: purgeJob},
+		{ID: "nomad.job.purge", Method: plugin.MethodDelete, Path: "/jobs/{job}/purge", Permission: "nomad.jobs.delete", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: "nomad.job.purge", Handle: purgeJob},
 
 		{ID: "nomad.allocs.list", Method: plugin.MethodGet, Path: "/allocations", Permission: "nomad.allocations.read", Risk: plugin.RiskSafe, AuditEvent: "nomad.allocs.list", Handle: listAllocations},
 		{ID: "nomad.alloc.overview", Method: plugin.MethodGet, Path: "/allocations/{alloc}", Permission: "nomad.allocations.read", Risk: plugin.RiskSafe, AuditEvent: "nomad.alloc.overview", Handle: allocOverview},

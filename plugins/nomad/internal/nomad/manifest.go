@@ -300,6 +300,8 @@ func datacenterColumns() []plugin.Column {
 	}
 }
 
+const jobTarget = "job ${resource.namespace}/${resource.name}"
+
 func actions() []plugin.Action {
 	jobParams := map[string]string{"ns": "${resource.namespace}", "job": "${resource.name}"}
 	allocParams := map[string]string{"ns": "${resource.namespace}", "alloc": "${resource.uid}"}
@@ -338,23 +340,23 @@ func actions() []plugin.Action {
 		},
 		{
 			ID: "nomad.job.stop", Label: "Stop", Icon: icon("square"), RouteID: "nomad.job.stop", Params: jobParams,
-			Confirm: true, ConfirmText: "Stop this job? Every allocation is shut down.", Bulk: true,
+			Target: jobTarget, Confirm: true, ConfirmText: "Stop this job? Every allocation is shut down.", Bulk: true,
 		},
 		{
 			ID: "nomad.job.purge", Label: "Purge", Icon: icon("trash-2"), RouteID: "nomad.job.purge", Params: jobParams,
-			Confirm: true, ConfirmText: "Purge this job? It is removed from state and cannot be inspected afterwards.", Bulk: true,
+			Target: jobTarget, Confirm: true, ConfirmText: "Purge this job? It is removed from state and cannot be inspected afterwards.", Bulk: true,
 		},
 
 		{ID: "nomad.alloc.restart", Label: "Restart", Icon: icon("rotate-ccw"), RouteID: "nomad.alloc.restart", Params: allocParams},
 		{ID: "nomad.alloc.signal", Label: "Send signal", Icon: icon("zap"), RouteID: "nomad.alloc.signal", Params: allocParams},
 		{
 			ID: "nomad.alloc.stop", Label: "Stop", Icon: icon("square"), RouteID: "nomad.alloc.stop", Params: allocParams,
-			Confirm: true, ConfirmText: "Stop this allocation? It is rescheduled according to the job policy.", Bulk: true,
+			Target: "allocation ${resource.name}", Confirm: true, ConfirmText: "Stop this allocation? It is rescheduled according to the job policy.", Bulk: true,
 		},
 
 		{
 			ID: "nomad.node.drain", Label: "Drain", Icon: icon("download"), RouteID: "nomad.node.drain", Params: nodeParams,
-			Confirm: true, ConfirmText: "Drain this client? Every allocation migrates off it.",
+			Target: "client ${resource.name}", Confirm: true, ConfirmText: "Drain this client? Every allocation migrates off it.",
 			VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "drain", Op: plugin.OpNeq, Value: true}}},
 		},
 		{
@@ -368,7 +370,7 @@ func actions() []plugin.Action {
 		{ID: "nomad.deployment.unblock", Label: "Unblock", Icon: icon("unlock"), RouteID: "nomad.deployment.unblock", Params: deploymentParams},
 		{
 			ID: "nomad.deployment.fail", Label: "Fail rollout", Icon: icon("octagon-x"), RouteID: "nomad.deployment.fail", Params: deploymentParams,
-			Confirm: true, ConfirmText: "Fail this rollout? Nomad reverts to the previous stable version when auto-revert is on.",
+			Target: "deployment ${resource.name}", Confirm: true, ConfirmText: "Fail this rollout? Nomad reverts to the previous stable version when auto-revert is on.",
 		},
 	}
 }
@@ -728,7 +730,7 @@ func resources() []plugin.ResourceType {
 						}},
 					{Key: "alloc-logs", Label: "Logs", Icon: icon("scroll-text"), Type: plugin.PanelLogStream,
 						Source: &plugin.DataSource{RouteID: "nomad.alloc.logs", Method: plugin.MethodWS, Params: allocParams},
-						Config: plugin.LogStreamConfig{Controls: []plugin.StreamControl{
+						Config: plugin.LogStreamConfig{Tail: true, Controls: []plugin.StreamControl{
 							{Param: "task", Label: "Task", OptionsSource: &plugin.DataSource{RouteID: "nomad.alloc.tasks", Params: allocParams}},
 							{Param: "type", Label: "Stream", OptionsSource: &plugin.DataSource{RouteID: "nomad.log.types"}},
 						}}},
@@ -756,7 +758,7 @@ func resources() []plugin.ResourceType {
 									UsedType: plugin.ColumnBytes, TotalType: plugin.ColumnBytes, WarnAt: 80, CriticalAt: 95,
 								}},
 							},
-							Series:  []plugin.MetricSeries{{Key: "cpuPercent", Label: "CPU", Unit: "%"}, {Key: "memoryPercent", Label: "Memory", Unit: "%"}},
+							Series:  usageSeries(),
 							History: 60,
 						},
 						VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "clientStatus", Op: plugin.OpEq, Value: "running"}}}},
@@ -797,7 +799,7 @@ func resources() []plugin.ResourceType {
 									UsedType: plugin.ColumnBytes, TotalType: plugin.ColumnBytes, WarnAt: 80, CriticalAt: 95,
 								}},
 							},
-							Series:  []plugin.MetricSeries{{Key: "cpuPercent", Label: "CPU", Unit: "%"}, {Key: "memoryPercent", Label: "Memory", Unit: "%"}},
+							Series:  usageSeries(),
 							History: 60,
 						}},
 					{Key: "node-volumes", Label: "Host volumes", Icon: icon("folder-tree"), Type: plugin.PanelTable,
@@ -858,5 +860,12 @@ func resources() []plugin.ResourceType {
 				},
 			},
 		},
+	}
+}
+
+func usageSeries() []plugin.MetricSeries {
+	return []plugin.MetricSeries{
+		{Key: "cpuPercent", Label: "CPU", Unit: "%", WarnAt: 75, CriticalAt: 90},
+		{Key: "memoryPercent", Label: "Memory", Unit: "%", WarnAt: 80, CriticalAt: 95},
 	}
 }

@@ -163,24 +163,34 @@ func (s *Session) openLogs(ctx context.Context, params map[string]string) (plugi
 	if logType != api.FSLogNameStderr {
 		logType = api.FSLogNameStdout
 	}
-	tail := s.opts.LogLines
-	if n, err := strconv.Atoi(strings.TrimSpace(params["tail"])); err == nil && n > 0 {
-		tail = min(n, 10000)
-	}
+	origin, offset := logWindow(params["tail"], s.opts.LogLines)
 	query := url.Values{
 		"task":   {task},
 		"type":   {logType},
 		"follow": {"true"},
-		"origin": {api.OriginEnd},
-		// The endpoint offsets in bytes from the end of the file, so the tail size
-		// is scaled into a byte window rather than a line count.
-		"offset": {strconv.Itoa(tail * 256)},
+		"origin": {origin},
+		"offset": {strconv.Itoa(offset)},
 	}
 	body, err := s.rawStream(ctx, s.endpoint("/v1/client/fs/logs/"+url.PathEscape(alloc), namespaceOrDefault(params["ns"], s.opts.Namespace), query))
 	if err != nil {
 		return nil, err
 	}
 	return &logChannel{body: body, dec: json.NewDecoder(body)}, nil
+}
+
+// logWindow turns the viewer's tail ("all" or a line count) into where the
+// log endpoint starts. The endpoint offsets in bytes from the end of the file,
+// so a line count is scaled into a byte window.
+func logWindow(tail string, defaultLines int) (origin string, offset int) {
+	tail = strings.TrimSpace(tail)
+	if tail == "all" {
+		return api.OriginStart, 0
+	}
+	lines := defaultLines
+	if n, err := strconv.Atoi(tail); err == nil && n > 0 {
+		lines = min(n, 10000)
+	}
+	return api.OriginEnd, lines * 256
 }
 
 func (s *Session) openExec(ctx context.Context, params map[string]string) (plugin.Channel, error) {

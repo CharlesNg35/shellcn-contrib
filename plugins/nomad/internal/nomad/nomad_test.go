@@ -512,6 +512,57 @@ func TestNomadRouteMetadata(t *testing.T) {
 			t.Fatalf("route %q should be safe", id)
 		}
 	}
+	for _, route := range byID {
+		if route.Critical != (route.ID == "nomad.job.purge") {
+			t.Fatalf("only purging a job is critical, %q critical=%v", route.ID, route.Critical)
+		}
+	}
+}
+
+func TestDestructiveActionsNameTheirTarget(t *testing.T) {
+	want := map[string]string{
+		"nomad.job.stop":        jobTarget,
+		"nomad.job.purge":       jobTarget,
+		"nomad.alloc.stop":      "allocation ${resource.name}",
+		"nomad.node.drain":      "client ${resource.name}",
+		"nomad.deployment.fail": "deployment ${resource.name}",
+	}
+	for _, a := range actions() {
+		if target, ok := want[a.ID]; ok && a.Target != target {
+			t.Fatalf("%s target = %q, want %q", a.ID, a.Target, target)
+		}
+	}
+}
+
+func TestLogWindowHonoursTail(t *testing.T) {
+	cases := []struct {
+		tail   string
+		origin string
+		offset int
+	}{
+		{"", api.OriginEnd, 100 * 256},
+		{"50", api.OriginEnd, 50 * 256},
+		{"999999", api.OriginEnd, 10000 * 256},
+		{"all", api.OriginStart, 0},
+		{"junk", api.OriginEnd, 100 * 256},
+	}
+	for _, c := range cases {
+		origin, offset := logWindow(c.tail, 100)
+		if origin != c.origin || offset != c.offset {
+			t.Fatalf("logWindow(%q) = %s/%d, want %s/%d", c.tail, origin, offset, c.origin, c.offset)
+		}
+	}
+}
+
+func TestMetricsFramesKeepCapacityWithoutUsage(t *testing.T) {
+	alloc := allocMetricsFrame(nil, 500, 256, 2)
+	if alloc["cpuTotal"] != int64(500) || alloc["memoryTotal"] != int64(256<<20) || alloc["tasks"] != 2 {
+		t.Fatalf("alloc frame: %#v", alloc)
+	}
+	node := nodeMetricsFrame(&api.HostStats{Uptime: 9, Memory: &api.HostMemoryStats{Total: 1000, Used: 250}}, 1000, 2048, 4096)
+	if node["uptime"] != uint64(9) || node["memoryPercent"] != float64(25) || node["diskTotal"] != int64(4096<<20) {
+		t.Fatalf("node frame: %#v", node)
+	}
 }
 
 func TestNomadRoutesCoverEveryHandler(t *testing.T) {
