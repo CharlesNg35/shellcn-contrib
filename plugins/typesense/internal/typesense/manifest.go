@@ -1,6 +1,9 @@
 package typesense
 
-import "github.com/charlesng35/shellcn/sdk/plugin"
+import (
+	"github.com/charlesng35/shellcn-contrib/shared/searchui"
+	"github.com/charlesng35/shellcn/sdk/plugin"
+)
 
 func icon(name string) plugin.Icon { return plugin.Icon{Type: plugin.IconLucide, Value: name} }
 
@@ -39,42 +42,9 @@ func resources() []plugin.ResourceType {
 				{Key: "export", Label: "Export", Icon: icon("download"), Type: plugin.PanelDocument, Source: &plugin.DataSource{RouteID: rid("documents.export"), Params: collectionParams()}},
 			}},
 		},
-		{
-			Kind: "document", Title: "Documents", List: plugin.DataSource{RouteID: rid("documents.list")},
-			Columns: documentColumns(),
-			Actions: plugin.ResourceActions{
-				Row:    []string{rid("document.delete")},
-				Detail: []string{rid("document.delete")},
-			},
-			Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.namespace}/${resource.name}"}, DefaultTab: "editor", Tabs: []plugin.Panel{
-				{Key: "document", Label: "Document", Icon: icon("file-json"), Type: plugin.PanelDocument, Source: &plugin.DataSource{RouteID: rid("document.read"), Params: documentParams()}},
-				{Key: "editor", Label: "Editor", Icon: icon("code"), Type: plugin.PanelCodeEditor, Source: &plugin.DataSource{RouteID: rid("document.read"), Params: documentParams()}, Config: plugin.CodeEditorConfig{Language: "json", SaveRouteID: rid("document.update"), SaveMethod: plugin.MethodPatch, SaveParams: documentParams(), RefreshField: "content"}},
-			}},
-		},
-		{
-			Kind: "alias", Title: "Aliases", List: plugin.DataSource{RouteID: rid("aliases.list")},
-			Columns: aliasColumns(),
-			Actions: plugin.ResourceActions{
-				Toolbar: []string{rid("alias.upsert")},
-				Row:     []string{rid("alias.delete")},
-				Detail:  []string{rid("alias.delete")},
-			},
-			Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}"}, Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Overview", Icon: icon("tag"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid("alias.read"), Params: aliasParams()}, Config: objectDetailConfig()},
-			}},
-		},
-		{
-			Kind: "key", Title: "API keys", List: plugin.DataSource{RouteID: rid("keys.list")},
-			Columns: keyColumns(),
-			Actions: plugin.ResourceActions{
-				Toolbar: []string{rid("key.create")},
-				Row:     []string{rid("key.delete")},
-				Detail:  []string{rid("key.delete")},
-			},
-			Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}"}, Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Overview", Icon: icon("key-round"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid("key.read"), Params: keyParams()}, Config: objectDetailConfig()},
-			}},
-		},
+		searchui.Documents(searchui.DocumentResource{RouteID: rid, Columns: documentColumns(), Params: documentParams, SaveMethod: plugin.MethodPatch, RefreshField: "content"}),
+		managedResource("alias", "Aliases", "aliases", "alias.upsert", "tag", aliasColumns(), aliasParams()),
+		managedResource("key", "API keys", "keys", "key.create", "key-round", keyColumns(), keyParams()),
 	}
 }
 
@@ -164,5 +134,22 @@ func keyColumns() []plugin.Column {
 		{Key: "actions", Label: "Actions", Type: plugin.ColumnJSON},
 		{Key: "collections", Label: "Collections", Type: plugin.ColumnJSON},
 		{Key: "expires_at", Label: "Expires", Type: plugin.ColumnNumber, Sortable: true},
+	}
+}
+
+// managedResource is a resource created from the toolbar and deleted per row,
+// with a single overview tab.
+func managedResource(kind, title, plural, create, iconName string, columns []plugin.Column, params map[string]string) plugin.ResourceType {
+	return plugin.ResourceType{
+		Kind: kind, Title: title, List: plugin.DataSource{RouteID: rid(plural + ".list")},
+		Columns: columns,
+		Actions: plugin.ResourceActions{
+			Toolbar: []string{rid(create)},
+			Row:     []string{rid(kind + ".delete")},
+			Detail:  []string{rid(kind + ".delete")},
+		},
+		Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}"}, Tabs: []plugin.Panel{
+			{Key: "overview", Label: "Overview", Icon: icon(iconName), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid(kind + ".read"), Params: params}, Config: objectDetailConfig()},
+		}},
 	}
 }

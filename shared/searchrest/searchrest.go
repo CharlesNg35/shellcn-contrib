@@ -24,10 +24,12 @@ type Auth struct {
 }
 
 type Client struct {
-	http     *http.Client
-	endpoint string
-	auth     Auth
-	headers  map[string]string
+	http        *http.Client
+	endpoint    string
+	auth        Auth
+	headers     map[string]string
+	errors      func(status int, body []byte) error
+	maxResponse int64
 }
 
 type Options struct {
@@ -37,6 +39,10 @@ type Options struct {
 	Timeout   time.Duration
 	Dialer    func(context.Context, string, string) (net.Conn, error)
 	Headers   map[string]string
+	// Errors maps an error response; HTTPError by default.
+	Errors func(status int, body []byte) error
+	// MaxResponse caps a response body; 32 MiB by default.
+	MaxResponse int64
 }
 
 func New(options Options) *Client {
@@ -44,12 +50,21 @@ func New(options Options) *Client {
 	if options.Dialer != nil {
 		transport.DialContext = options.Dialer
 	}
-	return &Client{
-		http:     &http.Client{Transport: transport, Timeout: options.Timeout},
-		endpoint: strings.TrimRight(options.Endpoint, "/"),
-		auth:     options.Auth,
-		headers:  options.Headers,
+	c := &Client{
+		http:        &http.Client{Transport: transport, Timeout: options.Timeout},
+		endpoint:    strings.TrimRight(options.Endpoint, "/"),
+		auth:        options.Auth,
+		headers:     options.Headers,
+		errors:      options.Errors,
+		maxResponse: options.MaxResponse,
 	}
+	if c.errors == nil {
+		c.errors = HTTPError
+	}
+	if c.maxResponse <= 0 {
+		c.maxResponse = 32 << 20
+	}
+	return c
 }
 
 func (c *Client) Close() {
@@ -62,7 +77,7 @@ func (c *Client) Do(ctx context.Context, method, path string, query url.Values, 
 	if body != nil {
 		data, err = json.Marshal(body)
 		if err != nil {
-			return err
+			return fmt.Errorf("%w: request body is not JSON-encodable: %v", plugin.ErrInvalidInput, err)
 		}
 	}
 	resp, err := c.Raw(ctx, method, path, query, "application/json", data)
@@ -72,7 +87,10 @@ func (c *Client) Do(ctx context.Context, method, path string, query url.Values, 
 	if out == nil || len(resp) == 0 {
 		return nil
 	}
-	return json.Unmarshal(resp, out)
+	if err := json.Unmarshal(resp, out); err != nil {
+		return fmt.Errorf("%w: malformed response: %v", plugin.ErrUnavailable, err)
+	}
+	return nil
 }
 
 func (c *Client) Raw(ctx context.Context, method, path string, query url.Values, contentType string, body []byte) ([]byte, error) {
@@ -86,7 +104,7 @@ func (c *Client) Raw(ctx context.Context, method, path string, query url.Values,
 	}
 	req, err := http.NewRequestWithContext(ctx, method, endpoint, reader)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %v", plugin.ErrInvalidInput, err)
 	}
 	req.Header.Set("Accept", "application/json")
 	if len(body) > 0 && contentType != "" {
@@ -105,12 +123,12 @@ func (c *Client) Raw(ctx context.Context, method, path string, query url.Values,
 		return nil, fmt.Errorf("%w: %v", plugin.ErrUnavailable, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
-	data, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
+	data, err := io.ReadAll(io.LimitReader(resp.Body, c.maxResponse))
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %v", plugin.ErrUnavailable, err)
 	}
 	if resp.StatusCode >= 400 {
-		return nil, HTTPError(resp.StatusCode, data)
+		return nil, c.errors(resp.StatusCode, data)
 	}
 	return data, nil
 }

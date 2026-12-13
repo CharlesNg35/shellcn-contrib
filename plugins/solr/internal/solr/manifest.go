@@ -1,6 +1,9 @@
 package solr
 
-import "github.com/charlesng35/shellcn/sdk/plugin"
+import (
+	"github.com/charlesng35/shellcn-contrib/shared/searchui"
+	"github.com/charlesng35/shellcn/sdk/plugin"
+)
 
 func icon(name string) plugin.Icon { return plugin.Icon{Type: plugin.IconLucide, Value: name} }
 
@@ -43,18 +46,7 @@ func resources() []plugin.ResourceType {
 				{Key: "ping", Label: "Ping", Icon: icon("activity"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid("core.ping"), Params: coreParams()}, Config: objectDetailConfig()},
 			}},
 		},
-		{
-			Kind: "document", Title: "Documents", List: plugin.DataSource{RouteID: rid("documents.list")},
-			Columns: documentColumns(),
-			Actions: plugin.ResourceActions{
-				Row:    []string{rid("document.delete")},
-				Detail: []string{rid("document.delete")},
-			},
-			Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.namespace}/${resource.name}"}, DefaultTab: "editor", Tabs: []plugin.Panel{
-				{Key: "document", Label: "Document", Icon: icon("file-json"), Type: plugin.PanelDocument, Source: &plugin.DataSource{RouteID: rid("document.read"), Params: documentParams()}},
-				{Key: "editor", Label: "Editor", Icon: icon("code"), Type: plugin.PanelCodeEditor, Source: &plugin.DataSource{RouteID: rid("document.read"), Params: documentParams()}, Config: plugin.CodeEditorConfig{Language: "json", SaveRouteID: rid("document.update"), SaveMethod: plugin.MethodPatch, SaveParams: documentParams(), RefreshField: "content"}},
-			}},
-		},
+		searchui.Documents(searchui.DocumentResource{RouteID: rid, Columns: documentColumns(), Params: documentParams, SaveMethod: plugin.MethodPatch, RefreshField: "content"}),
 		{
 			Kind: "field", Title: "Fields", List: plugin.DataSource{RouteID: rid("schema.fields")},
 			Columns: fieldColumns(),

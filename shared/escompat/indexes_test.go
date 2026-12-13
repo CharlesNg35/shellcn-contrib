@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/charlesng35/shellcn-contrib/shared/restconn"
+	"github.com/charlesng35/shellcn-contrib/shared/searchrest"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -48,8 +50,8 @@ func newCatSession(t *testing.T, indexes int) (*Session, *catServer) {
 	srv := httptest.NewServer(fake)
 	t.Cleanup(srv.Close)
 	return &Session{
-		client: &Client{http: srv.Client(), endpoint: srv.URL},
-		opts:   Options{Timeout: 5 * time.Second, PageLimit: defaultPageLimit},
+		client: searchrest.New(searchrest.Options{Endpoint: srv.URL}),
+		opts:   Options{Base: restconn.Base{Timeout: 5 * time.Second, PageLimit: defaultPageLimit}},
 	}, fake
 }
 

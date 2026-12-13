@@ -1,3 +1,4 @@
+// Command shellcn-plugin-meilisearch runs the Meilisearch plugin.
 package main
 
 import (

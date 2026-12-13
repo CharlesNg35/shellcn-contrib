@@ -3,9 +3,7 @@ package solr
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"sort"
@@ -14,10 +12,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/auditresult"
 	"github.com/charlesng35/shellcn-contrib/shared/jsontext"
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
+	"github.com/charlesng35/shellcn-contrib/shared/restroute"
+	"github.com/charlesng35/shellcn-contrib/shared/searchrest"
+	"github.com/charlesng35/shellcn-contrib/shared/searchstream"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn-contrib/shared/treenode"
 	"github.com/charlesng35/shellcn/sdk/plugin"
@@ -37,20 +37,20 @@ func Routes() []plugin.Route {
 		{ID: rid("core.delete"), Method: plugin.MethodDelete, Path: "/cores/{core}", Permission: "solr.cores.delete", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: rid("core.delete"), Handle: deleteCore},
 		{ID: rid("core.commit"), Method: plugin.MethodPost, Path: "/cores/{core}/commit", Permission: "solr.documents.write", Risk: plugin.RiskWrite, AuditEvent: rid("core.commit"), Handle: commitCore},
 		{ID: rid("core.optimize"), Method: plugin.MethodPost, Path: "/cores/{core}/optimize", Permission: "solr.documents.write", Risk: plugin.RiskWrite, AuditEvent: rid("core.optimize"), Handle: optimizeCore},
-		{ID: rid("core.ping"), Method: plugin.MethodGet, Path: "/cores/{core}/ping", Permission: "solr.cores.read", Risk: plugin.RiskSafe, AuditEvent: rid("core.ping"), Handle: pingCore},
+		{ID: rid("core.ping"), Method: plugin.MethodGet, Path: "/cores/{core}/ping", Permission: "solr.cores.read", Risk: plugin.RiskSafe, AuditEvent: rid("core.ping"), Handle: coreGet(restroute.Fixed("/admin/ping"))},
 		{ID: rid("documents.list"), Method: plugin.MethodGet, Path: "/cores/{core}/documents", Permission: "solr.documents.read", Risk: plugin.RiskSafe, AuditEvent: rid("documents.list"), Handle: listDocuments},
 		{ID: rid("document.read"), Method: plugin.MethodGet, Path: "/cores/{core}/documents/{id}", Permission: "solr.documents.read", Risk: plugin.RiskSafe, AuditEvent: rid("document.read"), Handle: readDocument},
 		{ID: rid("document.upsert"), Method: plugin.MethodPost, Path: "/cores/{core}/documents", Permission: "solr.documents.write", Risk: plugin.RiskWrite, AuditEvent: rid("document.upsert"), Input: documentUpsertSchema(), Handle: upsertDocument},
 		{ID: rid("document.update"), Method: plugin.MethodPatch, Path: "/cores/{core}/documents/{id}", Permission: "solr.documents.write", Risk: plugin.RiskWrite, AuditEvent: rid("document.update"), Handle: updateDocument},
 		{ID: rid("document.delete"), Method: plugin.MethodDelete, Path: "/cores/{core}/documents/{id}", Permission: "solr.documents.delete", Risk: plugin.RiskDestructive, AuditEvent: rid("document.delete"), Handle: deleteDocument},
 		{ID: rid("documents.delete_query"), Method: plugin.MethodPost, Path: "/cores/{core}/documents/delete", Permission: "solr.documents.delete", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: rid("documents.delete_query"), Input: deleteQuerySchema(), Handle: deleteByQuery},
-		{ID: rid("schema.read"), Method: plugin.MethodGet, Path: "/cores/{core}/schema", Permission: "solr.schema.read", Risk: plugin.RiskSafe, AuditEvent: rid("schema.read"), Handle: readSchema},
+		{ID: rid("schema.read"), Method: plugin.MethodGet, Path: "/cores/{core}/schema", Permission: "solr.schema.read", Risk: plugin.RiskSafe, AuditEvent: rid("schema.read"), Handle: coreGet(restroute.Fixed("/schema"))},
 		{ID: rid("schema.fields"), Method: plugin.MethodGet, Path: "/cores/{core}/schema/fields", Permission: "solr.schema.read", Risk: plugin.RiskSafe, AuditEvent: rid("schema.fields"), Handle: listFields},
-		{ID: rid("schema.field.read"), Method: plugin.MethodGet, Path: "/cores/{core}/schema/fields/{field}", Permission: "solr.schema.read", Risk: plugin.RiskSafe, AuditEvent: rid("schema.field.read"), Handle: readField},
-		{ID: rid("schema.field.add"), Method: plugin.MethodPost, Path: "/cores/{core}/schema/fields", Permission: "solr.schema.write", Risk: plugin.RiskWrite, AuditEvent: rid("schema.field.add"), Input: fieldAddSchema(), Handle: addField},
-		{ID: rid("schema.field.replace"), Method: plugin.MethodPut, Path: "/cores/{core}/schema/fields/{field}", Permission: "solr.schema.write", Risk: plugin.RiskWrite, AuditEvent: rid("schema.field.replace"), Input: fieldReplaceSchema(), Handle: replaceField},
+		{ID: rid("schema.field.read"), Method: plugin.MethodGet, Path: "/cores/{core}/schema/fields/{field}", Permission: "solr.schema.read", Risk: plugin.RiskSafe, AuditEvent: rid("schema.field.read"), Handle: coreGet(restroute.Under("/schema/fields/", "field"))},
+		{ID: rid("schema.field.add"), Method: plugin.MethodPost, Path: "/cores/{core}/schema/fields", Permission: "solr.schema.write", Risk: plugin.RiskWrite, AuditEvent: rid("schema.field.add"), Input: fieldAddSchema(), Handle: fieldCommand("add-field", false)},
+		{ID: rid("schema.field.replace"), Method: plugin.MethodPut, Path: "/cores/{core}/schema/fields/{field}", Permission: "solr.schema.write", Risk: plugin.RiskWrite, AuditEvent: rid("schema.field.replace"), Input: fieldReplaceSchema(), Handle: fieldCommand("replace-field", true)},
 		{ID: rid("schema.field.delete"), Method: plugin.MethodDelete, Path: "/cores/{core}/schema/fields/{field}", Permission: "solr.schema.delete", Risk: plugin.RiskDestructive, AuditEvent: rid("schema.field.delete"), Handle: deleteField},
-		{ID: rid("config.read"), Method: plugin.MethodGet, Path: "/cores/{core}/config", Permission: "solr.config.read", Risk: plugin.RiskSafe, AuditEvent: rid("config.read"), Handle: readConfig},
+		{ID: rid("config.read"), Method: plugin.MethodGet, Path: "/cores/{core}/config", Permission: "solr.config.read", Risk: plugin.RiskSafe, AuditEvent: rid("config.read"), Handle: coreGet(restroute.Fixed("/config"))},
 		{ID: rid("search.query"), Method: plugin.MethodWS, Path: "/cores/{core}/search", Permission: "solr.search.execute", Risk: plugin.RiskSafe, AuditEvent: rid("search.query"), Stream: searchStream},
 		{ID: rid("completion"), Method: plugin.MethodGet, Path: "/completion", Permission: "solr.read", Risk: plugin.RiskSafe, AuditEvent: rid("completion"), Handle: completionRoute},
 	}
@@ -106,8 +106,10 @@ func overview(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	out := row{}
-	_ = s.client.Do(rc.Ctx, http.MethodGet, "/admin/info/system", url.Values{"wt": []string{"json"}}, nil, ptrMap(out, "system"))
-	_ = s.client.Do(rc.Ctx, http.MethodGet, "/admin/cores", url.Values{"action": []string{"STATUS"}, "wt": []string{"json"}}, nil, ptrMap(out, "cores"))
+	s.client.Gather(rc.Ctx, out,
+		searchrest.Part{Key: "system", Path: "/admin/info/system", Query: url.Values{"wt": []string{"json"}}},
+		searchrest.Part{Key: "cores", Path: "/admin/cores", Query: url.Values{"action": []string{"STATUS"}, "wt": []string{"json"}}},
+	)
 	return out, nil
 }
 
@@ -223,11 +225,8 @@ func coreOverview(rc *plugin.RequestContext) (any, error) {
 }
 
 func createCore(rc *plugin.RequestContext) (any, error) {
-	s, err := session(rc)
+	s, err := restroute.Writable(rc, session)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	var req struct {
@@ -270,11 +269,8 @@ func deleteCore(rc *plugin.RequestContext) (any, error) {
 }
 
 func coreAdminWrite(rc *plugin.RequestContext, action string, extra url.Values) (any, error) {
-	s, err := session(rc)
+	s, err := restroute.Writable(rc, session)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	if s.isSolrCloud() {
@@ -307,11 +303,8 @@ func optimizeCore(rc *plugin.RequestContext) (any, error) {
 }
 
 func updateCommand(rc *plugin.RequestContext, q url.Values) (any, error) {
-	s, err := session(rc)
+	s, err := restroute.Writable(rc, session)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	var out row
@@ -319,23 +312,26 @@ func updateCommand(rc *plugin.RequestContext, q url.Values) (any, error) {
 	return out, err
 }
 
-func pingCore(rc *plugin.RequestContext) (any, error) {
-	s, err := session(rc)
-	if err != nil {
-		return nil, err
+// coreGet reads a JSON document below the request's core.
+func coreGet(suffix restroute.Path) restroute.Handler {
+	return func(rc *plugin.RequestContext) (any, error) {
+		s, err := session(rc)
+		if err != nil {
+			return nil, err
+		}
+		var out row
+		err = s.client.Do(rc.Ctx, http.MethodGet, corePath(reqparam.Value(rc, "core"), suffix(rc)), url.Values{"wt": []string{"json"}}, nil, &out)
+		return out, err
 	}
-	var out row
-	err = s.client.Do(rc.Ctx, http.MethodGet, corePath(reqparam.Value(rc, "core"), "/admin/ping"), url.Values{"wt": []string{"json"}}, nil, &out)
-	return out, err
 }
 
 func listDocuments(rc *plugin.RequestContext) (any, error) {
-	s, req, err := paged(rc)
+	s, req, err := restroute.Paged(rc, session)
 	if err != nil {
 		return nil, err
 	}
 	start := startCursor(req.Cursor)
-	limit := limitFor(s, req.Limit)
+	limit := min(req.Limit, s.opts.PageLimit)
 	q := url.Values{
 		"q":     []string{"*:*"},
 		"start": []string{strconv.Itoa(start)},
@@ -373,11 +369,8 @@ func readDocument(rc *plugin.RequestContext) (any, error) {
 }
 
 func upsertDocument(rc *plugin.RequestContext) (any, error) {
-	s, err := session(rc)
+	s, err := restroute.Writable(rc, session)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	var req struct {
@@ -397,11 +390,8 @@ func upsertDocument(rc *plugin.RequestContext) (any, error) {
 }
 
 func updateDocument(rc *plugin.RequestContext) (any, error) {
-	s, err := session(rc)
+	s, err := restroute.Writable(rc, session)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	var req struct {
@@ -432,11 +422,8 @@ func updateDocument(rc *plugin.RequestContext) (any, error) {
 }
 
 func deleteDocument(rc *plugin.RequestContext) (any, error) {
-	s, err := session(rc)
+	s, err := restroute.Writable(rc, session)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	body := row{"delete": row{"id": reqparam.Value(rc, "id")}}
@@ -446,11 +433,8 @@ func deleteDocument(rc *plugin.RequestContext) (any, error) {
 }
 
 func deleteByQuery(rc *plugin.RequestContext) (any, error) {
-	s, err := session(rc)
+	s, err := restroute.Writable(rc, session)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	var req struct {
@@ -469,16 +453,6 @@ func deleteByQuery(rc *plugin.RequestContext) (any, error) {
 	return out, err
 }
 
-func readSchema(rc *plugin.RequestContext) (any, error) {
-	s, err := session(rc)
-	if err != nil {
-		return nil, err
-	}
-	var out row
-	err = s.client.Do(rc.Ctx, http.MethodGet, corePath(reqparam.Value(rc, "core"), "/schema"), url.Values{"wt": []string{"json"}}, nil, &out)
-	return out, err
-}
-
 func listFields(rc *plugin.RequestContext) (any, error) {
 	s, err := session(rc)
 	if err != nil {
@@ -493,16 +467,6 @@ func listFields(rc *plugin.RequestContext) (any, error) {
 		item["ref"] = plugin.ResourceIdentity{Kind: "field", Namespace: reqparam.Value(rc, "core"), Name: name, UID: reqparam.Value(rc, "core") + "/" + name}
 	}
 	return paging.Rows(rc, rows)
-}
-
-func readField(rc *plugin.RequestContext) (any, error) {
-	s, err := session(rc)
-	if err != nil {
-		return nil, err
-	}
-	var out row
-	err = s.client.Do(rc.Ctx, http.MethodGet, corePath(reqparam.Value(rc, "core"), "/schema/fields/"+url.PathEscape(reqparam.Value(rc, "field"))), url.Values{"wt": []string{"json"}}, nil, &out)
-	return out, err
 }
 
 type fieldSpec struct {
@@ -537,49 +501,31 @@ func validFieldDefinition(spec fieldSpec) error {
 	return nil
 }
 
-func addField(rc *plugin.RequestContext) (any, error) {
-	s, err := session(rc)
-	if err != nil {
-		return nil, err
+// fieldCommand applies a schema field definition; a replacement names the
+// field by the route parameter.
+func fieldCommand(command string, named bool) restroute.Handler {
+	return func(rc *plugin.RequestContext) (any, error) {
+		s, err := restroute.Writable(rc, session)
+		if err != nil {
+			return nil, err
+		}
+		var spec fieldSpec
+		if err := rc.Bind(&spec); err != nil {
+			return nil, err
+		}
+		if named {
+			spec.Name = reqparam.Value(rc, "field")
+		}
+		if err := validFieldDefinition(spec); err != nil {
+			return nil, err
+		}
+		return schemaCommand(rc, s, command, fieldDefinition(spec))
 	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	var spec fieldSpec
-	if err := rc.Bind(&spec); err != nil {
-		return nil, err
-	}
-	if err := validFieldDefinition(spec); err != nil {
-		return nil, err
-	}
-	return schemaCommand(rc, s, "add-field", fieldDefinition(spec))
-}
-
-func replaceField(rc *plugin.RequestContext) (any, error) {
-	s, err := session(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	var spec fieldSpec
-	if err := rc.Bind(&spec); err != nil {
-		return nil, err
-	}
-	spec.Name = reqparam.Value(rc, "field")
-	if err := validFieldDefinition(spec); err != nil {
-		return nil, err
-	}
-	return schemaCommand(rc, s, "replace-field", fieldDefinition(spec))
 }
 
 func deleteField(rc *plugin.RequestContext) (any, error) {
-	s, err := session(rc)
+	s, err := restroute.Writable(rc, session)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	field := strings.TrimSpace(reqparam.Value(rc, "field"))
@@ -596,16 +542,6 @@ func schemaCommand(rc *plugin.RequestContext, s *Session, command string, body r
 	}
 	var out row
 	err := s.client.Do(rc.Ctx, http.MethodPost, corePath(core, "/schema"), url.Values{"wt": []string{"json"}}, row{command: body}, &out)
-	return out, err
-}
-
-func readConfig(rc *plugin.RequestContext) (any, error) {
-	s, err := session(rc)
-	if err != nil {
-		return nil, err
-	}
-	var out row
-	err = s.client.Do(rc.Ctx, http.MethodGet, corePath(reqparam.Value(rc, "core"), "/config"), url.Values{"wt": []string{"json"}}, nil, &out)
 	return out, err
 }
 
@@ -627,10 +563,11 @@ func searchDocuments(ctx context.Context, s *Session, core string, query url.Val
 	rows := make([]row, 0, len(out.Response.Docs))
 	for _, doc := range out.Response.Docs {
 		id := documentID(doc)
+		score, _ := doc["score"].(float64)
 		rows = append(rows, row{
 			"_core":   core,
 			"_id":     id,
-			"_score":  numeric(doc["score"]),
+			"_score":  score,
 			"_source": doc,
 			"ref":     plugin.ResourceIdentity{Kind: "document", Namespace: core, Name: id, UID: core + "/" + id},
 		})
@@ -655,14 +592,7 @@ func executeSearch(ctx context.Context, s *Session, core string, body map[string
 	for _, r := range result.Rows {
 		rows = append(rows, []any{r["_id"], r["_score"], r["_source"]})
 	}
-	return sqldb.QueryResult{
-		Columns:    []string{"id", "score", "document"},
-		Rows:       rows,
-		RowCount:   result.Total,
-		ElapsedMS:  time.Since(start).Milliseconds(),
-		Statement:  mustJSON(body),
-		CommandTag: "SEARCH",
-	}, nil
+	return searchstream.Result(start, jsontext.Compact(body), []string{"id", "score", "document"}, rows, result.Total), nil
 }
 
 func searchStream(rc *plugin.RequestContext, client plugin.ClientStream) error {
@@ -670,36 +600,9 @@ func searchStream(rc *plugin.RequestContext, client plugin.ClientStream) error {
 	if err != nil {
 		return err
 	}
-	dec := json.NewDecoder(client)
-	enc := json.NewEncoder(client)
-	for {
-		var req sqldb.QueryRequest
-		if err := dec.Decode(&req); err != nil {
-			if client.Context().Err() != nil || errors.Is(err, io.EOF) {
-				return nil
-			}
-			if err := enc.Encode(map[string]any{"error": "Invalid search request."}); err != nil {
-				return err
-			}
-			continue
-		}
-		var body map[string]any
-		if err := json.Unmarshal([]byte(req.Query), &body); err != nil {
-			_ = enc.Encode(map[string]any{"error": "Query must be a JSON object."})
-			continue
-		}
-		result, err := executeSearch(client.Context(), s, reqparam.Value(rc, "core"), body)
-		rc.Audit(auditresult.For(err), map[string]string{"query": req.Query}, err)
-		if err != nil {
-			if err := enc.Encode(map[string]any{"error": err.Error()}); err != nil {
-				return err
-			}
-			continue
-		}
-		if err := enc.Encode(result); err != nil {
-			return err
-		}
-	}
+	return searchstream.ServeJSON(rc, client, func(ctx context.Context, body map[string]any) (sqldb.QueryResult, error) {
+		return executeSearch(ctx, s, reqparam.Value(rc, "core"), body)
+	})
 }
 
 func completionRoute(*plugin.RequestContext) (any, error) {
@@ -825,22 +728,6 @@ func schemaFields(ctx context.Context, s *Session, core string) ([]row, error) {
 	return out.Fields, nil
 }
 
-func paged(rc *plugin.RequestContext) (*Session, plugin.PageRequest, error) {
-	s, err := session(rc)
-	if err != nil {
-		return nil, plugin.PageRequest{}, err
-	}
-	req, err := rc.Page()
-	return s, req, err
-}
-
-func limitFor(s *Session, limit int) int {
-	if limit > s.opts.PageLimit {
-		return s.opts.PageLimit
-	}
-	return limit
-}
-
 func startCursor(cursor string) int {
 	n, _ := strconv.Atoi(strings.TrimSpace(cursor))
 	if n < 0 {
@@ -867,12 +754,6 @@ func queryValues(body map[string]any) url.Values {
 	return q
 }
 
-func ptrMap(parent row, key string) *map[string]any {
-	child := map[string]any{}
-	parent[key] = child
-	return &child
-}
-
 func corePath(core, suffix string) string {
 	return "/" + url.PathEscape(core) + suffix
 }
@@ -888,25 +769,5 @@ func documentID(doc map[string]any) string {
 		}
 	}
 	data, _ := json.Marshal(doc)
-	return string(data)
-}
-
-func numeric(v any) float64 {
-	switch t := v.(type) {
-	case float64:
-		return t
-	case float32:
-		return float64(t)
-	case int64:
-		return float64(t)
-	case int:
-		return float64(t)
-	default:
-		return 0
-	}
-}
-
-func mustJSON(v any) string {
-	data, _ := json.Marshal(v)
 	return string(data)
 }

@@ -1,3 +1,4 @@
+// Command shellcn-plugin-typesense runs the Typesense plugin.
 package main
 
 import (

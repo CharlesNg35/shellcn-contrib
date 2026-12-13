@@ -2,13 +2,9 @@
 package escompat
 
 import (
-	"bytes"
 	"context"
-	"crypto/tls"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -18,10 +14,10 @@ import (
 	"github.com/charlesng35/shellcn-contrib/shared/configschema"
 	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/dbcred"
-	"github.com/charlesng35/shellcn-contrib/shared/httperr"
 	"github.com/charlesng35/shellcn-contrib/shared/readonly"
+	"github.com/charlesng35/shellcn-contrib/shared/restconn"
+	"github.com/charlesng35/shellcn-contrib/shared/searchrest"
 	"github.com/charlesng35/shellcn-contrib/shared/sessions"
-	"github.com/charlesng35/shellcn-contrib/shared/tlsconf"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -58,35 +54,17 @@ func New(provider Provider) *Plugin {
 }
 
 type Options struct {
-	Endpoint      string
-	Username      string
-	Password      string
-	Authorization string
-	TLSConfig     *tls.Config
-	Timeout       time.Duration
-	PageLimit     int
-	ReadOnly      bool
-	Product       Product
+	restconn.Base
+	ReadOnly bool
+	Product  Product
 }
 
 type Session struct {
-	client *Client
+	client *searchrest.Client
 	opts   Options
 }
 
-type Client struct {
-	http     *http.Client
-	endpoint string
-	auth     string
-	username string
-	password string
-}
-
 type row = plugin.TableRow
-
-type actionResult struct {
-	OK bool `json:"ok"`
-}
 
 func (p *Plugin) Manifest() plugin.Manifest {
 	return plugin.Manifest{
@@ -119,17 +97,7 @@ func Connect(ctx context.Context, cfg plugin.ConnectConfig, provider Provider) (
 	if err != nil {
 		return nil, err
 	}
-	transport := &http.Transport{DialContext: cfg.Net.DialContext, TLSClientConfig: opts.TLSConfig}
-	s := &Session{
-		client: &Client{
-			http:     &http.Client{Transport: transport, Timeout: opts.Timeout},
-			endpoint: opts.Endpoint,
-			auth:     opts.Authorization,
-			username: opts.Username,
-			password: opts.Password,
-		},
-		opts: opts,
-	}
+	s := &Session{client: opts.Client(cfg.Net.DialContext, nil), opts: opts}
 	return s, s.HealthCheck(ctx)
 }
 
@@ -149,101 +117,48 @@ func (s *Session) OpenChannel(context.Context, plugin.ChannelRequest) (plugin.Ch
 }
 
 func (s *Session) Close() error {
-	s.client.http.CloseIdleConnections()
+	s.client.Close()
 	return nil
 }
 
 func ParseOptions(cfg plugin.ConnectConfig, provider Provider) (Options, error) {
-	rawURL := strings.TrimSpace(cfg.String("endpoint"))
-	if rawURL == "" {
-		rawURL = provider.DefaultURL
-	}
-	u, err := url.Parse(rawURL)
-	if err != nil || u.Scheme == "" || u.Host == "" {
-		return Options{}, fmt.Errorf("%w: endpoint must be an absolute URL", plugin.ErrInvalidInput)
-	}
-	opts := Options{
-		Endpoint:  strings.TrimRight(u.String(), "/"),
-		Timeout:   configval.Duration(cfg.Config["timeout"], defaultTimeout),
-		PageLimit: configval.Int(cfg.Config["page_limit"], defaultPageLimit, 1, plugin.MaxPageLimit),
-		ReadOnly:  configval.Bool(cfg.Config["read_only"], true),
-		Product:   provider.Product,
-	}
-	switch auth := configval.String(cfg.Config["auth"], "none"); auth {
-	case "none":
-	case "basic":
-		opts.Username, opts.Password = cfg.String("username"), cfg.String("password")
-	case "stored_basic":
-		opts.Username = dbcred.ResolvedIdentity(cfg, basicCredentialField)
-		opts.Password = dbcred.ResolvedSecret(cfg, basicCredentialField)
-	case "api_key":
-		opts.Authorization = "ApiKey " + cfg.String("api_key")
-	case "stored_api_key":
-		opts.Authorization = "ApiKey " + dbcred.ResolvedSecret(cfg, apiKeyCredentialField)
-	case "bearer":
-		opts.Authorization = "Bearer " + cfg.String("bearer_token")
-	case "stored_bearer":
-		opts.Authorization = "Bearer " + dbcred.ResolvedSecret(cfg, bearerCredentialField)
-	default:
-		return Options{}, fmt.Errorf("%w: unsupported authentication mode %q", plugin.ErrInvalidInput, auth)
-	}
-	tlsConfig, err := tlsconf.Config(tlsconf.Options{
-		Mode:          configval.String(cfg.Config["tls_mode"], "disable"),
-		Host:          u.Hostname(),
-		CACertificate: cfg.String("ca_certificate"),
-	})
+	base, err := restconn.Parse(cfg, restconn.Spec{Endpoint: provider.DefaultURL, Timeout: defaultTimeout, PageLimit: defaultPageLimit, Auth: parseAuth})
 	if err != nil {
 		return Options{}, err
 	}
-	opts.TLSConfig = tlsConfig
-	return opts, nil
+	return Options{Base: base, ReadOnly: configval.Bool(cfg.Config["read_only"], true), Product: provider.Product}, nil
 }
 
-func (c *Client) Do(ctx context.Context, method, path string, query url.Values, body any, out any) error {
-	var reader io.Reader
-	if body != nil {
-		data, err := json.Marshal(body)
-		if err != nil {
-			return err
-		}
-		reader = bytes.NewReader(data)
+func parseAuth(cfg plugin.ConnectConfig) (searchrest.Auth, error) {
+	switch auth := configval.String(cfg.Config["auth"], "none"); auth {
+	case "none":
+		return searchrest.Auth{}, nil
+	case "basic":
+		return basicAuth(cfg.String("username"), cfg.String("password")), nil
+	case "stored_basic":
+		return basicAuth(dbcred.ResolvedIdentity(cfg, basicCredentialField), dbcred.ResolvedSecret(cfg, basicCredentialField)), nil
+	case "api_key":
+		return authorization("ApiKey " + cfg.String("api_key")), nil
+	case "stored_api_key":
+		return authorization("ApiKey " + dbcred.ResolvedSecret(cfg, apiKeyCredentialField)), nil
+	case "bearer":
+		return searchrest.BearerAuth(cfg.String("bearer_token")), nil
+	case "stored_bearer":
+		return searchrest.BearerAuth(dbcred.ResolvedSecret(cfg, bearerCredentialField)), nil
+	default:
+		return searchrest.Auth{}, fmt.Errorf("%w: unsupported authentication mode %q", plugin.ErrInvalidInput, auth)
 	}
-	endpoint := c.endpoint + path
-	if len(query) > 0 {
-		endpoint += "?" + query.Encode()
+}
+
+func authorization(value string) searchrest.Auth {
+	return searchrest.Auth{Header: "Authorization", Value: value}
+}
+
+func basicAuth(username, password string) searchrest.Auth {
+	if username == "" && password == "" {
+		return searchrest.Auth{}
 	}
-	req, err := http.NewRequestWithContext(ctx, method, endpoint, reader)
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Accept", "application/json")
-	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
-	if c.auth != "" {
-		req.Header.Set("Authorization", c.auth)
-	} else if c.username != "" || c.password != "" {
-		req.SetBasicAuth(c.username, c.password)
-	}
-	resp, err := c.http.Do(req)
-	if err != nil {
-		return fmt.Errorf("%w: %v", plugin.ErrUnavailable, err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-	data, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
-	if err != nil {
-		return err
-	}
-	if resp.StatusCode >= 400 {
-		return httpError(resp.StatusCode, data)
-	}
-	if out == nil || len(data) == 0 {
-		return nil
-	}
-	if err := json.Unmarshal(data, out); err != nil {
-		return err
-	}
-	return nil
+	return searchrest.BasicAuth(username, password)
 }
 
 func configSchema(provider Provider) plugin.Schema {
@@ -297,31 +212,13 @@ func verifyProduct(root map[string]any, product Product) error {
 	return nil
 }
 
-func httpError(status int, data []byte) error {
-	message := strings.TrimSpace(string(data))
-	var body map[string]any
-	if json.Unmarshal(data, &body) == nil {
-		if errObj, ok := body["error"].(map[string]any); ok {
-			if reason := strings.TrimSpace(fmt.Sprint(errObj["reason"])); reason != "" {
-				message = reason
-			}
-			if typ := strings.TrimSpace(fmt.Sprint(errObj["type"])); typ != "" {
-				message = typ + ": " + message
-			}
-		} else if errText := strings.TrimSpace(fmt.Sprint(body["error"])); errText != "" {
-			message = errText
-		}
-	}
-	return httperr.Mapper{Service: "search API"}.Error(status, message)
-}
-
 func unwrap(sess plugin.Session) (*Session, error) {
 	return sessions.As[*Session](sess, plugin.ErrInvalidInput)
 }
 
-func ensureWritable(s *Session) error {
-	return readonly.Check(s.opts.ReadOnly)
-}
+func (s *Session) REST() *searchrest.Client { return s.client }
+
+func (s *Session) Writable() error { return readonly.Check(s.opts.ReadOnly) }
 
 func pathIndex(index string) string {
 	return "/" + url.PathEscape(index)

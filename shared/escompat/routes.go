@@ -4,9 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"sort"
@@ -14,10 +12,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/auditresult"
 	"github.com/charlesng35/shellcn-contrib/shared/jsontext"
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
+	"github.com/charlesng35/shellcn-contrib/shared/restroute"
+	"github.com/charlesng35/shellcn-contrib/shared/searchstream"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -29,15 +28,15 @@ func Routes(provider Provider) []plugin.Route {
 		{ID: routeID(provider, "indexes.list"), Method: plugin.MethodGet, Path: "/indexes", Permission: provider.Protocol + ".indexes.read", Risk: plugin.RiskSafe, AuditEvent: routeID(provider, "indexes.list"), Handle: listIndexes},
 		{ID: routeID(provider, "index.overview"), Method: plugin.MethodGet, Path: "/indexes/{index}", Permission: provider.Protocol + ".indexes.read", Risk: plugin.RiskSafe, AuditEvent: routeID(provider, "index.overview"), Handle: indexOverview},
 		{ID: routeID(provider, "index.create"), Method: plugin.MethodPost, Path: "/indexes", Permission: provider.Protocol + ".indexes.write", Risk: plugin.RiskWrite, AuditEvent: routeID(provider, "index.create"), Input: indexCreateSchema(), Handle: createIndex},
-		{ID: routeID(provider, "index.delete"), Method: plugin.MethodDelete, Path: "/indexes/{index}", Permission: provider.Protocol + ".indexes.delete", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: routeID(provider, "index.delete"), Handle: deleteIndex},
-		{ID: routeID(provider, "index.refresh"), Method: plugin.MethodPost, Path: "/indexes/{index}/refresh", Permission: provider.Protocol + ".indexes.write", Risk: plugin.RiskWrite, AuditEvent: routeID(provider, "index.refresh"), Handle: refreshIndex},
-		{ID: routeID(provider, "index.flush"), Method: plugin.MethodPost, Path: "/indexes/{index}/flush", Permission: provider.Protocol + ".indexes.write", Risk: plugin.RiskWrite, AuditEvent: routeID(provider, "index.flush"), Handle: flushIndex},
-		{ID: routeID(provider, "index.close"), Method: plugin.MethodPost, Path: "/indexes/{index}/close", Permission: provider.Protocol + ".indexes.write", Risk: plugin.RiskWrite, AuditEvent: routeID(provider, "index.close"), Handle: closeIndex},
-		{ID: routeID(provider, "index.open"), Method: plugin.MethodPost, Path: "/indexes/{index}/open", Permission: provider.Protocol + ".indexes.write", Risk: plugin.RiskWrite, AuditEvent: routeID(provider, "index.open"), Handle: openIndex},
+		{ID: routeID(provider, "index.delete"), Method: plugin.MethodDelete, Path: "/indexes/{index}", Permission: provider.Protocol + ".indexes.delete", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: routeID(provider, "index.delete"), Handle: indexCommand(http.MethodDelete, "", true)},
+		{ID: routeID(provider, "index.refresh"), Method: plugin.MethodPost, Path: "/indexes/{index}/refresh", Permission: provider.Protocol + ".indexes.write", Risk: plugin.RiskWrite, AuditEvent: routeID(provider, "index.refresh"), Handle: indexCommand(http.MethodPost, "/_refresh", false)},
+		{ID: routeID(provider, "index.flush"), Method: plugin.MethodPost, Path: "/indexes/{index}/flush", Permission: provider.Protocol + ".indexes.write", Risk: plugin.RiskWrite, AuditEvent: routeID(provider, "index.flush"), Handle: indexCommand(http.MethodPost, "/_flush", true)},
+		{ID: routeID(provider, "index.close"), Method: plugin.MethodPost, Path: "/indexes/{index}/close", Permission: provider.Protocol + ".indexes.write", Risk: plugin.RiskWrite, AuditEvent: routeID(provider, "index.close"), Handle: indexCommand(http.MethodPost, "/_close", true)},
+		{ID: routeID(provider, "index.open"), Method: plugin.MethodPost, Path: "/indexes/{index}/open", Permission: provider.Protocol + ".indexes.write", Risk: plugin.RiskWrite, AuditEvent: routeID(provider, "index.open"), Handle: indexCommand(http.MethodPost, "/_open", true)},
 		{ID: routeID(provider, "mapping.read"), Method: plugin.MethodGet, Path: "/indexes/{index}/mapping", Permission: provider.Protocol + ".mappings.read", Risk: plugin.RiskSafe, AuditEvent: routeID(provider, "mapping.read"), Handle: readMapping},
-		{ID: routeID(provider, "mapping.update"), Method: plugin.MethodPut, Path: "/indexes/{index}/mapping", Permission: provider.Protocol + ".mappings.write", Risk: plugin.RiskWrite, AuditEvent: routeID(provider, "mapping.update"), Input: mappingUpdateSchema(), Handle: updateMapping},
+		{ID: routeID(provider, "mapping.update"), Method: plugin.MethodPut, Path: "/indexes/{index}/mapping", Permission: provider.Protocol + ".mappings.write", Risk: plugin.RiskWrite, AuditEvent: routeID(provider, "mapping.update"), Input: mappingUpdateSchema(), Handle: indexObjectUpdate("/_mapping", "mapping")},
 		{ID: routeID(provider, "settings.read"), Method: plugin.MethodGet, Path: "/indexes/{index}/settings", Permission: provider.Protocol + ".settings.read", Risk: plugin.RiskSafe, AuditEvent: routeID(provider, "settings.read"), Handle: readSettings},
-		{ID: routeID(provider, "settings.update"), Method: plugin.MethodPut, Path: "/indexes/{index}/settings", Permission: provider.Protocol + ".settings.write", Risk: plugin.RiskWrite, AuditEvent: routeID(provider, "settings.update"), Input: settingsUpdateSchema(), Handle: updateSettings},
+		{ID: routeID(provider, "settings.update"), Method: plugin.MethodPut, Path: "/indexes/{index}/settings", Permission: provider.Protocol + ".settings.write", Risk: plugin.RiskWrite, AuditEvent: routeID(provider, "settings.update"), Input: settingsUpdateSchema(), Handle: indexObjectUpdate("/_settings", "settings")},
 		{ID: routeID(provider, "aliases.list"), Method: plugin.MethodGet, Path: "/indexes/{index}/aliases", Permission: provider.Protocol + ".aliases.read", Risk: plugin.RiskSafe, AuditEvent: routeID(provider, "aliases.list"), Handle: listAliases},
 		{ID: routeID(provider, "alias.create"), Method: plugin.MethodPost, Path: "/indexes/{index}/aliases", Permission: provider.Protocol + ".aliases.write", Risk: plugin.RiskWrite, AuditEvent: routeID(provider, "alias.create"), Input: aliasCreateSchema(), Handle: createAlias},
 		{ID: routeID(provider, "alias.delete"), Method: plugin.MethodDelete, Path: "/indexes/{index}/aliases/{alias}", Permission: provider.Protocol + ".aliases.delete", Risk: plugin.RiskDestructive, AuditEvent: routeID(provider, "alias.delete"), Handle: deleteAlias},
@@ -93,6 +92,61 @@ func reindexSchema() *plugin.Schema {
 
 func searchSession(rc *plugin.RequestContext) (*Session, error) {
 	return unwrap(rc.Session)
+}
+
+// writableIndex resolves a writable session and the single index the request
+// names.
+func writableIndex(rc *plugin.RequestContext) (*Session, string, error) {
+	s, err := restroute.Writable(rc, searchSession)
+	if err != nil {
+		return nil, "", err
+	}
+	index, err := validateIndex(indexParam(rc))
+	if err != nil {
+		return nil, "", err
+	}
+	return s, index, nil
+}
+
+// indexCommand sends a bodiless request to an index endpoint, reporting only
+// whether it succeeded.
+func indexCommand(method, suffix string, write bool) restroute.Handler {
+	return func(rc *plugin.RequestContext) (any, error) {
+		var s *Session
+		var index string
+		var err error
+		if write {
+			s, index, err = writableIndex(rc)
+		} else if s, err = searchSession(rc); err == nil {
+			index, err = validateIndex(indexParam(rc))
+		}
+		if err != nil {
+			return nil, err
+		}
+		err = s.client.Do(rc.Ctx, method, pathIndex(index)+suffix, nil, nil, nil)
+		return restroute.Ack{OK: err == nil}, err
+	}
+}
+
+// indexObjectUpdate PUTs the non-empty object the request carries under field
+// to an index endpoint.
+func indexObjectUpdate(suffix, field string) restroute.Handler {
+	return func(rc *plugin.RequestContext) (any, error) {
+		s, index, err := writableIndex(rc)
+		if err != nil {
+			return nil, err
+		}
+		var req map[string]any
+		if err := rc.Bind(&req); err != nil {
+			return nil, err
+		}
+		body, _ := req[field].(map[string]any)
+		if len(body) == 0 {
+			return nil, fmt.Errorf("%w: %s body is required", plugin.ErrInvalidInput, field)
+		}
+		err = s.client.Do(rc.Ctx, http.MethodPut, pathIndex(index)+suffix, nil, body, nil)
+		return restroute.Ack{OK: err == nil}, err
+	}
 }
 
 func overview(rc *plugin.RequestContext) (any, error) {
@@ -318,11 +372,8 @@ func indexOverview(rc *plugin.RequestContext) (any, error) {
 }
 
 func createIndex(rc *plugin.RequestContext) (any, error) {
-	s, err := searchSession(rc)
+	s, err := restroute.Writable(rc, searchSession)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	var req struct {
@@ -345,84 +396,7 @@ func createIndex(rc *plugin.RequestContext) (any, error) {
 		body["aliases"] = req.Aliases
 	}
 	err = s.client.Do(rc.Ctx, http.MethodPut, pathIndex(req.Name), url.Values{"wait_for_active_shards": []string{"1"}}, body, nil)
-	return actionResult{OK: err == nil}, err
-}
-
-func deleteIndex(rc *plugin.RequestContext) (any, error) {
-	s, err := searchSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	index, err := validateIndex(indexParam(rc))
-	if err != nil {
-		return nil, err
-	}
-	err = s.client.Do(rc.Ctx, http.MethodDelete, pathIndex(index), nil, nil, nil)
-	return actionResult{OK: err == nil}, err
-}
-
-func refreshIndex(rc *plugin.RequestContext) (any, error) {
-	s, err := searchSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	index, err := validateIndex(indexParam(rc))
-	if err != nil {
-		return nil, err
-	}
-	err = s.client.Do(rc.Ctx, http.MethodPost, pathIndex(index)+"/_refresh", nil, nil, nil)
-	return actionResult{OK: err == nil}, err
-}
-
-func flushIndex(rc *plugin.RequestContext) (any, error) {
-	s, err := searchSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	index, err := validateIndex(indexParam(rc))
-	if err != nil {
-		return nil, err
-	}
-	err = s.client.Do(rc.Ctx, http.MethodPost, pathIndex(index)+"/_flush", nil, nil, nil)
-	return actionResult{OK: err == nil}, err
-}
-
-func closeIndex(rc *plugin.RequestContext) (any, error) {
-	s, err := searchSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	index, err := validateIndex(indexParam(rc))
-	if err != nil {
-		return nil, err
-	}
-	err = s.client.Do(rc.Ctx, http.MethodPost, pathIndex(index)+"/_close", nil, nil, nil)
-	return actionResult{OK: err == nil}, err
-}
-
-func openIndex(rc *plugin.RequestContext) (any, error) {
-	s, err := searchSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	index, err := validateIndex(indexParam(rc))
-	if err != nil {
-		return nil, err
-	}
-	err = s.client.Do(rc.Ctx, http.MethodPost, pathIndex(index)+"/_open", nil, nil, nil)
-	return actionResult{OK: err == nil}, err
+	return restroute.Ack{OK: err == nil}, err
 }
 
 func readMapping(rc *plugin.RequestContext) (any, error) {
@@ -433,31 +407,6 @@ func readMapping(rc *plugin.RequestContext) (any, error) {
 	var out map[string]any
 	err = s.client.Do(rc.Ctx, http.MethodGet, pathIndex(indexParam(rc))+"/_mapping", nil, nil, &out)
 	return out, err
-}
-
-func updateMapping(rc *plugin.RequestContext) (any, error) {
-	s, err := searchSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	index, err := validateIndex(indexParam(rc))
-	if err != nil {
-		return nil, err
-	}
-	var req struct {
-		Mapping map[string]any `json:"mapping"`
-	}
-	if err := rc.Bind(&req); err != nil {
-		return nil, err
-	}
-	if len(req.Mapping) == 0 {
-		return nil, fmt.Errorf("%w: mapping body is required", plugin.ErrInvalidInput)
-	}
-	err = s.client.Do(rc.Ctx, http.MethodPut, pathIndex(index)+"/_mapping", nil, req.Mapping, nil)
-	return actionResult{OK: err == nil}, err
 }
 
 func readSettings(rc *plugin.RequestContext) (any, error) {
@@ -476,31 +425,6 @@ func settingsUpdateSchema() *plugin.Schema {
 	}}}}
 }
 
-func updateSettings(rc *plugin.RequestContext) (any, error) {
-	s, err := searchSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	index, err := validateIndex(indexParam(rc))
-	if err != nil {
-		return nil, err
-	}
-	var req struct {
-		Settings map[string]any `json:"settings"`
-	}
-	if err := rc.Bind(&req); err != nil {
-		return nil, err
-	}
-	if len(req.Settings) == 0 {
-		return nil, fmt.Errorf("%w: settings body is required", plugin.ErrInvalidInput)
-	}
-	err = s.client.Do(rc.Ctx, http.MethodPut, pathIndex(index)+"/_settings", nil, req.Settings, nil)
-	return actionResult{OK: err == nil}, err
-}
-
 func deleteByQuerySchema() *plugin.Schema {
 	return &plugin.Schema{Groups: []plugin.Group{{Name: "Delete by query", Fields: []plugin.Field{
 		{Key: "query", Label: "Query", Type: plugin.FieldJSON, Required: true, Help: "Query DSL selecting the documents to delete, e.g. {\"match\":{\"status\":\"archived\"}}."},
@@ -508,14 +432,7 @@ func deleteByQuerySchema() *plugin.Schema {
 }
 
 func deleteByQuery(rc *plugin.RequestContext) (any, error) {
-	s, err := searchSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	index, err := validateIndex(indexParam(rc))
+	s, index, err := writableIndex(rc)
 	if err != nil {
 		return nil, err
 	}
@@ -546,7 +463,7 @@ func listAliases(rc *plugin.RequestContext) (any, error) {
 	}
 	if err := s.client.Do(rc.Ctx, http.MethodGet, pathIndex(index)+"/_alias", nil, nil, &raw); err != nil {
 		if isMissing(err) {
-			return plugin.Page[row]{Items: []row{}, Total: ptr(0)}, nil
+			return plugin.Page[row]{Items: []row{}, Total: new(0)}, nil
 		}
 		return nil, err
 	}
@@ -585,14 +502,7 @@ func aliasRow(index, alias string, def aliasDefinition) row {
 }
 
 func createAlias(rc *plugin.RequestContext) (any, error) {
-	s, err := searchSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	index, err := validateIndex(indexParam(rc))
+	s, index, err := writableIndex(rc)
 	if err != nil {
 		return nil, err
 	}
@@ -612,18 +522,11 @@ func createAlias(rc *plugin.RequestContext) (any, error) {
 		body = map[string]any{"filter": req.Filter}
 	}
 	err = s.client.Do(rc.Ctx, http.MethodPut, pathIndex(index)+"/_alias/"+url.PathEscape(name), nil, body, nil)
-	return actionResult{OK: err == nil}, err
+	return restroute.Ack{OK: err == nil}, err
 }
 
 func deleteAlias(rc *plugin.RequestContext) (any, error) {
-	s, err := searchSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	index, err := validateIndex(indexParam(rc))
+	s, index, err := writableIndex(rc)
 	if err != nil {
 		return nil, err
 	}
@@ -632,7 +535,7 @@ func deleteAlias(rc *plugin.RequestContext) (any, error) {
 		return nil, fmt.Errorf("%w: alias is required", plugin.ErrInvalidInput)
 	}
 	err = s.client.Do(rc.Ctx, http.MethodDelete, pathIndex(index)+"/_alias/"+url.PathEscape(alias), nil, nil, nil)
-	return actionResult{OK: err == nil}, err
+	return restroute.Ack{OK: err == nil}, err
 }
 
 func aliasCreateSchema() *plugin.Schema {
@@ -671,10 +574,7 @@ func listDocuments(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	limit := req.Limit
-	if limit > s.opts.PageLimit {
-		limit = s.opts.PageLimit
-	}
+	limit := min(req.Limit, s.opts.PageLimit)
 	body := map[string]any{"query": map[string]any{"match_all": map[string]any{}}, "from": from, "size": limit}
 	if q := req.Search(); q != "" {
 		body["query"] = map[string]any{"query_string": map[string]any{"query": q}}
@@ -702,14 +602,7 @@ func readDocument(rc *plugin.RequestContext) (any, error) {
 }
 
 func createDocument(rc *plugin.RequestContext) (any, error) {
-	s, err := searchSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	index, err := validateIndex(indexParam(rc))
+	s, index, err := writableIndex(rc)
 	if err != nil {
 		return nil, err
 	}
@@ -735,14 +628,7 @@ func createDocument(rc *plugin.RequestContext) (any, error) {
 }
 
 func updateDocument(rc *plugin.RequestContext) (any, error) {
-	s, err := searchSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	index, err := validateIndex(indexParam(rc))
+	s, index, err := writableIndex(rc)
 	if err != nil {
 		return nil, err
 	}
@@ -774,27 +660,17 @@ func updateDocument(rc *plugin.RequestContext) (any, error) {
 }
 
 func deleteDocument(rc *plugin.RequestContext) (any, error) {
-	s, err := searchSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	index, err := validateIndex(indexParam(rc))
+	s, index, err := writableIndex(rc)
 	if err != nil {
 		return nil, err
 	}
 	err = s.client.Do(rc.Ctx, http.MethodDelete, pathDoc(index, reqparam.Value(rc, "id")), nil, nil, nil)
-	return actionResult{OK: err == nil}, err
+	return restroute.Ack{OK: err == nil}, err
 }
 
 func reindex(rc *plugin.RequestContext) (any, error) {
-	s, err := searchSession(rc)
+	s, err := restroute.Writable(rc, searchSession)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	var req struct {
@@ -871,14 +747,7 @@ func ExecuteSearchRequest(ctx context.Context, s *Session, index string, req sql
 	for _, r := range result.Rows {
 		rows = append(rows, []any{r["_index"], r["_id"], r["_score"], r["_source"]})
 	}
-	return sqldb.QueryResult{
-		Columns:    []string{"_index", "_id", "_score", "_source"},
-		Rows:       rows,
-		RowCount:   int64(len(rows)),
-		ElapsedMS:  time.Since(start).Milliseconds(),
-		Statement:  req.Query,
-		CommandTag: "SEARCH",
-	}, nil
+	return searchstream.Result(start, req.Query, []string{"_index", "_id", "_score", "_source"}, rows, int64(len(rows))), nil
 }
 
 func searchStream(rc *plugin.RequestContext, client plugin.ClientStream) error {
@@ -886,31 +755,9 @@ func searchStream(rc *plugin.RequestContext, client plugin.ClientStream) error {
 	if err != nil {
 		return err
 	}
-	dec := json.NewDecoder(client)
-	enc := json.NewEncoder(client)
-	for {
-		var req sqldb.QueryRequest
-		if err := dec.Decode(&req); err != nil {
-			if client.Context().Err() != nil || errors.Is(err, io.EOF) {
-				return nil
-			}
-			if err := enc.Encode(map[string]any{"error": "Invalid search request."}); err != nil {
-				return err
-			}
-			continue
-		}
-		result, err := ExecuteSearchRequest(client.Context(), s, indexParam(rc), req)
-		rc.Audit(auditresult.For(err), map[string]string{"query": req.Query}, err)
-		if err != nil {
-			if err := enc.Encode(map[string]any{"error": err.Error()}); err != nil {
-				return err
-			}
-			continue
-		}
-		if err := enc.Encode(result); err != nil {
-			return err
-		}
-	}
+	return searchstream.Serve(rc, client, func(ctx context.Context, req sqldb.QueryRequest) (sqldb.QueryResult, error) {
+		return ExecuteSearchRequest(ctx, s, indexParam(rc), req)
+	})
 }
 
 func completionRoute(*plugin.RequestContext) (any, error) {
@@ -950,5 +797,3 @@ func totalHits(v any) int64 {
 		return 0
 	}
 }
-
-func ptr(v int) *int { return &v }

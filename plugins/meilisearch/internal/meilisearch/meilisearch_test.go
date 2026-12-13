@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charlesng35/shellcn-contrib/shared/restconn"
 	"github.com/charlesng35/shellcn-contrib/shared/searchrest"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 	"github.com/charlesng35/shellcn/sdk/plugintest"
@@ -41,7 +42,7 @@ func newMockSession(t *testing.T, h http.HandlerFunc) (*Session, func()) {
 	srv := httptest.NewServer(h)
 	s := &Session{
 		client: searchrest.New(searchrest.Options{Endpoint: srv.URL}),
-		opts:   Options{PageLimit: 100},
+		opts:   Options{Base: restconn.Base{PageLimit: 100}},
 	}
 	return s, srv.Close
 }

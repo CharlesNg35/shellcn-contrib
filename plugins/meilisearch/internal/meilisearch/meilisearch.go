@@ -3,26 +3,21 @@ package meilisearch
 
 import (
 	"context"
-	"crypto/tls"
-	"fmt"
-	"net/url"
-	"strings"
 	"time"
 
+	"github.com/charlesng35/shellcn-contrib/shared/apikey"
 	"github.com/charlesng35/shellcn-contrib/shared/configschema"
 	"github.com/charlesng35/shellcn-contrib/shared/configval"
-	"github.com/charlesng35/shellcn-contrib/shared/dbcred"
 	"github.com/charlesng35/shellcn-contrib/shared/readonly"
+	"github.com/charlesng35/shellcn-contrib/shared/restconn"
 	"github.com/charlesng35/shellcn-contrib/shared/searchrest"
 	"github.com/charlesng35/shellcn-contrib/shared/sessions"
-	"github.com/charlesng35/shellcn-contrib/shared/tlsconf"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
 const (
 	defaultTimeout   = 10 * time.Second
 	defaultPageLimit = 100
-	credentialField  = "credential_id"
 )
 
 const iconSVG = `<svg fill=none height=24 id=Meilisearch--Streamline-Svg-Logos viewBox="0 0 96 96"width=24 xmlns=http://www.w3.org/2000/svg><desc>Meilisearch Streamline Icon: https://streamlinehq.com</desc><path d="m1 75.4083 17.3668-44.4339c2.4473-6.2617 8.4829-10.3828 15.2057-10.3828h10.4703L26.676 65.0255c-2.4473 6.2616-8.4829 10.3828-15.2058 10.3828H1Z"fill=url(#a)></path><path d="m26.478 75.4083 17.3668-44.4339c2.4473-6.2617 8.4829-10.3828 15.2058-10.3828h10.4702L52.154 65.0255c-2.4473 6.2616-8.4829 10.3828-15.2058 10.3828H26.478Z"fill=url(#b)></path><path d="m51.9575 75.4083 17.3668-44.4339c2.4473-6.2617 8.4825-10.3828 15.2054-10.3828h10.4707L77.6335 65.0255c-2.4477 6.2616-8.4829 10.3828-15.2058 10.3828H51.9575Z"fill=url(#c)></path><defs><linearGradient gradientUnits=userSpaceOnUse id=a x1=6621.87 x2=-45.829 y1=-398.113 y2=3368.77><stop stop-color=#ff5caa></stop><stop stop-color=#ff4e62 offset=1></stop></linearGradient><linearGradient gradientUnits=userSpaceOnUse id=b x1=5076.48 x2=-1591.21 y1=-398.126 y2=3368.75><stop stop-color=#ff5caa></stop><stop stop-color=#ff4e62 offset=1></stop></linearGradient><linearGradient gradientUnits=userSpaceOnUse id=c x1=3531.03 x2=-3136.69 y1=-398.126 y2=3368.77><stop stop-color=#ff5caa></stop><stop stop-color=#ff4e62 offset=1></stop></linearGradient></defs></svg>`
@@ -30,12 +25,8 @@ const iconSVG = `<svg fill=none height=24 id=Meilisearch--Streamline-Svg-Logos v
 type Plugin struct{}
 
 type Options struct {
-	Endpoint  string
-	APIKey    string
-	TLSConfig *tls.Config
-	Timeout   time.Duration
-	PageLimit int
-	ReadOnly  bool
+	restconn.Base
+	ReadOnly bool
 }
 
 type Session struct {
@@ -44,10 +35,6 @@ type Session struct {
 }
 
 type row = plugin.TableRow
-
-type actionResult struct {
-	OK bool `json:"ok"`
-}
 
 func New() plugin.Plugin { return Plugin{} }
 
@@ -78,20 +65,7 @@ func (Plugin) Connect(ctx context.Context, cfg plugin.ConnectConfig) (plugin.Ses
 	if err != nil {
 		return nil, err
 	}
-	auth := searchrest.Auth{}
-	if opts.APIKey != "" {
-		auth = searchrest.BearerAuth(opts.APIKey)
-	}
-	s := &Session{
-		client: searchrest.New(searchrest.Options{
-			Endpoint:  opts.Endpoint,
-			Auth:      auth,
-			TLSConfig: opts.TLSConfig,
-			Timeout:   opts.Timeout,
-			Dialer:    cfg.Net.DialContext,
-		}),
-		opts: opts,
-	}
+	s := &Session{client: opts.Client(cfg.Net.DialContext, nil), opts: opts}
 	return s, s.HealthCheck(ctx)
 }
 
@@ -109,43 +83,14 @@ func (s *Session) Close() error {
 	return nil
 }
 
+var authSpec = apikey.Spec{Protocol: "meilisearch", Product: "Meilisearch", Modes: []string{apikey.Inline, apikey.Stored, apikey.None}, Header: "Authorization", Prefix: "Bearer "}
+
 func parseOptions(cfg plugin.ConnectConfig) (Options, error) {
-	rawURL := strings.TrimSpace(cfg.String("endpoint"))
-	if rawURL == "" {
-		rawURL = "http://localhost:7700"
-	}
-	u, err := url.Parse(rawURL)
-	if err != nil || u.Scheme == "" || u.Host == "" {
-		return Options{}, fmt.Errorf("%w: endpoint must be an absolute URL", plugin.ErrInvalidInput)
-	}
-	opts := Options{
-		Endpoint:  strings.TrimRight(u.String(), "/"),
-		Timeout:   configval.Duration(cfg.Config["timeout"], defaultTimeout),
-		PageLimit: configval.Int(cfg.Config["page_limit"], defaultPageLimit, 1, plugin.MaxPageLimit),
-		ReadOnly:  configval.Bool(cfg.Config["read_only"], true),
-	}
-	switch auth := configval.String(cfg.Config["auth"], "api_key"); auth {
-	case "none":
-	case "api_key":
-		opts.APIKey = cfg.String("api_key")
-	case "credential":
-		if kind := cfg.CredentialKindFor(plugin.CredentialRefField); kind != "" && kind != plugin.CredentialKindAPIToken {
-			return Options{}, fmt.Errorf("%w: Meilisearch stored credentials must be API tokens", plugin.ErrInvalidInput)
-		}
-		opts.APIKey = dbcred.ResolvedSecret(cfg, plugin.CredentialRefField)
-	default:
-		return Options{}, fmt.Errorf("%w: unsupported authentication mode %q", plugin.ErrInvalidInput, auth)
-	}
-	tlsConfig, err := tlsconf.Config(tlsconf.Options{
-		Mode:          configval.String(cfg.Config["tls_mode"], "disable"),
-		Host:          u.Hostname(),
-		CACertificate: cfg.String("ca_certificate"),
-	})
+	base, err := restconn.Parse(cfg, restconn.Spec{Endpoint: "http://localhost:7700", Timeout: defaultTimeout, PageLimit: defaultPageLimit, Auth: authSpec.Auth})
 	if err != nil {
 		return Options{}, err
 	}
-	opts.TLSConfig = tlsConfig
-	return opts, nil
+	return Options{Base: base, ReadOnly: configval.Bool(cfg.Config["read_only"], true)}, nil
 }
 
 func configSchema() plugin.Schema {
@@ -153,17 +98,7 @@ func configSchema() plugin.Schema {
 		{Name: "Server", Fields: []plugin.Field{
 			{Key: "endpoint", Label: "Endpoint", Type: plugin.FieldText, Required: true, Default: "http://localhost:7700", Placeholder: "https://meilisearch.example.internal:7700"},
 		}},
-		{Name: "Authentication", Fields: []plugin.Field{
-			{Key: "auth", Label: "Authentication", Type: plugin.FieldSelect, Required: true, Default: "api_key", Options: []plugin.Option{
-				{Label: "API key", Value: "api_key"},
-				{Label: "Stored API key", Value: "credential"},
-				{Label: "None", Value: "none"},
-			}},
-			{Key: "api_key", Label: "API key", Type: plugin.FieldPassword, Secret: true, VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: "api_key"}}}},
-			{Key: credentialField, Label: "Stored API key", Type: plugin.FieldCredentialRef, Required: true, Credential: &plugin.CredentialSelector{
-				Kind: plugin.CredentialKindAPIToken, Protocols: []string{"meilisearch"},
-			}, VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: "credential"}}}},
-		}},
+		authSpec.Group(),
 		configschema.TLSGroup(),
 		{Name: "Safety", Fields: []plugin.Field{
 			configschema.ReadOnlyField("Blocks index, document, settings, task, key, dump, and snapshot writes."),
@@ -177,6 +112,6 @@ func unwrap(sess plugin.Session) (*Session, error) {
 	return sessions.As[*Session](sess, plugin.ErrInvalidInput)
 }
 
-func ensureWritable(s *Session) error {
-	return readonly.Check(s.opts.ReadOnly)
-}
+func (s *Session) REST() *searchrest.Client { return s.client }
+
+func (s *Session) Writable() error { return readonly.Check(s.opts.ReadOnly) }

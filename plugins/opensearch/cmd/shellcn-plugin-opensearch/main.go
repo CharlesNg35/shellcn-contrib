@@ -1,3 +1,4 @@
+// Command shellcn-plugin-opensearch runs the OpenSearch plugin.
 package main
 
 import (

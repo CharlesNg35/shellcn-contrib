@@ -3,19 +3,21 @@ package typesense
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/auditresult"
+	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/jsontext"
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
+	"github.com/charlesng35/shellcn-contrib/shared/restroute"
+	"github.com/charlesng35/shellcn-contrib/shared/searchrest"
+	"github.com/charlesng35/shellcn-contrib/shared/searchstream"
+	"github.com/charlesng35/shellcn-contrib/shared/selectopts"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn-contrib/shared/treenode"
 	"github.com/charlesng35/shellcn/sdk/plugin"
@@ -28,32 +30,32 @@ func Routes() []plugin.Route {
 		{ID: rid("aliases.tree"), Method: plugin.MethodGet, Path: "/tree/aliases", Permission: "typesense.aliases.read", Risk: plugin.RiskSafe, AuditEvent: rid("aliases.tree"), Handle: treeAliases},
 		{ID: rid("keys.tree"), Method: plugin.MethodGet, Path: "/tree/keys", Permission: "typesense.keys.read", Risk: plugin.RiskSafe, AuditEvent: rid("keys.tree"), Handle: treeKeys},
 		{ID: rid("collections.list"), Method: plugin.MethodGet, Path: "/collections", Permission: "typesense.collections.read", Risk: plugin.RiskSafe, AuditEvent: rid("collections.list"), Handle: listCollections},
-		{ID: rid("collection.overview"), Method: plugin.MethodGet, Path: "/collections/{collection}", Permission: "typesense.collections.read", Risk: plugin.RiskSafe, AuditEvent: rid("collection.overview"), Handle: collectionOverview},
+		{ID: rid("collection.overview"), Method: plugin.MethodGet, Path: "/collections/{collection}", Permission: "typesense.collections.read", Risk: plugin.RiskSafe, AuditEvent: rid("collection.overview"), Handle: restroute.Get(session, collectionPath)},
 		{ID: rid("collection.create"), Method: plugin.MethodPost, Path: "/collections", Permission: "typesense.collections.write", Risk: plugin.RiskWrite, AuditEvent: rid("collection.create"), Input: collectionCreateSchema(), Handle: createCollection},
 		{ID: rid("collection.clone"), Method: plugin.MethodPost, Path: "/collections/clone", Permission: "typesense.collections.write", Risk: plugin.RiskWrite, AuditEvent: rid("collection.clone"), Input: collectionCloneSchema(), Handle: cloneCollection},
 		{ID: rid("collection.update"), Method: plugin.MethodPatch, Path: "/collections/{collection}", Permission: "typesense.collections.write", Risk: plugin.RiskWrite, AuditEvent: rid("collection.update"), Input: collectionUpdateSchema(), Handle: updateCollection},
-		{ID: rid("collection.delete"), Method: plugin.MethodDelete, Path: "/collections/{collection}", Permission: "typesense.collections.delete", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: rid("collection.delete"), Handle: deleteCollection},
+		{ID: rid("collection.delete"), Method: plugin.MethodDelete, Path: "/collections/{collection}", Permission: "typesense.collections.delete", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: rid("collection.delete"), Handle: restroute.Write(session, http.MethodDelete, collectionPath)},
 		{ID: rid("documents.list"), Method: plugin.MethodGet, Path: "/collections/{collection}/documents", Permission: "typesense.documents.read", Risk: plugin.RiskSafe, AuditEvent: rid("documents.list"), Handle: listDocuments},
-		{ID: rid("document.read"), Method: plugin.MethodGet, Path: "/collections/{collection}/documents/{id}", Permission: "typesense.documents.read", Risk: plugin.RiskSafe, AuditEvent: rid("document.read"), Handle: readDocument},
+		{ID: rid("document.read"), Method: plugin.MethodGet, Path: "/collections/{collection}/documents/{id}", Permission: "typesense.documents.read", Risk: plugin.RiskSafe, AuditEvent: rid("document.read"), Handle: restroute.Get(session, documentPath)},
 		{ID: rid("document.upsert"), Method: plugin.MethodPost, Path: "/collections/{collection}/documents", Permission: "typesense.documents.write", Risk: plugin.RiskWrite, AuditEvent: rid("document.upsert"), Input: documentUpsertSchema(), Handle: upsertDocument},
 		{ID: rid("document.update"), Method: plugin.MethodPatch, Path: "/collections/{collection}/documents/{id}", Permission: "typesense.documents.write", Risk: plugin.RiskWrite, AuditEvent: rid("document.update"), Handle: updateDocument},
-		{ID: rid("document.delete"), Method: plugin.MethodDelete, Path: "/collections/{collection}/documents/{id}", Permission: "typesense.documents.delete", Risk: plugin.RiskDestructive, AuditEvent: rid("document.delete"), Handle: deleteDocument},
+		{ID: rid("document.delete"), Method: plugin.MethodDelete, Path: "/collections/{collection}/documents/{id}", Permission: "typesense.documents.delete", Risk: plugin.RiskDestructive, AuditEvent: rid("document.delete"), Handle: restroute.Write(session, http.MethodDelete, documentPath)},
 		{ID: rid("documents.import"), Method: plugin.MethodPost, Path: "/collections/{collection}/documents/import", Permission: "typesense.documents.write", Risk: plugin.RiskWrite, AuditEvent: rid("documents.import"), Input: documentsImportSchema(), Handle: importDocuments},
 		{ID: rid("documents.export"), Method: plugin.MethodGet, Path: "/collections/{collection}/documents/export", Permission: "typesense.documents.read", Risk: plugin.RiskSafe, AuditEvent: rid("documents.export"), Handle: exportDocuments},
 		{ID: rid("aliases.list"), Method: plugin.MethodGet, Path: "/aliases", Permission: "typesense.aliases.read", Risk: plugin.RiskSafe, AuditEvent: rid("aliases.list"), Handle: listAliases},
-		{ID: rid("alias.read"), Method: plugin.MethodGet, Path: "/aliases/{alias}", Permission: "typesense.aliases.read", Risk: plugin.RiskSafe, AuditEvent: rid("alias.read"), Handle: readAlias},
+		{ID: rid("alias.read"), Method: plugin.MethodGet, Path: "/aliases/{alias}", Permission: "typesense.aliases.read", Risk: plugin.RiskSafe, AuditEvent: rid("alias.read"), Handle: restroute.Get(session, aliasPath)},
 		{ID: rid("alias.upsert"), Method: plugin.MethodPut, Path: "/aliases", Permission: "typesense.aliases.write", Risk: plugin.RiskWrite, AuditEvent: rid("alias.upsert"), Input: aliasUpsertSchema(), Handle: upsertAlias},
-		{ID: rid("alias.delete"), Method: plugin.MethodDelete, Path: "/aliases/{alias}", Permission: "typesense.aliases.delete", Risk: plugin.RiskDestructive, AuditEvent: rid("alias.delete"), Handle: deleteAlias},
-		{ID: rid("synonyms.list"), Method: plugin.MethodGet, Path: "/synonym_sets", Permission: "typesense.synonyms.read", Risk: plugin.RiskSafe, AuditEvent: rid("synonyms.list"), Handle: listSynonyms},
-		{ID: rid("synonym.upsert"), Method: plugin.MethodPut, Path: "/synonym_sets/{synonym}", Permission: "typesense.synonyms.write", Risk: plugin.RiskWrite, AuditEvent: rid("synonym.upsert"), Input: synonymUpsertSchema(), Handle: upsertSynonym},
-		{ID: rid("synonym.delete"), Method: plugin.MethodDelete, Path: "/synonym_sets/{synonym}", Permission: "typesense.synonyms.delete", Risk: plugin.RiskDestructive, AuditEvent: rid("synonym.delete"), Handle: deleteSynonym},
-		{ID: rid("overrides.list"), Method: plugin.MethodGet, Path: "/curation_sets", Permission: "typesense.overrides.read", Risk: plugin.RiskSafe, AuditEvent: rid("overrides.list"), Handle: listOverrides},
-		{ID: rid("override.upsert"), Method: plugin.MethodPut, Path: "/curation_sets/{override}", Permission: "typesense.overrides.write", Risk: plugin.RiskWrite, AuditEvent: rid("override.upsert"), Input: overrideUpsertSchema(), Handle: upsertOverride},
-		{ID: rid("override.delete"), Method: plugin.MethodDelete, Path: "/curation_sets/{override}", Permission: "typesense.overrides.delete", Risk: plugin.RiskDestructive, AuditEvent: rid("override.delete"), Handle: deleteOverride},
+		{ID: rid("alias.delete"), Method: plugin.MethodDelete, Path: "/aliases/{alias}", Permission: "typesense.aliases.delete", Risk: plugin.RiskDestructive, AuditEvent: rid("alias.delete"), Handle: restroute.Write(session, http.MethodDelete, aliasPath)},
+		{ID: rid("synonyms.list"), Method: plugin.MethodGet, Path: "/synonym_sets", Permission: "typesense.synonyms.read", Risk: plugin.RiskSafe, AuditEvent: rid("synonyms.list"), Handle: setLister("synonym_sets")},
+		{ID: rid("synonym.upsert"), Method: plugin.MethodPut, Path: "/synonym_sets/{synonym}", Permission: "typesense.synonyms.write", Risk: plugin.RiskWrite, AuditEvent: rid("synonym.upsert"), Input: synonymUpsertSchema(), Handle: setUpserter("/synonym_sets/", func(r setRequest) map[string]any { return r.Synonym })},
+		{ID: rid("synonym.delete"), Method: plugin.MethodDelete, Path: "/synonym_sets/{synonym}", Permission: "typesense.synonyms.delete", Risk: plugin.RiskDestructive, AuditEvent: rid("synonym.delete"), Handle: restroute.Discard(session, http.MethodDelete, restroute.Under("/synonym_sets/", "synonym"))},
+		{ID: rid("overrides.list"), Method: plugin.MethodGet, Path: "/curation_sets", Permission: "typesense.overrides.read", Risk: plugin.RiskSafe, AuditEvent: rid("overrides.list"), Handle: setLister("curation_sets")},
+		{ID: rid("override.upsert"), Method: plugin.MethodPut, Path: "/curation_sets/{override}", Permission: "typesense.overrides.write", Risk: plugin.RiskWrite, AuditEvent: rid("override.upsert"), Input: overrideUpsertSchema(), Handle: setUpserter("/curation_sets/", func(r setRequest) map[string]any { return r.Override })},
+		{ID: rid("override.delete"), Method: plugin.MethodDelete, Path: "/curation_sets/{override}", Permission: "typesense.overrides.delete", Risk: plugin.RiskDestructive, AuditEvent: rid("override.delete"), Handle: restroute.Discard(session, http.MethodDelete, restroute.Under("/curation_sets/", "override"))},
 		{ID: rid("keys.list"), Method: plugin.MethodGet, Path: "/keys", Permission: "typesense.keys.read", Risk: plugin.RiskSafe, AuditEvent: rid("keys.list"), Handle: listKeys},
-		{ID: rid("key.read"), Method: plugin.MethodGet, Path: "/keys/{key}", Permission: "typesense.keys.read", Risk: plugin.RiskSafe, AuditEvent: rid("key.read"), Handle: readKey},
+		{ID: rid("key.read"), Method: plugin.MethodGet, Path: "/keys/{key}", Permission: "typesense.keys.read", Risk: plugin.RiskSafe, AuditEvent: rid("key.read"), Handle: restroute.Get(session, keyPath)},
 		{ID: rid("key.create"), Method: plugin.MethodPost, Path: "/keys", Permission: "typesense.keys.write", Risk: plugin.RiskPrivileged, AuditEvent: rid("key.create"), Input: keyCreateSchema(), Handle: createKey},
-		{ID: rid("key.delete"), Method: plugin.MethodDelete, Path: "/keys/{key}", Permission: "typesense.keys.delete", Risk: plugin.RiskDestructive, AuditEvent: rid("key.delete"), Handle: deleteKey},
+		{ID: rid("key.delete"), Method: plugin.MethodDelete, Path: "/keys/{key}", Permission: "typesense.keys.delete", Risk: plugin.RiskDestructive, AuditEvent: rid("key.delete"), Handle: restroute.Discard(session, http.MethodDelete, keyPath)},
 		{ID: rid("search.query"), Method: plugin.MethodWS, Path: "/search", Permission: "typesense.search.execute", Risk: plugin.RiskSafe, AuditEvent: rid("search.query"), Stream: searchStream},
 		{ID: rid("completion"), Method: plugin.MethodGet, Path: "/completion", Permission: "typesense.read", Risk: plugin.RiskSafe, AuditEvent: rid("completion"), Handle: completionRoute},
 	}
@@ -64,22 +66,7 @@ func collectionCreateSchema() *plugin.Schema {
 		{Key: "name", Label: "Name", Type: plugin.FieldText, Required: true},
 		{Key: "fields", Label: "Fields", Type: plugin.FieldArray, Required: true, MinItems: 1, ItemLabel: "Field", Item: &plugin.Field{Type: plugin.FieldObject, Fields: []plugin.Field{
 			{Key: "name", Label: "Name", Type: plugin.FieldText, Required: true},
-			{Key: "type", Label: "Type", Type: plugin.FieldSelect, Required: true, Default: "string", Options: []plugin.Option{
-				{Label: "string", Value: "string"},
-				{Label: "int32", Value: "int32"},
-				{Label: "int64", Value: "int64"},
-				{Label: "float", Value: "float"},
-				{Label: "bool", Value: "bool"},
-				{Label: "string[]", Value: "string[]"},
-				{Label: "int32[]", Value: "int32[]"},
-				{Label: "int64[]", Value: "int64[]"},
-				{Label: "float[]", Value: "float[]"},
-				{Label: "bool[]", Value: "bool[]"},
-				{Label: "object", Value: "object"},
-				{Label: "object[]", Value: "object[]"},
-				{Label: "geopoint", Value: "geopoint"},
-				{Label: "auto", Value: "auto"},
-			}},
+			{Key: "type", Label: "Type", Type: plugin.FieldSelect, Required: true, Default: "string", Options: selectopts.Verbatim("string", "int32", "int64", "float", "bool", "string[]", "int32[]", "int64[]", "float[]", "bool[]", "object", "object[]", "geopoint", "auto")},
 			{Key: "facet", Label: "Facet", Type: plugin.FieldToggle},
 			{Key: "optional", Label: "Optional", Type: plugin.FieldToggle},
 			{Key: "sort", Label: "Sortable", Type: plugin.FieldToggle},
@@ -157,14 +144,25 @@ func keyCreateSchema() *plugin.Schema {
 
 func session(rc *plugin.RequestContext) (*Session, error) { return unwrap(rc.Session) }
 
+var (
+	listAliases    = refLister("alias", "aliases", "name")
+	listKeys       = refLister("key", "keys", "id")
+	collectionPath = restroute.Under("/collections/", "collection")
+	aliasPath      = restroute.Under("/aliases/", "alias")
+	keyPath        = restroute.Under("/keys/", "key")
+)
+
+func documentPath(rc *plugin.RequestContext) string {
+	return pathDocument(reqparam.Value(rc, "collection"), reqparam.Value(rc, "id"))
+}
+
 func overview(rc *plugin.RequestContext) (any, error) {
 	s, err := session(rc)
 	if err != nil {
 		return nil, err
 	}
 	out := map[string]any{}
-	_ = s.client.Do(rc.Ctx, http.MethodGet, "/health", nil, nil, ptrMap(out, "health"))
-	_ = s.client.Do(rc.Ctx, http.MethodGet, "/stats.json", nil, nil, ptrMap(out, "stats"))
+	s.client.Gather(rc.Ctx, out, searchrest.Part{Key: "health", Path: "/health"}, searchrest.Part{Key: "stats", Path: "/stats.json"})
 	if data, err := s.client.Raw(rc.Ctx, http.MethodGet, "/metrics.json", nil, "", nil); err == nil {
 		var metrics any
 		if json.Unmarshal(data, &metrics) == nil {
@@ -202,22 +200,9 @@ func listCollections(rc *plugin.RequestContext) (any, error) {
 	return paging.Rows(rc, rows)
 }
 
-func collectionOverview(rc *plugin.RequestContext) (any, error) {
-	s, err := session(rc)
-	if err != nil {
-		return nil, err
-	}
-	var out row
-	err = s.client.Do(rc.Ctx, http.MethodGet, pathCollection(reqparam.Value(rc, "collection")), nil, nil, &out)
-	return out, err
-}
-
 func createCollection(rc *plugin.RequestContext) (any, error) {
-	s, err := session(rc)
+	s, err := restroute.Writable(rc, session)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	var req struct {
@@ -242,11 +227,8 @@ func createCollection(rc *plugin.RequestContext) (any, error) {
 }
 
 func cloneCollection(rc *plugin.RequestContext) (any, error) {
-	s, err := session(rc)
+	s, err := restroute.Writable(rc, session)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	var req struct {
@@ -264,11 +246,8 @@ func cloneCollection(rc *plugin.RequestContext) (any, error) {
 }
 
 func updateCollection(rc *plugin.RequestContext) (any, error) {
-	s, err := session(rc)
+	s, err := restroute.Writable(rc, session)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	var req struct {
@@ -282,26 +261,13 @@ func updateCollection(rc *plugin.RequestContext) (any, error) {
 	return out, err
 }
 
-func deleteCollection(rc *plugin.RequestContext) (any, error) {
-	s, err := session(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	var out row
-	err = s.client.Do(rc.Ctx, http.MethodDelete, pathCollection(reqparam.Value(rc, "collection")), nil, nil, &out)
-	return out, err
-}
-
 func listDocuments(rc *plugin.RequestContext) (any, error) {
-	s, req, err := paged(rc)
+	s, req, err := restroute.Paged(rc, session)
 	if err != nil {
 		return nil, err
 	}
 	collection := reqparam.Value(rc, "collection")
-	q := url.Values{"q": []string{"*"}, "page": []string{pageCursor(req.Cursor)}, "per_page": []string{strconv.Itoa(limitFor(s, req.Limit))}}
+	q := url.Values{"q": []string{"*"}, "page": []string{pageCursor(req.Cursor)}, "per_page": []string{strconv.Itoa(min(req.Limit, s.opts.PageLimit))}}
 	if filter := req.Search(); filter != "" {
 		q.Set("q", filter)
 	}
@@ -313,29 +279,16 @@ func listDocuments(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	next := ""
-	if len(result.Rows) == limitFor(s, req.Limit) && int(result.Total) > pageNumber(req.Cursor)*limitFor(s, req.Limit) {
+	if len(result.Rows) == min(req.Limit, s.opts.PageLimit) && int(result.Total) > pageNumber(req.Cursor)*min(req.Limit, s.opts.PageLimit) {
 		next = strconv.Itoa(pageNumber(req.Cursor) + 1)
 	}
 	total := int(result.Total)
 	return plugin.Page[row]{Items: result.Rows, NextCursor: next, Total: &total}, nil
 }
 
-func readDocument(rc *plugin.RequestContext) (any, error) {
-	s, err := session(rc)
-	if err != nil {
-		return nil, err
-	}
-	var out row
-	err = s.client.Do(rc.Ctx, http.MethodGet, pathDocument(reqparam.Value(rc, "collection"), reqparam.Value(rc, "id")), nil, nil, &out)
-	return out, err
-}
-
 func upsertDocument(rc *plugin.RequestContext) (any, error) {
-	s, err := session(rc)
+	s, err := restroute.Writable(rc, session)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	var req struct {
@@ -355,11 +308,8 @@ func upsertDocument(rc *plugin.RequestContext) (any, error) {
 }
 
 func updateDocument(rc *plugin.RequestContext) (any, error) {
-	s, err := session(rc)
+	s, err := restroute.Writable(rc, session)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	var req struct {
@@ -379,25 +329,9 @@ func updateDocument(rc *plugin.RequestContext) (any, error) {
 	return jsontext.Editor(out)
 }
 
-func deleteDocument(rc *plugin.RequestContext) (any, error) {
-	s, err := session(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	var out row
-	err = s.client.Do(rc.Ctx, http.MethodDelete, pathDocument(reqparam.Value(rc, "collection"), reqparam.Value(rc, "id")), nil, nil, &out)
-	return out, err
-}
-
 func importDocuments(rc *plugin.RequestContext) (any, error) {
-	s, err := session(rc)
+	s, err := restroute.Writable(rc, session)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	var req struct {
@@ -439,40 +373,9 @@ func treeAliases(rc *plugin.RequestContext) (any, error) {
 	return plugin.Page[plugin.TreeNode]{Items: nodes, Total: page.Total}, nil
 }
 
-func listAliases(rc *plugin.RequestContext) (any, error) {
-	s, err := session(rc)
-	if err != nil {
-		return nil, err
-	}
-	var out struct {
-		Aliases []row `json:"aliases"`
-	}
-	if err := s.client.Do(rc.Ctx, http.MethodGet, "/aliases", nil, nil, &out); err != nil {
-		return nil, err
-	}
-	for _, item := range out.Aliases {
-		name := fmt.Sprint(item["name"])
-		item["ref"] = plugin.ResourceIdentity{Kind: "alias", Name: name, UID: name}
-	}
-	return paging.Rows(rc, out.Aliases)
-}
-
-func readAlias(rc *plugin.RequestContext) (any, error) {
-	s, err := session(rc)
-	if err != nil {
-		return nil, err
-	}
-	var out row
-	err = s.client.Do(rc.Ctx, http.MethodGet, "/aliases/"+url.PathEscape(reqparam.Value(rc, "alias")), nil, nil, &out)
-	return out, err
-}
-
 func upsertAlias(rc *plugin.RequestContext) (any, error) {
-	s, err := session(rc)
+	s, err := restroute.Writable(rc, session)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	var req struct {
@@ -487,115 +390,72 @@ func upsertAlias(rc *plugin.RequestContext) (any, error) {
 	return out, err
 }
 
-func deleteAlias(rc *plugin.RequestContext) (any, error) {
-	s, err := session(rc)
-	if err != nil {
-		return nil, err
+// refLister lists the objects Typesense returns under key at /key, each
+// referenced as kind by its field value.
+func refLister(kind, key, field string) restroute.Handler {
+	return func(rc *plugin.RequestContext) (any, error) {
+		s, err := session(rc)
+		if err != nil {
+			return nil, err
+		}
+		var out map[string]json.RawMessage
+		if err := s.client.Do(rc.Ctx, http.MethodGet, "/"+key, nil, nil, &out); err != nil {
+			return nil, err
+		}
+		var rows []row
+		if raw := out[key]; raw != nil {
+			if err := json.Unmarshal(raw, &rows); err != nil {
+				return nil, err
+			}
+		}
+		for _, item := range rows {
+			name := fmt.Sprint(item[field])
+			item["ref"] = plugin.ResourceIdentity{Kind: kind, Name: name, UID: name}
+		}
+		return paging.Rows(rc, rows)
 	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	var out row
-	err = s.client.Do(rc.Ctx, http.MethodDelete, "/aliases/"+url.PathEscape(reqparam.Value(rc, "alias")), nil, nil, &out)
-	return out, err
 }
 
-func listSynonyms(rc *plugin.RequestContext) (any, error) {
-	s, err := session(rc)
-	if err != nil {
-		return nil, err
+// setLister lists a synonym or curation set collection, which Typesense
+// returns under its own key.
+func setLister(key string) restroute.Handler {
+	return func(rc *plugin.RequestContext) (any, error) {
+		s, err := session(rc)
+		if err != nil {
+			return nil, err
+		}
+		var decoded any
+		if err := s.client.Do(rc.Ctx, http.MethodGet, "/"+key, nil, nil, &decoded); err != nil {
+			return nil, err
+		}
+		items := rowsFrom(decoded, key)
+		for _, item := range items {
+			item["name"] = synonymName(item)
+		}
+		return paging.Rows(rc, items)
 	}
-	var decoded any
-	if err := s.client.Do(rc.Ctx, http.MethodGet, "/synonym_sets", nil, nil, &decoded); err != nil {
-		return nil, err
-	}
-	items := rowsFrom(decoded, "synonym_sets")
-	for _, item := range items {
-		id := synonymName(item)
-		item["name"] = id
-	}
-	return paging.Rows(rc, items)
 }
 
-func upsertSynonym(rc *plugin.RequestContext) (any, error) {
-	s, err := session(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	var req struct {
-		ID      string         `json:"id"`
-		Synonym map[string]any `json:"synonym"`
-	}
-	if err := rc.Bind(&req); err != nil {
-		return nil, err
-	}
-	var out row
-	err = s.client.Do(rc.Ctx, http.MethodPut, "/synonym_sets/"+url.PathEscape(req.ID), nil, req.Synonym, &out)
-	return out, err
+type setRequest struct {
+	ID       string         `json:"id"`
+	Synonym  map[string]any `json:"synonym"`
+	Override map[string]any `json:"override"`
 }
 
-func deleteSynonym(rc *plugin.RequestContext) (any, error) {
-	s, err := session(rc)
-	if err != nil {
-		return nil, err
+func setUpserter(prefix string, set func(setRequest) map[string]any) restroute.Handler {
+	return func(rc *plugin.RequestContext) (any, error) {
+		s, err := restroute.Writable(rc, session)
+		if err != nil {
+			return nil, err
+		}
+		var req setRequest
+		if err := rc.Bind(&req); err != nil {
+			return nil, err
+		}
+		var out row
+		err = s.client.Do(rc.Ctx, http.MethodPut, prefix+url.PathEscape(req.ID), nil, set(req), &out)
+		return out, err
 	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	err = s.client.Do(rc.Ctx, http.MethodDelete, "/synonym_sets/"+url.PathEscape(reqparam.Value(rc, "synonym")), nil, nil, nil)
-	return actionResult{OK: err == nil}, err
-}
-
-func listOverrides(rc *plugin.RequestContext) (any, error) {
-	s, err := session(rc)
-	if err != nil {
-		return nil, err
-	}
-	var decoded any
-	if err := s.client.Do(rc.Ctx, http.MethodGet, "/curation_sets", nil, nil, &decoded); err != nil {
-		return nil, err
-	}
-	items := rowsFrom(decoded, "curation_sets")
-	for _, item := range items {
-		id := synonymName(item)
-		item["name"] = id
-	}
-	return paging.Rows(rc, items)
-}
-
-func upsertOverride(rc *plugin.RequestContext) (any, error) {
-	s, err := session(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	var req struct {
-		ID       string         `json:"id"`
-		Override map[string]any `json:"override"`
-	}
-	if err := rc.Bind(&req); err != nil {
-		return nil, err
-	}
-	var out row
-	err = s.client.Do(rc.Ctx, http.MethodPut, "/curation_sets/"+url.PathEscape(req.ID), nil, req.Override, &out)
-	return out, err
-}
-
-func deleteOverride(rc *plugin.RequestContext) (any, error) {
-	s, err := session(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	err = s.client.Do(rc.Ctx, http.MethodDelete, "/curation_sets/"+url.PathEscape(reqparam.Value(rc, "override")), nil, nil, nil)
-	return actionResult{OK: err == nil}, err
 }
 
 func treeKeys(rc *plugin.RequestContext) (any, error) {
@@ -613,40 +473,9 @@ func treeKeys(rc *plugin.RequestContext) (any, error) {
 	return plugin.Page[plugin.TreeNode]{Items: nodes, Total: page.Total}, nil
 }
 
-func listKeys(rc *plugin.RequestContext) (any, error) {
-	s, err := session(rc)
-	if err != nil {
-		return nil, err
-	}
-	var out struct {
-		Keys []row `json:"keys"`
-	}
-	if err := s.client.Do(rc.Ctx, http.MethodGet, "/keys", nil, nil, &out); err != nil {
-		return nil, err
-	}
-	for _, item := range out.Keys {
-		id := fmt.Sprint(item["id"])
-		item["ref"] = plugin.ResourceIdentity{Kind: "key", Name: id, UID: id}
-	}
-	return paging.Rows(rc, out.Keys)
-}
-
-func readKey(rc *plugin.RequestContext) (any, error) {
-	s, err := session(rc)
-	if err != nil {
-		return nil, err
-	}
-	var out row
-	err = s.client.Do(rc.Ctx, http.MethodGet, "/keys/"+url.PathEscape(reqparam.Value(rc, "key")), nil, nil, &out)
-	return out, err
-}
-
 func createKey(rc *plugin.RequestContext) (any, error) {
-	s, err := session(rc)
+	s, err := restroute.Writable(rc, session)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	var req struct {
@@ -667,18 +496,6 @@ func createKey(rc *plugin.RequestContext) (any, error) {
 	return out, err
 }
 
-func deleteKey(rc *plugin.RequestContext) (any, error) {
-	s, err := session(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	err = s.client.Do(rc.Ctx, http.MethodDelete, "/keys/"+url.PathEscape(reqparam.Value(rc, "key")), nil, nil, nil)
-	return actionResult{OK: err == nil}, err
-}
-
 type searchResult struct {
 	Rows  []row
 	Total int64
@@ -695,16 +512,18 @@ func searchDocuments(ctx context.Context, s *Session, collection string, query u
 		hit, _ := item.(map[string]any)
 		doc, _ := hit["document"].(map[string]any)
 		id := fmt.Sprint(doc["id"])
+		textMatch, _ := configval.Number(hit["text_match"])
 		rows = append(rows, row{
 			"_collection": collection,
 			"_id":         id,
-			"_text_match": numeric(hit["text_match"]),
+			"_text_match": int64(textMatch),
 			"_source":     doc,
 			"highlights":  hit["highlights"],
 			"ref":         plugin.ResourceIdentity{Kind: "document", Namespace: collection, Name: id, UID: collection + "/" + id},
 		})
 	}
-	return searchResult{Rows: rows, Total: numeric(out["found"])}, nil
+	found, _ := configval.Number(out["found"])
+	return searchResult{Rows: rows, Total: int64(found)}, nil
 }
 
 func executeSearch(ctx context.Context, s *Session, collection string, body map[string]any) (sqldb.QueryResult, error) {
@@ -726,14 +545,7 @@ func executeSearch(ctx context.Context, s *Session, collection string, body map[
 	for _, r := range result.Rows {
 		rows = append(rows, []any{r["_id"], r["_text_match"], r["_source"]})
 	}
-	return sqldb.QueryResult{
-		Columns:    []string{"id", "text_match", "document"},
-		Rows:       rows,
-		RowCount:   result.Total,
-		ElapsedMS:  time.Since(start).Milliseconds(),
-		Statement:  mustJSON(body),
-		CommandTag: "SEARCH",
-	}, nil
+	return searchstream.Result(start, jsontext.Compact(body), []string{"id", "text_match", "document"}, rows, result.Total), nil
 }
 
 func searchStream(rc *plugin.RequestContext, client plugin.ClientStream) error {
@@ -741,36 +553,9 @@ func searchStream(rc *plugin.RequestContext, client plugin.ClientStream) error {
 	if err != nil {
 		return err
 	}
-	dec := json.NewDecoder(client)
-	enc := json.NewEncoder(client)
-	for {
-		var req sqldb.QueryRequest
-		if err := dec.Decode(&req); err != nil {
-			if client.Context().Err() != nil || errors.Is(err, io.EOF) {
-				return nil
-			}
-			if err := enc.Encode(map[string]any{"error": "Invalid search request."}); err != nil {
-				return err
-			}
-			continue
-		}
-		var body map[string]any
-		if err := json.Unmarshal([]byte(req.Query), &body); err != nil {
-			_ = enc.Encode(map[string]any{"error": "Query must be a JSON object."})
-			continue
-		}
-		result, err := executeSearch(client.Context(), s, reqparam.Value(rc, "collection"), body)
-		rc.Audit(auditresult.For(err), map[string]string{"query": req.Query}, err)
-		if err != nil {
-			if err := enc.Encode(map[string]any{"error": err.Error()}); err != nil {
-				return err
-			}
-			continue
-		}
-		if err := enc.Encode(result); err != nil {
-			return err
-		}
-	}
+	return searchstream.ServeJSON(rc, client, func(ctx context.Context, body map[string]any) (sqldb.QueryResult, error) {
+		return executeSearch(ctx, s, reqparam.Value(rc, "collection"), body)
+	})
 }
 
 func completionRoute(*plugin.RequestContext) (any, error) {
@@ -779,22 +564,6 @@ func completionRoute(*plugin.RequestContext) (any, error) {
 		{Label: `{"q":"query","query_by":"name,title","filter_by":"status:=active","sort_by":"created_at:desc","per_page":50}`, Type: "keyword", Apply: `{"q":"query","query_by":"name,title","filter_by":"status:=active","sort_by":"created_at:desc","per_page":50}`},
 		{Label: `{"q":"query","query_by":"name","facet_by":"category","max_facet_values":20}`, Type: "keyword", Apply: `{"q":"query","query_by":"name","facet_by":"category","max_facet_values":20}`},
 	}, nil
-}
-
-func paged(rc *plugin.RequestContext) (*Session, plugin.PageRequest, error) {
-	s, err := session(rc)
-	if err != nil {
-		return nil, plugin.PageRequest{}, err
-	}
-	req, err := rc.Page()
-	return s, req, err
-}
-
-func limitFor(s *Session, limit int) int {
-	if limit > s.opts.PageLimit {
-		return s.opts.PageLimit
-	}
-	return limit
 }
 
 func pageCursor(cursor string) string {
@@ -856,7 +625,7 @@ func rowsFrom(value any, key string) []row {
 		rows := make([]row, 0, len(t))
 		for _, item := range t {
 			if m, ok := item.(map[string]any); ok {
-				rows = append(rows, row(m))
+				rows = append(rows, m)
 			}
 		}
 		return rows
@@ -882,32 +651,8 @@ func synonymName(item row) string {
 	return ""
 }
 
-func ptrMap(parent map[string]any, key string) *map[string]any {
-	child := map[string]any{}
-	parent[key] = child
-	return &child
-}
-
 func pathCollection(collection string) string { return "/collections/" + url.PathEscape(collection) }
 
 func pathDocument(collection, id string) string {
 	return pathCollection(collection) + "/documents/" + url.PathEscape(id)
-}
-
-func numeric(v any) int64 {
-	switch t := v.(type) {
-	case int64:
-		return t
-	case int:
-		return int64(t)
-	case float64:
-		return int64(t)
-	default:
-		return 0
-	}
-}
-
-func mustJSON(v any) string {
-	data, _ := json.Marshal(v)
-	return string(data)
 }

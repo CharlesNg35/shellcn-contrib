@@ -1,6 +1,9 @@
 package escompat
 
-import "github.com/charlesng35/shellcn/sdk/plugin"
+import (
+	"github.com/charlesng35/shellcn-contrib/shared/searchui"
+	"github.com/charlesng35/shellcn/sdk/plugin"
+)
 
 // Badge color maps: a lower-cased cell value to its severity.
 var (
@@ -64,18 +67,7 @@ func resources(provider Provider) []plugin.ResourceType {
 				{Key: "shards", Label: "Shards", Icon: icon("split"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: routeID(provider, "shards.list"), Params: map[string]string{"index": "${resource.name}"}}, Config: plugin.TableConfig{Columns: shardColumns(), Exportable: true}},
 			}},
 		},
-		{
-			Kind: "document", Title: "Documents", List: plugin.DataSource{RouteID: routeID(provider, "documents.list")},
-			Columns: documentColumns(),
-			Actions: plugin.ResourceActions{
-				Row:    []string{routeID(provider, "document.delete")},
-				Detail: []string{routeID(provider, "document.delete")},
-			},
-			Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.namespace}/${resource.name}"}, DefaultTab: "editor", Tabs: []plugin.Panel{
-				{Key: "document", Label: "Document", Icon: icon("file-json"), Type: plugin.PanelDocument, Source: &plugin.DataSource{RouteID: routeID(provider, "document.read"), Params: documentParams()}},
-				{Key: "editor", Label: "Editor", Icon: icon("code"), Type: plugin.PanelCodeEditor, Source: &plugin.DataSource{RouteID: routeID(provider, "document.read"), Params: documentParams()}, Config: plugin.CodeEditorConfig{Language: "json", SaveRouteID: routeID(provider, "document.update"), SaveMethod: plugin.MethodPut, SaveParams: documentParams(), RefreshField: "content"}},
-			}},
-		},
+		searchui.Documents(searchui.DocumentResource{RouteID: func(suffix string) string { return routeID(provider, suffix) }, Columns: documentColumns(), Params: documentParams, SaveMethod: plugin.MethodPut, RefreshField: "content"}),
 	}
 }
 
