@@ -429,12 +429,13 @@ func actions() []plugin.Action {
 			EnabledWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "system", Op: plugin.OpNeq, Value: true}}}},
 
 		{ID: rid("document.edit"), Label: "Edit JSON", Icon: icon("file-json"), RouteID: rid("document.read"),
-			Params: map[string]string{"database": "${resource.namespace}", "collection": "${resource.name}", "key": "${record._key}"},
-			Open:   plugin.OpenDialog, Panel: plugin.PanelCodeEditor,
+			Params:      documentRowParams(),
+			EnabledWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: rowScopedField, Op: plugin.OpEq, Value: true}}},
+			Open:        plugin.OpenDialog, Panel: plugin.PanelCodeEditor,
 			Config: plugin.CodeEditorConfig{
 				Language:    "json",
 				SaveRouteID: rid("document.replace"), SaveMethod: plugin.MethodPut,
-				SaveParams:  map[string]string{"database": "${resource.namespace}", "collection": "${resource.name}", "key": "${record._key}"},
+				SaveParams:  documentRowParams(),
 				SaveBodyKey: "document", RefreshField: "content", SaveDismiss: plugin.SaveDismissClose,
 				SaveToast: &plugin.SaveToast{Summary: "Document replaced", Severity: plugin.SeveritySuccess},
 			},
@@ -537,6 +538,14 @@ func topologyCanvasConfig() plugin.CanvasConfig {
 		FocusOnPointer: true,
 		AriaLabel:      "Named graph topology",
 		Instructions:   "Arrow keys move between vertex collections; Enter announces the selected collection's edge definitions.",
+	}
+}
+
+func documentRowParams() map[string]string {
+	return map[string]string{
+		"database":   "${record." + rowDatabaseField + "}",
+		"collection": "${record." + rowCollectionField + "}",
+		"key":        "${record._key}",
 	}
 }
 

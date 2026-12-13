@@ -66,6 +66,7 @@ func documentsList(rc *plugin.RequestContext) (any, error) {
 		rows = rows[:req.Limit]
 		next = strconv.Itoa(offset + req.Limit)
 	}
+	withRowScope(rows, database, collection)
 	page := plugin.Page[row]{Items: rows, NextCursor: next}
 	// LENGTH() reads the collection's stored count. A search term has no such
 	// count, and scanning every document to produce one is not worth a number.
@@ -74,6 +75,30 @@ func documentsList(rc *plugin.RequestContext) (any, error) {
 		page.Total = &total
 	}
 	return page, nil
+}
+
+// Row actions only see the row, so each document carries the database and
+// collection it was read from. The underscore prefix is ArangoDB's reserved
+// system-attribute space; a document that already uses one of these names keeps
+// its own value and the row action is disabled for it.
+const (
+	rowDatabaseField   = "_database"
+	rowCollectionField = "_collection"
+	rowScopedField     = "_scoped"
+)
+
+func withRowScope(rows []row, database, collection string) {
+	for _, r := range rows {
+		_, hasDB := r[rowDatabaseField]
+		_, hasCol := r[rowCollectionField]
+		_, hasMark := r[rowScopedField]
+		if hasDB || hasCol || hasMark {
+			continue
+		}
+		r[rowDatabaseField] = database
+		r[rowCollectionField] = collection
+		r[rowScopedField] = true
+	}
 }
 
 // documentColumns derives the grid's runtime columns from a bounded sample plus
