@@ -444,11 +444,11 @@ func queryStateSeverities() map[string]plugin.Severity {
 func actions() []plugin.Action {
 	return []plugin.Action{
 		{ID: "trino.schema.create", Label: "Create schema", Icon: icon("folder-plus"), RouteID: "trino.schema.create", Params: catalogParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "schemas"}},
-		{ID: "trino.schema.drop", Label: "Drop schema", Icon: icon("trash-2"), RouteID: "trino.schema.drop", Params: schemaParams(), Confirm: true, ConfirmText: "Drop this schema? Most connectors refuse while it still holds tables or views.", OnSuccess: &plugin.ActionSuccess{Navigate: plugin.NavigateList}, Bulk: true},
+		{ID: "trino.schema.drop", Label: "Drop schema", Icon: icon("trash-2"), RouteID: "trino.schema.drop", Params: schemaParams(), Confirm: true, Target: "${resource.namespace}.${resource.name}", ConfirmText: "Drop this schema? Most connectors refuse while it still holds tables or views.", OnSuccess: &plugin.ActionSuccess{Navigate: plugin.NavigateList}, Bulk: true},
 		{ID: "trino.table.create", Label: "Create table", Icon: icon("plus"), RouteID: "trino.table.create", Params: schemaParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "tables"}},
 		{ID: "trino.table.rename", Label: "Rename", Icon: icon("pencil"), RouteID: "trino.table.rename", Params: tableParams(), OnSuccess: &plugin.ActionSuccess{Navigate: plugin.NavigateList}},
-		{ID: "trino.table.drop", Label: "Drop", Icon: icon("trash-2"), RouteID: "trino.table.drop", Params: tableParams(), Confirm: true, ConfirmText: "Drop this table? The definition and its data are permanently deleted.", Bulk: true},
-		{ID: "trino.view.drop", Label: "Drop", Icon: icon("trash-2"), RouteID: "trino.view.drop", Params: tableParams(), Confirm: true, ConfirmText: "Drop this view?", Bulk: true},
-		{ID: "trino.query.kill", Label: "Kill query", Icon: icon("circle-stop"), RouteID: "trino.query.kill", Params: map[string]string{"query": "${resource.uid}"}, Confirm: true, ConfirmText: "Kill this query? It is terminated on the coordinator and its client receives an error.", Bulk: true},
+		{ID: "trino.table.drop", Label: "Drop", Icon: icon("trash-2"), RouteID: "trino.table.drop", Params: tableParams(), Confirm: true, Target: "${resource.scope}.${resource.namespace}.${resource.name}", ConfirmText: "Drop this table? The definition and its data are permanently deleted.", Bulk: true},
+		{ID: "trino.view.drop", Label: "Drop", Icon: icon("trash-2"), RouteID: "trino.view.drop", Params: tableParams(), Confirm: true, Target: "${resource.scope}.${resource.namespace}.${resource.name}", ConfirmText: "Drop this view?", Bulk: true},
+		{ID: "trino.query.kill", Label: "Kill query", Icon: icon("circle-stop"), RouteID: "trino.query.kill", Params: map[string]string{"query": "${resource.uid}"}, Confirm: true, Target: "query ${resource.uid}", ConfirmText: "Kill this query? It is terminated on the coordinator and its client receives an error.", Bulk: true},
 	}
 }

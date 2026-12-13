@@ -20,6 +20,8 @@ import (
 
 type row = plugin.TableRow
 
+const metricsInterval = 5 * time.Second
+
 type actionResult struct {
 	OK      bool   `json:"ok"`
 	Message string `json:"message,omitempty"`
@@ -83,14 +85,14 @@ func routes() []plugin.Route {
 		{ID: "trino.queries.list", Method: plugin.MethodGet, Path: "/queries", Permission: "trino.queries.read", Risk: plugin.RiskSafe, AuditEvent: "trino.queries.list", Handle: listQueries},
 		{ID: "trino.query.overview", Method: plugin.MethodGet, Path: "/queries/{query}", Permission: "trino.queries.read", Risk: plugin.RiskSafe, AuditEvent: "trino.query.overview", Handle: queryOverview},
 		{ID: "trino.query.statement", Method: plugin.MethodGet, Path: "/queries/{query}/statement", Permission: "trino.queries.read", Risk: plugin.RiskSafe, AuditEvent: "trino.query.statement", Handle: queryStatement},
-		{ID: "trino.query.kill", Method: plugin.MethodPost, Path: "/queries/{query}/kill", Permission: "trino.queries.kill", Risk: plugin.RiskDestructive, AuditEvent: "trino.query.kill", Handle: killQuery},
+		{ID: "trino.query.kill", Method: plugin.MethodPost, Path: "/queries/{query}/kill", Permission: "trino.queries.kill", Risk: plugin.RiskPrivileged, AuditEvent: "trino.query.kill", Handle: killQuery},
 		{ID: "trino.session.list", Method: plugin.MethodGet, Path: "/session", Permission: "trino.cluster.read", Risk: plugin.RiskSafe, AuditEvent: "trino.session.list", Handle: listSessionProperties},
 
 		{ID: "trino.schema.create", Method: plugin.MethodPost, Path: "/catalogs/{catalog}/schemas", Permission: "trino.schemas.write", Risk: plugin.RiskWrite, AuditEvent: "trino.schema.create", Input: schemaCreateSchema(), Handle: createSchema},
-		{ID: "trino.schema.drop", Method: plugin.MethodDelete, Path: "/catalogs/{catalog}/schemas/{schema}", Permission: "trino.schemas.delete", Risk: plugin.RiskDestructive, AuditEvent: "trino.schema.drop", Handle: dropSchema},
+		{ID: "trino.schema.drop", Method: plugin.MethodDelete, Path: "/catalogs/{catalog}/schemas/{schema}", Permission: "trino.schemas.delete", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: "trino.schema.drop", Handle: dropSchema},
 		{ID: "trino.table.create", Method: plugin.MethodPost, Path: "/catalogs/{catalog}/schemas/{schema}/tables", Permission: "trino.tables.write", Risk: plugin.RiskWrite, AuditEvent: "trino.table.create", Input: tableCreateSchema(), Handle: createTable},
 		{ID: "trino.table.rename", Method: plugin.MethodPost, Path: "/catalogs/{catalog}/schemas/{schema}/tables/{table}/rename", Permission: "trino.tables.write", Risk: plugin.RiskWrite, AuditEvent: "trino.table.rename", Input: tableRenameSchema(), Handle: renameTable},
-		{ID: "trino.table.drop", Method: plugin.MethodDelete, Path: "/catalogs/{catalog}/schemas/{schema}/tables/{table}", Permission: "trino.tables.delete", Risk: plugin.RiskDestructive, AuditEvent: "trino.table.drop", Handle: dropTable},
+		{ID: "trino.table.drop", Method: plugin.MethodDelete, Path: "/catalogs/{catalog}/schemas/{schema}/tables/{table}", Permission: "trino.tables.delete", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: "trino.table.drop", Handle: dropTable},
 		{ID: "trino.view.drop", Method: plugin.MethodDelete, Path: "/catalogs/{catalog}/schemas/{schema}/views/{table}", Permission: "trino.views.delete", Risk: plugin.RiskDestructive, AuditEvent: "trino.view.drop", Handle: dropView},
 
 		{ID: "trino.completion", Method: plugin.MethodGet, Path: "/completion", Permission: "trino.catalogs.read", Risk: plugin.RiskSafe, AuditEvent: "trino.completion", Handle: completionRoute},
@@ -708,34 +710,24 @@ func clusterMetrics(rc *plugin.RequestContext, client plugin.ClientStream) error
 	if err != nil {
 		return err
 	}
-	enc := json.NewEncoder(client)
-	ticker := time.NewTicker(5 * time.Second)
-	defer ticker.Stop()
-	for {
-		counts, err := clusterCounts(client.Context(), s)
-		if err != nil {
-			if client.Context().Err() != nil {
-				return nil
-			}
-			counts = row{}
-		}
-		frame := map[string]any{
-			"runningQueries": counts["running_queries"],
-			"queuedQueries":  counts["queued_queries"],
-			"failedQueries":  counts["failed_queries"],
-			"activeNodes":    counts["active_nodes"],
-			"totalNodes":     counts["total_nodes"],
-			"catalogs":       counts["catalogs"],
-		}
-		if err := enc.Encode(frame); err != nil {
-			return nil
-		}
-		select {
-		case <-client.Context().Done():
-			return nil
-		case <-ticker.C:
-		}
+	return plugin.ServeMetrics(rc, client, metricsInterval, func(ctx context.Context, _ time.Time) (map[string]any, error) {
+		return metricsSample(ctx, s)
+	})
+}
+
+func metricsSample(ctx context.Context, s *Session) (map[string]any, error) {
+	counts, err := clusterCounts(ctx, s)
+	if err != nil {
+		return nil, err
 	}
+	return map[string]any{
+		"runningQueries": counts["running_queries"],
+		"queuedQueries":  counts["queued_queries"],
+		"failedQueries":  counts["failed_queries"],
+		"activeNodes":    counts["active_nodes"],
+		"totalNodes":     counts["total_nodes"],
+		"catalogs":       counts["catalogs"],
+	}, nil
 }
 
 func createSchema(rc *plugin.RequestContext) (any, error) {

@@ -733,3 +733,41 @@ func TestQueryStreamClosesOnAMalformedFrame(t *testing.T) {
 		t.Fatalf("expected exactly one error frame, got %#v", frames)
 	}
 }
+
+func TestDropsAreCriticalAndKillIsPrivileged(t *testing.T) {
+	routes := plugintest.RouteMap(New().Routes())
+	for _, id := range []string{"trino.schema.drop", "trino.table.drop"} {
+		if !routes[id].Critical {
+			t.Errorf("%s must be critical", id)
+		}
+	}
+	if routes["trino.view.drop"].Critical {
+		t.Error("dropping a view loses no data and must not be critical")
+	}
+	if routes["trino.query.kill"].Risk != plugin.RiskPrivileged {
+		t.Error("killing another user's query must be privileged")
+	}
+	targets := map[string]string{}
+	for _, a := range New().Manifest().Actions {
+		targets[a.ID] = a.Target
+	}
+	if targets["trino.table.drop"] != "${resource.scope}.${resource.namespace}.${resource.name}" ||
+		targets["trino.schema.drop"] != "${resource.namespace}.${resource.name}" {
+		t.Errorf("drop actions must name the qualified object: %v", targets)
+	}
+}
+
+func TestClusterMetricsReportsUnavailableInsteadOfEnding(t *testing.T) {
+	sess, _ := newMockSession(t, func(statement string) mockResult {
+		if strings.Contains(statement, "running_queries") {
+			return mockResult{Error: "system.runtime.queries is unavailable"}
+		}
+		return mockCoordinator(statement)
+	})
+	route := plugintest.RouteMap(New().Routes())["trino.cluster.metrics"]
+	rc := plugin.NewRequestContext(t.Context(), plugin.User{}, sess, nil, nil, nil)
+	frame := plugintest.OpenStream(t, rc, route.Stream).Next()
+	if frame["metricsAvailable"] != false || frame["ts"] == nil {
+		t.Fatalf("a failed sample must be a timestamped unavailable frame: %v", frame)
+	}
+}
