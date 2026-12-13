@@ -406,3 +406,36 @@ func assertColumnsArray(t *testing.T, p plugin.Plugin, routeID string, wantKeys 
 		}
 	}
 }
+
+func TestWideBlastRadiusRoutesAreCritical(t *testing.T) {
+	critical := map[string]bool{}
+	for _, r := range New().Routes() {
+		critical[r.ID] = r.Critical
+	}
+	for _, id := range []string{"clickhouse.database.drop", "clickhouse.table.truncate", "clickhouse.table.drop"} {
+		if !critical[id] {
+			t.Errorf("route %q must be critical", id)
+		}
+	}
+	for _, id := range []string{"clickhouse.view.drop", "clickhouse.column.drop", "clickhouse.table.row.delete", "clickhouse.process.kill"} {
+		if critical[id] {
+			t.Errorf("route %q must not be critical", id)
+		}
+	}
+}
+
+func TestDangerousActionsNameTheirTarget(t *testing.T) {
+	want := map[string]string{
+		"clickhouse.table.drop":    "${resource.namespace}.${resource.name}",
+		"clickhouse.column.drop":   "${record.table}.${record.name}",
+		"clickhouse.process.kill":  "query ${resource.name}",
+		"clickhouse.mutation.kill": "mutation ${resource.name} on ${resource.namespace}.${resource.scope}",
+		"clickhouse.merge.stop":    "${resource.namespace}.${resource.scope}",
+		"clickhouse.user.grant":    "user ${resource.name}",
+	}
+	for _, a := range New().Manifest().Actions {
+		if target, ok := want[a.ID]; ok && a.Target != target {
+			t.Errorf("action %q target = %q, want %q", a.ID, a.Target, target)
+		}
+	}
+}
