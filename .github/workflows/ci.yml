@@ -25,12 +25,18 @@ jobs:
           cache: true
           cache-dependency-path: |
             plugins/*/go.sum
+            shared/go.sum
             shared/*/go.sum
 
       - uses: golangci/golangci-lint-action@v9
         with:
           version: v2.12
           install-only: true
+
+      - name: Check for duplicated code across modules
+        run: |
+          go install github.com/mibk/dupl@v1.1.0
+          ./scripts/dupl.sh
 
       - name: Lint plugins
         env:

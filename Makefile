@@ -7,6 +7,7 @@ fmt:
 
 lint:
 	./scripts/lint.sh
+	./scripts/dupl.sh
 
 test:
 	./scripts/check.sh
