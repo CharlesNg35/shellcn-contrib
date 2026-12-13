@@ -37,7 +37,7 @@ func Routes() []plugin.Route {
 		{ID: rid("collection.definition"), Method: plugin.MethodGet, Path: "/collections/{collection}/definition", Permission: perm("collections.read"), Risk: plugin.RiskSafe, AuditEvent: rid("collection.definition"), Handle: readCollectionDefinition},
 		{ID: rid("collection.create"), Method: plugin.MethodPost, Path: "/collections", Permission: perm("collections.write"), Risk: plugin.RiskWrite, AuditEvent: rid("collection.create"), Input: collectionCreateSchema(), Handle: createCollection},
 		{ID: rid("collection.update"), Method: plugin.MethodPut, Path: "/collections/{collection}", Permission: perm("collections.write"), Risk: plugin.RiskWrite, AuditEvent: rid("collection.update"), Handle: updateCollection},
-		{ID: rid("collection.delete"), Method: plugin.MethodDelete, Path: "/collections/{collection}", Permission: perm("collections.delete"), Risk: plugin.RiskDestructive, AuditEvent: rid("collection.delete"), Handle: deleteCollection},
+		{ID: rid("collection.delete"), Method: plugin.MethodDelete, Path: "/collections/{collection}", Permission: perm("collections.delete"), Risk: plugin.RiskDestructive, Critical: true, AuditEvent: rid("collection.delete"), Handle: deleteCollection},
 		{ID: rid("collection.columns"), Method: plugin.MethodGet, Path: "/collections/{collection}/columns", Permission: perm("collections.read"), Risk: plugin.RiskSafe, AuditEvent: rid("collection.columns"), Handle: listCollectionColumns},
 		{ID: rid("properties.list"), Method: plugin.MethodGet, Path: "/collections/{collection}/properties", Permission: perm("collections.read"), Risk: plugin.RiskSafe, AuditEvent: rid("properties.list"), Handle: listProperties},
 		{ID: rid("property.create"), Method: plugin.MethodPost, Path: "/collections/{collection}/properties", Permission: perm("collections.write"), Risk: plugin.RiskWrite, AuditEvent: rid("property.create"), Input: propertyCreateSchema(), Handle: createProperty},
@@ -48,7 +48,7 @@ func Routes() []plugin.Route {
 		{ID: rid("object.create"), Method: plugin.MethodPost, Path: "/collections/{collection}/objects", Permission: perm("objects.write"), Risk: plugin.RiskWrite, AuditEvent: rid("object.create"), Handle: createObject},
 		{ID: rid("object.update"), Method: plugin.MethodPut, Path: "/collections/{collection}/objects/{id}", Permission: perm("objects.write"), Risk: plugin.RiskWrite, AuditEvent: rid("object.update"), Handle: updateObject},
 		{ID: rid("object.delete"), Method: plugin.MethodDelete, Path: "/collections/{collection}/objects/{id}", Permission: perm("objects.delete"), Risk: plugin.RiskDestructive, AuditEvent: rid("object.delete"), Handle: deleteObject},
-		{ID: rid("objects.delete"), Method: plugin.MethodDelete, Path: "/collections/{collection}/objects", Permission: perm("objects.delete"), Risk: plugin.RiskDestructive, AuditEvent: rid("objects.delete"), Input: batchDeleteSchema(), Handle: deleteObjectsByFilter},
+		{ID: rid("objects.delete"), Method: plugin.MethodDelete, Path: "/collections/{collection}/objects", Permission: perm("objects.delete"), Risk: plugin.RiskDestructive, Critical: true, AuditEvent: rid("objects.delete"), Input: batchDeleteSchema(), Handle: deleteObjectsByFilter},
 
 		{ID: rid("object.references"), Method: plugin.MethodGet, Path: "/collections/{collection}/objects/{id}/references", Permission: perm("objects.read"), Risk: plugin.RiskSafe, AuditEvent: rid("object.references"), Handle: objectReferenceGraph},
 		{ID: rid("object.references.expand"), Method: plugin.MethodGet, Path: "/collections/{collection}/objects/{id}/references/expand", Permission: perm("objects.read"), Risk: plugin.RiskSafe, AuditEvent: rid("object.references.expand"), Handle: expandObjectReferenceGraph},
@@ -72,7 +72,7 @@ func Routes() []plugin.Route {
 		{ID: rid("tenants.list"), Method: plugin.MethodGet, Path: "/collections/{collection}/tenants", Permission: perm("tenants.read"), Risk: plugin.RiskSafe, AuditEvent: rid("tenants.list"), Handle: listTenants},
 		{ID: rid("tenant.create"), Method: plugin.MethodPost, Path: "/collections/{collection}/tenants", Permission: perm("tenants.write"), Risk: plugin.RiskWrite, AuditEvent: rid("tenant.create"), Input: tenantCreateSchema(), Handle: createTenant},
 		{ID: rid("tenant.update"), Method: plugin.MethodPut, Path: "/collections/{collection}/tenants/{tenant}", Permission: perm("tenants.write"), Risk: plugin.RiskWrite, AuditEvent: rid("tenant.update"), Input: tenantUpdateSchema(), Handle: updateTenant},
-		{ID: rid("tenant.delete"), Method: plugin.MethodDelete, Path: "/collections/{collection}/tenants/{tenant}", Permission: perm("tenants.delete"), Risk: plugin.RiskDestructive, AuditEvent: rid("tenant.delete"), Handle: deleteTenant},
+		{ID: rid("tenant.delete"), Method: plugin.MethodDelete, Path: "/collections/{collection}/tenants/{tenant}", Permission: perm("tenants.delete"), Risk: plugin.RiskDestructive, Critical: true, AuditEvent: rid("tenant.delete"), Handle: deleteTenant},
 
 		{ID: rid("aliases.list"), Method: plugin.MethodGet, Path: "/aliases", Permission: perm("aliases.read"), Risk: plugin.RiskSafe, AuditEvent: rid("aliases.list"), Handle: listAliases},
 		{ID: rid("alias.read"), Method: plugin.MethodGet, Path: "/aliases/{alias}", Permission: perm("aliases.read"), Risk: plugin.RiskSafe, AuditEvent: rid("alias.read"), Handle: readAlias},

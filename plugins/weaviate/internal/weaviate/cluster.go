@@ -2,7 +2,6 @@ package weaviate
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"slices"
 	"sort"
@@ -120,31 +119,19 @@ func worseIndexingStatus(current, candidate string) string {
 }
 
 func metricsStream(rc *plugin.RequestContext, client plugin.ClientStream) error {
-	enc := json.NewEncoder(client)
 	node := strings.TrimSpace(rc.Param("node"))
-	ticker := time.NewTicker(metricsInterval)
-	defer ticker.Stop()
-	for {
-		if err := enc.Encode(metricsFrame(rc, node)); err != nil {
-			return nil
-		}
-		select {
-		case <-client.Context().Done():
-			return nil
-		case <-rc.Ctx.Done():
-			return nil
-		case <-ticker.C:
-		}
-	}
+	return plugin.ServeMetrics(rc, client, metricsInterval, func(context.Context, time.Time) (map[string]any, error) {
+		return metricsFrame(rc, node)
+	})
 }
 
 // metricsFrame ticks on the cheap node roll-call; the shard-level totals come
 // from the cached snapshot so an open panel cannot pull the whole shard table
 // every interval.
-func metricsFrame(rc *plugin.RequestContext, node string) row {
+func metricsFrame(rc *plugin.RequestContext, node string) (row, error) {
 	live, err := liveStats(rc)
 	if err != nil {
-		return row{"error": err.Error()}
+		return nil, err
 	}
 	shards, _ := clusterStats(rc)
 	if node != "" {
@@ -162,13 +149,13 @@ func metricsFrame(rc *plugin.RequestContext, node string) row {
 		frame["objects"] = shards.Objects
 		frame["collections"] = len(shards.Classes)
 	}
-	return frame
+	return frame, nil
 }
 
-func nodeMetricsFrame(live, shards *clusterSnapshot, name string) row {
+func nodeMetricsFrame(live, shards *clusterSnapshot, name string) (row, error) {
 	status := nodeStatusOf(live, name)
 	if status == nil {
-		return row{"error": "node " + name + " is not reporting"}
+		return nil, fmt.Errorf("node %s is not reporting", name)
 	}
 	healthy := map[bool]int{true: 1, false: 0}[status.Status != nil && strings.EqualFold(*status.Status, "healthy")]
 	frame := row{
@@ -189,7 +176,7 @@ func nodeMetricsFrame(live, shards *clusterSnapshot, name string) row {
 			frame["shards"] = detail.Stats.ShardCount
 		}
 	}
-	return frame
+	return frame, nil
 }
 
 func nodeStatusOf(snap *clusterSnapshot, name string) *models.NodeStatus {

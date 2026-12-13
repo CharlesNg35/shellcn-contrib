@@ -509,16 +509,22 @@ func TestIdentifierValidationRejectsInjection(t *testing.T) {
 func TestMetricsFrameSummarisesCluster(t *testing.T) {
 	sess, _ := newTestSession(t, fixtureHandler(t))
 	rc := plugin.NewRequestContext(context.Background(), plugin.User{}, sess, nil, nil, nil)
-	frame := metricsFrame(rc, "")
+	frame, err := metricsFrame(rc, "")
+	if err != nil {
+		t.Fatalf("cluster frame: %v", err)
+	}
 	if frame["nodes"] != 1 || frame["healthyNodes"] != 1 || frame["objects"] != int64(7) || frame["collections"] != 2 {
 		t.Fatalf("unexpected cluster frame: %#v", frame)
 	}
-	scoped := metricsFrame(rc, "node1")
+	scoped, err := metricsFrame(rc, "node1")
+	if err != nil {
+		t.Fatalf("node frame: %v", err)
+	}
 	if scoped["shards"] != int64(2) || scoped["rate"] != int64(3) {
 		t.Fatalf("unexpected node frame: %#v", scoped)
 	}
-	if missing := metricsFrame(rc, "ghost"); missing["error"] == nil {
-		t.Fatalf("unknown node should report an error frame: %#v", missing)
+	if _, err := metricsFrame(rc, "ghost"); err == nil {
+		t.Fatal("an unknown node must mark the sample unavailable")
 	}
 }
 
