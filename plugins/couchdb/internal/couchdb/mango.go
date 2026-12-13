@@ -299,6 +299,7 @@ func (s *Session) indexRows(rc *plugin.RequestContext, db string) ([]row, error)
 	for _, index := range out.Indexes {
 		rows = append(rows, row{
 			"name":        index.Name,
+			"database":    db,
 			"type":        index.Type,
 			"ddoc":        strings.TrimPrefix(index.DDoc, "_design/"),
 			"fields":      indexFields(index.Def),

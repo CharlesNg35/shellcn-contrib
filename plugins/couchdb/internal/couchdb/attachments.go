@@ -40,6 +40,8 @@ func listAttachments(rc *plugin.RequestContext) (any, error) {
 		meta := mapOf(attachments[name])
 		rows = append(rows, row{
 			"name":         name,
+			"database":     db,
+			"document":     id,
 			"content_type": stringOf(meta["content_type"]),
 			"length":       numberOf(meta["length"]),
 			"revpos":       numberOf(meta["revpos"]),

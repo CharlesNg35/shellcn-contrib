@@ -516,7 +516,7 @@ func TestChangesStreamEmitsLogFrames(t *testing.T) {
 	if !strings.Contains(string(out), `"action":"conflicted"`) {
 		t.Fatalf("a multi-leaf change must be flagged as conflicted: %s", out)
 	}
-	if !strings.Contains(string(out), "Feed closed at sequence") {
+	if !strings.Contains(string(out), plugin.LogNoticeMark+"Feed closed at sequence") {
 		t.Fatalf("the closing sequence must be reported: %s", out)
 	}
 }
@@ -707,7 +707,7 @@ func TestMetricsStreamComputesRequestRate(t *testing.T) {
 	if err := json.Unmarshal([]byte(strings.SplitN(strings.TrimSpace(string(out)), "\n", 2)[0]), &frame); err != nil {
 		t.Fatalf("decode metrics frame: %v", err)
 	}
-	for _, key := range []string{"requests", "reads", "writes", "memPct", "activeTasks", "uptime"} {
+	for _, key := range []string{"ts", "requests", "reads", "writes", "memPct", "activeTasks", "uptime"} {
 		if frame[key] == nil {
 			t.Fatalf("metric %q missing from frame %#v", key, frame)
 		}

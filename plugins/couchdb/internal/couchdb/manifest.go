@@ -823,8 +823,8 @@ func actions() []plugin.Action {
 		},
 		{
 			ID: rid("database.delete"), Label: "Delete", Icon: icon("trash-2"), RouteID: rid("database.delete"),
-			Params: dbParams(), Confirm: true,
-			ConfirmText: "Delete this database and every document, index and design document in it?",
+			Params: dbParams(), Target: "database ${resource.name}", Confirm: true,
+			ConfirmText: "Delete database ${resource.name} and every document, index and design document in it?",
 			OnSuccess:   &plugin.ActionSuccess{Navigate: plugin.NavigateList}, Bulk: true,
 		},
 		{
@@ -864,39 +864,42 @@ func actions() []plugin.Action {
 		},
 		{
 			ID: rid("document.delete"), Label: "Delete", Icon: icon("trash-2"), RouteID: rid("document.delete"),
-			Params:  map[string]string{"db": "${resource.name}", "docid": "${record.id}"},
+			Params:  map[string]string{"db": "${resource.namespace}", "docid": "${record.id}"},
 			Body:    map[string]any{"rev": "${record.rev}"},
+			Target:  "document ${record.id}",
 			Confirm: true, ConfirmText: "Delete the selected document(s)? CouchDB writes a deletion tombstone.",
 			Bulk: true,
 		},
 		{
 			ID: rid("document.delete.current"), Label: "Delete", Icon: icon("trash-2"), RouteID: rid("document.delete"),
-			Params:  docParams(),
+			Params: docParams(), Target: "document ${resource.name}",
 			Confirm: true, ConfirmText: "Delete this document? CouchDB writes a deletion tombstone.",
 			OnSuccess: &plugin.ActionSuccess{Navigate: plugin.NavigateList},
 		},
 		{
 			ID: rid("document.purge"), Label: "Purge", Icon: icon("eraser"), RouteID: rid("document.purge"),
-			Params: docParams(), Confirm: true, Group: "Danger zone",
+			Params: docParams(), Target: "document ${resource.name} in ${resource.namespace}", Confirm: true, Group: "Danger zone",
 			ConfirmText: "Purge removes the document and all of its revisions from this node. Replicas that already saw it may resurrect it. Continue?",
 			OnSuccess:   &plugin.ActionSuccess{Navigate: plugin.NavigateList},
 		},
 		{
 			ID: rid("document.resolve"), Label: "Resolve conflicts", Icon: icon("git-merge"), RouteID: rid("document.resolve"),
-			Params:  map[string]string{"db": "${resource.name}", "docid": "${record.id}"},
+			Params:  map[string]string{"db": "${resource.namespace}", "docid": "${record.id}"},
+			Target:  "document ${record.id}",
 			Confirm: true, ConfirmText: "Keep one revision and delete every other conflicting revision of this document?",
 		},
 		{
 			ID: rid("document.resolve.current"), Label: "Resolve conflicts", Icon: icon("git-merge"), RouteID: rid("document.resolve"),
-			Params:  docParams(),
+			Params: docParams(), Target: "document ${resource.name}",
 			Confirm: true, ConfirmText: "Keep one revision and delete every other conflicting revision of this document?",
 			OnSuccess: &plugin.ActionSuccess{SelectTab: "doc_conflicts"},
 		},
 		{
 			ID: rid("attachment.delete"), Label: "Delete", Icon: icon("trash-2"), RouteID: rid("attachment.delete"),
 			Params: map[string]string{
-				"db": "${resource.namespace}", "docid": "${resource.name}", "name": "${record.name}",
+				"db": "${record.database}", "docid": "${record.document}", "name": "${record.name}",
 			},
+			Target:  "attachment ${record.name} on ${record.document}",
 			Confirm: true, ConfirmText: "Delete this attachment? The document keeps every other field and gains a new revision.",
 			Bulk: true,
 		},
@@ -906,7 +909,8 @@ func actions() []plugin.Action {
 		},
 		{
 			ID: rid("index.delete"), Label: "Delete", Icon: icon("trash-2"), RouteID: rid("index.delete"),
-			Params:  map[string]string{"db": "${resource.name}", "ddoc": "${record.ddoc}", "name": "${record.name}"},
+			Params: map[string]string{"db": "${record.database}", "ddoc": "${record.ddoc}", "name": "${record.name}"},
+			Target: "index ${record.name} in ${record.database}", ConfirmPhrase: "${record.name}",
 			Confirm: true, ConfirmText: "Delete this Mango index? Queries relying on it will fall back to a full scan.",
 			Bulk: true,
 		},
@@ -929,13 +933,14 @@ func actions() []plugin.Action {
 		},
 		{
 			ID: rid("designdoc.delete"), Label: "Delete", Icon: icon("trash-2"), RouteID: rid("designdoc.delete"),
-			Params:  map[string]string{"db": "${resource.name}", "ddoc": "${record.name}"},
+			Params: map[string]string{"db": "${resource.namespace}", "ddoc": "${record.name}"},
+			Target: "_design/${record.name} in ${resource.namespace}", ConfirmPhrase: "${record.name}",
 			Confirm: true, ConfirmText: "Delete this design document and drop its view indexes?",
 			Bulk: true,
 		},
 		{
 			ID: rid("designdoc.delete.current"), Label: "Delete", Icon: icon("trash-2"), RouteID: rid("designdoc.delete"),
-			Params:  ddocParams(),
+			Params: ddocParams(), Target: "_design/${resource.name} in ${resource.namespace}",
 			Confirm: true, ConfirmText: "Delete this design document and drop its view indexes?",
 			OnSuccess: &plugin.ActionSuccess{Navigate: plugin.NavigateList},
 		},
@@ -945,7 +950,7 @@ func actions() []plugin.Action {
 		},
 		{
 			ID: rid("replication.delete"), Label: "Delete", Icon: icon("trash-2"), RouteID: rid("replication.delete"),
-			Params: replicationParams(), Confirm: true,
+			Params: replicationParams(), Target: "replication ${resource.name}", Confirm: true,
 			ConfirmText: "Delete this replication document? A running job stops immediately.",
 			OnSuccess:   &plugin.ActionSuccess{Navigate: plugin.NavigateList}, Bulk: true,
 		},
@@ -955,7 +960,7 @@ func actions() []plugin.Action {
 		},
 		{
 			ID: rid("query.delete"), Label: "Delete", Icon: icon("trash-2"), RouteID: rid("query.delete"),
-			Params:  map[string]string{"key": "${record.key}"},
+			Params: map[string]string{"key": "${record.key}"}, Target: "saved query ${record.name}",
 			Confirm: true, ConfirmText: "Delete this saved query?", Bulk: true,
 		},
 		{

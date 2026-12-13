@@ -1,6 +1,7 @@
 package couchdb
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -317,53 +318,44 @@ func watchTasks(rc *plugin.RequestContext, client plugin.ClientStream) error {
 }
 
 // metricsStream turns CouchDB's cumulative counters into a live frame: absolute
-// totals plus a request rate derived from the delta between ticks.
+// totals plus a request rate derived from the delta between samples.
 func metricsStream(rc *plugin.RequestContext, client plugin.ClientStream) error {
 	s, err := session(rc)
 	if err != nil {
 		return err
 	}
-	enc := json.NewEncoder(client)
-	ticker := time.NewTicker(5 * time.Second)
-	defer ticker.Stop()
+	return plugin.ServeMetrics(rc, client, 5*time.Second, s.metricsSampler())
+}
 
-	var lastRequests float64
-	var lastAt time.Time
-	emit := func() error {
-		frame, requests := s.metricsFrame(rc)
-		if !lastAt.IsZero() {
-			if elapsed := time.Since(lastAt).Seconds(); elapsed > 0 && requests >= lastRequests {
-				frame["requestsPerSec"] = round1((requests - lastRequests) / elapsed)
-			}
+func (s *Session) metricsSampler() plugin.MetricsSampler {
+	var rates plugin.CounterRates
+	return func(ctx context.Context, at time.Time) (map[string]any, error) {
+		frame, err := s.metricsFrame(ctx)
+		if err != nil {
+			return nil, err
 		}
-		lastRequests, lastAt = requests, time.Now()
-		return enc.Encode(frame)
-	}
-	if err := emit(); err != nil {
-		return err
-	}
-	for {
-		select {
-		case <-client.Context().Done():
-			return nil
-		case <-rc.Ctx.Done():
-			return nil
-		case <-ticker.C:
-			if err := emit(); err != nil {
-				return err
-			}
-		}
+		rates.Apply(frame, at, plugin.RatePair{Counter: "requests", Rate: "requestsPerSec"})
+		frame["requestsPerSec"] = round1(numberOf(frame["requestsPerSec"]))
+		return frame, nil
 	}
 }
 
-func (s *Session) metricsFrame(rc *plugin.RequestContext) (row, float64) {
-	frame := row{"requestsPerSec": 0.0}
+// metricsFrame reads the node's stats, system and task endpoints; any one of
+// them may be denied to a non-admin, so a frame is unavailable only when all
+// three fail.
+func (s *Session) metricsFrame(ctx context.Context) (row, error) {
+	frame := row{}
+	var firstErr error
+	keep := func(err error) bool {
+		if err != nil && firstErr == nil {
+			firstErr = err
+		}
+		return err == nil
+	}
 
 	var stats row
-	requests := 0.0
-	if err := s.client.do(rc.Ctx, http.MethodGet, "/_node/_local/_stats", nil, nil, &stats); err == nil {
-		requests = statValue(stats, "couchdb", "httpd", "requests")
-		frame["requests"] = requests
+	if keep(s.client.do(ctx, http.MethodGet, "/_node/_local/_stats", nil, nil, &stats)) {
+		frame["requests"] = statValue(stats, "couchdb", "httpd", "requests")
 		frame["reads"] = statValue(stats, "couchdb", "database_reads")
 		frame["writes"] = statValue(stats, "couchdb", "database_writes")
 		frame["openDatabases"] = statValue(stats, "couchdb", "open_databases")
@@ -371,7 +363,7 @@ func (s *Session) metricsFrame(rc *plugin.RequestContext) (row, float64) {
 	}
 
 	var system row
-	if err := s.client.do(rc.Ctx, http.MethodGet, "/_node/_local/_system", nil, nil, &system); err == nil {
+	if keep(s.client.do(ctx, http.MethodGet, "/_node/_local/_system", nil, nil, &system)) {
 		frame["uptime"] = numberOf(system["uptime"])
 		frame["runQueue"] = numberOf(system["run_queue"])
 		memory := mapOf(system["memory"])
@@ -384,10 +376,13 @@ func (s *Session) metricsFrame(rc *plugin.RequestContext) (row, float64) {
 	}
 
 	var tasks []row
-	if err := s.client.do(rc.Ctx, http.MethodGet, "/_active_tasks", nil, nil, &tasks); err == nil {
+	if keep(s.client.do(ctx, http.MethodGet, "/_active_tasks", nil, nil, &tasks)) {
 		frame["activeTasks"] = len(tasks)
 	}
-	return frame, requests
+	if len(frame) == 0 {
+		return nil, firstErr
+	}
+	return frame, nil
 }
 
 func round1(v float64) float64 { return float64(int64(v*10+0.5)) / 10 }
