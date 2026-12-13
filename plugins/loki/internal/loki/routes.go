@@ -35,8 +35,8 @@ func Routes() []plugin.Route {
 		{ID: rid("rules.list"), Method: plugin.MethodGet, Path: "/rules", Permission: "loki.rules.read", Risk: plugin.RiskSafe, AuditEvent: rid("rules.list"), Handle: listRules},
 		{ID: rid("query.format"), Method: plugin.MethodPost, Path: "/query/format", Permission: "loki.query.execute", Risk: plugin.RiskSafe, AuditEvent: rid("query.format"), Input: formatQuerySchema(), Handle: formatQuery},
 		{ID: rid("deletes.list"), Method: plugin.MethodGet, Path: "/deletes", Permission: "loki.deletes.read", Risk: plugin.RiskSafe, AuditEvent: rid("deletes.list"), Handle: listDeletes},
-		{ID: rid("delete.create"), Method: plugin.MethodPost, Path: "/deletes", Permission: "loki.deletes.write", Risk: plugin.RiskDestructive, AuditEvent: rid("delete.create"), Input: deleteCreateSchema(), Handle: createDelete},
-		{ID: rid("delete.cancel"), Method: plugin.MethodDelete, Path: "/deletes/{request}", Permission: "loki.deletes.write", Risk: plugin.RiskDestructive, AuditEvent: rid("delete.cancel"), Input: deleteCancelSchema(), Handle: cancelDelete},
+		{ID: rid("delete.create"), Method: plugin.MethodPost, Path: "/deletes", Permission: "loki.deletes.write", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: rid("delete.create"), Input: deleteCreateSchema(), Handle: createDelete},
+		{ID: rid("delete.cancel"), Method: plugin.MethodDelete, Path: "/deletes/{request}", Permission: "loki.deletes.write", Risk: plugin.RiskWrite, AuditEvent: rid("delete.cancel"), Input: deleteCancelSchema(), Handle: cancelDelete},
 		{ID: rid("query"), Method: plugin.MethodWS, Path: "/query", Permission: "loki.query.execute", Risk: plugin.RiskSafe, AuditEvent: rid("query"), Stream: queryStream},
 	}
 }
