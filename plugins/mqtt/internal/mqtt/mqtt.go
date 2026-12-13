@@ -221,13 +221,13 @@ func actions() []plugin.Action {
 			// Every row that carries this action is a topic resource, so the
 			// resource token also resolves in the topic detail view.
 			ID: "mqtt.retained.clear", Label: "Clear retained", Icon: icon("eraser"), RouteID: "mqtt.retained.clear",
-			Params: map[string]string{"topic": "${resource.name}"}, Confirm: true, Bulk: true,
+			Params: map[string]string{"topic": "${resource.name}"}, Confirm: true, Bulk: true, Target: "retained message on ${resource.name}",
 			ConfirmText: "Remove the retained message from the broker? Subscribers will no longer receive it on connect.",
 		},
 		{ID: "mqtt.messages.clear", Label: "Clear buffer", Icon: icon("trash-2"), RouteID: "mqtt.messages.clear", Confirm: true, ConfirmText: "Discard the buffered messages held for this connection?"},
 		{
 			ID: "mqtt.client.kick", Label: "Kick", Icon: icon("user-x"), RouteID: "mqtt.emqx.client.kick",
-			Params: map[string]string{"clientid": "${resource.name}"}, Confirm: true, Bulk: true,
+			Params: map[string]string{"clientid": "${resource.name}"}, Confirm: true, Bulk: true, Target: "client ${resource.name}",
 			ConfirmText: "Disconnect this client from the broker?",
 		},
 	}

@@ -545,6 +545,19 @@ func TestRowActionsAddressTheResource(t *testing.T) {
 	}
 }
 
+func TestKickIsPrivilegedAndActionsNameTheirTarget(t *testing.T) {
+	if routeByID(t, "mqtt.emqx.client.kick").Risk != plugin.RiskPrivileged {
+		t.Fatal("disconnecting another client must be privileged")
+	}
+	targets := map[string]string{}
+	for _, action := range New().Manifest().Actions {
+		targets[action.ID] = action.Target
+	}
+	if targets["mqtt.client.kick"] != "client ${resource.name}" || targets["mqtt.retained.clear"] == "" {
+		t.Fatalf("dangerous actions must name their target: %v", targets)
+	}
+}
+
 func TestRetainedListOnlyReturnsRetainedTopics(t *testing.T) {
 	s := testSession(options{})
 	s.record(testMessage{topic: "a", payload: []byte("1"), retained: true})
@@ -1195,23 +1208,18 @@ func TestSubscribeStreamValidatesBeforeDialing(t *testing.T) {
 
 func TestLogFrameCarriesQoSAndRetainedFlags(t *testing.T) {
 	stream := newMemoryStream()
-	record := messageRecord{Topic: "a/b", Payload: "42", Size: 2, QoS: 2, Retained: true, Encoding: "string"}
-	if err := writeLogFrame(stream, formatRecord(record)); err != nil {
+	at := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	record := messageRecord{Topic: "a/b", Payload: "42\nfake", Size: 7, QoS: 2, Retained: true, Encoding: "string"}
+	if err := writeLogFrame(stream, at, formatRecord(record)); err != nil {
 		t.Fatalf("writeLogFrame: %v", err)
 	}
-	var frame struct {
-		TS   string `json:"ts"`
-		Line string `json:"line"`
+	line := stream.output()
+	if !strings.HasPrefix(line, "2026-01-02T03:04:05Z ") || !strings.HasSuffix(line, "\n") || strings.Count(line, "\n") != 1 {
+		t.Fatalf("a message must be one timestamped line: %q", line)
 	}
-	if err := json.Unmarshal(stream.writes, &frame); err != nil {
-		t.Fatalf("frame is not JSON: %v (%s)", err, stream.output())
-	}
-	if frame.TS == "" {
-		t.Fatal("log frames must carry a timestamp")
-	}
-	for _, want := range []string{"qos2", "retained", "a/b", "42"} {
-		if !strings.Contains(frame.Line, want) {
-			t.Fatalf("line %q is missing %q", frame.Line, want)
+	for _, want := range []string{"qos2", "retained", "a/b", `42\nfake`} {
+		if !strings.Contains(line, want) {
+			t.Fatalf("line %q is missing %q", line, want)
 		}
 	}
 }

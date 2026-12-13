@@ -46,7 +46,7 @@ func routes() []plugin.Route {
 		{ID: "mqtt.subscribe", Method: plugin.MethodWS, Path: "/subscribe", Permission: "mqtt.messages.read", Risk: plugin.RiskSafe, AuditEvent: "mqtt.subscribe", Stream: subscribeStream},
 		{ID: "mqtt.emqx.clients.list", Method: plugin.MethodGet, Path: "/emqx/clients", Permission: "mqtt.clients.read", Risk: plugin.RiskSafe, AuditEvent: "mqtt.emqx.clients.list", Handle: listEMQXClients},
 		{ID: "mqtt.emqx.client.overview", Method: plugin.MethodGet, Path: "/emqx/clients/{clientid}", Permission: "mqtt.clients.read", Risk: plugin.RiskSafe, AuditEvent: "mqtt.emqx.client.overview", Handle: emqxClientOverview},
-		{ID: "mqtt.emqx.client.kick", Method: plugin.MethodDelete, Path: "/emqx/clients/{clientid}", Permission: "mqtt.clients.delete", Risk: plugin.RiskDestructive, AuditEvent: "mqtt.emqx.client.kick", Handle: kickEMQXClient},
+		{ID: "mqtt.emqx.client.kick", Method: plugin.MethodDelete, Path: "/emqx/clients/{clientid}", Permission: "mqtt.clients.delete", Risk: plugin.RiskPrivileged, AuditEvent: "mqtt.emqx.client.kick", Handle: kickEMQXClient},
 		{ID: "mqtt.emqx.subscriptions.list", Method: plugin.MethodGet, Path: "/emqx/subscriptions", Permission: "mqtt.clients.read", Risk: plugin.RiskSafe, AuditEvent: "mqtt.emqx.subscriptions.list", Handle: listEMQXSubscriptions},
 		{ID: "mqtt.emqx.topics.list", Method: plugin.MethodGet, Path: "/emqx/topics", Permission: "mqtt.topics.read", Risk: plugin.RiskSafe, AuditEvent: "mqtt.emqx.topics.list", Handle: listEMQXTopics},
 		{ID: "mqtt.emqx.nodes.list", Method: plugin.MethodGet, Path: "/emqx/nodes", Permission: "mqtt.read", Risk: plugin.RiskSafe, AuditEvent: "mqtt.emqx.nodes.list", Handle: listEMQXNodes},
@@ -557,7 +557,7 @@ func subscribeStream(rc *plugin.RequestContext, client plugin.ClientStream) erro
 	}
 	defer subscriber.Disconnect(250)
 
-	if err := writeLogFrame(client, "subscribed to "+filter+" at QoS "+strconv.Itoa(int(qos))); err != nil {
+	if err := plugin.WriteLogNotice(client, "subscribed to %s at QoS %d", filter, qos); err != nil {
 		return streamErr(ctx, err)
 	}
 	for {
@@ -565,7 +565,7 @@ func subscribeStream(rc *plugin.RequestContext, client plugin.ClientStream) erro
 		case <-ctx.Done():
 			return nil
 		case record := <-frames:
-			if err := writeLogFrame(client, formatRecord(record)); err != nil {
+			if err := writeLogFrame(client, record.Time, formatRecord(record)); err != nil {
 				return streamErr(ctx, err)
 			}
 		}
@@ -601,15 +601,12 @@ func formatRecord(record messageRecord) string {
 	return fmt.Sprintf("[%s] %s (%d bytes) %s", flags, record.Topic, record.Size, record.Payload)
 }
 
-func writeLogFrame(w io.Writer, line string) error {
-	frame, err := json.Marshal(struct {
-		TS   string `json:"ts"`
-		Line string `json:"line"`
-	}{TS: time.Now().UTC().Format(time.RFC3339), Line: line})
-	if err != nil {
-		return err
-	}
-	_, err = w.Write(frame)
+var lineBreaks = strings.NewReplacer("\r", `\r`, "\n", `\n`)
+
+// writeLogFrame keeps one message on one line so a multi-line payload cannot
+// pose as several log entries.
+func writeLogFrame(w io.Writer, at time.Time, line string) error {
+	_, err := fmt.Fprintf(w, "%s %s\n", at.UTC().Format(time.RFC3339Nano), lineBreaks.Replace(line))
 	return err
 }
 
