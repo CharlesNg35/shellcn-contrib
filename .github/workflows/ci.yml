@@ -27,6 +27,16 @@ jobs:
             plugins/*/go.sum
             shared/*/go.sum
 
+      - uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.12
+          install-only: true
+
+      - name: Lint plugins
+        env:
+          GONOSUMDB: github.com/charlesng35/shellcn,github.com/charlesng35/shellcn/sdk
+        run: ./scripts/lint.sh
+
       - name: Check plugins
         env:
           GONOSUMDB: github.com/charlesng35/shellcn,github.com/charlesng35/shellcn/sdk

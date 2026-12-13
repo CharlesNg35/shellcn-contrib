@@ -1,9 +1,12 @@
-.PHONY: fmt test build tag
+.PHONY: fmt lint test build tag
 
 PLUGIN ?=
 
 fmt:
 	./scripts/fmt.sh
+
+lint:
+	./scripts/lint.sh
 
 test:
 	./scripts/check.sh

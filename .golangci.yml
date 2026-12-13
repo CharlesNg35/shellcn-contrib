@@ -1,0 +1,35 @@
+version: "2"
+
+linters:
+  default: standard
+  enable:
+    - bodyclose
+    - depguard
+    - dupl
+    - misspell
+    - revive
+    - unconvert
+  settings:
+    dupl:
+      threshold: 150
+    depguard:
+      rules:
+        # External plugins reach the gateway only through the published SDK.
+        sdk-only:
+          deny:
+            - pkg: github.com/charlesng35/shellcn/internal
+              desc: plugins must depend only on the SDK (github.com/charlesng35/shellcn/sdk), never the gateway's internal packages
+            - pkg: github.com/charlesng35/shellcn/plugins
+              desc: built-in plugin packages are not a public API; copy what you need or move it to shared/
+  exclusions:
+    rules:
+      # Minimal comments: comment only a non-obvious why, so exported symbols
+      # don't need a doc comment.
+      - linters:
+          - revive
+        text: "exported: .* should have comment"
+
+formatters:
+  enable:
+    - gofumpt
+    - goimports

@@ -83,8 +83,12 @@ Run checks across every plugin:
 
 ```sh
 make fmt
+make lint
 make test
 ```
+
+`make lint` runs [golangci-lint](https://golangci-lint.run) v2 with the root
+`.golangci.yml` in every module.
 
 Run a plugin's integration test against Docker:
 

@@ -22,6 +22,7 @@ in the Marketplace.
 5. Run:
    ```sh
    make fmt
+   make lint
    make test
    ```
 
