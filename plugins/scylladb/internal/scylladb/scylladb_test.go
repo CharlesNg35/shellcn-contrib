@@ -512,20 +512,34 @@ func TestStatusCodeMatchesNodetool(t *testing.T) {
 	}
 }
 
-func TestRateCounterIgnoresFirstSampleAndResets(t *testing.T) {
-	c := &rateCounter{}
-	if got := c.perSecond(100); got != 0 {
-		t.Fatalf("first sample must not report a rate, got %v", got)
+func TestApplyRatesDerivesRatesAndDropsCounters(t *testing.T) {
+	var rates plugin.CounterRates
+	at := time.Now()
+	first := map[string]any{"cacheRequestsTotal": 100.0, "cacheHitsTotal": 10.0, "cacheMissesTotal": 10.0, "compactionBytesTotal": 1000.0}
+	applyRates(&rates, first, at)
+	if _, ok := first["cacheRequestsPerSec"]; ok {
+		t.Fatalf("first sample must not report a rate: %v", first)
 	}
-	c.at = time.Now().Add(-2 * time.Second)
-	c.value = 100
-	if got := c.perSecond(300); got < 90 || got > 110 {
-		t.Fatalf("expected ~100/s, got %v", got)
+	if _, ok := first["cacheHitsTotal"]; ok {
+		t.Fatalf("raw counters must not reach the panel: %v", first)
 	}
-	c.at = time.Now().Add(-time.Second)
-	c.value = 300
-	if got := c.perSecond(5); got != 0 {
-		t.Fatalf("counter reset must report 0, got %v", got)
+	second := map[string]any{"cacheRequestsTotal": 300.0, "cacheHitsTotal": 40.0, "cacheMissesTotal": 20.0, "compactionBytesTotal": 3000.0}
+	applyRates(&rates, second, at.Add(2*time.Second))
+	if second["cacheRequestsPerSec"] != 100.0 || second["compactionBytesPerSec"] != 1000.0 {
+		t.Fatalf("unexpected rates: %v", second)
+	}
+	if second["cacheHitRate"] != 75.0 {
+		t.Fatalf("cache hit rate = %v, want 75", second["cacheHitRate"])
+	}
+	for _, key := range []string{"cacheHitsPerSec", "cacheMissesPerSec", "cacheRequestsTotal"} {
+		if _, ok := second[key]; ok {
+			t.Fatalf("%s must not reach the panel", key)
+		}
+	}
+	reset := map[string]any{"cacheRequestsTotal": 5.0}
+	applyRates(&rates, reset, at.Add(3*time.Second))
+	if _, ok := reset["cacheRequestsPerSec"]; ok {
+		t.Fatalf("a counter reset must not report a rate: %v", reset)
 	}
 }
 
@@ -975,4 +989,26 @@ func (s *fakeStorage) List(_ context.Context, scope plugin.StorageScope, filter 
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Key < out[j].Key })
 	return out, nil
+}
+
+func TestWideDestructiveRoutesAreCritical(t *testing.T) {
+	want := map[string]bool{"scylladb.keyspace.drop": true, "scylladb.table.truncate": true, "scylladb.table.drop": true}
+	for _, rt := range New().Routes() {
+		if rt.Critical != want[rt.ID] {
+			t.Errorf("%s critical = %v, want %v", rt.ID, rt.Critical, want[rt.ID])
+		}
+	}
+}
+
+func TestDangerousActionsNameTheirTarget(t *testing.T) {
+	routes := plugintest.RouteMap(New().Routes())
+	for _, a := range New().Manifest().Actions {
+		risk := routes[a.RouteID].Risk
+		if risk == plugin.RiskDestructive && a.Target == "" {
+			t.Errorf("destructive action %s has no target", a.ID)
+		}
+		if risk == plugin.RiskPrivileged && a.Target == "" && a.ConfirmPhrase == "" {
+			t.Errorf("privileged action %s has no confirm phrase", a.ID)
+		}
+	}
 }

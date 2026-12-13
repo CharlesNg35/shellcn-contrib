@@ -368,7 +368,7 @@ func clusterMetricsConfig() plugin.MetricsConfig {
 		},
 		Series: []plugin.MetricSeries{
 			{Key: "cacheHitRate", Label: "Cache hit rate", Unit: "%"},
-			{Key: "memoryPct", Label: "Memory", Unit: "%"},
+			{Key: "memoryPct", Label: "Memory", Unit: "%", WarnAt: 80, CriticalAt: 95},
 			{Key: "probeLatencyMs", Label: "Client round-trip", Unit: "ms"},
 			{Key: "coordinatorLatencyMs", Label: "Coordinator latency", Unit: "ms"},
 		},
@@ -715,17 +715,17 @@ func savedQueryColumns() []plugin.Column {
 func actions() []plugin.Action {
 	return []plugin.Action{
 		{ID: "scylladb.keyspace.create", Label: "Create keyspace", Icon: icon("plus"), RouteID: "scylladb.keyspace.create", OnSuccess: &plugin.ActionSuccess{SelectTab: "keyspaces"}},
-		{ID: "scylladb.keyspace.drop", Label: "Drop", Icon: icon("trash-2"), RouteID: "scylladb.keyspace.drop", Params: map[string]string{"keyspace": "${resource.uid}"}, Confirm: true, ConfirmText: "Drop this keyspace? Every table, view, type, and all data within it will be permanently deleted.", Bulk: true},
+		{ID: "scylladb.keyspace.drop", Label: "Drop", Icon: icon("trash-2"), RouteID: "scylladb.keyspace.drop", Params: map[string]string{"keyspace": "${resource.uid}"}, Target: "keyspace ${resource.name}", Confirm: true, ConfirmText: "Drop this keyspace? Every table, view, type, and all data within it will be permanently deleted.", Bulk: true},
 		{ID: "scylladb.type.create", Label: "Create type", Icon: icon("plus"), RouteID: "scylladb.type.create", Params: map[string]string{"keyspace": "${resource.uid}"}, OnSuccess: &plugin.ActionSuccess{SelectTab: "types"}},
-		{ID: "scylladb.type.drop", Label: "Drop", Icon: icon("trash-2"), RouteID: "scylladb.type.drop", Params: map[string]string{"keyspace": "${resource.namespace}", "name": "${resource.name}"}, Confirm: true, ConfirmText: "Drop this type? Tables and columns that use it must already be gone.", Bulk: true},
+		{ID: "scylladb.type.drop", Label: "Drop", Icon: icon("trash-2"), RouteID: "scylladb.type.drop", Params: map[string]string{"keyspace": "${resource.namespace}", "name": "${resource.name}"}, Target: "type ${resource.namespace}.${resource.name}", Confirm: true, ConfirmText: "Drop this type? Tables and columns that use it must already be gone.", Bulk: true},
 		{ID: "scylladb.table.create", Label: "Create table", Icon: icon("plus"), RouteID: "scylladb.table.create", Params: map[string]string{"keyspace": "${resource.uid}"}, OnSuccess: &plugin.ActionSuccess{SelectTab: "tables"}},
 		{ID: "scylladb.column.add", Label: "Add column", Icon: icon("columns-3"), RouteID: "scylladb.column.add", Params: tableParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "columns"}},
-		{ID: "scylladb.column.drop", Label: "Drop column", Icon: icon("trash"), RouteID: "scylladb.column.drop", Params: map[string]string{"keyspace": "${record.keyspace}", "table": "${record.table}", "name": "${record.column_name}"}, Confirm: true, ConfirmText: "Drop this column? Its data is permanently removed.", OnSuccess: &plugin.ActionSuccess{SelectTab: "columns"}, Bulk: true},
+		{ID: "scylladb.column.drop", Label: "Drop column", Icon: icon("trash"), RouteID: "scylladb.column.drop", Params: map[string]string{"keyspace": "${record.keyspace}", "table": "${record.table}", "name": "${record.column_name}"}, Target: "column ${record.column_name} of ${record.keyspace}.${record.table}", Confirm: true, ConfirmText: "Drop this column? Its data is permanently removed.", OnSuccess: &plugin.ActionSuccess{SelectTab: "columns"}, Bulk: true},
 		{ID: "scylladb.index.create", Label: "Create index", Icon: icon("plus"), RouteID: "scylladb.index.create", Params: tableParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "indexes"}},
-		{ID: "scylladb.index.drop", Label: "Drop index", Icon: icon("trash"), RouteID: "scylladb.index.drop", Params: map[string]string{"keyspace": "${record.keyspace}", "name": "${record.index_name}"}, Confirm: true, ConfirmText: "Drop this index? Queries relying on it will start failing.", OnSuccess: &plugin.ActionSuccess{SelectTab: "indexes"}, Bulk: true},
-		{ID: "scylladb.table.truncate", Label: "Truncate", Icon: icon("eraser"), RouteID: "scylladb.table.truncate", Params: tableParams(), Confirm: true, ConfirmText: "Truncate this table? Every partition and row will be deleted on every replica.", Bulk: true},
-		{ID: "scylladb.table.drop", Label: "Drop", Icon: icon("trash-2"), RouteID: "scylladb.table.drop", Params: tableParams(), Confirm: true, ConfirmText: "Drop this table? The table definition and data will be permanently deleted.", Bulk: true},
-		{ID: "scylladb.view.drop", Label: "Drop", Icon: icon("trash-2"), RouteID: "scylladb.view.drop", Params: map[string]string{"keyspace": "${resource.namespace}", "view": "${resource.name}"}, Confirm: true, ConfirmText: "Drop this materialized view? It will stop being maintained and its data is removed.", Bulk: true},
+		{ID: "scylladb.index.drop", Label: "Drop index", Icon: icon("trash"), RouteID: "scylladb.index.drop", Params: map[string]string{"keyspace": "${record.keyspace}", "name": "${record.index_name}"}, Target: "index ${record.keyspace}.${record.index_name}", Confirm: true, ConfirmText: "Drop this index? Queries relying on it will start failing.", OnSuccess: &plugin.ActionSuccess{SelectTab: "indexes"}, Bulk: true},
+		{ID: "scylladb.table.truncate", Label: "Truncate", Icon: icon("eraser"), RouteID: "scylladb.table.truncate", Params: tableParams(), Target: "${resource.namespace}.${resource.name}", Confirm: true, ConfirmText: "Truncate this table? Every partition and row will be deleted on every replica.", Bulk: true},
+		{ID: "scylladb.table.drop", Label: "Drop", Icon: icon("trash-2"), RouteID: "scylladb.table.drop", Params: tableParams(), Target: "${resource.namespace}.${resource.name}", Confirm: true, ConfirmText: "Drop this table? The table definition and data will be permanently deleted.", Bulk: true},
+		{ID: "scylladb.view.drop", Label: "Drop", Icon: icon("trash-2"), RouteID: "scylladb.view.drop", Params: map[string]string{"keyspace": "${resource.namespace}", "view": "${resource.name}"}, Target: "view ${resource.namespace}.${resource.name}", Confirm: true, ConfirmText: "Drop this materialized view? It will stop being maintained and its data is removed.", Bulk: true},
 		{
 			ID: "scylladb.partition.locate", Label: "Locate partition", Icon: icon("crosshair"), RouteID: "scylladb.partition.locate",
 			Params: tableParams(),
@@ -747,7 +747,7 @@ func actions() []plugin.Action {
 		},
 		{
 			ID: "scylladb.trace.run", Label: "Trace a statement", Icon: icon("route"), RouteID: "scylladb.trace.run",
-			Confirm: true, ConfirmText: "Run this statement on the cluster with server-side tracing enabled? Tracing adds load and writes rows to system_traces.",
+			ConfirmPhrase: "trace", Confirm: true, ConfirmText: "Run this statement on the cluster with server-side tracing enabled? Tracing adds load and writes rows to system_traces.",
 			OnSuccess: &plugin.ActionSuccess{Effects: []plugin.ActionEffect{{
 				Type: plugin.ActionEffectOpenPanel,
 				OpenPanel: &plugin.OpenPanelEffect{
@@ -769,7 +769,7 @@ func actions() []plugin.Action {
 			}}},
 		},
 		{ID: "scylladb.query.save", Label: "Save CQL", Icon: icon("bookmark-plus"), RouteID: "scylladb.query.save", OnSuccess: &plugin.ActionSuccess{SelectTab: "saved"}},
-		{ID: "scylladb.query.delete", Label: "Delete", Icon: icon("trash"), RouteID: "scylladb.query.delete", Params: map[string]string{"key": "${record.key}"}, Confirm: true, ConfirmText: "Delete this saved CQL statement?", OnSuccess: &plugin.ActionSuccess{SelectTab: "saved"}, Bulk: true},
+		{ID: "scylladb.query.delete", Label: "Delete", Icon: icon("trash"), RouteID: "scylladb.query.delete", Params: map[string]string{"key": "${record.key}"}, Target: "saved query ${record.name}", Confirm: true, ConfirmText: "Delete this saved CQL statement?", OnSuccess: &plugin.ActionSuccess{SelectTab: "saved"}, Bulk: true},
 	}
 }
 

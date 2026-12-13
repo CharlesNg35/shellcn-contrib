@@ -2,7 +2,6 @@ package scylladb
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -203,24 +202,53 @@ func traceDuration(ctx context.Context, s *Session, sessionID string) (int64, er
 	return 0, gocql.ErrNotFound
 }
 
-type rateCounter struct {
-	value float64
-	at    time.Time
+const metricsInterval = 5 * time.Second
+
+var metricRates = []plugin.RatePair{
+	{Counter: "cacheRequestsTotal", Rate: "cacheRequestsPerSec"},
+	{Counter: "cacheHitsTotal", Rate: "cacheHitsPerSec"},
+	{Counter: "cacheMissesTotal", Rate: "cacheMissesPerSec"},
+	{Counter: "compactionBytesTotal", Rate: "compactionBytesPerSec"},
 }
 
-// perSecond returns the rate of change since the previous sample, or 0 on the
-// first sample or after a counter reset (node restart).
-func (c *rateCounter) perSecond(value float64) float64 {
-	now := time.Now()
-	defer func() { c.value, c.at = value, now }()
-	if c.at.IsZero() {
-		return 0
+// applyRates derives the per-second rates and the cache hit ratio from the
+// cumulative counters, then drops the counters the panel does not chart.
+func applyRates(rates *plugin.CounterRates, frame map[string]any, at time.Time) {
+	rates.Apply(frame, at, metricRates...)
+	for _, key := range []string{"cacheRequestsPerSec", "compactionBytesPerSec"} {
+		if v, ok := frame[key].(float64); ok {
+			frame[key] = round2(v)
+		}
 	}
-	elapsed := now.Sub(c.at).Seconds()
-	if elapsed <= 0 || value < c.value {
-		return 0
+	hits, hitsOK := frame["cacheHitsPerSec"].(float64)
+	misses, missesOK := frame["cacheMissesPerSec"].(float64)
+	if hitsOK && missesOK {
+		frame["cacheHitRate"] = round2(percent(hits, hits+misses))
 	}
-	return (value - c.value) / elapsed
+	for _, p := range metricRates {
+		delete(frame, p.Counter)
+	}
+	delete(frame, "cacheHitsPerSec")
+	delete(frame, "cacheMissesPerSec")
+}
+
+func setCounter(frame map[string]any, key string, counters map[string]float64, name string) {
+	if v, ok := counters[name]; ok {
+		frame[key] = v
+	}
+}
+
+func setCacheCounters(frame map[string]any, counters map[string]float64) {
+	setCounter(frame, "cacheHitsTotal", counters, "cache.hits")
+	setCounter(frame, "cacheMissesTotal", counters, "cache.misses")
+}
+
+func compactionBytesTotal(events []compactionEvent) float64 {
+	total := float64(0)
+	for _, e := range events {
+		total += float64(e.BytesOut)
+	}
+	return total
 }
 
 func clusterMetrics(rc *plugin.RequestContext, client plugin.ClientStream) error {
@@ -228,13 +256,14 @@ func clusterMetrics(rc *plugin.RequestContext, client plugin.ClientStream) error
 	if err != nil {
 		return err
 	}
-	enc := json.NewEncoder(client)
 	probe := &latencyProbe{statement: "SELECT release_version FROM system.local", traceEvery: 30 * time.Second}
-	cacheRequests := &rateCounter{}
-	compactionBytes := &rateCounter{}
-	hits, misses := &rateCounter{}, &rateCounter{}
-	return pollStream(rc, client, 5*time.Second, func(ctx context.Context) error {
-		frame := map[string]any{}
+	var rates plugin.CounterRates
+	return plugin.ServeMetrics(rc, client, metricsInterval, func(ctx context.Context, at time.Time) (map[string]any, error) {
+		facts, err := clusterFacts(ctx, s)
+		if err != nil {
+			return nil, err
+		}
+		frame := clusterFactsFrame(facts)
 		counters := runtimeCounters(ctx, s)
 		memoryUsed, memoryTotal := counters["memory.used"], counters["memory.total"]
 		frame["memoryUsed"] = memoryUsed
@@ -244,38 +273,13 @@ func clusterMetrics(rc *plugin.RequestContext, client plugin.ClientStream) error
 		frame["cacheUsed"] = cacheUsed
 		frame["cacheTotal"] = cacheTotal
 		frame["cachePct"] = round2(percent(cacheUsed, cacheTotal))
-		frame["cacheRequestsPerSec"] = round2(cacheRequests.perSecond(counters["cache.requests_total"]))
-		hitRate := hits.perSecond(counters["cache.hits"])
-		missRate := misses.perSecond(counters["cache.misses"])
-		frame["cacheHitRate"] = round2(percent(hitRate, hitRate+missRate))
-
-		if facts, err := clusterFacts(ctx, s); err == nil {
-			up, shards, connections, storageUsed, storageTotal := 0, 0, 0, int64(0), int64(0)
-			for _, f := range facts {
-				if f.Up {
-					up++
-				}
-				shards += f.Shards
-				connections += f.DriverConnections
-				storageUsed += f.StorageUsed
-				storageTotal += f.StorageTotal
-			}
-			frame["nodesUp"] = up
-			frame["shardsTotal"] = shards
-			frame["driverConnections"] = connections
-			frame["storageUsed"] = storageUsed
-			frame["storageTotal"] = storageTotal
-			frame["storagePct"] = round2(percent(float64(storageUsed), float64(storageTotal)))
-		}
+		setCounter(frame, "cacheRequestsTotal", counters, "cache.requests_total")
+		setCacheCounters(frame, counters)
 		if clients, err := clientRows(ctx, s); err == nil {
 			frame["clientConnections"] = len(clients)
 		}
 		if events, err := compactionHistory(ctx, s, "", ""); err == nil {
-			total := float64(0)
-			for _, e := range events {
-				total += float64(e.BytesOut)
-			}
-			frame["compactionBytesPerSec"] = round2(compactionBytes.perSecond(total))
+			frame["compactionBytesTotal"] = compactionBytesTotal(events)
 		}
 		if clientMS, coordinatorMS, ok := probe.sample(ctx, s); ok {
 			frame["probeLatencyMs"] = round2(clientMS)
@@ -283,8 +287,30 @@ func clusterMetrics(rc *plugin.RequestContext, client plugin.ClientStream) error
 				frame["coordinatorLatencyMs"] = round2(coordinatorMS)
 			}
 		}
-		return enc.Encode(frame)
+		applyRates(&rates, frame, at)
+		return frame, nil
 	})
+}
+
+func clusterFactsFrame(facts []nodeFacts) map[string]any {
+	up, shards, connections, storageUsed, storageTotal := 0, 0, 0, int64(0), int64(0)
+	for _, f := range facts {
+		if f.Up {
+			up++
+		}
+		shards += f.Shards
+		connections += f.DriverConnections
+		storageUsed += f.StorageUsed
+		storageTotal += f.StorageTotal
+	}
+	return map[string]any{
+		"nodesUp":           up,
+		"shardsTotal":       shards,
+		"driverConnections": connections,
+		"storageUsed":       storageUsed,
+		"storageTotal":      storageTotal,
+		"storagePct":        round2(percent(float64(storageUsed), float64(storageTotal))),
+	}
 }
 
 func tableMetrics(rc *plugin.RequestContext, client plugin.ClientStream) error {
@@ -296,14 +322,12 @@ func tableMetrics(rc *plugin.RequestContext, client plugin.ClientStream) error {
 	if err != nil {
 		return err
 	}
-	enc := json.NewEncoder(client)
 	probe := &latencyProbe{
 		statement:  fmt.Sprintf("SELECT * FROM %s LIMIT 1", qualified(keyspace, table)),
 		traceEvery: 30 * time.Second,
 	}
-	compactionBytes := &rateCounter{}
-	hits, misses := &rateCounter{}, &rateCounter{}
-	return pollStream(rc, client, 5*time.Second, func(ctx context.Context) error {
+	var rates plugin.CounterRates
+	return plugin.ServeMetrics(rc, client, metricsInterval, func(ctx context.Context, at time.Time) (map[string]any, error) {
 		frame := map[string]any{}
 		totals := keyspaceEstimateTotals(ctx, s, keyspace).Tables[table]
 		frame["partitions"] = totals.Partitions
@@ -318,32 +342,32 @@ SELECT partition_size FROM system.large_partitions WHERE keyspace_name = ? AND t
 			frame["largePartitions"] = len(large)
 		}
 		if events, err := compactionHistory(ctx, s, keyspace, table); err == nil {
-			cutoff := time.Now().Add(-time.Hour)
-			recent, bytesIn, bytesOut, total := 0, int64(0), int64(0), float64(0)
-			for _, e := range events {
-				total += float64(e.BytesOut)
-				if e.At.After(cutoff) {
-					recent++
-					bytesIn += e.BytesIn
-					bytesOut += e.BytesOut
-				}
-			}
-			frame["compactionsLastHour"] = recent
-			frame["compactionBytesPerSec"] = round2(compactionBytes.perSecond(total))
-			frame["compactionRatio"] = round2(percent(float64(bytesOut), float64(bytesIn)))
+			addRecentCompactions(frame, events, at.Add(-time.Hour))
+			frame["compactionBytesTotal"] = compactionBytesTotal(events)
 		}
-		counters := runtimeCounters(ctx, s)
-		hitRate := hits.perSecond(counters["cache.hits"])
-		missRate := misses.perSecond(counters["cache.misses"])
-		frame["cacheHitRate"] = round2(percent(hitRate, hitRate+missRate))
+		setCacheCounters(frame, runtimeCounters(ctx, s))
 		if clientMS, coordinatorMS, ok := probe.sample(ctx, s); ok {
 			frame["readLatencyMs"] = round2(clientMS)
 			if probe.hasCoordinator() {
 				frame["coordinatorLatencyMs"] = round2(coordinatorMS)
 			}
 		}
-		return enc.Encode(frame)
+		applyRates(&rates, frame, at)
+		return frame, nil
 	})
+}
+
+func addRecentCompactions(frame map[string]any, events []compactionEvent, cutoff time.Time) {
+	recent, bytesIn, bytesOut := 0, int64(0), int64(0)
+	for _, e := range events {
+		if e.At.After(cutoff) {
+			recent++
+			bytesIn += e.BytesIn
+			bytesOut += e.BytesOut
+		}
+	}
+	frame["compactionsLastHour"] = recent
+	frame["compactionRatio"] = round2(percent(float64(bytesOut), float64(bytesIn)))
 }
 
 func statementSummary(statement string) string {
