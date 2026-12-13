@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -68,7 +69,7 @@ func routes() []plugin.Route {
 }
 
 func assetRoute(rc *plugin.RequestContext) (any, error) {
-	name := path.Clean(strings.TrimPrefix(param(rc, "path"), "/"))
+	name := path.Clean(strings.TrimPrefix(reqparam.Value(rc, "path"), "/"))
 	if name == "." || strings.Contains(name, "..") {
 		return nil, plugin.ErrInvalidInput
 	}
@@ -163,7 +164,7 @@ func dnsList(rc *plugin.RequestContext) (any, error) {
 	if name := rc.Query().Get("name"); name != "" {
 		q.Set("name", name)
 	}
-	zone := param(rc, "zone")
+	zone := reqparam.Value(rc, "zone")
 	if zone == "" {
 		return aggregateZoneList(rc, func(zoneID string) string {
 			return "/zones/" + url.PathEscape(zoneID) + "/dns_records"
@@ -267,7 +268,7 @@ func purgeCache(rc *plugin.RequestContext, body row) (any, error) {
 }
 
 func rulesetsList(rc *plugin.RequestContext) (any, error) {
-	zone := param(rc, "zone")
+	zone := reqparam.Value(rc, "zone")
 	if zone == "" {
 		return aggregateZoneList(rc, func(zoneID string) string {
 			return "/zones/" + url.PathEscape(zoneID) + "/rulesets"
@@ -313,7 +314,7 @@ func firewallRulesList(rc *plugin.RequestContext) (any, error) {
 	if err := ensureLegacyEnabled(rc); err != nil {
 		return nil, err
 	}
-	zone := param(rc, "zone")
+	zone := reqparam.Value(rc, "zone")
 	if zone == "" {
 		return aggregateZoneList(rc, func(zoneID string) string {
 			return "/zones/" + url.PathEscape(zoneID) + "/firewall/rules"
@@ -340,7 +341,7 @@ func pageRulesList(rc *plugin.RequestContext) (any, error) {
 	if err := ensureLegacyEnabled(rc); err != nil {
 		return nil, err
 	}
-	zone := param(rc, "zone")
+	zone := reqparam.Value(rc, "zone")
 	if zone == "" {
 		return aggregateZoneList(rc, func(zoneID string) string {
 			return "/zones/" + url.PathEscape(zoneID) + "/pagerules"
@@ -377,7 +378,7 @@ func pageRuleDelete(rc *plugin.RequestContext) (any, error) {
 }
 
 func certificatesList(rc *plugin.RequestContext) (any, error) {
-	zone := param(rc, "zone")
+	zone := reqparam.Value(rc, "zone")
 	if zone == "" {
 		return aggregateZoneList(rc, func(zoneID string) string {
 			return "/zones/" + url.PathEscape(zoneID) + "/custom_certificates"
@@ -404,7 +405,7 @@ func certificateRead(rc *plugin.RequestContext) (any, error) {
 }
 
 func workersRoutesList(rc *plugin.RequestContext) (any, error) {
-	zone := param(rc, "zone")
+	zone := reqparam.Value(rc, "zone")
 	if zone == "" {
 		return aggregateZoneList(rc, func(zoneID string) string {
 			return "/zones/" + url.PathEscape(zoneID) + "/workers/routes"
@@ -431,7 +432,7 @@ func workerRouteRead(rc *plugin.RequestContext) (any, error) {
 }
 
 func zoneSettingsList(rc *plugin.RequestContext) (any, error) {
-	zone := param(rc, "zone")
+	zone := reqparam.Value(rc, "zone")
 	if zone == "" {
 		return aggregateZoneList(rc, func(zoneID string) string {
 			return "/zones/" + url.PathEscape(zoneID) + "/settings"
@@ -833,22 +834,15 @@ func ensureLegacyEnabled(rc *plugin.RequestContext) error {
 }
 
 func requiredParam(rc *plugin.RequestContext, key string) string {
-	v := param(rc, key)
+	v := reqparam.Value(rc, key)
 	if v == "" {
 		return "_"
 	}
 	return v
 }
 
-func param(rc *plugin.RequestContext, key string) string {
-	if v := strings.TrimSpace(rc.Param(key)); v != "" {
-		return v
-	}
-	return strings.TrimSpace(rc.Query().Get("p." + key))
-}
-
 func accountID(rc *plugin.RequestContext) string {
-	if v := param(rc, "account"); v != "" {
+	if v := reqparam.Value(rc, "account"); v != "" {
 		return v
 	}
 	s, err := cfSession(rc)

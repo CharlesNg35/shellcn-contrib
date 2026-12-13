@@ -1,10 +1,13 @@
 module github.com/charlesng35/shellcn-contrib/plugins/cloudflare
 
+replace github.com/charlesng35/shellcn-contrib/shared => ../../shared
+
 go 1.26.12
 
 require github.com/charlesng35/shellcn/sdk v0.1.27-0.20261213054854-0a73e5627bff
 
 require (
+	github.com/charlesng35/shellcn-contrib/shared v0.0.0-00010101000000-000000000000
 	github.com/fatih/color v1.13.0 // indirect
 	github.com/gabriel-vasile/mimetype v1.4.13 // indirect
 	github.com/go-playground/locales v0.14.1 // indirect

@@ -1,6 +1,9 @@
 package cloudflare
 
-import "github.com/charlesng35/shellcn/sdk/plugin"
+import (
+	"github.com/charlesng35/shellcn-contrib/shared/configschema"
+	"github.com/charlesng35/shellcn/sdk/plugin"
+)
 
 const CloudflareSvgIcon = `<svg width="800px" height="800px" viewBox="0 -70 256 256" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" preserveAspectRatio="xMidYMid"><g><g transform="translate(0.000000, -1.000000)"><path d="M202.3569,50.394 L197.0459,48.27 C172.0849,104.434 72.7859,70.289 66.8109,86.997 C65.8149,98.283 121.0379,89.143 160.5169,91.056 C172.5559,91.639 178.5929,100.727 173.4809,115.54 L183.5499,115.571 C195.1649,79.362 232.2329,97.841 233.7819,85.891 C231.2369,78.034 191.1809,85.891 202.3569,50.394 Z" fill="#FFFFFF"></path><path d="M176.332,109.3483 C177.925,104.0373 177.394,98.7263 174.739,95.5393 C172.083,92.3523 168.365,90.2283 163.585,89.6973 L71.17,88.6343 C70.639,88.6343 70.108,88.1033 69.577,88.1033 C69.046,87.5723 69.046,87.0413 69.577,86.5103 C70.108,85.4483 70.639,84.9163 71.701,84.9163 L164.647,83.8543 C175.801,83.3233 187.486,74.2943 191.734,63.6723 L197.046,49.8633 C197.046,49.3313 197.577,48.8003 197.046,48.2693 C191.203,21.1823 166.772,0.9993 138.091,0.9993 C111.535,0.9993 88.697,17.9953 80.73,41.8963 C75.419,38.1783 69.046,36.0533 61.61,36.5853 C48.863,37.6473 38.772,48.2693 37.178,61.0163 C36.647,64.2033 37.178,67.3903 37.71,70.5763 C16.996,71.1073 0,88.1033 0,109.3483 C0,111.4723 0,113.0663 0.531,115.1903 C0.531,116.2533 1.593,116.7843 2.125,116.7843 L172.614,116.7843 C173.676,116.7843 174.739,116.2533 174.739,115.1903 L176.332,109.3483 Z" fill="#F4811F"></path><path d="M205.5436,49.8628 L202.8876,49.8628 C202.3566,49.8628 201.8256,50.3938 201.2946,50.9248 L197.5766,63.6718 C195.9836,68.9828 196.5146,74.2948 199.1706,77.4808 C201.8256,80.6678 205.5436,82.7918 210.3236,83.3238 L229.9756,84.3858 C230.5066,84.3858 231.0376,84.9168 231.5686,84.9168 C232.0996,85.4478 232.0996,85.9788 231.5686,86.5098 C231.0376,87.5728 230.5066,88.1038 229.4436,88.1038 L209.2616,89.1658 C198.1076,89.6968 186.4236,98.7258 182.1746,109.3478 L181.1116,114.1288 C180.5806,114.6598 181.1116,115.7218 182.1746,115.7218 L252.2826,115.7218 C253.3446,115.7218 253.8756,115.1908 253.8756,114.1288 C254.9376,109.8798 255.9996,105.0998 255.9996,100.3188 C255.9996,72.7008 233.1616,49.8628 205.5436,49.8628" fill="#FAAD3F"></path></g></g></svg>`
 
@@ -111,9 +114,9 @@ func configSchema() plugin.Schema {
 			{Key: "api_token", Label: "API token", Type: plugin.FieldPassword, Required: true, Secret: true, VisibleWhen: inline},
 		}},
 		{Name: "Behavior", Fields: []plugin.Field{
-			{Key: "timeout", Label: "Request timeout", Type: plugin.FieldDuration, Default: "20s"},
-			{Key: "page_limit", Label: "Page limit", Type: plugin.FieldNumber, Default: defaultPageLimit, Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 1}, {Type: plugin.ValidatorMax, Value: plugin.MaxPageLimit}}},
-			{Key: "read_only", Label: "Read-only mode", Type: plugin.FieldToggle, Default: true, Help: "Blocks write and destructive routes even when the token has permission."},
+			configschema.TimeoutField("20s"),
+			configschema.PageLimitField(defaultPageLimit),
+			configschema.ReadOnlyField("Blocks write and destructive routes even when the token has permission."),
 			{Key: "include_legacy_firewall", Label: "Include legacy firewall/page-rule APIs", Type: plugin.FieldToggle, Default: true},
 		}},
 	}}
@@ -244,10 +247,14 @@ func actions() []plugin.Action {
 		{ID: rid("dns.update"), Label: "Edit DNS record", Icon: icon("pencil"), RouteID: rid("dns.update"), Params: dnsParams(), Confirm: true, OnSuccess: &plugin.ActionSuccess{SelectTab: "dns"}},
 		{ID: rid("dns.delete"), Label: "Delete DNS record", Icon: icon("trash"), RouteID: rid("dns.delete"), Params: dnsParams(), Confirm: true, Target: "${resource.name} (${resource.uid})", ConfirmText: "Delete this Cloudflare DNS record?"},
 		{ID: rid("cache.purge"), Label: "Purge cache", Icon: icon("refresh-cw"), RouteID: rid("cache.purge"), Params: zoneParams(), Confirm: true, Target: "zone ${resource.name}", ConfirmText: "Purge selected Cloudflare cache objects?"},
-		{ID: rid("cache.purge_all"), Label: "Purge everything", Icon: icon("flame"), RouteID: rid("cache.purge_all"), Params: zoneParams(), Confirm: true, Target: "zone ${resource.name}",
-			ConfirmText: "Purge every cached object of this zone? Every request goes to the origin until the cache warms again."},
-		{ID: rid("zone.pause"), Label: "Pause zone", Icon: icon("pause"), RouteID: rid("zone.pause"), Params: zoneParams(), Confirm: true, Target: "zone ${resource.name}",
-			ConfirmText: "Pause Cloudflare on this zone? Traffic goes straight to the origin without the WAF, caching or DDoS protection."},
+		{
+			ID: rid("cache.purge_all"), Label: "Purge everything", Icon: icon("flame"), RouteID: rid("cache.purge_all"), Params: zoneParams(), Confirm: true, Target: "zone ${resource.name}",
+			ConfirmText: "Purge every cached object of this zone? Every request goes to the origin until the cache warms again.",
+		},
+		{
+			ID: rid("zone.pause"), Label: "Pause zone", Icon: icon("pause"), RouteID: rid("zone.pause"), Params: zoneParams(), Confirm: true, Target: "zone ${resource.name}",
+			ConfirmText: "Pause Cloudflare on this zone? Traffic goes straight to the origin without the WAF, caching or DDoS protection.",
+		},
 		{ID: rid("zone.unpause"), Label: "Unpause zone", Icon: icon("play"), RouteID: rid("zone.unpause"), Params: zoneParams(), Confirm: true},
 		{ID: rid("page_rule.delete"), Label: "Delete page rule", Icon: icon("trash"), RouteID: rid("page_rule.delete"), Params: pageRuleParams(), Confirm: true, Target: "page rule ${resource.name}"},
 		{ID: rid("zone.setting.update"), Label: "Update setting", Icon: icon("save"), RouteID: rid("zone.setting.update"), Params: settingParams(), Confirm: true},
@@ -262,24 +269,31 @@ func zoneParams() map[string]string { return map[string]string{"zone": "${resour
 func accountParams() map[string]string {
 	return map[string]string{"account": "${resource.uid}"}
 }
+
 func dnsParams() map[string]string {
 	return map[string]string{"zone": "${resource.namespace}", "record": "${resource.uid}"}
 }
+
 func rulesetParams() map[string]string {
 	return map[string]string{"zone": "${resource.namespace}", "ruleset": "${resource.uid}"}
 }
+
 func tunnelParams() map[string]string {
 	return map[string]string{"account": "${resource.namespace}", "tunnel": "${resource.uid}"}
 }
+
 func certParams() map[string]string {
 	return map[string]string{"zone": "${resource.namespace}", "cert": "${resource.uid}"}
 }
+
 func workerRouteParams() map[string]string {
 	return map[string]string{"zone": "${resource.namespace}", "route": "${resource.uid}"}
 }
+
 func pageRuleParams() map[string]string {
 	return map[string]string{"zone": "${resource.namespace}", "rule": "${resource.uid}"}
 }
+
 func settingParams() map[string]string {
 	return map[string]string{"zone": "${resource.namespace}", "setting": "${resource.uid}"}
 }
