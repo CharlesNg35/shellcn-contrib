@@ -47,22 +47,22 @@ func routes() []plugin.Route {
 		{ID: "vault.secret.versions.delete", Method: plugin.MethodPost, Path: "/secrets/delete-versions", Permission: "vault.secrets.delete", Risk: plugin.RiskDestructive, AuditEvent: "vault.secret.versions.delete", Input: versionsSchema("Versions to delete", "Comma-separated KV v2 version numbers. A deleted version keeps its data until it is destroyed."), Handle: deleteSecretVersions},
 		{ID: "vault.secret.undelete", Method: plugin.MethodPost, Path: "/secrets/undelete", Permission: "vault.secrets.write", Risk: plugin.RiskWrite, AuditEvent: "vault.secret.undelete", Input: versionsSchema("Versions to undelete", "Comma-separated KV v2 version numbers."), Handle: undeleteSecret},
 		{ID: "vault.secret.destroy", Method: plugin.MethodPost, Path: "/secrets/destroy", Permission: "vault.secrets.delete", Risk: plugin.RiskDestructive, AuditEvent: "vault.secret.destroy", Input: versionsSchema("Versions to destroy", "Comma-separated KV v2 version numbers. Destroyed data cannot be recovered."), Handle: destroySecret},
-		{ID: "vault.secret.purge", Method: plugin.MethodDelete, Path: "/secrets/metadata", Permission: "vault.secrets.delete", Risk: plugin.RiskDestructive, AuditEvent: "vault.secret.purge", Handle: purgeSecret},
+		{ID: "vault.secret.purge", Method: plugin.MethodDelete, Path: "/secrets/metadata", Permission: "vault.secrets.delete", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: "vault.secret.purge", Handle: purgeSecret},
 
 		{ID: "vault.policies.list", Method: plugin.MethodGet, Path: "/policies", Permission: "vault.policies.read", Risk: plugin.RiskSafe, AuditEvent: "vault.policies.list", Handle: listPolicies},
 		{ID: "vault.policy.read", Method: plugin.MethodGet, Path: "/policies/detail", Permission: "vault.policies.read", Risk: plugin.RiskSafe, AuditEvent: "vault.policy.read", Handle: readPolicy},
-		{ID: "vault.policy.write", Method: plugin.MethodPut, Path: "/policies", Permission: "vault.policies.write", Risk: plugin.RiskWrite, AuditEvent: "vault.policy.write", Handle: writePolicy},
+		{ID: "vault.policy.write", Method: plugin.MethodPut, Path: "/policies", Permission: "vault.policies.write", Risk: plugin.RiskPrivileged, AuditEvent: "vault.policy.write", Handle: writePolicy},
 		{ID: "vault.policy.create", Method: plugin.MethodPost, Path: "/policies", Permission: "vault.policies.write", Risk: plugin.RiskWrite, AuditEvent: "vault.policy.create", Input: policyCreateSchema(), Handle: createPolicy},
 		{ID: "vault.policy.delete", Method: plugin.MethodDelete, Path: "/policies", Permission: "vault.policies.delete", Risk: plugin.RiskDestructive, AuditEvent: "vault.policy.delete", Handle: deletePolicy},
 
 		{ID: "vault.tokens.list", Method: plugin.MethodGet, Path: "/tokens", Permission: "vault.tokens.read", Risk: plugin.RiskSafe, AuditEvent: "vault.tokens.list", Handle: listTokens},
 		{ID: "vault.token.read", Method: plugin.MethodGet, Path: "/tokens/detail", Permission: "vault.tokens.read", Risk: plugin.RiskSafe, AuditEvent: "vault.token.read", Handle: readToken},
 		{ID: "vault.token.create", Method: plugin.MethodPost, Path: "/tokens", Permission: "vault.tokens.write", Risk: plugin.RiskWrite, AuditEvent: "vault.token.create", Input: tokenCreateSchema(), Handle: createToken},
-		{ID: "vault.token.revoke", Method: plugin.MethodDelete, Path: "/tokens", Permission: "vault.tokens.delete", Risk: plugin.RiskDestructive, AuditEvent: "vault.token.revoke", Handle: revokeToken},
+		{ID: "vault.token.revoke", Method: plugin.MethodDelete, Path: "/tokens", Permission: "vault.tokens.delete", Risk: plugin.RiskPrivileged, AuditEvent: "vault.token.revoke", Handle: revokeToken},
 
 		{ID: "vault.leases.list", Method: plugin.MethodGet, Path: "/leases", Permission: "vault.leases.read", Risk: plugin.RiskSafe, AuditEvent: "vault.leases.list", Handle: listLeases},
 		{ID: "vault.lease.read", Method: plugin.MethodGet, Path: "/leases/detail", Permission: "vault.leases.read", Risk: plugin.RiskSafe, AuditEvent: "vault.lease.read", Handle: readLease},
-		{ID: "vault.lease.revoke", Method: plugin.MethodPost, Path: "/leases/revoke", Permission: "vault.leases.write", Risk: plugin.RiskDestructive, AuditEvent: "vault.lease.revoke", Handle: revokeLease},
+		{ID: "vault.lease.revoke", Method: plugin.MethodPost, Path: "/leases/revoke", Permission: "vault.leases.write", Risk: plugin.RiskPrivileged, AuditEvent: "vault.lease.revoke", Handle: revokeLease},
 
 		{ID: "vault.namespaces.list", Method: plugin.MethodGet, Path: "/namespaces", Permission: "vault.read", Risk: plugin.RiskSafe, AuditEvent: "vault.namespaces.list", Handle: listNamespaces},
 		{ID: "vault.namespace.read", Method: plugin.MethodGet, Path: "/namespaces/detail", Permission: "vault.read", Risk: plugin.RiskSafe, AuditEvent: "vault.namespace.read", Handle: readNamespace},

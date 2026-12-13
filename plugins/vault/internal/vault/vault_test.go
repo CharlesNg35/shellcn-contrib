@@ -1334,3 +1334,23 @@ func writeJSON(w http.ResponseWriter, status int, body any) {
 		_ = json.NewEncoder(w).Encode(body)
 	}
 }
+
+func TestRiskAndTypedConfirmContract(t *testing.T) {
+	byID := plugintest.RouteMap(routes())
+	for id, r := range byID {
+		if want := id == "vault.secret.purge"; r.Critical != want {
+			t.Errorf("%s: critical = %v, want %v", id, r.Critical, want)
+		}
+	}
+	for _, id := range []string{"vault.token.revoke", "vault.lease.revoke", "vault.policy.write"} {
+		if byID[id].Risk != plugin.RiskPrivileged {
+			t.Errorf("%s changes access and must be privileged, got %q", id, byID[id].Risk)
+		}
+	}
+	for _, a := range actions() {
+		risk := byID[a.RouteID].Risk
+		if (risk == plugin.RiskDestructive || (risk == plugin.RiskPrivileged && a.Confirm)) && a.Target == "" {
+			t.Errorf("dangerous action %s must name its target", a.ID)
+		}
+	}
+}
