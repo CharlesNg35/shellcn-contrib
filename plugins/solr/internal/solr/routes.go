@@ -14,8 +14,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/auditresult"
+	"github.com/charlesng35/shellcn-contrib/shared/jsontext"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
+	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
+	"github.com/charlesng35/shellcn-contrib/shared/treenode"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -112,12 +116,7 @@ func treeCores(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	nodes := make([]plugin.TreeNode, 0, len(page.Items))
-	for _, item := range page.Items {
-		name := fmt.Sprint(item["name"])
-		ref := plugin.ResourceIdentity{Kind: "core", Name: name, UID: name}
-		nodes = append(nodes, plugin.TreeNode{Key: "core:" + name, Label: name, Icon: icon("database"), Ref: &ref, Leaf: true})
-	}
+	nodes := treenode.Leaves(page.Items, "core", "core:", icon("database"))
 	return plugin.Page[plugin.TreeNode]{Items: nodes, NextCursor: page.NextCursor, Total: page.Total}, nil
 }
 
@@ -160,7 +159,7 @@ func statusPage(rc *plugin.RequestContext, s *Session) (any, error) {
 		rows = append(rows, r)
 	}
 	sort.Slice(rows, func(i, j int) bool { return fmt.Sprint(rows[i]["name"]) < fmt.Sprint(rows[j]["name"]) })
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 // corePage pages the bare core/collection name list. The cluster-wide status
@@ -180,7 +179,7 @@ func corePage(rc *plugin.RequestContext) (plugin.Page[row], error) {
 	for _, name := range names {
 		rows = append(rows, row{"name": name, "ref": plugin.ResourceIdentity{Kind: "core", Name: name, UID: name}})
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 // statusInto fills index and health facts for one page of rows; each goroutine
@@ -212,7 +211,7 @@ func coreOverview(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	core := coreParam(rc)
+	core := reqparam.Value(rc, "core")
 	item, err := coreDetail(rc.Ctx, s, core)
 	if err != nil {
 		return nil, err
@@ -283,12 +282,12 @@ func coreAdminWrite(rc *plugin.RequestContext, action string, extra url.Values) 
 		if action == "UNLOAD" {
 			collectionAction = "DELETE"
 		}
-		q := url.Values{"action": []string{collectionAction}, "name": []string{coreParam(rc)}, "wt": []string{"json"}}
+		q := url.Values{"action": []string{collectionAction}, "name": []string{reqparam.Value(rc, "core")}, "wt": []string{"json"}}
 		var out row
 		err = s.client.Do(rc.Ctx, http.MethodPost, "/admin/collections", q, nil, &out)
 		return out, err
 	}
-	q := url.Values{"action": []string{action}, "core": []string{coreParam(rc)}, "wt": []string{"json"}}
+	q := url.Values{"action": []string{action}, "core": []string{reqparam.Value(rc, "core")}, "wt": []string{"json"}}
 	for k, vals := range extra {
 		for _, v := range vals {
 			q.Add(k, v)
@@ -316,7 +315,7 @@ func updateCommand(rc *plugin.RequestContext, q url.Values) (any, error) {
 		return nil, err
 	}
 	var out row
-	err = s.client.Do(rc.Ctx, http.MethodPost, corePath(coreParam(rc), "/update"), q, map[string]any{}, &out)
+	err = s.client.Do(rc.Ctx, http.MethodPost, corePath(reqparam.Value(rc, "core"), "/update"), q, map[string]any{}, &out)
 	return out, err
 }
 
@@ -326,7 +325,7 @@ func pingCore(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	var out row
-	err = s.client.Do(rc.Ctx, http.MethodGet, corePath(coreParam(rc), "/admin/ping"), url.Values{"wt": []string{"json"}}, nil, &out)
+	err = s.client.Do(rc.Ctx, http.MethodGet, corePath(reqparam.Value(rc, "core"), "/admin/ping"), url.Values{"wt": []string{"json"}}, nil, &out)
 	return out, err
 }
 
@@ -346,7 +345,7 @@ func listDocuments(rc *plugin.RequestContext) (any, error) {
 	if filter := req.Search(); filter != "" {
 		q.Set("q", filter)
 	}
-	result, err := searchDocuments(rc.Ctx, s, coreParam(rc), q)
+	result, err := searchDocuments(rc.Ctx, s, reqparam.Value(rc, "core"), q)
 	if err != nil {
 		return nil, err
 	}
@@ -363,12 +362,12 @@ func readDocument(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	result, err := searchDocuments(rc.Ctx, s, coreParam(rc), url.Values{"q": []string{idQuery(docParam(rc))}, "rows": []string{"1"}, "wt": []string{"json"}})
+	result, err := searchDocuments(rc.Ctx, s, reqparam.Value(rc, "core"), url.Values{"q": []string{idQuery(reqparam.Value(rc, "id"))}, "rows": []string{"1"}, "wt": []string{"json"}})
 	if err != nil {
 		return nil, err
 	}
 	if len(result.Rows) == 0 {
-		return nil, fmt.Errorf("%w: document %q", plugin.ErrNotFound, docParam(rc))
+		return nil, fmt.Errorf("%w: document %q", plugin.ErrNotFound, reqparam.Value(rc, "id"))
 	}
 	return result.Rows[0]["_source"], nil
 }
@@ -393,7 +392,7 @@ func upsertDocument(rc *plugin.RequestContext) (any, error) {
 		q.Set("commit", "true")
 	}
 	var out row
-	err = s.client.Do(rc.Ctx, http.MethodPost, corePath(coreParam(rc), "/update/json/docs"), q, req.Document, &out)
+	err = s.client.Do(rc.Ctx, http.MethodPost, corePath(reqparam.Value(rc, "core"), "/update/json/docs"), q, req.Document, &out)
 	return out, err
 }
 
@@ -416,30 +415,20 @@ func updateDocument(rc *plugin.RequestContext) (any, error) {
 		return nil, fmt.Errorf("%w: document content must be valid JSON", plugin.ErrInvalidInput)
 	}
 	if _, ok := doc["id"]; !ok {
-		doc["id"] = docParam(rc)
+		doc["id"] = reqparam.Value(rc, "id")
 	}
 	var out row
-	if err := s.client.Do(rc.Ctx, http.MethodPost, corePath(coreParam(rc), "/update/json/docs"), url.Values{"commit": []string{"true"}, "wt": []string{"json"}}, doc, &out); err != nil {
+	if err := s.client.Do(rc.Ctx, http.MethodPost, corePath(reqparam.Value(rc, "core"), "/update/json/docs"), url.Values{"commit": []string{"true"}, "wt": []string{"json"}}, doc, &out); err != nil {
 		return nil, err
 	}
-	result, err := searchDocuments(rc.Ctx, s, coreParam(rc), url.Values{"q": []string{idQuery(docParam(rc))}, "rows": []string{"1"}, "wt": []string{"json"}})
+	result, err := searchDocuments(rc.Ctx, s, reqparam.Value(rc, "core"), url.Values{"q": []string{idQuery(reqparam.Value(rc, "id"))}, "rows": []string{"1"}, "wt": []string{"json"}})
 	if err != nil {
 		return nil, err
 	}
 	if len(result.Rows) == 0 {
-		return editorContent(doc)
+		return jsontext.Editor(doc)
 	}
-	return editorContent(result.Rows[0]["_source"])
-}
-
-// editorContent wraps a canonical document as the save-response body a code editor
-// resets its baseline to (CodeEditorConfig.RefreshField = "content").
-func editorContent(v any) (any, error) {
-	b, err := json.MarshalIndent(v, "", "  ")
-	if err != nil {
-		return nil, err
-	}
-	return map[string]any{"content": string(b)}, nil
+	return jsontext.Editor(result.Rows[0]["_source"])
 }
 
 func deleteDocument(rc *plugin.RequestContext) (any, error) {
@@ -450,9 +439,9 @@ func deleteDocument(rc *plugin.RequestContext) (any, error) {
 	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
-	body := row{"delete": row{"id": docParam(rc)}}
+	body := row{"delete": row{"id": reqparam.Value(rc, "id")}}
 	var out row
-	err = s.client.Do(rc.Ctx, http.MethodPost, corePath(coreParam(rc), "/update"), url.Values{"commit": []string{"true"}, "wt": []string{"json"}}, body, &out)
+	err = s.client.Do(rc.Ctx, http.MethodPost, corePath(reqparam.Value(rc, "core"), "/update"), url.Values{"commit": []string{"true"}, "wt": []string{"json"}}, body, &out)
 	return out, err
 }
 
@@ -476,7 +465,7 @@ func deleteByQuery(rc *plugin.RequestContext) (any, error) {
 		q.Set("commit", "true")
 	}
 	var out row
-	err = s.client.Do(rc.Ctx, http.MethodPost, corePath(coreParam(rc), "/update"), q, row{"delete": row{"query": req.Query}}, &out)
+	err = s.client.Do(rc.Ctx, http.MethodPost, corePath(reqparam.Value(rc, "core"), "/update"), q, row{"delete": row{"query": req.Query}}, &out)
 	return out, err
 }
 
@@ -486,7 +475,7 @@ func readSchema(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	var out row
-	err = s.client.Do(rc.Ctx, http.MethodGet, corePath(coreParam(rc), "/schema"), url.Values{"wt": []string{"json"}}, nil, &out)
+	err = s.client.Do(rc.Ctx, http.MethodGet, corePath(reqparam.Value(rc, "core"), "/schema"), url.Values{"wt": []string{"json"}}, nil, &out)
 	return out, err
 }
 
@@ -495,15 +484,15 @@ func listFields(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, err := schemaFields(rc.Ctx, s, coreParam(rc))
+	rows, err := schemaFields(rc.Ctx, s, reqparam.Value(rc, "core"))
 	if err != nil {
 		return nil, err
 	}
 	for _, item := range rows {
 		name := fmt.Sprint(item["name"])
-		item["ref"] = plugin.ResourceIdentity{Kind: "field", Namespace: coreParam(rc), Name: name, UID: coreParam(rc) + "/" + name}
+		item["ref"] = plugin.ResourceIdentity{Kind: "field", Namespace: reqparam.Value(rc, "core"), Name: name, UID: reqparam.Value(rc, "core") + "/" + name}
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func readField(rc *plugin.RequestContext) (any, error) {
@@ -512,7 +501,7 @@ func readField(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	var out row
-	err = s.client.Do(rc.Ctx, http.MethodGet, corePath(coreParam(rc), "/schema/fields/"+url.PathEscape(fieldParam(rc))), url.Values{"wt": []string{"json"}}, nil, &out)
+	err = s.client.Do(rc.Ctx, http.MethodGet, corePath(reqparam.Value(rc, "core"), "/schema/fields/"+url.PathEscape(reqparam.Value(rc, "field"))), url.Values{"wt": []string{"json"}}, nil, &out)
 	return out, err
 }
 
@@ -578,7 +567,7 @@ func replaceField(rc *plugin.RequestContext) (any, error) {
 	if err := rc.Bind(&spec); err != nil {
 		return nil, err
 	}
-	spec.Name = fieldParam(rc)
+	spec.Name = reqparam.Value(rc, "field")
 	if err := validFieldDefinition(spec); err != nil {
 		return nil, err
 	}
@@ -593,7 +582,7 @@ func deleteField(rc *plugin.RequestContext) (any, error) {
 	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
-	field := strings.TrimSpace(fieldParam(rc))
+	field := strings.TrimSpace(reqparam.Value(rc, "field"))
 	if field == "" {
 		return nil, fmt.Errorf("%w: field name is required", plugin.ErrInvalidInput)
 	}
@@ -601,7 +590,7 @@ func deleteField(rc *plugin.RequestContext) (any, error) {
 }
 
 func schemaCommand(rc *plugin.RequestContext, s *Session, command string, body row) (any, error) {
-	core := strings.TrimSpace(coreParam(rc))
+	core := strings.TrimSpace(reqparam.Value(rc, "core"))
 	if core == "" {
 		return nil, fmt.Errorf("%w: collection or core is required", plugin.ErrInvalidInput)
 	}
@@ -616,7 +605,7 @@ func readConfig(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	var out row
-	err = s.client.Do(rc.Ctx, http.MethodGet, corePath(coreParam(rc), "/config"), url.Values{"wt": []string{"json"}}, nil, &out)
+	err = s.client.Do(rc.Ctx, http.MethodGet, corePath(reqparam.Value(rc, "core"), "/config"), url.Values{"wt": []string{"json"}}, nil, &out)
 	return out, err
 }
 
@@ -699,8 +688,8 @@ func searchStream(rc *plugin.RequestContext, client plugin.ClientStream) error {
 			_ = enc.Encode(map[string]any{"error": "Query must be a JSON object."})
 			continue
 		}
-		result, err := executeSearch(client.Context(), s, coreParam(rc), body)
-		rc.Audit(auditResult(err), map[string]string{"query": req.Query}, err)
+		result, err := executeSearch(client.Context(), s, reqparam.Value(rc, "core"), body)
+		rc.Audit(auditresult.For(err), map[string]string{"query": req.Query}, err)
 		if err != nil {
 			if err := enc.Encode(map[string]any{"error": err.Error()}); err != nil {
 				return err
@@ -884,27 +873,6 @@ func ptrMap(parent row, key string) *map[string]any {
 	return &child
 }
 
-func coreParam(rc *plugin.RequestContext) string {
-	if v := strings.TrimSpace(rc.Param("core")); v != "" {
-		return v
-	}
-	return strings.TrimSpace(rc.Query().Get("p.core"))
-}
-
-func docParam(rc *plugin.RequestContext) string {
-	if v := strings.TrimSpace(rc.Param("id")); v != "" {
-		return v
-	}
-	return strings.TrimSpace(rc.Query().Get("p.id"))
-}
-
-func fieldParam(rc *plugin.RequestContext) string {
-	if v := strings.TrimSpace(rc.Param("field")); v != "" {
-		return v
-	}
-	return strings.TrimSpace(rc.Query().Get("p.field"))
-}
-
 func corePath(core, suffix string) string {
 	return "/" + url.PathEscape(core) + suffix
 }
@@ -941,11 +909,4 @@ func numeric(v any) float64 {
 func mustJSON(v any) string {
 	data, _ := json.Marshal(v)
 	return string(data)
-}
-
-func auditResult(err error) plugin.AuditResult {
-	if err != nil {
-		return plugin.AuditError
-	}
-	return plugin.AuditAllowed
 }

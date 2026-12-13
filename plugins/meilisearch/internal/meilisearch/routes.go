@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charlesng35/shellcn-contrib/shared/auditresult"
+	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -162,10 +164,10 @@ func indexOverview(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	var out row
-	if err := s.client.Do(rc.Ctx, http.MethodGet, pathIndex(indexParam(rc)), nil, nil, &out); err != nil {
+	if err := s.client.Do(rc.Ctx, http.MethodGet, pathIndex(reqparam.Value(rc, "index")), nil, nil, &out); err != nil {
 		return nil, err
 	}
-	if stats, err := getIndexStats(rc.Ctx, s, indexParam(rc)); err == nil {
+	if stats, err := getIndexStats(rc.Ctx, s, reqparam.Value(rc, "index")); err == nil {
 		out["stats"] = stats
 	}
 	return out, nil
@@ -176,7 +178,7 @@ func indexStats(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return getIndexStats(rc.Ctx, s, indexParam(rc))
+	return getIndexStats(rc.Ctx, s, reqparam.Value(rc, "index"))
 }
 
 func createIndex(rc *plugin.RequestContext) (any, error) {
@@ -218,7 +220,7 @@ func updateIndex(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	var out row
-	err = s.client.Do(rc.Ctx, http.MethodPatch, pathIndex(indexParam(rc)), nil, row{"primaryKey": req.PrimaryKey}, &out)
+	err = s.client.Do(rc.Ctx, http.MethodPatch, pathIndex(reqparam.Value(rc, "index")), nil, row{"primaryKey": req.PrimaryKey}, &out)
 	return out, err
 }
 
@@ -231,7 +233,7 @@ func deleteIndex(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	var out row
-	err = s.client.Do(rc.Ctx, http.MethodDelete, pathIndex(indexParam(rc)), nil, nil, &out)
+	err = s.client.Do(rc.Ctx, http.MethodDelete, pathIndex(reqparam.Value(rc, "index")), nil, nil, &out)
 	return out, err
 }
 
@@ -241,7 +243,7 @@ func readSettings(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	var out row
-	err = s.client.Do(rc.Ctx, http.MethodGet, pathIndex(indexParam(rc))+"/settings", nil, nil, &out)
+	err = s.client.Do(rc.Ctx, http.MethodGet, pathIndex(reqparam.Value(rc, "index"))+"/settings", nil, nil, &out)
 	return out, err
 }
 
@@ -260,7 +262,7 @@ func updateSettings(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	var out row
-	err = s.client.Do(rc.Ctx, http.MethodPatch, pathIndex(indexParam(rc))+"/settings", nil, req.Settings, &out)
+	err = s.client.Do(rc.Ctx, http.MethodPatch, pathIndex(reqparam.Value(rc, "index"))+"/settings", nil, req.Settings, &out)
 	return out, err
 }
 
@@ -269,7 +271,7 @@ func listDocuments(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	index := indexParam(rc)
+	index := reqparam.Value(rc, "index")
 	limit := limitFor(s, req.Limit)
 	q := url.Values{"limit": []string{strconv.Itoa(limit)}, "offset": []string{cursorOffset(req.Cursor)}}
 	if filter := req.Search(); filter != "" {
@@ -300,7 +302,7 @@ func readDocument(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	var out row
-	err = s.client.Do(rc.Ctx, http.MethodGet, pathDoc(indexParam(rc), docParam(rc)), nil, nil, &out)
+	err = s.client.Do(rc.Ctx, http.MethodGet, pathDoc(reqparam.Value(rc, "index"), reqparam.Value(rc, "id")), nil, nil, &out)
 	return out, err
 }
 
@@ -324,7 +326,7 @@ func upsertDocument(rc *plugin.RequestContext) (any, error) {
 		q.Set("primaryKey", req.PrimaryKey)
 	}
 	var out row
-	err = s.client.Do(rc.Ctx, http.MethodPut, pathIndex(indexParam(rc))+"/documents", q, []map[string]any{req.Document}, &out)
+	err = s.client.Do(rc.Ctx, http.MethodPut, pathIndex(reqparam.Value(rc, "index"))+"/documents", q, []map[string]any{req.Document}, &out)
 	return out, err
 }
 
@@ -347,7 +349,7 @@ func updateDocument(rc *plugin.RequestContext) (any, error) {
 		return nil, fmt.Errorf("%w: document content must be valid JSON", plugin.ErrInvalidInput)
 	}
 	var out row
-	err = s.client.Do(rc.Ctx, http.MethodPut, pathIndex(indexParam(rc))+"/documents", nil, []map[string]any{doc}, &out)
+	err = s.client.Do(rc.Ctx, http.MethodPut, pathIndex(reqparam.Value(rc, "index"))+"/documents", nil, []map[string]any{doc}, &out)
 	return out, err
 }
 
@@ -360,7 +362,7 @@ func deleteDocument(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	var out row
-	err = s.client.Do(rc.Ctx, http.MethodDelete, pathDoc(indexParam(rc), docParam(rc)), nil, nil, &out)
+	err = s.client.Do(rc.Ctx, http.MethodDelete, pathDoc(reqparam.Value(rc, "index"), reqparam.Value(rc, "id")), nil, nil, &out)
 	return out, err
 }
 
@@ -373,7 +375,7 @@ func deleteAllDocuments(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	var out row
-	err = s.client.Do(rc.Ctx, http.MethodDelete, pathIndex(indexParam(rc))+"/documents", nil, nil, &out)
+	err = s.client.Do(rc.Ctx, http.MethodDelete, pathIndex(reqparam.Value(rc, "index"))+"/documents", nil, nil, &out)
 	return out, err
 }
 
@@ -401,7 +403,7 @@ func listTasks(rc *plugin.RequestContext) (any, error) {
 	if req.Cursor != "" {
 		q.Set("from", req.Cursor)
 	}
-	if index := indexParam(rc); index != "" {
+	if index := reqparam.Value(rc, "index"); index != "" {
 		q.Set("indexUids", index)
 	}
 	// Meilisearch paginates /tasks with a numeric "next" (the uid to pass as
@@ -430,7 +432,7 @@ func readTask(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	var out row
-	err = s.client.Do(rc.Ctx, http.MethodGet, "/tasks/"+url.PathEscape(taskParam(rc)), nil, nil, &out)
+	err = s.client.Do(rc.Ctx, http.MethodGet, "/tasks/"+url.PathEscape(reqparam.Value(rc, "task")), nil, nil, &out)
 	return out, err
 }
 
@@ -442,7 +444,7 @@ func cancelTask(rc *plugin.RequestContext) (any, error) {
 	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
-	uid, err := validTaskUID(taskParam(rc))
+	uid, err := validTaskUID(reqparam.Value(rc, "task"))
 	if err != nil {
 		return nil, err
 	}
@@ -459,7 +461,7 @@ func deleteTask(rc *plugin.RequestContext) (any, error) {
 	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
-	uid, err := validTaskUID(taskParam(rc))
+	uid, err := validTaskUID(reqparam.Value(rc, "task"))
 	if err != nil {
 		return nil, err
 	}
@@ -512,7 +514,7 @@ func readKey(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	var out row
-	err = s.client.Do(rc.Ctx, http.MethodGet, "/keys/"+url.PathEscape(keyParam(rc)), nil, nil, &out)
+	err = s.client.Do(rc.Ctx, http.MethodGet, "/keys/"+url.PathEscape(reqparam.Value(rc, "key")), nil, nil, &out)
 	return out, err
 }
 
@@ -559,7 +561,7 @@ func updateKey(rc *plugin.RequestContext) (any, error) {
 	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
-	uid, err := validKeyUID(keyParam(rc))
+	uid, err := validKeyUID(reqparam.Value(rc, "key"))
 	if err != nil {
 		return nil, err
 	}
@@ -587,7 +589,7 @@ func deleteKey(rc *plugin.RequestContext) (any, error) {
 	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
-	err = s.client.Do(rc.Ctx, http.MethodDelete, "/keys/"+url.PathEscape(keyParam(rc)), nil, nil, nil)
+	err = s.client.Do(rc.Ctx, http.MethodDelete, "/keys/"+url.PathEscape(reqparam.Value(rc, "key")), nil, nil, nil)
 	return actionResult{OK: err == nil}, err
 }
 
@@ -667,8 +669,8 @@ func searchStream(rc *plugin.RequestContext, client plugin.ClientStream) error {
 			_ = enc.Encode(map[string]any{"error": "Query must be a JSON object."})
 			continue
 		}
-		result, err := executeSearch(client.Context(), s, indexParam(rc), body)
-		rc.Audit(auditResult(err), map[string]string{"query": req.Query}, err)
+		result, err := executeSearch(client.Context(), s, reqparam.Value(rc, "index"), body)
+		rc.Audit(auditresult.For(err), map[string]string{"query": req.Query}, err)
 		if err != nil {
 			if err := enc.Encode(map[string]any{"error": err.Error()}); err != nil {
 				return err
@@ -751,34 +753,6 @@ func ptrMap(parent map[string]any, key string) *map[string]any {
 	return &child
 }
 
-func indexParam(rc *plugin.RequestContext) string {
-	if v := strings.TrimSpace(rc.Param("index")); v != "" {
-		return v
-	}
-	return strings.TrimSpace(rc.Query().Get("p.index"))
-}
-
-func docParam(rc *plugin.RequestContext) string {
-	if v := strings.TrimSpace(rc.Param("id")); v != "" {
-		return v
-	}
-	return strings.TrimSpace(rc.Query().Get("p.id"))
-}
-
-func taskParam(rc *plugin.RequestContext) string {
-	if v := strings.TrimSpace(rc.Param("task")); v != "" {
-		return v
-	}
-	return strings.TrimSpace(rc.Query().Get("p.task"))
-}
-
-func keyParam(rc *plugin.RequestContext) string {
-	if v := strings.TrimSpace(rc.Param("key")); v != "" {
-		return v
-	}
-	return strings.TrimSpace(rc.Query().Get("p.key"))
-}
-
 // validTaskUID accepts Meilisearch task uids, which are non-negative integers.
 func validTaskUID(uid string) (string, error) {
 	uid = strings.TrimSpace(uid)
@@ -842,11 +816,4 @@ func displayName(item row, fallback string) string {
 		return name
 	}
 	return fallback
-}
-
-func auditResult(err error) plugin.AuditResult {
-	if err != nil {
-		return plugin.AuditError
-	}
-	return plugin.AuditAllowed
 }

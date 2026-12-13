@@ -12,8 +12,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/auditresult"
+	"github.com/charlesng35/shellcn-contrib/shared/jsontext"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
+	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
+	"github.com/charlesng35/shellcn-contrib/shared/treenode"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -178,12 +182,7 @@ func treeCollections(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	page := res.(plugin.Page[row])
-	nodes := make([]plugin.TreeNode, 0, len(page.Items))
-	for _, item := range page.Items {
-		name := fmt.Sprint(item["name"])
-		ref := plugin.ResourceIdentity{Kind: "collection", Name: name, UID: name}
-		nodes = append(nodes, plugin.TreeNode{Key: "collection:" + name, Label: name, Icon: icon("database"), Ref: &ref, Leaf: true})
-	}
+	nodes := treenode.Leaves(page.Items, "collection", "collection:", icon("database"))
 	return plugin.Page[plugin.TreeNode]{Items: nodes, Total: page.Total}, nil
 }
 
@@ -200,7 +199,7 @@ func listCollections(rc *plugin.RequestContext) (any, error) {
 		name := fmt.Sprint(item["name"])
 		item["ref"] = plugin.ResourceIdentity{Kind: "collection", Name: name, UID: name}
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func collectionOverview(rc *plugin.RequestContext) (any, error) {
@@ -209,7 +208,7 @@ func collectionOverview(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	var out row
-	err = s.client.Do(rc.Ctx, http.MethodGet, pathCollection(collectionParam(rc)), nil, nil, &out)
+	err = s.client.Do(rc.Ctx, http.MethodGet, pathCollection(reqparam.Value(rc, "collection")), nil, nil, &out)
 	return out, err
 }
 
@@ -279,7 +278,7 @@ func updateCollection(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	var out row
-	err = s.client.Do(rc.Ctx, http.MethodPatch, pathCollection(collectionParam(rc)), nil, req.Schema, &out)
+	err = s.client.Do(rc.Ctx, http.MethodPatch, pathCollection(reqparam.Value(rc, "collection")), nil, req.Schema, &out)
 	return out, err
 }
 
@@ -292,7 +291,7 @@ func deleteCollection(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	var out row
-	err = s.client.Do(rc.Ctx, http.MethodDelete, pathCollection(collectionParam(rc)), nil, nil, &out)
+	err = s.client.Do(rc.Ctx, http.MethodDelete, pathCollection(reqparam.Value(rc, "collection")), nil, nil, &out)
 	return out, err
 }
 
@@ -301,7 +300,7 @@ func listDocuments(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	collection := collectionParam(rc)
+	collection := reqparam.Value(rc, "collection")
 	q := url.Values{"q": []string{"*"}, "page": []string{pageCursor(req.Cursor)}, "per_page": []string{strconv.Itoa(limitFor(s, req.Limit))}}
 	if filter := req.Search(); filter != "" {
 		q.Set("q", filter)
@@ -327,7 +326,7 @@ func readDocument(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	var out row
-	err = s.client.Do(rc.Ctx, http.MethodGet, pathDocument(collectionParam(rc), docParam(rc)), nil, nil, &out)
+	err = s.client.Do(rc.Ctx, http.MethodGet, pathDocument(reqparam.Value(rc, "collection"), reqparam.Value(rc, "id")), nil, nil, &out)
 	return out, err
 }
 
@@ -351,7 +350,7 @@ func upsertDocument(rc *plugin.RequestContext) (any, error) {
 		action = "upsert"
 	}
 	var out row
-	err = s.client.Do(rc.Ctx, http.MethodPost, pathCollection(collectionParam(rc))+"/documents", url.Values{"action": []string{action}}, req.Document, &out)
+	err = s.client.Do(rc.Ctx, http.MethodPost, pathCollection(reqparam.Value(rc, "collection"))+"/documents", url.Values{"action": []string{action}}, req.Document, &out)
 	return out, err
 }
 
@@ -374,20 +373,10 @@ func updateDocument(rc *plugin.RequestContext) (any, error) {
 		return nil, fmt.Errorf("%w: document content must be valid JSON", plugin.ErrInvalidInput)
 	}
 	var out row
-	if err := s.client.Do(rc.Ctx, http.MethodPatch, pathDocument(collectionParam(rc), docParam(rc)), nil, doc, &out); err != nil {
+	if err := s.client.Do(rc.Ctx, http.MethodPatch, pathDocument(reqparam.Value(rc, "collection"), reqparam.Value(rc, "id")), nil, doc, &out); err != nil {
 		return nil, err
 	}
-	return editorContent(out)
-}
-
-// editorContent wraps a canonical document as the save-response body a code editor
-// resets its baseline to (CodeEditorConfig.RefreshField = "content").
-func editorContent(v any) (any, error) {
-	b, err := json.MarshalIndent(v, "", "  ")
-	if err != nil {
-		return nil, err
-	}
-	return map[string]any{"content": string(b)}, nil
+	return jsontext.Editor(out)
 }
 
 func deleteDocument(rc *plugin.RequestContext) (any, error) {
@@ -399,7 +388,7 @@ func deleteDocument(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	var out row
-	err = s.client.Do(rc.Ctx, http.MethodDelete, pathDocument(collectionParam(rc), docParam(rc)), nil, nil, &out)
+	err = s.client.Do(rc.Ctx, http.MethodDelete, pathDocument(reqparam.Value(rc, "collection"), reqparam.Value(rc, "id")), nil, nil, &out)
 	return out, err
 }
 
@@ -421,7 +410,7 @@ func importDocuments(rc *plugin.RequestContext) (any, error) {
 	if req.Action == "" {
 		req.Action = "upsert"
 	}
-	data, err := s.client.Raw(rc.Ctx, http.MethodPost, pathCollection(collectionParam(rc))+"/documents/import", url.Values{"action": []string{req.Action}, "return_id": []string{"true"}}, "text/plain", []byte(req.Documents))
+	data, err := s.client.Raw(rc.Ctx, http.MethodPost, pathCollection(reqparam.Value(rc, "collection"))+"/documents/import", url.Values{"action": []string{req.Action}, "return_id": []string{"true"}}, "text/plain", []byte(req.Documents))
 	if err != nil {
 		return nil, err
 	}
@@ -433,7 +422,7 @@ func exportDocuments(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	data, err := s.client.Raw(rc.Ctx, http.MethodGet, pathCollection(collectionParam(rc))+"/documents/export", nil, "", nil)
+	data, err := s.client.Raw(rc.Ctx, http.MethodGet, pathCollection(reqparam.Value(rc, "collection"))+"/documents/export", nil, "", nil)
 	if err != nil {
 		return nil, err
 	}
@@ -446,12 +435,7 @@ func treeAliases(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	page := res.(plugin.Page[row])
-	nodes := make([]plugin.TreeNode, 0, len(page.Items))
-	for _, item := range page.Items {
-		name := fmt.Sprint(item["name"])
-		ref := plugin.ResourceIdentity{Kind: "alias", Name: name, UID: name}
-		nodes = append(nodes, plugin.TreeNode{Key: "alias:" + name, Label: name, Icon: icon("tag"), Ref: &ref, Leaf: true})
-	}
+	nodes := treenode.Leaves(page.Items, "alias", "alias:", icon("tag"))
 	return plugin.Page[plugin.TreeNode]{Items: nodes, Total: page.Total}, nil
 }
 
@@ -470,7 +454,7 @@ func listAliases(rc *plugin.RequestContext) (any, error) {
 		name := fmt.Sprint(item["name"])
 		item["ref"] = plugin.ResourceIdentity{Kind: "alias", Name: name, UID: name}
 	}
-	return broker.PageRows(rc, out.Aliases)
+	return paging.Rows(rc, out.Aliases)
 }
 
 func readAlias(rc *plugin.RequestContext) (any, error) {
@@ -479,7 +463,7 @@ func readAlias(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	var out row
-	err = s.client.Do(rc.Ctx, http.MethodGet, "/aliases/"+url.PathEscape(aliasParam(rc)), nil, nil, &out)
+	err = s.client.Do(rc.Ctx, http.MethodGet, "/aliases/"+url.PathEscape(reqparam.Value(rc, "alias")), nil, nil, &out)
 	return out, err
 }
 
@@ -512,7 +496,7 @@ func deleteAlias(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	var out row
-	err = s.client.Do(rc.Ctx, http.MethodDelete, "/aliases/"+url.PathEscape(aliasParam(rc)), nil, nil, &out)
+	err = s.client.Do(rc.Ctx, http.MethodDelete, "/aliases/"+url.PathEscape(reqparam.Value(rc, "alias")), nil, nil, &out)
 	return out, err
 }
 
@@ -530,7 +514,7 @@ func listSynonyms(rc *plugin.RequestContext) (any, error) {
 		id := synonymName(item)
 		item["name"] = id
 	}
-	return broker.PageRows(rc, items)
+	return paging.Rows(rc, items)
 }
 
 func upsertSynonym(rc *plugin.RequestContext) (any, error) {
@@ -561,7 +545,7 @@ func deleteSynonym(rc *plugin.RequestContext) (any, error) {
 	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
-	err = s.client.Do(rc.Ctx, http.MethodDelete, "/synonym_sets/"+url.PathEscape(synonymParam(rc)), nil, nil, nil)
+	err = s.client.Do(rc.Ctx, http.MethodDelete, "/synonym_sets/"+url.PathEscape(reqparam.Value(rc, "synonym")), nil, nil, nil)
 	return actionResult{OK: err == nil}, err
 }
 
@@ -579,7 +563,7 @@ func listOverrides(rc *plugin.RequestContext) (any, error) {
 		id := synonymName(item)
 		item["name"] = id
 	}
-	return broker.PageRows(rc, items)
+	return paging.Rows(rc, items)
 }
 
 func upsertOverride(rc *plugin.RequestContext) (any, error) {
@@ -610,7 +594,7 @@ func deleteOverride(rc *plugin.RequestContext) (any, error) {
 	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
-	err = s.client.Do(rc.Ctx, http.MethodDelete, "/curation_sets/"+url.PathEscape(overrideParam(rc)), nil, nil, nil)
+	err = s.client.Do(rc.Ctx, http.MethodDelete, "/curation_sets/"+url.PathEscape(reqparam.Value(rc, "override")), nil, nil, nil)
 	return actionResult{OK: err == nil}, err
 }
 
@@ -644,7 +628,7 @@ func listKeys(rc *plugin.RequestContext) (any, error) {
 		id := fmt.Sprint(item["id"])
 		item["ref"] = plugin.ResourceIdentity{Kind: "key", Name: id, UID: id}
 	}
-	return broker.PageRows(rc, out.Keys)
+	return paging.Rows(rc, out.Keys)
 }
 
 func readKey(rc *plugin.RequestContext) (any, error) {
@@ -653,7 +637,7 @@ func readKey(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	var out row
-	err = s.client.Do(rc.Ctx, http.MethodGet, "/keys/"+url.PathEscape(keyParam(rc)), nil, nil, &out)
+	err = s.client.Do(rc.Ctx, http.MethodGet, "/keys/"+url.PathEscape(reqparam.Value(rc, "key")), nil, nil, &out)
 	return out, err
 }
 
@@ -691,7 +675,7 @@ func deleteKey(rc *plugin.RequestContext) (any, error) {
 	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
-	err = s.client.Do(rc.Ctx, http.MethodDelete, "/keys/"+url.PathEscape(keyParam(rc)), nil, nil, nil)
+	err = s.client.Do(rc.Ctx, http.MethodDelete, "/keys/"+url.PathEscape(reqparam.Value(rc, "key")), nil, nil, nil)
 	return actionResult{OK: err == nil}, err
 }
 
@@ -775,8 +759,8 @@ func searchStream(rc *plugin.RequestContext, client plugin.ClientStream) error {
 			_ = enc.Encode(map[string]any{"error": "Query must be a JSON object."})
 			continue
 		}
-		result, err := executeSearch(client.Context(), s, collectionParam(rc), body)
-		rc.Audit(auditResult(err), map[string]string{"query": req.Query}, err)
+		result, err := executeSearch(client.Context(), s, reqparam.Value(rc, "collection"), body)
+		rc.Audit(auditresult.For(err), map[string]string{"query": req.Query}, err)
 		if err != nil {
 			if err := enc.Encode(map[string]any{"error": err.Error()}); err != nil {
 				return err
@@ -904,48 +888,6 @@ func ptrMap(parent map[string]any, key string) *map[string]any {
 	return &child
 }
 
-func collectionParam(rc *plugin.RequestContext) string {
-	if v := strings.TrimSpace(rc.Param("collection")); v != "" {
-		return v
-	}
-	return strings.TrimSpace(rc.Query().Get("p.collection"))
-}
-
-func docParam(rc *plugin.RequestContext) string {
-	if v := strings.TrimSpace(rc.Param("id")); v != "" {
-		return v
-	}
-	return strings.TrimSpace(rc.Query().Get("p.id"))
-}
-
-func aliasParam(rc *plugin.RequestContext) string {
-	if v := strings.TrimSpace(rc.Param("alias")); v != "" {
-		return v
-	}
-	return strings.TrimSpace(rc.Query().Get("p.alias"))
-}
-
-func synonymParam(rc *plugin.RequestContext) string {
-	if v := strings.TrimSpace(rc.Param("synonym")); v != "" {
-		return v
-	}
-	return strings.TrimSpace(rc.Query().Get("p.synonym"))
-}
-
-func overrideParam(rc *plugin.RequestContext) string {
-	if v := strings.TrimSpace(rc.Param("override")); v != "" {
-		return v
-	}
-	return strings.TrimSpace(rc.Query().Get("p.override"))
-}
-
-func keyParam(rc *plugin.RequestContext) string {
-	if v := strings.TrimSpace(rc.Param("key")); v != "" {
-		return v
-	}
-	return strings.TrimSpace(rc.Query().Get("p.key"))
-}
-
 func pathCollection(collection string) string { return "/collections/" + url.PathEscape(collection) }
 
 func pathDocument(collection, id string) string {
@@ -968,11 +910,4 @@ func numeric(v any) int64 {
 func mustJSON(v any) string {
 	data, _ := json.Marshal(v)
 	return string(data)
-}
-
-func auditResult(err error) plugin.AuditResult {
-	if err != nil {
-		return plugin.AuditError
-	}
-	return plugin.AuditAllowed
 }
