@@ -30,7 +30,7 @@ func Routes() []plugin.Route {
 		{ID: rid("index.stats"), Method: plugin.MethodGet, Path: "/indexes/{index}/stats", Permission: "meilisearch.stats.read", Risk: plugin.RiskSafe, AuditEvent: rid("index.stats"), Handle: indexStats},
 		{ID: rid("index.create"), Method: plugin.MethodPost, Path: "/indexes", Permission: "meilisearch.indexes.write", Risk: plugin.RiskWrite, AuditEvent: rid("index.create"), Input: indexCreateSchema(), Handle: createIndex},
 		{ID: rid("index.update"), Method: plugin.MethodPatch, Path: "/indexes/{index}", Permission: "meilisearch.indexes.write", Risk: plugin.RiskWrite, AuditEvent: rid("index.update"), Input: indexUpdateSchema(), Handle: updateIndex},
-		{ID: rid("index.delete"), Method: plugin.MethodDelete, Path: "/indexes/{index}", Permission: "meilisearch.indexes.delete", Risk: plugin.RiskDestructive, AuditEvent: rid("index.delete"), Handle: deleteIndex},
+		{ID: rid("index.delete"), Method: plugin.MethodDelete, Path: "/indexes/{index}", Permission: "meilisearch.indexes.delete", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: rid("index.delete"), Handle: deleteIndex},
 		{ID: rid("settings.read"), Method: plugin.MethodGet, Path: "/indexes/{index}/settings", Permission: "meilisearch.settings.read", Risk: plugin.RiskSafe, AuditEvent: rid("settings.read"), Handle: readSettings},
 		{ID: rid("settings.update"), Method: plugin.MethodPatch, Path: "/indexes/{index}/settings", Permission: "meilisearch.settings.write", Risk: plugin.RiskWrite, AuditEvent: rid("settings.update"), Input: settingsUpdateSchema(), Handle: updateSettings},
 		{ID: rid("documents.list"), Method: plugin.MethodGet, Path: "/indexes/{index}/documents", Permission: "meilisearch.documents.read", Risk: plugin.RiskSafe, AuditEvent: rid("documents.list"), Handle: listDocuments},
@@ -38,14 +38,15 @@ func Routes() []plugin.Route {
 		{ID: rid("document.upsert"), Method: plugin.MethodPut, Path: "/indexes/{index}/documents", Permission: "meilisearch.documents.write", Risk: plugin.RiskWrite, AuditEvent: rid("document.upsert"), Input: documentUpsertSchema(), Handle: upsertDocument},
 		{ID: rid("document.update"), Method: plugin.MethodPut, Path: "/indexes/{index}/documents/{id}", Permission: "meilisearch.documents.write", Risk: plugin.RiskWrite, AuditEvent: rid("document.update"), Handle: updateDocument},
 		{ID: rid("document.delete"), Method: plugin.MethodDelete, Path: "/indexes/{index}/documents/{id}", Permission: "meilisearch.documents.delete", Risk: plugin.RiskDestructive, AuditEvent: rid("document.delete"), Handle: deleteDocument},
-		{ID: rid("documents.delete_all"), Method: plugin.MethodDelete, Path: "/indexes/{index}/documents", Permission: "meilisearch.documents.delete", Risk: plugin.RiskDestructive, AuditEvent: rid("documents.delete_all"), Handle: deleteAllDocuments},
+		{ID: rid("documents.delete_all"), Method: plugin.MethodDelete, Path: "/indexes/{index}/documents", Permission: "meilisearch.documents.delete", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: rid("documents.delete_all"), Handle: deleteAllDocuments},
 		{ID: rid("tasks.list"), Method: plugin.MethodGet, Path: "/tasks", Permission: "meilisearch.tasks.read", Risk: plugin.RiskSafe, AuditEvent: rid("tasks.list"), Handle: listTasks},
 		{ID: rid("task.read"), Method: plugin.MethodGet, Path: "/tasks/{task}", Permission: "meilisearch.tasks.read", Risk: plugin.RiskSafe, AuditEvent: rid("task.read"), Handle: readTask},
 		{ID: rid("task.cancel"), Method: plugin.MethodPost, Path: "/tasks/{task}/cancel", Permission: "meilisearch.tasks.write", Risk: plugin.RiskWrite, AuditEvent: rid("task.cancel"), Handle: cancelTask},
 		{ID: rid("task.delete"), Method: plugin.MethodDelete, Path: "/tasks/{task}", Permission: "meilisearch.tasks.delete", Risk: plugin.RiskDestructive, AuditEvent: rid("task.delete"), Handle: deleteTask},
-		{ID: rid("keys.list"), Method: plugin.MethodGet, Path: "/keys", Permission: "meilisearch.keys.read", Risk: plugin.RiskSafe, AuditEvent: rid("keys.list"), Handle: listKeys},
-		{ID: rid("key.read"), Method: plugin.MethodGet, Path: "/keys/{key}", Permission: "meilisearch.keys.read", Risk: plugin.RiskSafe, AuditEvent: rid("key.read"), Handle: readKey},
-		{ID: rid("key.create"), Method: plugin.MethodPost, Path: "/keys", Permission: "meilisearch.keys.write", Risk: plugin.RiskWrite, AuditEvent: rid("key.create"), Input: keyCreateSchema(), Handle: createKey},
+		{ID: rid("keys.list"), Method: plugin.MethodGet, Path: "/keys", Permission: "meilisearch.keys.read", Risk: plugin.RiskSafe, AuditEvent: rid("keys.list"), Redact: []string{"key"}, Handle: listKeys},
+		{ID: rid("key.read"), Method: plugin.MethodGet, Path: "/keys/{key}", Permission: "meilisearch.keys.read", Risk: plugin.RiskSafe, AuditEvent: rid("key.read"), Redact: []string{"key"}, Handle: readKey},
+		{ID: rid("key.reveal"), Method: plugin.MethodGet, Path: "/keys/{key}/reveal", Permission: "meilisearch.keys.reveal", Risk: plugin.RiskPrivileged, RevealsSecret: true, AuditEvent: rid("key.reveal"), Handle: revealKey},
+		{ID: rid("key.create"), Method: plugin.MethodPost, Path: "/keys", Permission: "meilisearch.keys.write", Risk: plugin.RiskPrivileged, AuditEvent: rid("key.create"), Input: keyCreateSchema(), Handle: createKey},
 		{ID: rid("key.update"), Method: plugin.MethodPatch, Path: "/keys/{key}", Permission: "meilisearch.keys.write", Risk: plugin.RiskWrite, AuditEvent: rid("key.update"), Input: keyUpdateSchema(), Handle: updateKey},
 		{ID: rid("key.delete"), Method: plugin.MethodDelete, Path: "/keys/{key}", Permission: "meilisearch.keys.delete", Risk: plugin.RiskDestructive, AuditEvent: rid("key.delete"), Handle: deleteKey},
 		{ID: rid("dump.create"), Method: plugin.MethodPost, Path: "/dumps", Permission: "meilisearch.dumps.write", Risk: plugin.RiskWrite, AuditEvent: rid("dump.create"), Handle: createDump},
@@ -513,6 +514,14 @@ func readKey(rc *plugin.RequestContext) (any, error) {
 	var out row
 	err = s.client.Do(rc.Ctx, http.MethodGet, "/keys/"+url.PathEscape(keyParam(rc)), nil, nil, &out)
 	return out, err
+}
+
+func revealKey(rc *plugin.RequestContext) (any, error) {
+	res, err := readKey(rc)
+	if err != nil {
+		return nil, err
+	}
+	return row{"value": res.(row)["key"]}, nil
 }
 
 func createKey(rc *plugin.RequestContext) (any, error) {
