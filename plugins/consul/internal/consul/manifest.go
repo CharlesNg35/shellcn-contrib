@@ -66,6 +66,7 @@ func nodeParams() map[string]string    { return map[string]string{"node": "${res
 func checkParams() map[string]string {
 	return map[string]string{"node": "${resource.namespace}", "check": "${resource.name}"}
 }
+
 func instanceParams() map[string]string {
 	return map[string]string{"service": "${resource.scope}", "node": "${resource.namespace}", "instance": "${resource.name}"}
 }
@@ -104,16 +105,26 @@ func clusterResource() plugin.ResourceType {
 			Header:     plugin.HeaderSpec{Title: "${resource.name}", StatusField: "status", Severities: clusterSeverities},
 			DefaultTab: "agent",
 			Tabs: []plugin.Panel{
-				{Key: "agent", Label: "Agent", Icon: icon("info"), Type: plugin.PanelObjectDetail,
-					Source: &plugin.DataSource{RouteID: rid("agent.self")}, Config: agentDetailConfig()},
-				{Key: "config", Label: "Configuration", Icon: icon("settings"), Type: plugin.PanelTable,
-					Source: &plugin.DataSource{RouteID: rid("agent.config")}, Config: agentConfigTableConfig()},
-				{Key: "members", Label: "Members", Icon: icon("users"), Type: plugin.PanelTable,
-					Source: &plugin.DataSource{RouteID: rid("members.list")}, Config: memberTableConfig()},
-				{Key: "raft", Label: "Raft peers", Icon: icon("network"), Type: plugin.PanelTable,
-					Source: &plugin.DataSource{RouteID: rid("raft.list")}, Config: raftTableConfig()},
-				{Key: "datacenters", Label: "Datacenters", Icon: icon("globe"), Type: plugin.PanelTable,
-					Source: &plugin.DataSource{RouteID: rid("datacenters.list")}, Config: datacenterTableConfig()},
+				{
+					Key: "agent", Label: "Agent", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+					Source: &plugin.DataSource{RouteID: rid("agent.self")}, Config: agentDetailConfig(),
+				},
+				{
+					Key: "config", Label: "Configuration", Icon: icon("settings"), Type: plugin.PanelTable,
+					Source: &plugin.DataSource{RouteID: rid("agent.config")}, Config: agentConfigTableConfig(),
+				},
+				{
+					Key: "members", Label: "Members", Icon: icon("users"), Type: plugin.PanelTable,
+					Source: &plugin.DataSource{RouteID: rid("members.list")}, Config: memberTableConfig(),
+				},
+				{
+					Key: "raft", Label: "Raft peers", Icon: icon("network"), Type: plugin.PanelTable,
+					Source: &plugin.DataSource{RouteID: rid("raft.list")}, Config: raftTableConfig(),
+				},
+				{
+					Key: "datacenters", Label: "Datacenters", Icon: icon("globe"), Type: plugin.PanelTable,
+					Source: &plugin.DataSource{RouteID: rid("datacenters.list")}, Config: datacenterTableConfig(),
+				},
 			},
 		},
 	}
@@ -132,12 +143,18 @@ func kvResource() plugin.ResourceType {
 			Header:     plugin.HeaderSpec{Title: "${resource.name}"},
 			DefaultTab: "browse",
 			Tabs: []plugin.Panel{
-				{Key: "browse", Label: "Keys", Icon: icon("key-round"), Type: plugin.PanelKV,
-					Source: &plugin.DataSource{RouteID: rid("kv.list"), Params: kvParams()}, Config: kvPanelConfig()},
-				{Key: "entries", Label: "Entries", Icon: icon("table"), Type: plugin.PanelTable,
-					Source: &plugin.DataSource{RouteID: rid("kv.entries"), Params: kvParams()}, Config: kvTableConfig()},
-				{Key: "changes", Label: "Changes", Icon: icon("activity"), Type: plugin.PanelLogStream,
-					Source: &plugin.DataSource{RouteID: rid("kv.watch"), Method: plugin.MethodWS, Params: kvParams()}},
+				{
+					Key: "browse", Label: "Keys", Icon: icon("key-round"), Type: plugin.PanelKV,
+					Source: &plugin.DataSource{RouteID: rid("kv.list"), Params: kvParams()}, Config: kvPanelConfig(),
+				},
+				{
+					Key: "entries", Label: "Entries", Icon: icon("table"), Type: plugin.PanelTable,
+					Source: &plugin.DataSource{RouteID: rid("kv.entries"), Params: kvParams()}, Config: kvTableConfig(),
+				},
+				{
+					Key: "changes", Label: "Changes", Icon: icon("activity"), Type: plugin.PanelLogStream,
+					Source: &plugin.DataSource{RouteID: rid("kv.watch"), Method: plugin.MethodWS, Params: kvParams()},
+				},
 			},
 		},
 	}
@@ -152,15 +169,23 @@ func serviceResource() plugin.ResourceType {
 			Header:     plugin.HeaderSpec{Title: "${resource.name}", StatusField: "status", Severities: healthSeverities},
 			DefaultTab: "overview",
 			Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
-					Source: &plugin.DataSource{RouteID: rid("service.read"), Params: serviceParams()}, Config: serviceDetailConfig()},
-				{Key: "instances", Label: "Instances", Icon: icon("boxes"), Type: plugin.PanelTable,
-					Source: &plugin.DataSource{RouteID: rid("service.instances"), Params: serviceParams()}, Config: instanceTableConfig()},
-				{Key: "service-checks", Label: "Health checks", Icon: icon("heart-pulse"), Type: plugin.PanelTable,
-					Source: &plugin.DataSource{RouteID: rid("service.checks"), Params: serviceParams()}, Config: checkTableConfig()},
-				{Key: "service-intentions", Label: "Intentions", Icon: icon("shield-check"), Type: plugin.PanelTable,
+				{
+					Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+					Source: &plugin.DataSource{RouteID: rid("service.read"), Params: serviceParams()}, Config: serviceDetailConfig(),
+				},
+				{
+					Key: "instances", Label: "Instances", Icon: icon("boxes"), Type: plugin.PanelTable,
+					Source: &plugin.DataSource{RouteID: rid("service.instances"), Params: serviceParams()}, Config: instanceTableConfig(),
+				},
+				{
+					Key: "service-checks", Label: "Health checks", Icon: icon("heart-pulse"), Type: plugin.PanelTable,
+					Source: &plugin.DataSource{RouteID: rid("service.checks"), Params: serviceParams()}, Config: checkTableConfig(),
+				},
+				{
+					Key: "service-intentions", Label: "Intentions", Icon: icon("shield-check"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("intentions.list"), Params: map[string]string{"destination": "${resource.uid}"}},
-					Config: intentionTableConfig()},
+					Config: intentionTableConfig(),
+				},
 			},
 		},
 	}
@@ -179,8 +204,10 @@ func instanceResource() plugin.ResourceType {
 			Header:     plugin.HeaderSpec{Title: "${resource.name}", StatusField: "status", Severities: healthSeverities},
 			DefaultTab: "instance-overview",
 			Tabs: []plugin.Panel{
-				{Key: "instance-overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
-					Source: &plugin.DataSource{RouteID: rid("instance.read"), Params: instanceParams()}, Config: instanceDetailConfig()},
+				{
+					Key: "instance-overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+					Source: &plugin.DataSource{RouteID: rid("instance.read"), Params: instanceParams()}, Config: instanceDetailConfig(),
+				},
 			},
 		},
 	}
@@ -195,12 +222,18 @@ func nodeResource() plugin.ResourceType {
 			Header:     plugin.HeaderSpec{Title: "${resource.name}", StatusField: "status", Severities: healthSeverities},
 			DefaultTab: "node-overview",
 			Tabs: []plugin.Panel{
-				{Key: "node-overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
-					Source: &plugin.DataSource{RouteID: rid("node.read"), Params: nodeParams()}, Config: nodeDetailConfig()},
-				{Key: "node-services", Label: "Services", Icon: icon("boxes"), Type: plugin.PanelTable,
-					Source: &plugin.DataSource{RouteID: rid("node.services"), Params: nodeParams()}, Config: nodeServiceTableConfig()},
-				{Key: "node-checks", Label: "Health checks", Icon: icon("heart-pulse"), Type: plugin.PanelTable,
-					Source: &plugin.DataSource{RouteID: rid("node.checks"), Params: nodeParams()}, Config: checkTableConfig()},
+				{
+					Key: "node-overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+					Source: &plugin.DataSource{RouteID: rid("node.read"), Params: nodeParams()}, Config: nodeDetailConfig(),
+				},
+				{
+					Key: "node-services", Label: "Services", Icon: icon("boxes"), Type: plugin.PanelTable,
+					Source: &plugin.DataSource{RouteID: rid("node.services"), Params: nodeParams()}, Config: nodeServiceTableConfig(),
+				},
+				{
+					Key: "node-checks", Label: "Health checks", Icon: icon("heart-pulse"), Type: plugin.PanelTable,
+					Source: &plugin.DataSource{RouteID: rid("node.checks"), Params: nodeParams()}, Config: checkTableConfig(),
+				},
 			},
 		},
 	}
@@ -215,8 +248,10 @@ func checkResource() plugin.ResourceType {
 			Header:     plugin.HeaderSpec{Title: "${resource.name}", StatusField: "status", Severities: healthSeverities},
 			DefaultTab: "check-overview",
 			Tabs: []plugin.Panel{
-				{Key: "check-overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
-					Source: &plugin.DataSource{RouteID: rid("check.read"), Params: checkParams()}, Config: checkDetailConfig()},
+				{
+					Key: "check-overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+					Source: &plugin.DataSource{RouteID: rid("check.read"), Params: checkParams()}, Config: checkDetailConfig(),
+				},
 			},
 		},
 	}
@@ -235,8 +270,10 @@ func sessionResource() plugin.ResourceType {
 			Header:     plugin.HeaderSpec{Title: "${resource.name}"},
 			DefaultTab: "session-overview",
 			Tabs: []plugin.Panel{
-				{Key: "session-overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
-					Source: &plugin.DataSource{RouteID: rid("session.read"), Params: sessionParams()}, Config: sessionDetailConfig()},
+				{
+					Key: "session-overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+					Source: &plugin.DataSource{RouteID: rid("session.read"), Params: sessionParams()}, Config: sessionDetailConfig(),
+				},
 			},
 		},
 	}
@@ -251,10 +288,14 @@ func preparedQueryResource() plugin.ResourceType {
 			Header:     plugin.HeaderSpec{Title: "${resource.name}"},
 			DefaultTab: "query-overview",
 			Tabs: []plugin.Panel{
-				{Key: "query-overview", Label: "Definition", Icon: icon("info"), Type: plugin.PanelObjectDetail,
-					Source: &plugin.DataSource{RouteID: rid("query.read"), Params: queryIDParams()}, Config: preparedQueryDetailConfig()},
-				{Key: "query-results", Label: "Results", Icon: icon("play"), Type: plugin.PanelTable,
-					Source: &plugin.DataSource{RouteID: rid("query.execute"), Params: queryIDParams()}, Config: queryResultTableConfig()},
+				{
+					Key: "query-overview", Label: "Definition", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+					Source: &plugin.DataSource{RouteID: rid("query.read"), Params: queryIDParams()}, Config: preparedQueryDetailConfig(),
+				},
+				{
+					Key: "query-results", Label: "Results", Icon: icon("play"), Type: plugin.PanelTable,
+					Source: &plugin.DataSource{RouteID: rid("query.execute"), Params: queryIDParams()}, Config: queryResultTableConfig(),
+				},
 			},
 		},
 	}
@@ -273,56 +314,41 @@ func intentionResource() plugin.ResourceType {
 			Header:     plugin.HeaderSpec{Title: "${resource.name}", StatusField: "action", Severities: intentionSeverities},
 			DefaultTab: "intention-overview",
 			Tabs: []plugin.Panel{
-				{Key: "intention-overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
-					Source: &plugin.DataSource{RouteID: rid("intention.read"), Params: intentionParams()}, Config: intentionDetailConfig()},
+				{
+					Key: "intention-overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+					Source: &plugin.DataSource{RouteID: rid("intention.read"), Params: intentionParams()}, Config: intentionDetailConfig(),
+				},
 			},
 		},
 	}
 }
 
 func aclTokenResource() plugin.ResourceType {
-	return plugin.ResourceType{
-		Kind: kindACLToken, Title: "ACL tokens",
-		List:    plugin.DataSource{RouteID: rid("acl.tokens.list")},
-		Columns: aclTokenColumns(),
-		Detail: plugin.DetailView{
-			Header:     plugin.HeaderSpec{Title: "${resource.name}"},
-			DefaultTab: "token-overview",
-			Tabs: []plugin.Panel{
-				{Key: "token-overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
-					Source: &plugin.DataSource{RouteID: rid("acl.token.read"), Params: tokenParams()}, Config: aclTokenDetailConfig()},
-			},
-		},
-	}
+	return aclResource(kindACLToken, "ACL tokens", "token", "acl.tokens.list", "acl.token.read", tokenParams(), aclTokenColumns(), aclTokenDetailConfig())
 }
 
 func aclPolicyResource() plugin.ResourceType {
-	return plugin.ResourceType{
-		Kind: kindACLPolicy, Title: "ACL policies",
-		List:    plugin.DataSource{RouteID: rid("acl.policies.list")},
-		Columns: aclPolicyColumns(),
-		Detail: plugin.DetailView{
-			Header:     plugin.HeaderSpec{Title: "${resource.name}"},
-			DefaultTab: "policy-overview",
-			Tabs: []plugin.Panel{
-				{Key: "policy-overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
-					Source: &plugin.DataSource{RouteID: rid("acl.policy.read"), Params: policyParams()}, Config: aclPolicyDetailConfig()},
-			},
-		},
-	}
+	return aclResource(kindACLPolicy, "ACL policies", "policy", "acl.policies.list", "acl.policy.read", policyParams(), aclPolicyColumns(), aclPolicyDetailConfig())
 }
 
 func aclRoleResource() plugin.ResourceType {
+	return aclResource(kindACLRole, "ACL roles", "role", "acl.roles.list", "acl.role.read", roleParams(), aclRoleColumns(), aclRoleDetailConfig())
+}
+
+// aclResource is an ACL object type whose detail is a single overview tab.
+func aclResource(kind, title, tab, listRoute, readRoute string, params map[string]string, columns []plugin.Column, detail plugin.ObjectDetailConfig) plugin.ResourceType {
 	return plugin.ResourceType{
-		Kind: kindACLRole, Title: "ACL roles",
-		List:    plugin.DataSource{RouteID: rid("acl.roles.list")},
-		Columns: aclRoleColumns(),
+		Kind: kind, Title: title,
+		List:    plugin.DataSource{RouteID: rid(listRoute)},
+		Columns: columns,
 		Detail: plugin.DetailView{
 			Header:     plugin.HeaderSpec{Title: "${resource.name}"},
-			DefaultTab: "role-overview",
+			DefaultTab: tab + "-overview",
 			Tabs: []plugin.Panel{
-				{Key: "role-overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
-					Source: &plugin.DataSource{RouteID: rid("acl.role.read"), Params: roleParams()}, Config: aclRoleDetailConfig()},
+				{
+					Key: tab + "-overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+					Source: &plugin.DataSource{RouteID: rid(readRoute), Params: params}, Config: detail,
+				},
 			},
 		},
 	}
@@ -330,32 +356,46 @@ func aclRoleResource() plugin.ResourceType {
 
 func actions() []plugin.Action {
 	return []plugin.Action{
-		{ID: rid("kv.put"), Label: "Set key", Icon: icon("file-plus"), RouteID: rid("kv.put"),
-			OnSuccess: &plugin.ActionSuccess{SelectTab: "entries"}},
-		{ID: rid("kv.entry.delete"), Label: "Delete", Icon: icon("trash-2"), RouteID: rid("kv.delete"),
+		{
+			ID: rid("kv.put"), Label: "Set key", Icon: icon("file-plus"), RouteID: rid("kv.put"),
+			OnSuccess: &plugin.ActionSuccess{SelectTab: "entries"},
+		},
+		{
+			ID: rid("kv.entry.delete"), Label: "Delete", Icon: icon("trash-2"), RouteID: rid("kv.delete"),
 			Params: map[string]string{"key": "${record.key}"}, Confirm: true, Bulk: true,
-			ConfirmText: "Delete the selected key(s)? The stored value is removed from every Consul server."},
-		{ID: rid("kv.prefix.delete"), Label: "Delete folder", Icon: icon("folder-x"), RouteID: rid("kv.tree.delete"),
+			ConfirmText: "Delete the selected key(s)? The stored value is removed from every Consul server.",
+		},
+		{
+			ID: rid("kv.prefix.delete"), Label: "Delete folder", Icon: icon("folder-x"), RouteID: rid("kv.tree.delete"),
 			Params: kvParams(), Confirm: true, Target: "KV prefix ${resource.uid}",
 			ConfirmText: "Recursively delete every key under this prefix? The values cannot be recovered.",
-			OnSuccess:   &plugin.ActionSuccess{Navigate: plugin.NavigateList}},
-		{ID: rid("instance.deregister"), Label: "Deregister", Icon: icon("power-off"), RouteID: rid("instance.deregister"),
+			OnSuccess:   &plugin.ActionSuccess{Navigate: plugin.NavigateList},
+		},
+		{
+			ID: rid("instance.deregister"), Label: "Deregister", Icon: icon("power-off"), RouteID: rid("instance.deregister"),
 			Params: instanceParams(), Confirm: true, Bulk: true, Target: "${resource.name} on node ${resource.namespace}",
 			ConfirmText: "Deregister the selected instance(s) from the catalog? The node must re-register to appear again.",
-			OnSuccess:   &plugin.ActionSuccess{Navigate: plugin.NavigateList}},
-		{ID: rid("session.destroy"), Label: "Destroy", Icon: icon("trash-2"), RouteID: rid("session.destroy"),
+			OnSuccess:   &plugin.ActionSuccess{Navigate: plugin.NavigateList},
+		},
+		{
+			ID: rid("session.destroy"), Label: "Destroy", Icon: icon("trash-2"), RouteID: rid("session.destroy"),
 			Params: sessionParams(), Confirm: true, Bulk: true,
 			ConfirmText: "Destroy the selected session(s)? Locks held by them are released or their keys deleted.",
-			OnSuccess:   &plugin.ActionSuccess{Navigate: plugin.NavigateList}},
-		{ID: rid("intention.toggle"), Label: "Toggle allow/deny", Icon: icon("toggle-right"), RouteID: rid("intention.toggle"),
+			OnSuccess:   &plugin.ActionSuccess{Navigate: plugin.NavigateList},
+		},
+		{
+			ID: rid("intention.toggle"), Label: "Toggle allow/deny", Icon: icon("toggle-right"), RouteID: rid("intention.toggle"),
 			Params: intentionParams(), Confirm: true,
 			Target: "intention ${resource.scope} → ${resource.name}", ConfirmPhrase: "${resource.name}",
 			ConfirmText: "Flip this intention between allow and deny? Mesh traffic from ${resource.scope} to ${resource.name} changes immediately.",
-			OnSuccess:   &plugin.ActionSuccess{SelectTab: "intention-overview"}},
-		{ID: rid("intention.delete"), Label: "Delete", Icon: icon("trash-2"), RouteID: rid("intention.delete"),
+			OnSuccess:   &plugin.ActionSuccess{SelectTab: "intention-overview"},
+		},
+		{
+			ID: rid("intention.delete"), Label: "Delete", Icon: icon("trash-2"), RouteID: rid("intention.delete"),
 			Params: intentionParams(), Confirm: true, Bulk: true, Target: "intention ${resource.scope} → ${resource.name}",
 			ConfirmText: "Delete the selected intention(s)? Traffic then falls back to the default mesh policy.",
-			OnSuccess:   &plugin.ActionSuccess{Navigate: plugin.NavigateList}},
+			OnSuccess:   &plugin.ActionSuccess{Navigate: plugin.NavigateList},
+		},
 	}
 }
 

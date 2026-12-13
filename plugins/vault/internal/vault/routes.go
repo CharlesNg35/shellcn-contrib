@@ -10,8 +10,10 @@ import (
 
 	vaultapi "github.com/hashicorp/vault/api"
 
+	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
+	"github.com/charlesng35/shellcn-contrib/shared/sessions"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -90,8 +92,8 @@ type call struct {
 	cancel  context.CancelFunc
 }
 
-func begin(rc *plugin.RequestContext) (*call, error) {
-	s, err := unwrap(rc.Session)
+func begin(rc *plugin.RequestContext, checks ...func(*Session) error) (*call, error) {
+	s, err := sessions.As(rc.Session, errNoSession, checks...)
 	if err != nil {
 		return nil, err
 	}
@@ -588,14 +590,11 @@ func readPolicy(rc *plugin.RequestContext) (any, error) {
 }
 
 func writePolicy(rc *plugin.RequestContext) (any, error) {
-	c, err := begin(rc)
+	c, err := begin(rc, ensureWritable)
 	if err != nil {
 		return nil, err
 	}
 	defer c.cancel()
-	if err := ensureWritable(c.session); err != nil {
-		return nil, err
-	}
 	name, err := policyName(rc)
 	if err != nil {
 		return nil, err
@@ -622,14 +621,11 @@ func writePolicy(rc *plugin.RequestContext) (any, error) {
 }
 
 func createPolicy(rc *plugin.RequestContext) (any, error) {
-	c, err := begin(rc)
+	c, err := begin(rc, ensureWritable)
 	if err != nil {
 		return nil, err
 	}
 	defer c.cancel()
-	if err := ensureWritable(c.session); err != nil {
-		return nil, err
-	}
 	var req struct {
 		Name   string `json:"name" validate:"required"`
 		Policy string `json:"policy" validate:"required"`
@@ -648,14 +644,11 @@ func createPolicy(rc *plugin.RequestContext) (any, error) {
 }
 
 func deletePolicy(rc *plugin.RequestContext) (any, error) {
-	c, err := begin(rc)
+	c, err := begin(rc, ensureWritable)
 	if err != nil {
 		return nil, err
 	}
 	defer c.cancel()
-	if err := ensureWritable(c.session); err != nil {
-		return nil, err
-	}
 	name, err := policyName(rc)
 	if err != nil {
 		return nil, err
@@ -746,14 +739,11 @@ func tokenRow(accessor string, data map[string]any) row {
 }
 
 func createToken(rc *plugin.RequestContext) (any, error) {
-	c, err := begin(rc)
+	c, err := begin(rc, ensureWritable)
 	if err != nil {
 		return nil, err
 	}
 	defer c.cancel()
-	if err := ensureWritable(c.session); err != nil {
-		return nil, err
-	}
 	var req struct {
 		DisplayName    string `json:"display_name"`
 		Policies       string `json:"policies"`
@@ -772,7 +762,7 @@ func createToken(rc *plugin.RequestContext) (any, error) {
 	}
 	create := &vaultapi.TokenCreateRequest{
 		DisplayName:    strings.TrimSpace(req.DisplayName),
-		Policies:       splitList(req.Policies),
+		Policies:       configval.List(req.Policies),
 		TTL:            strings.TrimSpace(req.TTL),
 		ExplicitMaxTTL: strings.TrimSpace(req.ExplicitMaxTTL),
 		NumUses:        req.NumUses,
@@ -800,14 +790,11 @@ func createToken(rc *plugin.RequestContext) (any, error) {
 }
 
 func revokeToken(rc *plugin.RequestContext) (any, error) {
-	c, err := begin(rc)
+	c, err := begin(rc, ensureWritable)
 	if err != nil {
 		return nil, err
 	}
 	defer c.cancel()
-	if err := ensureWritable(c.session); err != nil {
-		return nil, err
-	}
 	accessor := strings.TrimSpace(reqparam.Value(rc, "accessor"))
 	if accessor == "" {
 		return nil, fmt.Errorf("%w: token accessor is required", plugin.ErrInvalidInput)
@@ -861,14 +848,11 @@ func readLease(rc *plugin.RequestContext) (any, error) {
 }
 
 func revokeLease(rc *plugin.RequestContext) (any, error) {
-	c, err := begin(rc)
+	c, err := begin(rc, ensureWritable)
 	if err != nil {
 		return nil, err
 	}
 	defer c.cancel()
-	if err := ensureWritable(c.session); err != nil {
-		return nil, err
-	}
 	id := strings.TrimSpace(reqparam.Value(rc, "lease_id"))
 	if id == "" {
 		return nil, fmt.Errorf("%w: lease id is required", plugin.ErrInvalidInput)
@@ -1063,17 +1047,6 @@ func normalizeFolder(raw string) string {
 func isUnsupportedPath(err error) bool {
 	message := strings.ToLower(vaultMessage(err))
 	return strings.Contains(message, "unsupported path") || strings.Contains(message, "unsupported operation")
-}
-
-func splitList(raw string) []string {
-	parts := strings.FieldsFunc(raw, func(r rune) bool { return r == ',' || r == '\n' || r == '\r' || r == '\t' })
-	out := make([]string, 0, len(parts))
-	for _, part := range parts {
-		if trimmed := strings.TrimSpace(part); trimmed != "" {
-			out = append(out, trimmed)
-		}
-	}
-	return out
 }
 
 func ptr[T any](v T) *T { return &v }

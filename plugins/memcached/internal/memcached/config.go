@@ -70,14 +70,8 @@ func (o options) address() string {
 func (o options) scanTimeout() time.Duration { return o.Timeout * 4 }
 
 func configSchema() plugin.Schema {
-	passwordAuth := plugin.Condition{AllOf: []plugin.Rule{
-		{Field: "auth", Op: plugin.OpEq, Value: authPassword},
-		{Field: credentialIDField, Op: plugin.OpEmpty},
-	}}
-	credentialAuth := plugin.Condition{AnyOf: []plugin.Rule{
-		{Field: "auth", Op: plugin.OpEq, Value: authCredential},
-		{Field: credentialIDField, Op: plugin.OpNotEmpty},
-	}}
+	passwordAuth := configschema.InlineAuth(authPassword, credentialIDField)
+	credentialAuth := configschema.StoredAuth(authCredential, credentialIDField)
 	return plugin.Schema{Groups: []plugin.Group{
 		{Name: "Server", Fields: []plugin.Field{
 			{Key: "host", Label: "Host", Type: plugin.FieldText, Required: true, Placeholder: "cache.example.internal"},
@@ -91,11 +85,9 @@ func configSchema() plugin.Schema {
 				{Label: "Token (username and password)", Value: authPassword},
 				{Label: "Stored password", Value: authCredential},
 			}, Help: "Token authentication requires memcached started with an -Y authfile."},
-			{Key: "username", Label: "Username", Type: plugin.FieldText, VisibleWhen: &passwordAuth},
-			{Key: "password", Label: "Password", Type: plugin.FieldPassword, Secret: true, VisibleWhen: &passwordAuth},
-			{Key: credentialIDField, Label: "Stored password", Type: plugin.FieldCredentialRef, Required: true, Credential: &plugin.CredentialSelector{
-				Kind: plugin.CredentialKindDBPassword, Protocols: []string{protocolName},
-			}, VisibleWhen: &credentialAuth, Help: "Reusable credential; its stored username is used as the memcached auth token username."},
+			configschema.UsernameField(passwordAuth),
+			configschema.PasswordField(passwordAuth),
+			configschema.StoredCredentialField(credentialIDField, "Stored password", plugin.CredentialKindDBPassword, protocolName, "Reusable credential; its stored username is used as the memcached auth token username.", credentialAuth),
 		}},
 		configschema.TLSGroup(
 			configschema.TLSModeField(configschema.TLSMode{RequireLabel: "Require encryption", Help: "Requires memcached built and started with --enable-ssl."}),

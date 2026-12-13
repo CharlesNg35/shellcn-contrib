@@ -46,14 +46,8 @@ type options struct {
 }
 
 func configSchema() plugin.Schema {
-	inlineToken := plugin.Condition{AllOf: []plugin.Rule{
-		{Field: "auth", Op: plugin.OpEq, Value: authToken},
-		{Field: credentialIDField, Op: plugin.OpEmpty},
-	}}
-	storedToken := plugin.Condition{AnyOf: []plugin.Rule{
-		{Field: "auth", Op: plugin.OpEq, Value: authCredential},
-		{Field: credentialIDField, Op: plugin.OpNotEmpty},
-	}}
+	inlineToken := configschema.InlineAuth(authToken, credentialIDField)
+	storedToken := configschema.StoredAuth(authCredential, credentialIDField)
 	return plugin.Schema{Groups: []plugin.Group{
 		{Name: "Agent", Fields: []plugin.Field{
 			{Key: "host", Label: "Host", Type: plugin.FieldText, Required: true, Placeholder: "consul.service.consul", Help: "Address of a Consul agent or server HTTP API."},
@@ -63,15 +57,13 @@ func configSchema() plugin.Schema {
 			{Key: "path_prefix", Label: "Path prefix", Type: plugin.FieldText, Placeholder: "/consul", Help: "Set when the HTTP API is served behind a reverse proxy that strips a prefix."},
 		}},
 		{Name: "Authentication", Fields: []plugin.Field{
-			{Key: "auth", Label: "Authentication", Type: plugin.FieldSelect, Required: true, Default: authNone, Options: []plugin.Option{
+			configschema.AuthSelect(authNone, []plugin.Option{
 				{Label: "None (ACLs disabled)", Value: authNone},
 				{Label: "ACL token", Value: authToken},
 				{Label: "Stored ACL token", Value: authCredential},
-			}},
-			{Key: "token", Label: "ACL token", Type: plugin.FieldPassword, Secret: true, VisibleWhen: &inlineToken},
-			{Key: credentialIDField, Label: "Stored ACL token", Type: plugin.FieldCredentialRef, Required: true, Credential: &plugin.CredentialSelector{
-				Kind: plugin.CredentialKindAPIToken, Protocols: []string{protocolName},
-			}, VisibleWhen: &storedToken, Help: "Reusable Consul ACL token secret."},
+			}),
+			{Key: "token", Label: "ACL token", Type: plugin.FieldPassword, Secret: true, VisibleWhen: inlineToken},
+			configschema.StoredCredentialField(credentialIDField, "Stored ACL token", plugin.CredentialKindAPIToken, protocolName, "Reusable Consul ACL token secret.", storedToken),
 		}},
 		configschema.TLSGroup(
 			configschema.TLSModeField(configschema.TLSMode{RequireLabel: "Require encryption"}),

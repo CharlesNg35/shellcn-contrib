@@ -15,7 +15,6 @@ import (
 
 	"github.com/charlesng35/shellcn-contrib/shared/httperr"
 	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
-	"github.com/charlesng35/shellcn-contrib/shared/sessions"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -319,10 +318,6 @@ func kvVersion(out *vaultapi.MountOutput) int {
 }
 
 var errNoSession = fmt.Errorf("%w: vault session unavailable", plugin.ErrUnavailable)
-
-func unwrap(sess plugin.Session) (*Session, error) {
-	return sessions.As[*Session](sess, errNoSession)
-}
 
 func ensureWritable(s *Session) error {
 	if s.opts.ReadOnly {

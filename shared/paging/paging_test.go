@@ -113,3 +113,21 @@ func TestCappedRows(t *testing.T) {
 		t.Fatalf("bad cursor err = %v", err)
 	}
 }
+
+func TestScanBudget(t *testing.T) {
+	cases := []struct {
+		query url.Values
+		want  int
+	}{
+		{url.Values{}, 1000},
+		{url.Values{"cursor": {"100"}, "limit": {"50"}}, 1000},
+		{url.Values{"cursor": {"990"}, "limit": {"50"}}, 1041},
+		{url.Values{"cursor": {"bogus"}}, 1000},
+		{url.Values{"limit": {"x"}}, 1000},
+	}
+	for _, tc := range cases {
+		if got := ScanBudget(pageRC(tc.query), 1000); got != tc.want {
+			t.Errorf("ScanBudget(%v) = %d, want %d", tc.query, got, tc.want)
+		}
+	}
+}

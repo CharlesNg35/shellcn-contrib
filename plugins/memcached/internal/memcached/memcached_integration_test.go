@@ -14,6 +14,7 @@ import (
 	"time"
 
 	contribtest "github.com/charlesng35/shellcn-contrib/shared/plugintest"
+	"github.com/charlesng35/shellcn-contrib/shared/sessions"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 	"github.com/charlesng35/shellcn/sdk/plugintest"
 )
@@ -124,7 +125,7 @@ func TestMemcachedPluginIntegration(t *testing.T) {
 
 	// Paging must slice one crawl: the crawler has no server-side paging, so the
 	// snapshot behind the first page has to still back the next one.
-	live, err := unwrap(sess)
+	live, err := sessions.As[*Session](sess, errNoSession)
 	if err != nil {
 		t.Fatalf("unwrap session: %v", err)
 	}

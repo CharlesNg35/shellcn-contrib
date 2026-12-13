@@ -381,8 +381,10 @@ func (s *slabScene) footerCommands(p slabPalette) []canvas.Command {
 	return append(commands,
 		canvas.FillText{Paint: canvas.Paint{Fill: p.Accent, Font: "600 12px ui-sans-serif, system-ui, sans-serif"}, X: slabMargin, Y: y + 22, Text: detail},
 		canvas.FillText{Paint: canvas.Paint{Fill: p.Muted, Font: "400 11px ui-sans-serif, system-ui, sans-serif"}, X: slabMargin, Y: y + 42, Text: activity},
-		canvas.FillText{Paint: canvas.Paint{Fill: p.Muted, Font: "400 11px ui-sans-serif, system-ui, sans-serif"}, X: slabMargin, Y: y + 60,
-			Text: "Up/Down or J/K select a class, PageUp/PageDown jump, Home/End go to the ends, Alt+wheel scrolls."},
+		canvas.FillText{
+			Paint: canvas.Paint{Fill: p.Muted, Font: "400 11px ui-sans-serif, system-ui, sans-serif"}, X: slabMargin, Y: y + 60,
+			Text: "Up/Down or J/K select a class, PageUp/PageDown jump, Home/End go to the ends, Alt+wheel scrolls.",
+		},
 	)
 }
 

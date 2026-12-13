@@ -340,23 +340,7 @@ func counterRoute(rc *plugin.RequestContext, up bool) (any, error) {
 }
 
 func listSlabs(rc *plugin.RequestContext) (any, error) {
-	s, err := session(rc)
-	if err != nil {
-		return nil, err
-	}
-	_, class, err := scopeClass(rc)
-	if err != nil {
-		return nil, err
-	}
-	ctx, cancel := commandContext(rc, s)
-	defer cancel()
-	rows, err := s.readSlabs(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return pageRows(rc, mapRows(rows, func(row slabRow) plugin.TableRow { return rowOf(row) }, func(row slabRow) bool {
-		return class < 0 || row.Class == class
-	}))
+	return classRows(rc, (*Session).readSlabs, func(row slabRow) int { return row.Class })
 }
 
 func listSlabOptions(rc *plugin.RequestContext) (any, error) {
@@ -383,51 +367,45 @@ func listSlabOptions(rc *plugin.RequestContext) (any, error) {
 }
 
 func listItems(rc *plugin.RequestContext) (any, error) {
-	s, err := session(rc)
-	if err != nil {
-		return nil, err
-	}
+	return classRows(rc, (*Session).readLRU, func(row lruRow) int { return row.Class })
+}
+
+func listConns(rc *plugin.RequestContext) (any, error) {
+	return statRows(rc, (*Session).readConns, nil)
+}
+
+func listSettings(rc *plugin.RequestContext) (any, error) {
+	return statRows(rc, (*Session).readSettings, nil)
+}
+
+// classRows serves a stats grid scoped by the slab-class filter.
+func classRows[T any](rc *plugin.RequestContext, read func(*Session, context.Context) ([]T, error), classOf func(T) int) (any, error) {
 	_, class, err := scopeClass(rc)
 	if err != nil {
 		return nil, err
 	}
-	ctx, cancel := commandContext(rc, s)
-	defer cancel()
-	rows, err := s.readLRU(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return pageRows(rc, mapRows(rows, func(row lruRow) plugin.TableRow { return rowOf(row) }, func(row lruRow) bool {
-		return class < 0 || row.Class == class
-	}))
+	return statRows(rc, read, func(row T) bool { return class < 0 || classOf(row) == class })
 }
 
-func listConns(rc *plugin.RequestContext) (any, error) {
+// statRows reads one stats table and pages it, keeping the rows keep accepts.
+func statRows[T any](rc *plugin.RequestContext, read func(*Session, context.Context) ([]T, error), keep func(T) bool) (any, error) {
 	s, err := session(rc)
 	if err != nil {
 		return nil, err
 	}
 	ctx, cancel := commandContext(rc, s)
 	defer cancel()
-	rows, err := s.readConns(ctx)
+	rows, err := read(s, ctx)
 	if err != nil {
 		return nil, err
 	}
-	return pageRows(rc, mapRows(rows, func(row connRow) plugin.TableRow { return rowOf(row) }, nil))
-}
-
-func listSettings(rc *plugin.RequestContext) (any, error) {
-	s, err := session(rc)
-	if err != nil {
-		return nil, err
+	out := make([]plugin.TableRow, 0, len(rows))
+	for _, row := range rows {
+		if keep == nil || keep(row) {
+			out = append(out, rowOf(row))
+		}
 	}
-	ctx, cancel := commandContext(rc, s)
-	defer cancel()
-	rows, err := s.readSettings(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return pageRows(rc, mapRows(rows, func(row settingRow) plugin.TableRow { return rowOf(row) }, nil))
+	return paging.Rows(rc, out)
 }
 
 func listEvents(rc *plugin.RequestContext) (any, error) {
@@ -725,46 +703,6 @@ func (s *Session) adminCommand(rc *plugin.RequestContext, command, expect string
 		return nil, fmt.Errorf("%w: memcached replied %q", plugin.ErrUnavailable, line)
 	}
 	return actionResult{OK: true, Message: line}, nil
-}
-
-// mapRows converts typed rows to renderer rows, optionally filtering first.
-func mapRows[T any](rows []T, to func(T) plugin.TableRow, keep func(T) bool) []plugin.TableRow {
-	out := make([]plugin.TableRow, 0, len(rows))
-	for _, row := range rows {
-		if keep != nil && !keep(row) {
-			continue
-		}
-		out = append(out, to(row))
-	}
-	return out
-}
-
-// pageRows applies the grid's search, sort, and cursor to an in-memory slice.
-func pageRows(rc *plugin.RequestContext, rows []plugin.TableRow) (any, error) {
-	req, err := rc.Page()
-	if err != nil {
-		return nil, err
-	}
-	rows = plugin.FilterRows(rows, req.Search())
-	rows = plugin.SortRows(rows, req.Sort)
-	limit := req.Limit
-	if limit <= 0 || limit > plugin.MaxPageLimit {
-		limit = plugin.MaxPageLimit
-	}
-	offset, err := paging.Offset(req.Cursor)
-	if err != nil {
-		return nil, err
-	}
-	total := len(rows)
-	if offset > total {
-		offset = total
-	}
-	end := min(offset+limit, total)
-	next := ""
-	if end < total {
-		next = strconv.Itoa(end)
-	}
-	return plugin.Page[plugin.TableRow]{Items: rows[offset:end], NextCursor: next, Total: &total}, nil
 }
 
 // rowOf renders a typed row through its JSON tags so table column keys and the

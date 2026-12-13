@@ -1,3 +1,4 @@
+// Command shellcn-plugin-vault runs the Vault plugin.
 package main
 
 import (

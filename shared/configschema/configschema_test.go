@@ -66,3 +66,57 @@ func TestSafetyFields(t *testing.T) {
 		t.Fatalf("page limit field = %+v", f)
 	}
 }
+
+func TestAuthConditions(t *testing.T) {
+	want := &plugin.Condition{AllOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: "token"}}}
+	if jsonOf(t, AuthIs("token")) != jsonOf(t, want) {
+		t.Fatalf("AuthIs = %s", jsonOf(t, AuthIs("token")))
+	}
+	other := &plugin.Condition{AllOf: []plugin.Rule{{Field: "observe", Op: plugin.OpEq, Value: true}}}
+	if jsonOf(t, Equals("observe", true)) != jsonOf(t, other) {
+		t.Fatalf("Equals = %s", jsonOf(t, Equals("observe", true)))
+	}
+}
+
+func TestInlineAndStoredAuth(t *testing.T) {
+	inline := &plugin.Condition{AllOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: "password"}, {Field: "credential_id", Op: plugin.OpEmpty}}}
+	if jsonOf(t, InlineAuth("password", "credential_id")) != jsonOf(t, inline) {
+		t.Fatalf("InlineAuth = %s", jsonOf(t, InlineAuth("password", "credential_id")))
+	}
+	stored := &plugin.Condition{AnyOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: "credential"}, {Field: "credential_id", Op: plugin.OpNotEmpty}}}
+	if jsonOf(t, StoredAuth("credential", "credential_id")) != jsonOf(t, stored) {
+		t.Fatalf("StoredAuth = %s", jsonOf(t, StoredAuth("credential", "credential_id")))
+	}
+}
+
+func TestStoredCredentialField(t *testing.T) {
+	got := StoredCredentialField("credential_id", "Stored token", plugin.CredentialKindAPIToken, "consul", "Reusable token.", AuthIs("credential"))
+	want := plugin.Field{
+		Key: "credential_id", Label: "Stored token", Type: plugin.FieldCredentialRef, Required: true,
+		Credential:  &plugin.CredentialSelector{Kind: plugin.CredentialKindAPIToken, Protocols: []string{"consul"}},
+		Help:        "Reusable token.",
+		VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: "credential"}}},
+	}
+	if jsonOf(t, got) != jsonOf(t, want) {
+		t.Fatalf("StoredCredentialField = %s", jsonOf(t, got))
+	}
+}
+
+func TestAuthFields(t *testing.T) {
+	sel := AuthSelect("none", []plugin.Option{{Label: "None", Value: "none"}, {Label: "Password", Value: "password"}})
+	want := plugin.Field{Key: "auth", Label: "Authentication", Type: plugin.FieldSelect, Required: true, Default: "none", Options: []plugin.Option{
+		{Label: "None", Value: "none"}, {Label: "Password", Value: "password"},
+	}}
+	if jsonOf(t, sel) != jsonOf(t, want) {
+		t.Fatalf("AuthSelect = %s", jsonOf(t, sel))
+	}
+	when := AuthIs("password")
+	user := plugin.Field{Key: "username", Label: "Username", Type: plugin.FieldText, VisibleWhen: when}
+	if jsonOf(t, UsernameField(when)) != jsonOf(t, user) {
+		t.Fatalf("UsernameField = %s", jsonOf(t, UsernameField(when)))
+	}
+	pass := plugin.Field{Key: "password", Label: "Password", Type: plugin.FieldPassword, Secret: true, VisibleWhen: when}
+	if jsonOf(t, PasswordField(when)) != jsonOf(t, pass) {
+		t.Fatalf("PasswordField = %s", jsonOf(t, PasswordField(when)))
+	}
+}

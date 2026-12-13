@@ -3,8 +3,11 @@
 package configval
 
 import (
+	"fmt"
 	"strings"
 	"time"
+
+	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
 // String returns v trimmed, or fallback when v is not a string or is blank.
@@ -93,4 +96,36 @@ func Duration(v any, fallback time.Duration) time.Duration {
 		}
 	}
 	return fallback
+}
+
+// List splits a comma-, tab-, or line-separated value into its trimmed,
+// non-blank entries.
+func List(raw string) []string {
+	parts := strings.FieldsFunc(raw, func(r rune) bool {
+		return r == ',' || r == '\n' || r == '\r' || r == '\t'
+	})
+	out := make([]string, 0, len(parts))
+	for _, part := range parts {
+		if s := strings.TrimSpace(part); s != "" {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// OptionalDuration parses a non-negative Go duration where blank or "0" means
+// none. name and example word the invalid-input errors.
+func OptionalDuration(raw, name, example string) (time.Duration, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" || trimmed == "0" {
+		return 0, nil
+	}
+	d, err := time.ParseDuration(trimmed)
+	if err != nil {
+		return 0, fmt.Errorf("%w: %s must be a duration (e.g. %s)", plugin.ErrInvalidInput, name, example)
+	}
+	if d < 0 {
+		return 0, fmt.Errorf("%w: %s cannot be negative", plugin.ErrInvalidInput, name)
+	}
+	return d, nil
 }

@@ -50,9 +50,9 @@ type options struct {
 }
 
 func configSchema() plugin.Schema {
-	inlineToken := plugin.Condition{AllOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: authToken}}}
-	storedToken := plugin.Condition{AllOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: authTokenCredential}}}
-	approle := plugin.Condition{AllOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: authAppRole}}}
+	inlineToken := configschema.AuthIs(authToken)
+	storedToken := configschema.AuthIs(authTokenCredential)
+	approle := configschema.AuthIs(authAppRole)
 	return plugin.Schema{Groups: []plugin.Group{
 		{Name: "Server", Fields: []plugin.Field{
 			{Key: "host", Label: "Host", Type: plugin.FieldText, Required: true, Placeholder: "vault.example.internal"},
@@ -60,19 +60,15 @@ func configSchema() plugin.Schema {
 			{Key: "namespace", Label: "Namespace", Type: plugin.FieldText, Placeholder: "admin/team", Help: "Vault Enterprise namespace this connection starts in. Leave empty for the root namespace."},
 		}},
 		{Name: "Authentication", Fields: []plugin.Field{
-			{Key: "auth", Label: "Authentication", Type: plugin.FieldSelect, Required: true, Default: authTokenCredential, Options: []plugin.Option{
+			configschema.AuthSelect(authTokenCredential, []plugin.Option{
 				{Label: "Stored token", Value: authTokenCredential},
 				{Label: "Token", Value: authToken},
 				{Label: "AppRole", Value: authAppRole},
-			}},
-			{Key: tokenCredField, Label: "Stored token", Type: plugin.FieldCredentialRef, Required: true, Credential: &plugin.CredentialSelector{
-				Kind: plugin.CredentialKindAPIToken, Protocols: []string{protocolName},
-			}, VisibleWhen: &storedToken, Help: "Reusable Vault token."},
-			{Key: "token", Label: "Token", Type: plugin.FieldPassword, Secret: true, Required: true, VisibleWhen: &inlineToken},
-			{Key: approleCredField, Label: "AppRole credential", Type: plugin.FieldCredentialRef, Required: true, Credential: &plugin.CredentialSelector{
-				Kind: credentialKindAppRole, Protocols: []string{protocolName},
-			}, VisibleWhen: &approle, Help: "Reusable AppRole role ID and secret ID; the plugin logs in at connect time."},
-			{Key: "approle_path", Label: "AppRole mount", Type: plugin.FieldText, Default: defaultAppRolePath, VisibleWhen: &approle, Help: "Auth mount path the AppRole method is enabled at."},
+			}),
+			configschema.StoredCredentialField(tokenCredField, "Stored token", plugin.CredentialKindAPIToken, protocolName, "Reusable Vault token.", storedToken),
+			{Key: "token", Label: "Token", Type: plugin.FieldPassword, Secret: true, Required: true, VisibleWhen: inlineToken},
+			configschema.StoredCredentialField(approleCredField, "AppRole credential", credentialKindAppRole, protocolName, "Reusable AppRole role ID and secret ID; the plugin logs in at connect time.", approle),
+			{Key: "approle_path", Label: "AppRole mount", Type: plugin.FieldText, Default: defaultAppRolePath, VisibleWhen: approle, Help: "Auth mount path the AppRole method is enabled at."},
 		}},
 		configschema.TLSGroup(
 			configschema.TLSModeField(configschema.TLSMode{Default: tlsVerifyFull, DisableLabel: "Disable (http)", RequireLabel: "Require encryption"}),

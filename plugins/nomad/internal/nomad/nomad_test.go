@@ -94,14 +94,14 @@ func (c *cluster) route(w http.ResponseWriter, r *http.Request) {
 	c.mu.Unlock()
 
 	path := r.URL.Path
-	switch {
-	case path == "/v1/client/allocation/"+testAlloc+"/exec":
+	switch path {
+	case "/v1/client/allocation/" + testAlloc + "/exec":
 		c.exec(w, r)
 		return
-	case path == "/v1/client/fs/logs/"+testAlloc:
+	case "/v1/client/fs/logs/" + testAlloc:
 		c.logs(w)
 		return
-	case path == "/v1/event/stream":
+	case "/v1/event/stream":
 		c.events(w)
 		return
 	}
@@ -690,7 +690,7 @@ func TestJobsListPagesThroughUpstreamCursor(t *testing.T) {
 	sess := newSession(t, c, nil)
 	ctx := context.Background()
 
-	first := listPageOf(t, ctx, sess, url.Values{"limit": {"2"}})
+	first := listPageOf(ctx, t, sess, url.Values{"limit": {"2"}})
 	if len(first.Items) != 2 {
 		t.Fatalf("first page size: got %d want 2", len(first.Items))
 	}
@@ -701,7 +701,7 @@ func TestJobsListPagesThroughUpstreamCursor(t *testing.T) {
 		t.Fatal("cluster-ordered paging cannot report an authoritative total")
 	}
 
-	second := listPageOf(t, ctx, sess, url.Values{"limit": {"2"}, "cursor": {first.NextCursor}})
+	second := listPageOf(ctx, t, sess, url.Values{"limit": {"2"}, "cursor": {first.NextCursor}})
 	if len(second.Items) != 2 {
 		t.Fatalf("second page size: got %d", len(second.Items))
 	}
@@ -709,7 +709,7 @@ func TestJobsListPagesThroughUpstreamCursor(t *testing.T) {
 		t.Fatal("second page repeated the first page")
 	}
 
-	last := listPageOf(t, ctx, sess, url.Values{"limit": {"2"}, "cursor": {second.NextCursor}})
+	last := listPageOf(ctx, t, sess, url.Values{"limit": {"2"}, "cursor": {second.NextCursor}})
 	if len(last.Items) != 1 {
 		t.Fatalf("last page size: got %d want 1", len(last.Items))
 	}
@@ -725,14 +725,14 @@ func TestJobsListSortsAcrossTheWholeDataset(t *testing.T) {
 	ctx := context.Background()
 
 	// One row per page: a per-page sort would return "charlie" first.
-	page := listPageOf(t, ctx, sess, url.Values{"limit": {"1"}, "sort": {"name"}})
+	page := listPageOf(ctx, t, sess, url.Values{"limit": {"1"}, "sort": {"name"}})
 	if len(page.Items) != 1 || fmt.Sprint(page.Items[0]["name"]) != "alpha" {
 		t.Fatalf("sorted first page: got %#v", page.Items)
 	}
 	if page.Total == nil || *page.Total != 3 {
 		t.Fatalf("a complete walk should report the total: %v", page.Total)
 	}
-	next := listPageOf(t, ctx, sess, url.Values{"limit": {"1"}, "sort": {"name"}, "cursor": {page.NextCursor}})
+	next := listPageOf(ctx, t, sess, url.Values{"limit": {"1"}, "sort": {"name"}, "cursor": {page.NextCursor}})
 	if fmt.Sprint(next.Items[0]["name"]) != "bravo" {
 		t.Fatalf("sorted second page: got %#v", next.Items)
 	}
@@ -743,7 +743,7 @@ func TestJobsListFiltersAcrossTheWholeDataset(t *testing.T) {
 	c.jobCount = 3
 	sess := newSession(t, c, nil)
 
-	page := listPageOf(t, context.Background(), sess, url.Values{"limit": {"1"}, "filter": {"bravo"}})
+	page := listPageOf(context.Background(), t, sess, url.Values{"limit": {"1"}, "filter": {"bravo"}})
 	if len(page.Items) != 1 || fmt.Sprint(page.Items[0]["name"]) != "bravo" {
 		t.Fatalf("filtered page: got %#v", page.Items)
 	}
@@ -761,7 +761,7 @@ func TestJobsListReportsATruncatedScan(t *testing.T) {
 	sess := newSession(t, c, nil)
 	sess.opts.ScanLimit = 10
 
-	page := listPageOf(t, context.Background(), sess, url.Values{"limit": {"2"}, "sort": {"name"}})
+	page := listPageOf(context.Background(), t, sess, url.Values{"limit": {"2"}, "sort": {"name"}})
 	if !page.Truncated || page.ScanLimit != 10 {
 		t.Fatalf("expected a truncated scan, got truncated=%v limit=%d", page.Truncated, page.ScanLimit)
 	}
@@ -780,7 +780,7 @@ func TestScanBudgetKeepsDeepPagesReachable(t *testing.T) {
 	sess.opts.ScanLimit = 10
 
 	// Offset 30 sits past the cap; the walk has to grow to cover the page.
-	page := listPageOf(t, context.Background(), sess, url.Values{"limit": {"5"}, "sort": {"name"}, "cursor": {"30"}})
+	page := listPageOf(context.Background(), t, sess, url.Values{"limit": {"5"}, "sort": {"name"}, "cursor": {"30"}})
 	if len(page.Items) != 5 {
 		t.Fatalf("deep page size: got %d want 5", len(page.Items))
 	}
@@ -791,7 +791,7 @@ func TestListsToleratePlainOffsetCursors(t *testing.T) {
 	c.jobCount = 5
 	sess := newSession(t, c, nil)
 
-	page := listPageOf(t, context.Background(), sess, url.Values{"limit": {"2"}, "cursor": {"2"}})
+	page := listPageOf(context.Background(), t, sess, url.Values{"limit": {"2"}, "cursor": {"2"}})
 	if len(page.Items) != 2 {
 		t.Fatalf("offset page size: got %d", len(page.Items))
 	}
@@ -809,7 +809,7 @@ func TestListsRejectMalformedCursors(t *testing.T) {
 	}
 }
 
-func listPageOf(t *testing.T, ctx context.Context, sess *Session, query url.Values) listPage {
+func listPageOf(ctx context.Context, t *testing.T, sess *Session, query url.Values) listPage {
 	t.Helper()
 	out, err := listJobs(plugin.NewRequestContext(ctx, plugin.User{}, sess, nil, query, nil))
 	if err != nil {
@@ -1018,22 +1018,6 @@ func TestExecCommand(t *testing.T) {
 	}
 	if got := execCommand("ps aux"); len(got) != 2 || got[0] != "ps" {
 		t.Fatalf("plain command: %#v", got)
-	}
-}
-
-func TestParseDeadline(t *testing.T) {
-	for _, raw := range []string{"", "0", "  "} {
-		if d, err := parseDeadline(raw); err != nil || d != 0 {
-			t.Fatalf("parseDeadline(%q) = %v, %v", raw, d, err)
-		}
-	}
-	if d, err := parseDeadline("90m"); err != nil || d != 90*time.Minute {
-		t.Fatalf("parseDeadline duration: %v %v", d, err)
-	}
-	for _, raw := range []string{"soon", "-5m"} {
-		if _, err := parseDeadline(raw); err == nil {
-			t.Fatalf("parseDeadline(%q) should fail", raw)
-		}
 	}
 }
 

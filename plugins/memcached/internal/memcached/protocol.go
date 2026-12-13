@@ -544,11 +544,3 @@ func atoiDefault(v string, def int64) int64 {
 	}
 	return n
 }
-
-func atofDefault(v string, def float64) float64 {
-	n, err := strconv.ParseFloat(strings.TrimSpace(v), 64)
-	if err != nil {
-		return def
-	}
-	return n
-}

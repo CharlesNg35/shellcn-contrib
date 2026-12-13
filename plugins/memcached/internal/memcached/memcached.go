@@ -82,7 +82,8 @@ func slabClassScope() plugin.ScopeFilter {
 func tabs() []plugin.Panel {
 	return []plugin.Panel{
 		{Key: "overview", Label: "Overview", Icon: icon("gauge"), Type: plugin.PanelDashboard, Config: overviewDashboard()},
-		{Key: "keys", Label: "Keys", Icon: icon("key-round"), Type: plugin.PanelKV,
+		{
+			Key: "keys", Label: "Keys", Icon: icon("key-round"), Type: plugin.PanelKV,
 			Source: &plugin.DataSource{RouteID: "memcached.keys.list"},
 			Config: plugin.KVConfig{
 				CreateRouteID: "memcached.key.write",
@@ -93,9 +94,11 @@ func tabs() []plugin.Panel {
 				Writable:      true,
 				ValueTypes:    []string{valueText, valueJSON, valueBinary},
 				Delimiter:     keyDelimiter,
-			}},
+			},
+		},
 		{Key: "slabs", Label: "Slabs", Icon: icon("layers"), Type: plugin.PanelSplit, Config: slabSplit()},
-		{Key: "lru", Label: "LRU", Icon: icon("history"), Type: plugin.PanelTable,
+		{
+			Key: "lru", Label: "LRU", Icon: icon("history"), Type: plugin.PanelTable,
 			Source: &plugin.DataSource{RouteID: "memcached.items.list"},
 			Config: plugin.TableConfig{
 				Columns:           lruColumns(),
@@ -104,8 +107,10 @@ func tabs() []plugin.Panel {
 				Exportable:        true,
 				RefreshIntervalMs: 10000,
 				RowClick:          plugin.RowClickDetail,
-			}},
-		{Key: "connections", Label: "Connections", Icon: icon("plug"), Type: plugin.PanelTable,
+			},
+		},
+		{
+			Key: "connections", Label: "Connections", Icon: icon("plug"), Type: plugin.PanelTable,
 			Source: &plugin.DataSource{RouteID: "memcached.conns.list"},
 			Config: plugin.TableConfig{
 				Columns:           connColumns(),
@@ -114,16 +119,20 @@ func tabs() []plugin.Panel {
 				Exportable:        true,
 				RefreshIntervalMs: 5000,
 				RowClick:          plugin.RowClickDetail,
-			}},
-		{Key: "settings", Label: "Settings", Icon: icon("sliders-horizontal"), Type: plugin.PanelTable,
+			},
+		},
+		{
+			Key: "settings", Label: "Settings", Icon: icon("sliders-horizontal"), Type: plugin.PanelTable,
 			Source: &plugin.DataSource{RouteID: "memcached.settings.list"},
 			Config: plugin.TableConfig{
 				Columns:     settingColumns(),
 				DefaultSort: &plugin.SortKey{Field: "name"},
 				EmptyText:   "No runtime settings reported.",
 				Exportable:  true,
-			}},
-		{Key: "activity", Label: "Activity", Icon: icon("activity"), Type: plugin.PanelTimeline,
+			},
+		},
+		{
+			Key: "activity", Label: "Activity", Icon: icon("activity"), Type: plugin.PanelTimeline,
 			Source: &plugin.DataSource{RouteID: "memcached.events.list"},
 			Config: plugin.TimelineConfig{
 				TimestampField: "time",
@@ -134,8 +143,10 @@ func tabs() []plugin.Panel {
 				ResourceField:  "resource",
 				EmptyText:      "No watcher events yet. memcached only reports events that happen while this tab's watcher is attached.",
 				Watch:          &plugin.DataSource{RouteID: "memcached.events.watch", Method: plugin.MethodWS},
-			}},
-		{Key: "console", Label: "Console", Icon: icon("square-terminal"), Type: plugin.PanelQueryEditor,
+			},
+		},
+		{
+			Key: "console", Label: "Console", Icon: icon("square-terminal"), Type: plugin.PanelQueryEditor,
 			Source: &plugin.DataSource{RouteID: "memcached.console", Method: plugin.MethodWS},
 			Config: plugin.QueryEditorConfig{
 				Language:          "plaintext",
@@ -147,8 +158,10 @@ func tabs() []plugin.Panel {
 				InitialQuery:      "stats",
 				CompletionRouteID: "memcached.console.complete",
 				Exportable:        true,
-			}},
-		{Key: "commands", Label: "Saved commands", Icon: icon("bookmark"), Type: plugin.PanelTable,
+			},
+		},
+		{
+			Key: "commands", Label: "Saved commands", Icon: icon("bookmark"), Type: plugin.PanelTable,
 			Source: &plugin.DataSource{RouteID: "memcached.commands.list"},
 			Config: plugin.TableConfig{
 				Columns:      savedCommandColumns(),
@@ -157,7 +170,8 @@ func tabs() []plugin.Panel {
 				DefaultSort:  &plugin.SortKey{Field: "name"},
 				EmptyText:    "No saved commands yet.",
 				RowClick:     plugin.RowClickDetail,
-			}},
+			},
+		},
 	}
 }
 
@@ -209,12 +223,16 @@ func slabSplit() plugin.SplitConfig {
 
 func overviewDashboard() plugin.DashboardConfig {
 	return plugin.DashboardConfig{Cells: []plugin.Panel{
-		{Key: "live", Label: "Cache activity", Icon: icon("activity"), Type: plugin.PanelMetrics, Span: 2,
+		{
+			Key: "live", Label: "Cache activity", Icon: icon("activity"), Type: plugin.PanelMetrics, Span: 2,
 			Source: &plugin.DataSource{RouteID: "memcached.metrics", Method: plugin.MethodWS},
-			Config: metricsConfig()},
-		{Key: "server", Label: "Server", Icon: icon("info"), Type: plugin.PanelObjectDetail, Span: 2,
+			Config: metricsConfig(),
+		},
+		{
+			Key: "server", Label: "Server", Icon: icon("info"), Type: plugin.PanelObjectDetail, Span: 2,
 			Source: &plugin.DataSource{RouteID: "memcached.overview"},
-			Config: overviewDetail()},
+			Config: overviewDetail(),
+		},
 	}}
 }
 
@@ -428,26 +446,40 @@ func actions() []plugin.Action {
 	const keyGroup = "Key operations"
 	const serverGroup = "Server"
 	return []plugin.Action{
-		{ID: "memcached.key.store", Label: "Store item", Icon: icon("plus"), RouteID: "memcached.key.store", Group: keyGroup,
-			OnSuccess: &plugin.ActionSuccess{SelectTab: "keys"}},
+		{
+			ID: "memcached.key.store", Label: "Store item", Icon: icon("plus"), RouteID: "memcached.key.store", Group: keyGroup,
+			OnSuccess: &plugin.ActionSuccess{SelectTab: "keys"},
+		},
 		{ID: "memcached.key.touch", Label: "Touch TTL", Icon: icon("timer"), RouteID: "memcached.key.touch", Group: keyGroup},
 		{ID: "memcached.key.incr", Label: "Increment", Icon: icon("trending-up"), RouteID: "memcached.key.incr", Group: keyGroup},
 		{ID: "memcached.key.decr", Label: "Decrement", Icon: icon("trending-down"), RouteID: "memcached.key.decr", Group: keyGroup},
 
 		{ID: "memcached.server.crawl", Label: "Run LRU crawler", Icon: icon("broom"), RouteID: "memcached.server.crawl", Group: serverGroup},
-		{ID: "memcached.server.stats_reset", Label: "Reset statistics", Icon: icon("rotate-ccw"), RouteID: "memcached.server.stats_reset", Group: serverGroup,
-			Confirm: true, ConfirmText: "Reset every counter on this memcached server? Hit ratios, eviction counts, and traffic totals restart from zero for all clients."},
-		{ID: "memcached.server.memlimit", Label: "Set memory limit", Icon: icon("hard-drive"), RouteID: "memcached.server.memlimit", Group: serverGroup,
-			ConfirmPhrase: "memlimit", Confirm: true, ConfirmText: "Change the cache memory limit at runtime? Lowering it can force memcached to evict live items."},
-		{ID: "memcached.server.verbosity", Label: "Set verbosity", Icon: icon("scroll-text"), RouteID: "memcached.server.verbosity", Group: serverGroup,
-			ConfirmPhrase: "verbosity", Confirm: true, ConfirmText: "Change server log verbosity? High verbosity can flood the memcached host's logs."},
-		{ID: "memcached.server.flush", Label: "Flush cache", Icon: icon("trash-2"), RouteID: "memcached.server.flush", Group: serverGroup,
-			ConfirmPhrase: "flush_all", Confirm: true, ConfirmText: "Invalidate every item on this memcached server? All clients lose their cached data immediately and will fall through to the origin."},
+		{
+			ID: "memcached.server.stats_reset", Label: "Reset statistics", Icon: icon("rotate-ccw"), RouteID: "memcached.server.stats_reset", Group: serverGroup,
+			Confirm: true, ConfirmText: "Reset every counter on this memcached server? Hit ratios, eviction counts, and traffic totals restart from zero for all clients.",
+		},
+		{
+			ID: "memcached.server.memlimit", Label: "Set memory limit", Icon: icon("hard-drive"), RouteID: "memcached.server.memlimit", Group: serverGroup,
+			ConfirmPhrase: "memlimit", Confirm: true, ConfirmText: "Change the cache memory limit at runtime? Lowering it can force memcached to evict live items.",
+		},
+		{
+			ID: "memcached.server.verbosity", Label: "Set verbosity", Icon: icon("scroll-text"), RouteID: "memcached.server.verbosity", Group: serverGroup,
+			ConfirmPhrase: "verbosity", Confirm: true, ConfirmText: "Change server log verbosity? High verbosity can flood the memcached host's logs.",
+		},
+		{
+			ID: "memcached.server.flush", Label: "Flush cache", Icon: icon("trash-2"), RouteID: "memcached.server.flush", Group: serverGroup,
+			ConfirmPhrase: "flush_all", Confirm: true, ConfirmText: "Invalidate every item on this memcached server? All clients lose their cached data immediately and will fall through to the origin.",
+		},
 
-		{ID: "memcached.commands.save", Label: "Save command", Icon: icon("bookmark-plus"), RouteID: "memcached.commands.save",
-			OnSuccess: &plugin.ActionSuccess{SelectTab: "commands"}},
-		{ID: "memcached.commands.delete", Label: "Delete", Icon: icon("trash-2"), RouteID: "memcached.commands.delete",
-			Params: map[string]string{"id": "${record.id}"}, Target: "saved command ${record.name}", Confirm: true, ConfirmText: "Delete this saved command?", Bulk: true},
+		{
+			ID: "memcached.commands.save", Label: "Save command", Icon: icon("bookmark-plus"), RouteID: "memcached.commands.save",
+			OnSuccess: &plugin.ActionSuccess{SelectTab: "commands"},
+		},
+		{
+			ID: "memcached.commands.delete", Label: "Delete", Icon: icon("trash-2"), RouteID: "memcached.commands.delete",
+			Params: map[string]string{"id": "${record.id}"}, Target: "saved command ${record.name}", Confirm: true, ConfirmText: "Delete this saved command?", Bulk: true,
+		},
 	}
 }
 
@@ -529,15 +561,19 @@ func verbositySchema() *plugin.Schema {
 
 func crawlSchema() *plugin.Schema {
 	return &plugin.Schema{Groups: []plugin.Group{{Fields: []plugin.Field{
-		{Key: "classes", Label: "Slab classes", Type: plugin.FieldText, Default: classScopeAll,
-			Help: "\"all\", or a comma separated list of slab class ids to reclaim expired items from."},
+		{
+			Key: "classes", Label: "Slab classes", Type: plugin.FieldText, Default: classScopeAll,
+			Help: "\"all\", or a comma separated list of slab class ids to reclaim expired items from.",
+		},
 	}}}}
 }
 
 func savedCommandSchema() *plugin.Schema {
 	return &plugin.Schema{Groups: []plugin.Group{{Fields: []plugin.Field{
 		{Key: "name", Label: "Name", Type: plugin.FieldText, Required: true},
-		{Key: "command", Label: "Command", Type: plugin.FieldTextarea, Required: true, Default: "stats slabs",
-			Help: "Validated against the console allow-list before it is saved."},
+		{
+			Key: "command", Label: "Command", Type: plugin.FieldTextarea, Required: true, Default: "stats slabs",
+			Help: "Validated against the console allow-list before it is saved.",
+		},
 	}}}}
 }

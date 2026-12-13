@@ -320,10 +320,10 @@ func TestScanRowsPagesOneFixedSet(t *testing.T) {
 	if !page.Truncated || page.ScanLimit != scanLimit {
 		t.Fatalf("truncation must be reported with the cap that produced it: %+v", page)
 	}
-	if page.Page.Total == nil || *page.Page.Total != 3 {
-		t.Fatalf("the total counts the rows that were loaded: %+v", page.Page.Total)
+	if page.Total == nil || *page.Total != 3 {
+		t.Fatalf("the total counts the rows that were loaded: %+v", page.Total)
 	}
-	if page.Page.NextCursor != "2" || page.Page.Items[0]["name"] != "a" {
+	if page.NextCursor != "2" || page.Items[0]["name"] != "a" {
 		t.Fatalf("a truncated walk still pages its own snapshot in order: %+v", page.Page)
 	}
 
@@ -331,17 +331,17 @@ func TestScanRowsPagesOneFixedSet(t *testing.T) {
 	if err != nil {
 		t.Fatalf("scan rows: %v", err)
 	}
-	if last.Page.NextCursor != "" {
+	if last.NextCursor != "" {
 		// A cursor past the snapshot would never resolve to new rows, so the
 		// listing must stop instead of advertising an unreachable page.
-		t.Fatalf("the last page of a snapshot must not advertise more rows: %q", last.Page.NextCursor)
+		t.Fatalf("the last page of a snapshot must not advertise more rows: %q", last.NextCursor)
 	}
 
 	full, err := scanRows(requestContext(nil, url.Values{"limit": {"10"}}), slices.Clone(names), false, []string{"name"}, build)
 	if err != nil {
 		t.Fatalf("scan rows: %v", err)
 	}
-	if full.Truncated || full.Page.NextCursor != "" || full.Page.Total == nil || *full.Page.Total != 3 {
+	if full.Truncated || full.NextCursor != "" || full.Total == nil || *full.Total != 3 {
 		t.Fatalf("a complete walk reports an authoritative total and no next page: %+v", full)
 	}
 
@@ -349,7 +349,7 @@ func TestScanRowsPagesOneFixedSet(t *testing.T) {
 	if err != nil {
 		t.Fatalf("scan rows: %v", err)
 	}
-	if len(filtered.Page.Items) != 1 || filtered.Page.NextCursor != "" {
+	if len(filtered.Items) != 1 || filtered.NextCursor != "" {
 		t.Fatalf("the search term must apply to the whole snapshot: %+v", filtered.Page)
 	}
 }

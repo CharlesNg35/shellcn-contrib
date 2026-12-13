@@ -592,8 +592,10 @@ func TestCheckTableOpensOnCriticalChecks(t *testing.T) {
 		t.Fatalf("health checks should default to an ascending status sort: %#v", cfg.DefaultSort)
 	}
 	rows := []row{
-		{"status": api.HealthPassing}, {"status": api.HealthMaint},
-		{"status": api.HealthWarning}, {"status": api.HealthCritical},
+		{"status": api.HealthPassing},
+		{"status": api.HealthMaint},
+		{"status": api.HealthWarning},
+		{"status": api.HealthCritical},
 	}
 	plugin.SortRows(rows, []plugin.SortKey{*cfg.DefaultSort})
 	if rows[0]["status"] != api.HealthCritical {

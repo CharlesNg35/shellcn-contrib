@@ -60,7 +60,8 @@ func systemResource() plugin.ResourceType {
 		Detail: plugin.DetailView{
 			Header: plugin.HeaderSpec{Title: "Vault", StatusField: "state", Severities: sealSeverities()},
 			Tabs: []plugin.Panel{
-				{Key: "health", Label: "Health", Icon: icon("activity"), Type: plugin.PanelObjectDetail,
+				{
+					Key: "health", Label: "Health", Icon: icon("activity"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: "vault.system.health"},
 					Config: objectDetail(
 						plugin.ObjectDetailSection{Title: "Status", Fields: []plugin.ObjectDetailField{
@@ -80,8 +81,10 @@ func systemResource() plugin.ResourceType {
 							{Key: "server_time_utc", Label: "Server time", Type: plugin.ColumnDateTime},
 							{Key: "namespace", Label: "Namespace", Copy: true},
 						}},
-					)},
-				{Key: "seal", Label: "Seal", Icon: icon("lock"), Type: plugin.PanelObjectDetail,
+					),
+				},
+				{
+					Key: "seal", Label: "Seal", Icon: icon("lock"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: "vault.system.seal"},
 					Config: objectDetail(plugin.ObjectDetailSection{Title: "Seal", Fields: []plugin.ObjectDetailField{
 						{Key: "state", Label: "State", Type: plugin.ColumnBadge, Severities: sealSeverities()},
@@ -95,7 +98,8 @@ func systemResource() plugin.ResourceType {
 						{Key: "storage_type", Label: "Storage"},
 						{Key: "migration", Label: "Seal migration", Type: plugin.ColumnBool},
 						{Key: "warnings", Label: "Warnings", Type: plugin.ColumnJSON},
-					}})},
+					}}),
+				},
 			},
 		},
 	}
@@ -115,7 +119,8 @@ func mountResource() plugin.ResourceType {
 			Header:     plugin.HeaderSpec{Title: "${resource.name}"},
 			DefaultTab: "overview",
 			Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+				{
+					Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: "vault.mount.read", Params: map[string]string{"mount": "${resource.uid}"}},
 					Config: objectDetail(plugin.ObjectDetailSection{Title: "Mount", Fields: []plugin.ObjectDetailField{
 						{Key: "path", Label: "Path", Copy: true},
@@ -131,8 +136,10 @@ func mountResource() plugin.ResourceType {
 						{Key: "plugin_version", Label: "Plugin version"},
 						{Key: "deprecation_status", Label: "Deprecation status", Type: plugin.ColumnBadge, Severities: deprecationSeverities()},
 						{Key: "options", Label: "Options", Type: plugin.ColumnJSON},
-					}})},
-				{Key: "secrets", Label: "Secrets", Icon: icon("key-round"), Type: plugin.PanelKV, VisibleWhen: &kvMount,
+					}}),
+				},
+				{
+					Key: "secrets", Label: "Secrets", Icon: icon("key-round"), Type: plugin.PanelKV, VisibleWhen: &kvMount,
 					Source: &plugin.DataSource{RouteID: "vault.secrets.list", Params: map[string]string{"mount": "${resource.uid}"}},
 					Config: plugin.KVConfig{
 						CreateRouteID: "vault.secret.write",
@@ -143,8 +150,10 @@ func mountResource() plugin.ResourceType {
 						Writable:      true,
 						ValueTypes:    []string{"json", "string"},
 						Delimiter:     "/",
-					}},
-				{Key: "tune", Label: "Configuration", Icon: icon("sliders-horizontal"), Type: plugin.PanelObjectDetail,
+					},
+				},
+				{
+					Key: "tune", Label: "Configuration", Icon: icon("sliders-horizontal"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: "vault.mount.config", Params: map[string]string{"mount": "${resource.uid}"}},
 					Config: objectDetail(plugin.ObjectDetailSection{Title: "Tune", Fields: []plugin.ObjectDetailField{
 						{Key: "default_lease_ttl", Label: "Default lease TTL", Type: plugin.ColumnDuration},
@@ -157,7 +166,8 @@ func mountResource() plugin.ResourceType {
 						{Key: "passthrough_request_headers", Label: "Passthrough request headers", Type: plugin.ColumnJSON},
 						{Key: "allowed_response_headers", Label: "Allowed response headers", Type: plugin.ColumnJSON},
 						{Key: "allowed_managed_keys", Label: "Allowed managed keys", Type: plugin.ColumnJSON},
-					}})},
+					}}),
+				},
 			},
 		},
 	}
@@ -171,7 +181,8 @@ func authResource() plugin.ResourceType {
 		Detail: plugin.DetailView{
 			Header: plugin.HeaderSpec{Title: "${resource.name}"},
 			Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+				{
+					Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: "vault.auth.read", Params: map[string]string{"mount": "${resource.uid}"}},
 					Config: objectDetail(
 						plugin.ObjectDetailSection{Title: "Auth mount", Fields: []plugin.ObjectDetailField{
@@ -190,7 +201,8 @@ func authResource() plugin.ResourceType {
 							{Key: "token_type", Label: "Token type"},
 							{Key: "listing_visibility", Label: "Listing visibility"},
 						}},
-					)},
+					),
+				},
 			},
 		},
 	}
@@ -210,7 +222,8 @@ func secretResource() plugin.ResourceType {
 			Header:     plugin.HeaderSpec{Title: "${resource.uid}"},
 			DefaultTab: "data",
 			Tabs: []plugin.Panel{
-				{Key: "data", Label: "Data", Icon: icon("braces"), Type: plugin.PanelObjectDetail,
+				{
+					Key: "data", Label: "Data", Icon: icon("braces"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: "vault.secret.read", Params: map[string]string{"key": "${resource.uid}"}},
 					Config: objectDetail(plugin.ObjectDetailSection{Title: "Secret", Fields: []plugin.ObjectDetailField{
 						{Key: "key", Label: "Key", Copy: true},
@@ -222,16 +235,20 @@ func secretResource() plugin.ResourceType {
 						{Key: "destroyed", Label: "Destroyed", Type: plugin.ColumnBool},
 						{Key: "value", Label: "Data", Type: plugin.ColumnJSON},
 						{Key: "custom_metadata", Label: "Custom metadata", Type: plugin.ColumnJSON},
-					}})},
-				{Key: "versions", Label: "Versions", Icon: icon("history"), Type: plugin.PanelTable,
+					}}),
+				},
+				{
+					Key: "versions", Label: "Versions", Icon: icon("history"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: "vault.secret.versions", Params: map[string]string{"key": "${resource.uid}"}},
 					Config: plugin.TableConfig{
 						Columns:     versionColumns(),
 						DefaultSort: &plugin.SortKey{Field: "version", Desc: true},
 						EmptyText:   "This engine does not keep secret versions.",
 						Exportable:  false,
-					}},
-				{Key: "metadata", Label: "Metadata", Icon: icon("tags"), Type: plugin.PanelObjectDetail,
+					},
+				},
+				{
+					Key: "metadata", Label: "Metadata", Icon: icon("tags"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: "vault.secret.metadata", Params: map[string]string{"key": "${resource.uid}"}},
 					Config: objectDetail(plugin.ObjectDetailSection{Title: "Metadata", Fields: []plugin.ObjectDetailField{
 						{Key: "current_version", Label: "Current version", Type: plugin.ColumnNumber},
@@ -242,7 +259,8 @@ func secretResource() plugin.ResourceType {
 						{Key: "created_time", Label: "Created", Type: plugin.ColumnDateTime},
 						{Key: "updated_time", Label: "Updated", Type: plugin.ColumnDateTime},
 						{Key: "custom_metadata", Label: "Custom metadata", Type: plugin.ColumnJSON},
-					}})},
+					}}),
+				},
 			},
 		},
 	}
@@ -261,7 +279,8 @@ func policyResource() plugin.ResourceType {
 		Detail: plugin.DetailView{
 			Header: plugin.HeaderSpec{Title: "${resource.name}"},
 			Tabs: []plugin.Panel{
-				{Key: "hcl", Label: "Policy", Icon: icon("scroll-text"), Type: plugin.PanelCodeEditor,
+				{
+					Key: "hcl", Label: "Policy", Icon: icon("scroll-text"), Type: plugin.PanelCodeEditor,
 					Source: &plugin.DataSource{RouteID: "vault.policy.read", Params: map[string]string{"name": "${resource.uid}"}},
 					Config: plugin.CodeEditorConfig{
 						Language:     "hcl",
@@ -270,7 +289,8 @@ func policyResource() plugin.ResourceType {
 						SaveParams:   map[string]string{"name": "${resource.uid}"},
 						RefreshField: "content",
 						SaveToast:    &plugin.SaveToast{Summary: "Policy saved", Detail: "${response.name} updated", Severity: plugin.SeveritySuccess},
-					}},
+					},
+				},
 			},
 		},
 	}
@@ -289,7 +309,8 @@ func tokenResource() plugin.ResourceType {
 		Detail: plugin.DetailView{
 			Header: plugin.HeaderSpec{Title: "${resource.name}"},
 			Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+				{
+					Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: "vault.token.read", Params: map[string]string{"accessor": "${resource.uid}"}},
 					Config: objectDetail(plugin.ObjectDetailSection{Title: "Token", Fields: []plugin.ObjectDetailField{
 						{Key: "accessor", Label: "Accessor", Copy: true},
@@ -308,7 +329,8 @@ func tokenResource() plugin.ResourceType {
 						{Key: "entity_id", Label: "Entity ID", Copy: true},
 						{Key: "path", Label: "Auth path", Copy: true},
 						{Key: "meta", Label: "Metadata", Type: plugin.ColumnJSON},
-					}})},
+					}}),
+				},
 			},
 		},
 	}
@@ -326,7 +348,8 @@ func leaseResource() plugin.ResourceType {
 		Detail: plugin.DetailView{
 			Header: plugin.HeaderSpec{Title: "${resource.uid}"},
 			Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+				{
+					Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: "vault.lease.read", Params: map[string]string{"lease_id": "${resource.uid}"}},
 					Config: objectDetail(plugin.ObjectDetailSection{Title: "Lease", Fields: []plugin.ObjectDetailField{
 						{Key: "id", Label: "Lease ID", Copy: true},
@@ -335,7 +358,8 @@ func leaseResource() plugin.ResourceType {
 						{Key: "issue_time", Label: "Issued", Type: plugin.ColumnDateTime},
 						{Key: "expire_time", Label: "Expires", Type: plugin.ColumnDateTime},
 						{Key: "last_renewal", Label: "Last renewal", Type: plugin.ColumnDateTime},
-					}})},
+					}}),
+				},
 			},
 		},
 	}
@@ -349,13 +373,15 @@ func namespaceResource() plugin.ResourceType {
 		Detail: plugin.DetailView{
 			Header: plugin.HeaderSpec{Title: "${resource.uid}"},
 			Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+				{
+					Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: "vault.namespace.read", Params: map[string]string{"path": "${resource.uid}"}},
 					Config: objectDetail(plugin.ObjectDetailSection{Title: "Namespace", Fields: []plugin.ObjectDetailField{
 						{Key: "path", Label: "Path", Copy: true},
 						{Key: "id", Label: "ID", Copy: true},
 						{Key: "custom_metadata", Label: "Custom metadata", Type: plugin.ColumnJSON},
-					}})},
+					}}),
+				},
 			},
 		},
 	}
@@ -369,7 +395,8 @@ func auditResource() plugin.ResourceType {
 		Detail: plugin.DetailView{
 			Header: plugin.HeaderSpec{Title: "${resource.name}"},
 			Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+				{
+					Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: "vault.audit.read", Params: map[string]string{"path": "${resource.uid}"}},
 					Config: objectDetail(plugin.ObjectDetailSection{Title: "Audit device", Fields: []plugin.ObjectDetailField{
 						{Key: "path", Label: "Path", Copy: true},
@@ -377,7 +404,8 @@ func auditResource() plugin.ResourceType {
 						{Key: "description", Label: "Description"},
 						{Key: "local", Label: "Local", Type: plugin.ColumnBool},
 						{Key: "options", Label: "Options", Type: plugin.ColumnJSON},
-					}})},
+					}}),
+				},
 			},
 		},
 	}
@@ -385,35 +413,53 @@ func auditResource() plugin.ResourceType {
 
 func actions() []plugin.Action {
 	return []plugin.Action{
-		{ID: "vault.secret.put", Label: "Write secret", Icon: icon("plus"), RouteID: "vault.secret.put",
-			OnSuccess: &plugin.ActionSuccess{SelectTab: "data"}},
-		{ID: "vault.secret.delete", Label: "Delete", Icon: icon("trash-2"), RouteID: "vault.secret.delete",
+		{
+			ID: "vault.secret.put", Label: "Write secret", Icon: icon("plus"), RouteID: "vault.secret.put",
+			OnSuccess: &plugin.ActionSuccess{SelectTab: "data"},
+		},
+		{
+			ID: "vault.secret.delete", Label: "Delete", Icon: icon("trash-2"), RouteID: "vault.secret.delete",
 			Params: map[string]string{"key": "${resource.uid}"}, Confirm: true, Target: "secret ${resource.uid}",
-			ConfirmText: "Delete this secret? KV v2 keeps the versions until they are destroyed; KV v1 removes the value immediately.", Bulk: true},
-		{ID: "vault.secret.versions.delete", Label: "Delete versions", Icon: icon("eraser"), RouteID: "vault.secret.versions.delete",
+			ConfirmText: "Delete this secret? KV v2 keeps the versions until they are destroyed; KV v1 removes the value immediately.", Bulk: true,
+		},
+		{
+			ID: "vault.secret.versions.delete", Label: "Delete versions", Icon: icon("eraser"), RouteID: "vault.secret.versions.delete",
 			Params: map[string]string{"key": "${resource.uid}"}, Confirm: true, Target: "secret ${resource.uid}",
 			ConfirmText: "Delete these versions? They keep their data and can be undeleted until they are destroyed.",
-			OnSuccess:   &plugin.ActionSuccess{SelectTab: "versions"}},
-		{ID: "vault.secret.undelete", Label: "Undelete versions", Icon: icon("undo-2"), RouteID: "vault.secret.undelete",
-			Params: map[string]string{"key": "${resource.uid}"}, OnSuccess: &plugin.ActionSuccess{SelectTab: "versions"}},
-		{ID: "vault.secret.destroy", Label: "Destroy versions", Icon: icon("bomb"), RouteID: "vault.secret.destroy",
+			OnSuccess:   &plugin.ActionSuccess{SelectTab: "versions"},
+		},
+		{
+			ID: "vault.secret.undelete", Label: "Undelete versions", Icon: icon("undo-2"), RouteID: "vault.secret.undelete",
+			Params: map[string]string{"key": "${resource.uid}"}, OnSuccess: &plugin.ActionSuccess{SelectTab: "versions"},
+		},
+		{
+			ID: "vault.secret.destroy", Label: "Destroy versions", Icon: icon("bomb"), RouteID: "vault.secret.destroy",
 			Params: map[string]string{"key": "${resource.uid}"}, Confirm: true, Target: "secret ${resource.uid}",
-			ConfirmText: "Permanently destroy these versions? The data cannot be recovered."},
-		{ID: "vault.secret.purge", Label: "Destroy secret", Icon: icon("trash"), RouteID: "vault.secret.purge",
+			ConfirmText: "Permanently destroy these versions? The data cannot be recovered.",
+		},
+		{
+			ID: "vault.secret.purge", Label: "Destroy secret", Icon: icon("trash"), RouteID: "vault.secret.purge",
 			Params: map[string]string{"key": "${resource.uid}"}, Confirm: true, Target: "secret ${resource.uid}",
 			ConfirmText: "Permanently destroy every version and the metadata of this secret?",
-			OnSuccess:   &plugin.ActionSuccess{Navigate: plugin.NavigateList}},
+			OnSuccess:   &plugin.ActionSuccess{Navigate: plugin.NavigateList},
+		},
 		{ID: "vault.policy.create", Label: "Create policy", Icon: icon("file-plus"), RouteID: "vault.policy.create"},
-		{ID: "vault.policy.delete", Label: "Delete", Icon: icon("trash-2"), RouteID: "vault.policy.delete",
+		{
+			ID: "vault.policy.delete", Label: "Delete", Icon: icon("trash-2"), RouteID: "vault.policy.delete",
 			Params: map[string]string{"name": "${resource.uid}"}, Confirm: true, Target: "policy ${resource.name}",
-			ConfirmText: "Delete this ACL policy? Tokens that reference it lose those capabilities.", Bulk: true},
+			ConfirmText: "Delete this ACL policy? Tokens that reference it lose those capabilities.", Bulk: true,
+		},
 		{ID: "vault.token.create", Label: "Create token", Icon: icon("ticket-plus"), RouteID: "vault.token.create"},
-		{ID: "vault.token.revoke", Label: "Revoke", Icon: icon("trash-2"), RouteID: "vault.token.revoke",
+		{
+			ID: "vault.token.revoke", Label: "Revoke", Icon: icon("trash-2"), RouteID: "vault.token.revoke",
 			Params: map[string]string{"accessor": "${resource.uid}"}, Confirm: true, Target: "token accessor ${resource.uid}",
-			ConfirmText: "Revoke this token? Every secret and lease it created is revoked with it.", Bulk: true},
-		{ID: "vault.lease.revoke", Label: "Revoke", Icon: icon("trash-2"), RouteID: "vault.lease.revoke",
+			ConfirmText: "Revoke this token? Every secret and lease it created is revoked with it.", Bulk: true,
+		},
+		{
+			ID: "vault.lease.revoke", Label: "Revoke", Icon: icon("trash-2"), RouteID: "vault.lease.revoke",
 			Params: map[string]string{"lease_id": "${resource.uid}"}, Confirm: true, Target: "lease ${resource.uid}",
-			ConfirmText: "Revoke this lease? The credential it issued stops working immediately.", Bulk: true},
+			ConfirmText: "Revoke this lease? The credential it issued stops working immediately.", Bulk: true,
+		},
 	}
 }
 

@@ -52,15 +52,13 @@ func configSchema() plugin.Schema {
 			{Key: "namespace", Label: "Default namespace", Type: plugin.FieldText, Default: defaultNamespace, Placeholder: defaultNamespace},
 		}},
 		{Name: "Authentication", Fields: []plugin.Field{
-			{Key: "auth", Label: "Authentication", Type: plugin.FieldSelect, Required: true, Default: "none", Options: []plugin.Option{
+			configschema.AuthSelect("none", []plugin.Option{
 				{Label: "None (ACLs disabled)", Value: "none"},
 				{Label: "ACL token", Value: "token"},
 				{Label: "Stored ACL token", Value: "stored_token"},
-			}},
-			{Key: "token", Label: "ACL token", Type: plugin.FieldPassword, Secret: true, VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: "token"}}}},
-			{Key: tokenCredentialField, Label: "Stored ACL token", Type: plugin.FieldCredentialRef, Required: true, Credential: &plugin.CredentialSelector{
-				Kind: plugin.CredentialKindAPIToken, Protocols: []string{protocolName},
-			}, VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: "stored_token"}}}},
+			}),
+			{Key: "token", Label: "ACL token", Type: plugin.FieldPassword, Secret: true, VisibleWhen: configschema.AuthIs("token")},
+			configschema.StoredCredentialField(tokenCredentialField, "Stored ACL token", plugin.CredentialKindAPIToken, protocolName, "", configschema.AuthIs("stored_token")),
 		}},
 		configschema.TLSGroup(
 			configschema.TLSModeField(configschema.TLSMode{}),

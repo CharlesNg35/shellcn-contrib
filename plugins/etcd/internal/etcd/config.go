@@ -46,24 +46,22 @@ type options struct {
 }
 
 func configSchema() plugin.Schema {
-	passwordAuth := plugin.Condition{AllOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: authPassword}, {Field: credentialIDField, Op: plugin.OpEmpty}}}
-	credentialAuth := plugin.Condition{AnyOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: authCredential}, {Field: credentialIDField, Op: plugin.OpNotEmpty}}}
+	passwordAuth := configschema.InlineAuth(authPassword, credentialIDField)
+	credentialAuth := configschema.StoredAuth(authCredential, credentialIDField)
 	return plugin.Schema{Groups: []plugin.Group{
 		{Name: "Server", Fields: []plugin.Field{
 			{Key: "host", Label: "Host", Type: plugin.FieldText, Required: true, Placeholder: "etcd.example.internal"},
 			{Key: "port", Label: "Port", Type: plugin.FieldNumber, Required: true, Default: defaultPort, Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 1}, {Type: plugin.ValidatorMax, Value: 65535}}},
 		}},
 		{Name: "Authentication", Fields: []plugin.Field{
-			{Key: "auth", Label: "Authentication", Type: plugin.FieldSelect, Required: true, Default: authNone, Options: []plugin.Option{
+			configschema.AuthSelect(authNone, []plugin.Option{
 				{Label: "None", Value: authNone},
 				{Label: "Password", Value: authPassword},
 				{Label: "Stored password", Value: authCredential},
-			}},
-			{Key: "username", Label: "Username", Type: plugin.FieldText, Placeholder: "root", VisibleWhen: &passwordAuth},
-			{Key: credentialIDField, Label: "Stored password", Type: plugin.FieldCredentialRef, Required: true, Credential: &plugin.CredentialSelector{
-				Kind: plugin.CredentialKindDBPassword, Protocols: []string{protocolName},
-			}, VisibleWhen: &credentialAuth, Help: "Reusable etcd password. The credential identity can also supply the username."},
-			{Key: "password", Label: "Password", Type: plugin.FieldPassword, Secret: true, VisibleWhen: &passwordAuth},
+			}),
+			{Key: "username", Label: "Username", Type: plugin.FieldText, Placeholder: "root", VisibleWhen: passwordAuth},
+			configschema.StoredCredentialField(credentialIDField, "Stored password", plugin.CredentialKindDBPassword, protocolName, "Reusable etcd password. The credential identity can also supply the username.", credentialAuth),
+			configschema.PasswordField(passwordAuth),
 		}},
 		configschema.TLSGroup(
 			configschema.TLSModeField(configschema.TLSMode{RequireLabel: "Require encryption"}),

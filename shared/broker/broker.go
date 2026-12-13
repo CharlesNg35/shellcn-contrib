@@ -7,19 +7,14 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
 func SplitAddresses(raw string, defaultPort int) ([]string, error) {
-	parts := strings.FieldsFunc(raw, func(r rune) bool {
-		return r == ',' || r == '\n' || r == '\r' || r == '\t'
-	})
+	parts := configval.List(raw)
 	out := make([]string, 0, len(parts))
-	for _, part := range parts {
-		addr := strings.TrimSpace(part)
-		if addr == "" {
-			continue
-		}
+	for _, addr := range parts {
 		if defaultPort > 0 && !hasPort(addr) {
 			addr = net.JoinHostPort(addr, strconv.Itoa(defaultPort))
 		}

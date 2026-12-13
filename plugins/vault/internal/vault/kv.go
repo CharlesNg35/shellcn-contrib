@@ -10,6 +10,7 @@ import (
 
 	vaultapi "github.com/hashicorp/vault/api"
 
+	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
 	"github.com/charlesng35/shellcn/sdk/plugin"
@@ -209,14 +210,11 @@ func putSecret(rc *plugin.RequestContext) (any, error) {
 }
 
 func storeSecret(rc *plugin.RequestContext, key string, data map[string]any, cas *int) (any, error) {
-	c, err := begin(rc)
+	c, err := begin(rc, ensureWritable)
 	if err != nil {
 		return nil, err
 	}
 	defer c.cancel()
-	if err := ensureWritable(c.session); err != nil {
-		return nil, err
-	}
 	t, err := c.target(rc, key)
 	if err != nil {
 		return nil, err
@@ -272,28 +270,7 @@ func secretData(value any) (map[string]any, error) {
 }
 
 func deleteSecret(rc *plugin.RequestContext) (any, error) {
-	c, err := begin(rc)
-	if err != nil {
-		return nil, err
-	}
-	defer c.cancel()
-	if err := ensureWritable(c.session); err != nil {
-		return nil, err
-	}
-	t, err := c.target(rc, "")
-	if err != nil {
-		return nil, err
-	}
-	if t.mount.KVVersion == 1 {
-		err = t.kv1(c.client).Delete(c.ctx, t.path)
-	} else {
-		err = t.kv2(c.client).Delete(c.ctx, t.path)
-	}
-	if err != nil {
-		return nil, vaultErr(err)
-	}
-	c.session.dropScans()
-	return actionResult{OK: true}, nil
+	return removeSecret(rc, false)
 }
 
 // versionOp is the KV v2 operation a version list is submitted to. Soft delete
@@ -319,14 +296,11 @@ func destroySecret(rc *plugin.RequestContext) (any, error) {
 }
 
 func versionOperation(rc *plugin.RequestContext, op versionOp) (any, error) {
-	c, err := begin(rc)
+	c, err := begin(rc, ensureWritable)
 	if err != nil {
 		return nil, err
 	}
 	defer c.cancel()
-	if err := ensureWritable(c.session); err != nil {
-		return nil, err
-	}
 	t, err := c.target(rc, "")
 	if err != nil {
 		return nil, err
@@ -359,22 +333,28 @@ func versionOperation(rc *plugin.RequestContext, op versionOp) (any, error) {
 }
 
 func purgeSecret(rc *plugin.RequestContext) (any, error) {
-	c, err := begin(rc)
+	return removeSecret(rc, true)
+}
+
+// removeSecret deletes a secret's current data, or with purge its whole KV v2
+// version history and metadata. KV v1 keeps no history, so both just delete.
+func removeSecret(rc *plugin.RequestContext, purge bool) (any, error) {
+	c, err := begin(rc, ensureWritable)
 	if err != nil {
 		return nil, err
 	}
 	defer c.cancel()
-	if err := ensureWritable(c.session); err != nil {
-		return nil, err
-	}
 	t, err := c.target(rc, "")
 	if err != nil {
 		return nil, err
 	}
-	if t.mount.KVVersion == 2 {
-		err = t.kv2(c.client).DeleteMetadata(c.ctx, t.path)
-	} else {
+	switch {
+	case t.mount.KVVersion == 1:
 		err = t.kv1(c.client).Delete(c.ctx, t.path)
+	case purge:
+		err = t.kv2(c.client).DeleteMetadata(c.ctx, t.path)
+	default:
+		err = t.kv2(c.client).Delete(c.ctx, t.path)
 	}
 	if err != nil {
 		return nil, vaultErr(err)
@@ -384,7 +364,7 @@ func purgeSecret(rc *plugin.RequestContext) (any, error) {
 }
 
 func parseVersions(raw string) ([]int, error) {
-	parts := splitList(raw)
+	parts := configval.List(raw)
 	if len(parts) == 0 {
 		return nil, fmt.Errorf("%w: at least one version is required", plugin.ErrInvalidInput)
 	}

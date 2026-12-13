@@ -18,7 +18,6 @@ import (
 
 	"github.com/charlesng35/shellcn-contrib/shared/httperr"
 	"github.com/charlesng35/shellcn-contrib/shared/readonly"
-	"github.com/charlesng35/shellcn-contrib/shared/sessions"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -395,10 +394,6 @@ func (c *execChannel) Close() error {
 	}
 	c.closed = true
 	return c.conn.Close()
-}
-
-func unwrap(sess plugin.Session) (*Session, error) {
-	return sessions.As[*Session](sess, plugin.ErrInvalidInput)
 }
 
 func ensureWritable(s *Session) error {

@@ -5,11 +5,12 @@ import (
 	"fmt"
 	"sort"
 	"strings"
-	"time"
 
 	"github.com/hashicorp/nomad/api"
 
+	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
+	"github.com/charlesng35/shellcn-contrib/shared/sessions"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -177,7 +178,11 @@ func deploymentPauseSchema() *plugin.Schema {
 }
 
 func nomadSession(rc *plugin.RequestContext) (*Session, error) {
-	return unwrap(rc.Session)
+	return sessions.As[*Session](rc.Session, plugin.ErrInvalidInput)
+}
+
+func writableSession(rc *plugin.RequestContext) (*Session, error) {
+	return sessions.As[*Session](rc.Session, plugin.ErrInvalidInput, ensureWritable)
 }
 
 // listNamespace resolves the namespace a listing runs in: a resource-scoped "ns"
@@ -475,14 +480,10 @@ func treeGroups(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	jobID, err := requiredParam(rc, "job", "job")
+	ns, jobID := objectNamespace(rc, s), reqparam.Value(rc, "job")
+	job, err := s.job(rc)
 	if err != nil {
 		return nil, err
-	}
-	ns := objectNamespace(rc, s)
-	job, _, err := s.client.Jobs().Info(jobID, s.objectQuery(rc))
-	if err != nil {
-		return nil, nomadErr(err)
 	}
 	rows := make([]row, 0, len(job.TaskGroups))
 	for _, group := range job.TaskGroups {
@@ -531,15 +532,22 @@ func listJobs(rc *plugin.RequestContext) (any, error) {
 }
 
 func (s *Session) job(rc *plugin.RequestContext) (*api.Job, error) {
-	jobID, err := requiredParam(rc, "job", "job")
+	return fetchObject(rc, "job", "job", s.client.Jobs().Info, s.objectQuery(rc))
+}
+
+// fetchObject reads the object the route param names; label words the error
+// when the param is blank.
+func fetchObject[T any](rc *plugin.RequestContext, param, label string, info func(string, *api.QueryOptions) (T, *api.QueryMeta, error), q *api.QueryOptions) (T, error) {
+	var zero T
+	id, err := requiredParam(rc, param, label)
 	if err != nil {
-		return nil, err
+		return zero, err
 	}
-	job, _, err := s.client.Jobs().Info(jobID, s.objectQuery(rc))
+	obj, _, err := info(id, q)
 	if err != nil {
-		return nil, nomadErr(err)
+		return zero, nomadErr(err)
 	}
-	return job, nil
+	return obj, nil
 }
 
 func jobOverview(rc *plugin.RequestContext) (any, error) {
@@ -697,11 +705,8 @@ func planJob(rc *plugin.RequestContext) (any, error) {
 }
 
 func submitJob(rc *plugin.RequestContext) (any, error) {
-	s, err := nomadSession(rc)
+	s, err := writableSession(rc)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	var req specRequest
@@ -713,11 +718,8 @@ func submitJob(rc *plugin.RequestContext) (any, error) {
 }
 
 func saveJobSpec(rc *plugin.RequestContext) (any, error) {
-	s, err := nomadSession(rc)
+	s, err := writableSession(rc)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	jobID, err := requiredParam(rc, "job", "job")
@@ -765,11 +767,8 @@ func purgeJob(rc *plugin.RequestContext) (any, error) {
 }
 
 func deregisterJob(rc *plugin.RequestContext, purge bool) (any, error) {
-	s, err := nomadSession(rc)
+	s, err := writableSession(rc)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	jobID, err := requiredParam(rc, "job", "job")
@@ -786,11 +785,8 @@ func deregisterJob(rc *plugin.RequestContext, purge bool) (any, error) {
 }
 
 func restartJob(rc *plugin.RequestContext) (any, error) {
-	s, err := nomadSession(rc)
+	s, err := writableSession(rc)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	jobID, err := requiredParam(rc, "job", "job")
@@ -820,11 +816,8 @@ func restartJob(rc *plugin.RequestContext) (any, error) {
 }
 
 func revertJob(rc *plugin.RequestContext) (any, error) {
-	s, err := nomadSession(rc)
+	s, err := writableSession(rc)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	jobID, err := requiredParam(rc, "job", "job")
@@ -847,11 +840,8 @@ func revertJob(rc *plugin.RequestContext) (any, error) {
 }
 
 func scaleJob(rc *plugin.RequestContext) (any, error) {
-	s, err := nomadSession(rc)
+	s, err := writableSession(rc)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	jobID, err := requiredParam(rc, "job", "job")
@@ -883,32 +873,17 @@ func scaleJob(rc *plugin.RequestContext) (any, error) {
 }
 
 func evaluateJob(rc *plugin.RequestContext) (any, error) {
-	s, err := nomadSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	jobID, err := requiredParam(rc, "job", "job")
-	if err != nil {
-		return nil, err
-	}
-	ctx, cancel := commandContext(rc.Ctx, s)
-	defer cancel()
-	evalID, _, err := s.client.Jobs().ForceEvaluate(jobID, s.writeOptions(ctx, objectNamespace(rc, s)))
-	if err != nil {
-		return nil, nomadErr(err)
-	}
-	return actionResult{OK: true, EvalID: evalID}, nil
+	return jobEval(rc, (*api.Jobs).ForceEvaluate)
 }
 
 func forcePeriodicJob(rc *plugin.RequestContext) (any, error) {
-	s, err := nomadSession(rc)
+	return jobEval(rc, (*api.Jobs).PeriodicForce)
+}
+
+// jobEval runs a job operation that answers with the evaluation it queued.
+func jobEval(rc *plugin.RequestContext, op func(*api.Jobs, string, *api.WriteOptions) (string, *api.WriteMeta, error)) (any, error) {
+	s, err := writableSession(rc)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	jobID, err := requiredParam(rc, "job", "job")
@@ -917,7 +892,7 @@ func forcePeriodicJob(rc *plugin.RequestContext) (any, error) {
 	}
 	ctx, cancel := commandContext(rc.Ctx, s)
 	defer cancel()
-	evalID, _, err := s.client.Jobs().PeriodicForce(jobID, s.writeOptions(ctx, objectNamespace(rc, s)))
+	evalID, _, err := op(s.client.Jobs(), jobID, s.writeOptions(ctx, objectNamespace(rc, s)))
 	if err != nil {
 		return nil, nomadErr(err)
 	}
@@ -988,15 +963,7 @@ func allocStubRows(stubs []*api.AllocationListStub, group string) []row {
 }
 
 func (s *Session) allocation(rc *plugin.RequestContext) (*api.Allocation, error) {
-	allocID, err := requiredParam(rc, "alloc", "allocation")
-	if err != nil {
-		return nil, err
-	}
-	alloc, _, err := s.client.Allocations().Info(allocID, s.objectQuery(rc))
-	if err != nil {
-		return nil, nomadErr(err)
-	}
-	return alloc, nil
+	return fetchObject(rc, "alloc", "allocation", s.client.Allocations().Info, s.objectQuery(rc))
 }
 
 func allocOverview(rc *plugin.RequestContext) (any, error) {
@@ -1060,11 +1027,8 @@ func logTypes(rc *plugin.RequestContext) (any, error) {
 }
 
 func restartAllocation(rc *plugin.RequestContext) (any, error) {
-	s, err := nomadSession(rc)
+	s, err := writableSession(rc)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	allocID, err := requiredParam(rc, "alloc", "allocation")
@@ -1084,11 +1048,8 @@ func restartAllocation(rc *plugin.RequestContext) (any, error) {
 }
 
 func signalAllocation(rc *plugin.RequestContext) (any, error) {
-	s, err := nomadSession(rc)
+	s, err := writableSession(rc)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	allocID, err := requiredParam(rc, "alloc", "allocation")
@@ -1109,11 +1070,8 @@ func signalAllocation(rc *plugin.RequestContext) (any, error) {
 }
 
 func stopAllocation(rc *plugin.RequestContext) (any, error) {
-	s, err := nomadSession(rc)
+	s, err := writableSession(rc)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	allocID, err := requiredParam(rc, "alloc", "allocation")
@@ -1148,15 +1106,7 @@ func listNodes(rc *plugin.RequestContext) (any, error) {
 }
 
 func (s *Session) node(rc *plugin.RequestContext) (*api.Node, error) {
-	nodeID, err := requiredParam(rc, "node", "node")
-	if err != nil {
-		return nil, err
-	}
-	node, _, err := s.client.Nodes().Info(nodeID, (&api.QueryOptions{Region: regionOf(rc, s)}).WithContext(rc.Ctx))
-	if err != nil {
-		return nil, nomadErr(err)
-	}
-	return node, nil
+	return fetchObject(rc, "node", "node", s.client.Nodes().Info, (&api.QueryOptions{Region: regionOf(rc, s)}).WithContext(rc.Ctx))
 }
 
 func nodeOverview(rc *plugin.RequestContext) (any, error) {
@@ -1176,11 +1126,8 @@ func nodeOverview(rc *plugin.RequestContext) (any, error) {
 }
 
 func drainNode(rc *plugin.RequestContext) (any, error) {
-	s, err := nomadSession(rc)
+	s, err := writableSession(rc)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	nodeID, err := requiredParam(rc, "node", "node")
@@ -1194,7 +1141,7 @@ func drainNode(rc *plugin.RequestContext) (any, error) {
 	if err := rc.Bind(&req); err != nil {
 		return nil, err
 	}
-	deadline, err := parseDeadline(req.Deadline)
+	deadline, err := configval.OptionalDuration(req.Deadline, "deadline", "1h")
 	if err != nil {
 		return nil, err
 	}
@@ -1210,11 +1157,8 @@ func drainNode(rc *plugin.RequestContext) (any, error) {
 }
 
 func cancelNodeDrain(rc *plugin.RequestContext) (any, error) {
-	s, err := nomadSession(rc)
+	s, err := writableSession(rc)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	nodeID, err := requiredParam(rc, "node", "node")
@@ -1231,11 +1175,8 @@ func cancelNodeDrain(rc *plugin.RequestContext) (any, error) {
 }
 
 func setNodeEligibility(rc *plugin.RequestContext) (any, error) {
-	s, err := nomadSession(rc)
+	s, err := writableSession(rc)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	nodeID, err := requiredParam(rc, "node", "node")
@@ -1287,15 +1228,7 @@ func deploymentRows(deployments []*api.Deployment) []row {
 }
 
 func (s *Session) deployment(rc *plugin.RequestContext) (*api.Deployment, error) {
-	id, err := requiredParam(rc, "deployment", "deployment")
-	if err != nil {
-		return nil, err
-	}
-	deployment, _, err := s.client.Deployments().Info(id, s.objectQuery(rc))
-	if err != nil {
-		return nil, nomadErr(err)
-	}
-	return deployment, nil
+	return fetchObject(rc, "deployment", "deployment", s.client.Deployments().Info, s.objectQuery(rc))
 }
 
 func deploymentOverview(rc *plugin.RequestContext) (any, error) {
@@ -1345,11 +1278,8 @@ func pauseDeployment(rc *plugin.RequestContext) (any, error) {
 }
 
 func deploymentAction(rc *plugin.RequestContext, run func(*Session, string, *api.WriteOptions) (*api.DeploymentUpdateResponse, error)) (any, error) {
-	s, err := nomadSession(rc)
+	s, err := writableSession(rc)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	id, err := requiredParam(rc, "deployment", "deployment")
@@ -1399,15 +1329,11 @@ func evaluationOverview(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	id, err := requiredParam(rc, "eval", "evaluation")
+	obj, err := fetchObject(rc, "eval", "evaluation", s.client.Evaluations().Info, s.objectQuery(rc))
 	if err != nil {
 		return nil, err
 	}
-	eval, _, err := s.client.Evaluations().Info(id, s.objectQuery(rc))
-	if err != nil {
-		return nil, nomadErr(err)
-	}
-	return evaluationDetail(eval), nil
+	return evaluationDetail(obj), nil
 }
 
 func listVolumes(rc *plugin.RequestContext) (any, error) {
@@ -1433,15 +1359,11 @@ func volumeOverview(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	id, err := requiredParam(rc, "volume", "volume")
+	obj, err := fetchObject(rc, "volume", "volume", s.client.CSIVolumes().Info, s.objectQuery(rc))
 	if err != nil {
 		return nil, err
 	}
-	volume, _, err := s.client.CSIVolumes().Info(id, s.objectQuery(rc))
-	if err != nil {
-		return nil, nomadErr(err)
-	}
-	return csiVolumeDetail(volume), nil
+	return csiVolumeDetail(obj), nil
 }
 
 func listHostVolumes(rc *plugin.RequestContext) (any, error) {
@@ -1467,15 +1389,11 @@ func hostVolumeOverview(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	id, err := requiredParam(rc, "volume", "volume")
+	obj, err := fetchObject(rc, "volume", "volume", s.client.HostVolumes().Get, s.objectQuery(rc))
 	if err != nil {
 		return nil, err
 	}
-	volume, _, err := s.client.HostVolumes().Get(id, s.objectQuery(rc))
-	if err != nil {
-		return nil, nomadErr(err)
-	}
-	return hostVolumeDetail(volume), nil
+	return hostVolumeDetail(obj), nil
 }
 
 func nextToken(meta *api.QueryMeta) string {
@@ -1483,21 +1401,6 @@ func nextToken(meta *api.QueryMeta) string {
 		return ""
 	}
 	return meta.NextToken
-}
-
-func parseDeadline(raw string) (time.Duration, error) {
-	trimmed := strings.TrimSpace(raw)
-	if trimmed == "" || trimmed == "0" {
-		return 0, nil
-	}
-	deadline, err := time.ParseDuration(trimmed)
-	if err != nil {
-		return 0, fmt.Errorf("%w: deadline must be a duration (e.g. 1h)", plugin.ErrInvalidInput)
-	}
-	if deadline < 0 {
-		return 0, fmt.Errorf("%w: deadline cannot be negative", plugin.ErrInvalidInput)
-	}
-	return deadline, nil
 }
 
 func agentStat(self *api.AgentSelf, section, key string) string {

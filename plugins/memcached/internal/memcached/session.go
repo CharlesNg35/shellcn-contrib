@@ -12,7 +12,6 @@ import (
 	"github.com/bradfitz/gomemcache/memcache"
 
 	"github.com/charlesng35/shellcn-contrib/shared/readonly"
-	"github.com/charlesng35/shellcn-contrib/shared/sessions"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -63,10 +62,6 @@ func connect(ctx context.Context, cfg plugin.ConnectConfig) (plugin.Session, err
 }
 
 var errNoSession = fmt.Errorf("%w: memcached session unavailable", plugin.ErrUnavailable)
-
-func unwrap(sess plugin.Session) (*Session, error) {
-	return sessions.As[*Session](sess, errNoSession)
-}
 
 func (s *Session) HealthCheck(ctx context.Context) error {
 	if err := s.ensureOpen(); err != nil {

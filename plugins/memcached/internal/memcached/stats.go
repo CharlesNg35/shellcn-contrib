@@ -305,13 +305,19 @@ func buildSlabRows(slabs, items map[int]map[string]string) []slabRow {
 }
 
 func (s *Session) readLRU(ctx context.Context) ([]lruRow, error) {
-	var rows []lruRow
+	return readClassStats(ctx, s, "items", "items:", buildLRURows)
+}
+
+// readClassStats runs one "stats <group>" command and builds rows from its
+// per-class (or per-connection) sections.
+func readClassStats[T any](ctx context.Context, s *Session, group, prefix string, build func(map[int]map[string]string) []T) ([]T, error) {
+	var rows []T
 	err := s.withAdmin(ctx, func(c *textConn) error {
-		items, err := c.stats(ctx, "items", s.opts.Timeout)
+		stats, err := c.stats(ctx, group, s.opts.Timeout)
 		if err != nil {
 			return err
 		}
-		rows = buildLRURows(classStats(items, "items:"))
+		rows = build(classStats(stats, prefix))
 		return nil
 	})
 	return rows, err
@@ -348,16 +354,7 @@ func buildLRURows(items map[int]map[string]string) []lruRow {
 }
 
 func (s *Session) readConns(ctx context.Context) ([]connRow, error) {
-	var rows []connRow
-	err := s.withAdmin(ctx, func(c *textConn) error {
-		conns, err := c.stats(ctx, "conns", s.opts.Timeout)
-		if err != nil {
-			return err
-		}
-		rows = buildConnRows(classStats(conns, ""))
-		return nil
-	})
-	return rows, err
+	return readClassStats(ctx, s, "conns", "", buildConnRows)
 }
 
 func buildConnRows(conns map[int]map[string]string) []connRow {
@@ -384,7 +381,7 @@ func (s *Session) readSettings(ctx context.Context) ([]settingRow, error) {
 		}
 		rows = make([]settingRow, 0, len(settings))
 		for _, pair := range settings {
-			rows = append(rows, settingRow{Name: pair.Name, Value: pair.Value})
+			rows = append(rows, settingRow(pair))
 		}
 		sort.Slice(rows, func(i, j int) bool { return rows[i].Name < rows[j].Name })
 		return nil

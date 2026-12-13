@@ -120,3 +120,18 @@ func CappedRows[T ~map[string]any](rc *plugin.RequestContext, rows []T, truncate
 	}
 	return Cap(page, truncated, scanLimit), nil
 }
+
+// ScanBudget is how many rows a bounded walk reads for this request: limit,
+// but never short of the end of the requested page, so a deep page keeps
+// walking instead of stopping at the cap with rows the client cannot reach.
+func ScanBudget(rc *plugin.RequestContext, limit int) int {
+	req, err := rc.Page()
+	if err != nil {
+		return limit
+	}
+	offset, err := Offset(req.Cursor)
+	if err != nil {
+		return limit
+	}
+	return max(limit, offset+req.Limit+1)
+}

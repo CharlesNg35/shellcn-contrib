@@ -1,5 +1,6 @@
 // Package configschema builds the connection-form fields many plugins share:
-// the TLS group, the read-only toggle, request timeout, and page limit.
+// the TLS group, auth-mode conditions, stored-credential pickers, the
+// read-only toggle, request timeout, and page limit.
 package configschema
 
 import (
@@ -13,6 +14,7 @@ const (
 	ReadOnlyKey      = "read_only"
 	TimeoutKey       = "timeout"
 	PageLimitKey     = "page_limit"
+	AuthKey          = "auth"
 	pemPlaceholder   = "-----BEGIN CERTIFICATE-----"
 )
 
@@ -94,6 +96,59 @@ func TLSGroup(fields ...plugin.Field) plugin.Group {
 		fields = []plugin.Field{TLSModeField(TLSMode{}), CACertificateField(CACertificate{})}
 	}
 	return plugin.Group{Name: "TLS", Fields: fields}
+}
+
+// AuthSelect is the required "auth" mode select.
+func AuthSelect(def string, options []plugin.Option) plugin.Field {
+	return plugin.Field{Key: AuthKey, Label: "Authentication", Type: plugin.FieldSelect, Required: true, Default: def, Options: options}
+}
+
+// UsernameField is the optional inline username.
+func UsernameField(visibleWhen *plugin.Condition) plugin.Field {
+	return plugin.Field{Key: "username", Label: "Username", Type: plugin.FieldText, VisibleWhen: visibleWhen}
+}
+
+// PasswordField is the optional inline secret password.
+func PasswordField(visibleWhen *plugin.Condition) plugin.Field {
+	return plugin.Field{Key: "password", Label: "Password", Type: plugin.FieldPassword, Secret: true, VisibleWhen: visibleWhen}
+}
+
+// Equals shows a field while the select key holds value.
+func Equals(key string, value any) *plugin.Condition {
+	return &plugin.Condition{AllOf: []plugin.Rule{{Field: key, Op: plugin.OpEq, Value: value}}}
+}
+
+// AuthIs shows a field while the "auth" select holds mode.
+func AuthIs(mode string) *plugin.Condition {
+	return Equals(AuthKey, mode)
+}
+
+// InlineAuth shows inline secret fields while the "auth" select holds mode and
+// no stored credential is picked in credentialKey.
+func InlineAuth(mode, credentialKey string) *plugin.Condition {
+	return &plugin.Condition{AllOf: []plugin.Rule{
+		{Field: AuthKey, Op: plugin.OpEq, Value: mode},
+		{Field: credentialKey, Op: plugin.OpEmpty},
+	}}
+}
+
+// StoredAuth shows a stored-credential picker while the "auth" select holds
+// mode or a credential is already picked in credentialKey.
+func StoredAuth(mode, credentialKey string) *plugin.Condition {
+	return &plugin.Condition{AnyOf: []plugin.Rule{
+		{Field: AuthKey, Op: plugin.OpEq, Value: mode},
+		{Field: credentialKey, Op: plugin.OpNotEmpty},
+	}}
+}
+
+// StoredCredentialField is a required picker for a stored credential of kind
+// scoped to protocol.
+func StoredCredentialField(key, label string, kind plugin.CredentialKind, protocol, help string, visibleWhen *plugin.Condition) plugin.Field {
+	return plugin.Field{
+		Key: key, Label: label, Type: plugin.FieldCredentialRef, Required: true,
+		Credential: &plugin.CredentialSelector{Kind: kind, Protocols: []string{protocol}},
+		Help:       help, VisibleWhen: visibleWhen,
+	}
 }
 
 // ReadOnlyField is the read-only toggle, on by default; help says what it blocks.

@@ -90,6 +90,10 @@ func etcdSession(rc *plugin.RequestContext) (*Session, error) {
 	return sessions.As[*Session](rc.Session, errNoSession, (*Session).ensureOpen)
 }
 
+func writableSession(rc *plugin.RequestContext) (*Session, error) {
+	return sessions.As[*Session](rc.Session, errNoSession, (*Session).ensureOpen, ensureWritable)
+}
+
 func commandContext(parent context.Context, s *Session) (context.Context, context.CancelFunc) {
 	return context.WithTimeout(parent, s.opts.Timeout)
 }
@@ -205,11 +209,8 @@ func readKey(rc *plugin.RequestContext) (any, error) {
 }
 
 func writeKey(rc *plugin.RequestContext) (any, error) {
-	s, err := etcdSession(rc)
+	s, err := writableSession(rc)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	key := rc.Param("key")
@@ -231,11 +232,8 @@ func writeKey(rc *plugin.RequestContext) (any, error) {
 }
 
 func deleteKey(rc *plugin.RequestContext) (any, error) {
-	s, err := etcdSession(rc)
+	s, err := writableSession(rc)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	key := rc.Param("key")
@@ -275,11 +273,8 @@ func listLeases(rc *plugin.RequestContext) (any, error) {
 }
 
 func grantLease(rc *plugin.RequestContext) (any, error) {
-	s, err := etcdSession(rc)
+	s, err := writableSession(rc)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	var req struct {
@@ -301,11 +296,8 @@ func grantLease(rc *plugin.RequestContext) (any, error) {
 }
 
 func revokeLease(rc *plugin.RequestContext) (any, error) {
-	s, err := etcdSession(rc)
+	s, err := writableSession(rc)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	id, err := strconv.ParseInt(strings.TrimSpace(rc.Param("id")), 16, 64)
@@ -371,11 +363,8 @@ func listUsers(rc *plugin.RequestContext) (any, error) {
 }
 
 func createUser(rc *plugin.RequestContext) (any, error) {
-	s, err := etcdSession(rc)
+	s, err := writableSession(rc)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	var req struct {
@@ -397,23 +386,10 @@ func createUser(rc *plugin.RequestContext) (any, error) {
 }
 
 func deleteUser(rc *plugin.RequestContext) (any, error) {
-	s, err := etcdSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	username := strings.TrimSpace(rc.Param("username"))
-	if username == "" {
-		return nil, fmt.Errorf("%w: username is required", plugin.ErrInvalidInput)
-	}
-	ctx, cancel := commandContext(rc.Ctx, s)
-	defer cancel()
-	if _, err := s.client.UserDelete(ctx, username); err != nil {
-		return nil, etcdErr(err)
-	}
-	return actionResult{OK: true}, nil
+	return deleteNamed(rc, "username", "username", func(ctx context.Context, s *Session, name string) error {
+		_, err := s.client.UserDelete(ctx, name)
+		return err
+	})
 }
 
 func grantUserRole(rc *plugin.RequestContext) (any, error) {
@@ -425,11 +401,8 @@ func revokeUserRole(rc *plugin.RequestContext) (any, error) {
 }
 
 func userRole(rc *plugin.RequestContext, grant bool) (any, error) {
-	s, err := etcdSession(rc)
+	s, err := writableSession(rc)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	username := strings.TrimSpace(rc.Param("username"))
@@ -485,11 +458,8 @@ func listRoles(rc *plugin.RequestContext) (any, error) {
 }
 
 func createRole(rc *plugin.RequestContext) (any, error) {
-	s, err := etcdSession(rc)
+	s, err := writableSession(rc)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	var req struct {
@@ -510,31 +480,34 @@ func createRole(rc *plugin.RequestContext) (any, error) {
 }
 
 func deleteRole(rc *plugin.RequestContext) (any, error) {
-	s, err := etcdSession(rc)
+	return deleteNamed(rc, "name", "role name", func(ctx context.Context, s *Session, name string) error {
+		_, err := s.client.RoleDelete(ctx, name)
+		return err
+	})
+}
+
+// deleteNamed removes the auth object named by the route param; label names
+// the param in the error when it is blank.
+func deleteNamed(rc *plugin.RequestContext, param, label string, del func(context.Context, *Session, string) error) (any, error) {
+	s, err := writableSession(rc)
 	if err != nil {
 		return nil, err
 	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	name := strings.TrimSpace(rc.Param("name"))
+	name := strings.TrimSpace(rc.Param(param))
 	if name == "" {
-		return nil, fmt.Errorf("%w: role name is required", plugin.ErrInvalidInput)
+		return nil, fmt.Errorf("%w: %s is required", plugin.ErrInvalidInput, label)
 	}
 	ctx, cancel := commandContext(rc.Ctx, s)
 	defer cancel()
-	if _, err := s.client.RoleDelete(ctx, name); err != nil {
+	if err := del(ctx, s, name); err != nil {
 		return nil, etcdErr(err)
 	}
 	return actionResult{OK: true}, nil
 }
 
 func compactHistory(rc *plugin.RequestContext) (any, error) {
-	s, err := etcdSession(rc)
+	s, err := writableSession(rc)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	var req struct {
@@ -560,11 +533,8 @@ func compactHistory(rc *plugin.RequestContext) (any, error) {
 }
 
 func defragment(rc *plugin.RequestContext) (any, error) {
-	s, err := etcdSession(rc)
+	s, err := writableSession(rc)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	ctx, cancel := commandContext(rc.Ctx, s)

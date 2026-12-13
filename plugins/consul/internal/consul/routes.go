@@ -543,19 +543,7 @@ func serviceInstances(rc *plugin.RequestContext) (any, error) {
 }
 
 func serviceChecks(rc *plugin.RequestContext) (any, error) {
-	s, err := session(rc)
-	if err != nil {
-		return nil, err
-	}
-	name, err := requiredParam(rc, "service")
-	if err != nil {
-		return nil, err
-	}
-	checks, _, err := s.client.Health().Checks(name, s.query(rc))
-	if err != nil {
-		return nil, consulErr(err)
-	}
-	return s.page(rc, checkRows(checks))
+	return checksOf(rc, "service", (*api.Health).Checks)
 }
 
 func instanceRead(rc *plugin.RequestContext) (any, error) {
@@ -750,15 +738,20 @@ func nodeServices(rc *plugin.RequestContext) (any, error) {
 }
 
 func nodeChecks(rc *plugin.RequestContext) (any, error) {
+	return checksOf(rc, "node", (*api.Health).Node)
+}
+
+// checksOf lists the health checks of the service or node the param names.
+func checksOf(rc *plugin.RequestContext, param string, fetch func(*api.Health, string, *api.QueryOptions) (api.HealthChecks, *api.QueryMeta, error)) (any, error) {
 	s, err := session(rc)
 	if err != nil {
 		return nil, err
 	}
-	name, err := requiredParam(rc, "node")
+	name, err := requiredParam(rc, param)
 	if err != nil {
 		return nil, err
 	}
-	checks, _, err := s.client.Health().Node(name, s.query(rc))
+	checks, _, err := fetch(s.client.Health(), name, s.query(rc))
 	if err != nil {
 		return nil, consulErr(err)
 	}
@@ -1339,11 +1332,9 @@ func (s *Session) page(rc *plugin.RequestContext, rows []row) (plugin.Page[row],
 	if err != nil {
 		return plugin.Page[row]{}, err
 	}
-	start := 0
-	if req.Cursor != "" {
-		if start, err = strconv.Atoi(req.Cursor); err != nil {
-			return plugin.Page[row]{}, fmt.Errorf("%w: invalid cursor", plugin.ErrInvalidInput)
-		}
+	start, err := paging.Offset(req.Cursor)
+	if err != nil {
+		return plugin.Page[row]{}, err
 	}
 	page.Items = page.Items[:s.opts.PageLimit]
 	page.NextCursor = strconv.Itoa(start + s.opts.PageLimit)
