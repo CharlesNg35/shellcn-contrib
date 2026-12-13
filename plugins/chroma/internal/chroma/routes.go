@@ -31,7 +31,7 @@ func Routes() []plugin.Route {
 
 		{ID: rid("databases.list"), Method: plugin.MethodGet, Path: "/databases", Permission: "chroma.databases.read", Risk: plugin.RiskSafe, AuditEvent: rid("databases.list"), Handle: databasesList},
 		{ID: rid("database.create"), Method: plugin.MethodPost, Path: "/databases", Permission: "chroma.databases.write", Risk: plugin.RiskWrite, AuditEvent: rid("database.create"), Input: nameSchema("Database", "Database name"), Handle: databaseCreate},
-		{ID: rid("database.delete"), Method: plugin.MethodDelete, Path: "/tenants/{tenant}/databases/{database}", Permission: "chroma.databases.delete", Risk: plugin.RiskDestructive, AuditEvent: rid("database.delete"), Handle: databaseDelete},
+		{ID: rid("database.delete"), Method: plugin.MethodDelete, Path: "/tenants/{tenant}/databases/{database}", Permission: "chroma.databases.delete", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: rid("database.delete"), Handle: databaseDelete},
 
 		{ID: rid("collections.list"), Method: plugin.MethodGet, Path: "/collections", Permission: "chroma.collections.read", Risk: plugin.RiskSafe, AuditEvent: rid("collections.list"), Handle: collectionsList},
 		{ID: rid("collection.read"), Method: plugin.MethodGet, Path: "/collections/{collection}", Permission: "chroma.collections.read", Risk: plugin.RiskSafe, AuditEvent: rid("collection.read"), Handle: collectionRead},
@@ -39,7 +39,7 @@ func Routes() []plugin.Route {
 		{ID: rid("collection.metrics"), Method: plugin.MethodWS, Path: "/collections/{collection}/metrics", Permission: "chroma.collections.read", Risk: plugin.RiskSafe, AuditEvent: rid("collection.metrics"), Stream: collectionMetrics},
 		{ID: rid("collection.create"), Method: plugin.MethodPost, Path: "/collections", Permission: "chroma.collections.write", Risk: plugin.RiskWrite, AuditEvent: rid("collection.create"), Input: collectionCreateSchema(), Handle: collectionCreate},
 		{ID: rid("collection.update"), Method: plugin.MethodPut, Path: "/collections/{collection}", Permission: "chroma.collections.write", Risk: plugin.RiskWrite, AuditEvent: rid("collection.update"), Input: collectionUpdateSchema(), Handle: collectionUpdate},
-		{ID: rid("collection.delete"), Method: plugin.MethodDelete, Path: "/collections/{collection}", Permission: "chroma.collections.delete", Risk: plugin.RiskDestructive, AuditEvent: rid("collection.delete"), Handle: collectionDelete},
+		{ID: rid("collection.delete"), Method: plugin.MethodDelete, Path: "/collections/{collection}", Permission: "chroma.collections.delete", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: rid("collection.delete"), Handle: collectionDelete},
 
 		{ID: rid("records.list"), Method: plugin.MethodGet, Path: "/collections/{collection}/records", Permission: "chroma.records.read", Risk: plugin.RiskSafe, AuditEvent: rid("records.list"), Handle: recordsList},
 		{ID: rid("record.read"), Method: plugin.MethodGet, Path: "/collections/{collection}/records/{record}", Permission: "chroma.records.read", Risk: plugin.RiskSafe, AuditEvent: rid("record.read"), Handle: recordRead},
@@ -47,6 +47,7 @@ func Routes() []plugin.Route {
 		{ID: rid("records.add"), Method: plugin.MethodPost, Path: "/collections/{collection}/records", Permission: "chroma.records.write", Risk: plugin.RiskWrite, AuditEvent: rid("records.add"), Handle: recordsAdd},
 		{ID: rid("record.update"), Method: plugin.MethodPatch, Path: "/collections/{collection}/records", Permission: "chroma.records.write", Risk: plugin.RiskWrite, AuditEvent: rid("record.update"), Handle: recordUpdate},
 		{ID: rid("records.delete"), Method: plugin.MethodDelete, Path: "/collections/{collection}/records", Permission: "chroma.records.delete", Risk: plugin.RiskDestructive, AuditEvent: rid("records.delete"), Handle: recordsDelete},
+		{ID: rid("records.delete_where"), Method: plugin.MethodPost, Path: "/collections/{collection}/records/delete", Permission: "chroma.records.delete", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: rid("records.delete_where"), Handle: recordsDeleteWhere},
 
 		{ID: rid("query"), Method: plugin.MethodWS, Path: "/collections/{collection}/query", Permission: "chroma.query.execute", Risk: plugin.RiskSafe, AuditEvent: rid("query"), Stream: queryStream},
 		{ID: rid("query.complete"), Method: plugin.MethodGet, Path: "/collections/{collection}/completions", Permission: "chroma.query.execute", Risk: plugin.RiskSafe, AuditEvent: rid("query.complete"), Handle: queryComplete},
@@ -921,7 +922,27 @@ func recordUpdate(rc *plugin.RequestContext) (any, error) {
 	return set.row(0, col), nil
 }
 
+type recordsDeleteRequest struct {
+	ID  string `json:"id"`
+	Key struct {
+		ID string `json:"id"`
+	} `json:"key"`
+	IDs           []string       `json:"ids"`
+	Where         map[string]any `json:"where"`
+	WhereDocument map[string]any `json:"where_document"`
+}
+
 func recordsDelete(rc *plugin.RequestContext) (any, error) {
+	return deleteRecords(rc, false)
+}
+
+// recordsDeleteWhere deletes every record matching a filter, which can empty a
+// whole collection, so it is a separate critical route.
+func recordsDeleteWhere(rc *plugin.RequestContext) (any, error) {
+	return deleteRecords(rc, true)
+}
+
+func deleteRecords(rc *plugin.RequestContext, byFilter bool) (any, error) {
 	s, sc, col, err := collectionOf(rc)
 	if err != nil {
 		return nil, err
@@ -929,38 +950,15 @@ func recordsDelete(rc *plugin.RequestContext) (any, error) {
 	if err := s.ensureWritable(); err != nil {
 		return nil, err
 	}
-	var req struct {
-		ID            string         `json:"id"`
-		IDs           []string       `json:"ids"`
-		Where         map[string]any `json:"where"`
-		WhereDocument map[string]any `json:"where_document"`
-	}
+	var req recordsDeleteRequest
 	if len(rc.Body()) > 0 {
 		if err := rc.Bind(&req); err != nil {
 			return nil, err
 		}
 	}
-	ids := req.IDs
-	if req.ID != "" {
-		ids = append(ids, req.ID)
-	}
-	for _, id := range rc.Query()["id"] {
-		if id != "" {
-			ids = append(ids, id)
-		}
-	}
-	body := row{}
-	if len(ids) > 0 {
-		body["ids"] = ids
-	}
-	if len(req.Where) > 0 {
-		body["where"] = req.Where
-	}
-	if len(req.WhereDocument) > 0 {
-		body["where_document"] = req.WhereDocument
-	}
-	if len(body) == 0 {
-		return nil, fmt.Errorf("%w: ids, where, or where_document is required", plugin.ErrInvalidInput)
+	body, err := deleteBody(req, rc.Query()["id"], byFilter)
+	if err != nil {
+		return nil, err
 	}
 	var out struct {
 		Deleted int `json:"deleted"`
@@ -969,6 +967,44 @@ func recordsDelete(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	return row{"ok": true, "deleted": out.Deleted, "collection": col.Name}, nil
+}
+
+func deleteBody(req recordsDeleteRequest, queryIDs []string, byFilter bool) (row, error) {
+	hasFilter := len(req.Where) > 0 || len(req.WhereDocument) > 0
+	if !byFilter {
+		if hasFilter {
+			return nil, fmt.Errorf("%w: deleting by where or where_document uses %s", plugin.ErrInvalidInput, rid("records.delete_where"))
+		}
+		ids := req.IDs
+		for _, id := range []string{req.ID, req.Key.ID} {
+			if id != "" {
+				ids = append(ids, id)
+			}
+		}
+		for _, id := range queryIDs {
+			if id != "" {
+				ids = append(ids, id)
+			}
+		}
+		if len(ids) == 0 {
+			return nil, fmt.Errorf("%w: ids are required", plugin.ErrInvalidInput)
+		}
+		return row{"ids": ids}, nil
+	}
+	if !hasFilter {
+		return nil, fmt.Errorf("%w: where or where_document is required", plugin.ErrInvalidInput)
+	}
+	body := row{}
+	if len(req.Where) > 0 {
+		body["where"] = req.Where
+	}
+	if len(req.WhereDocument) > 0 {
+		body["where_document"] = req.WhereDocument
+	}
+	if len(req.IDs) > 0 {
+		body["ids"] = req.IDs
+	}
+	return body, nil
 }
 
 func queryComplete(rc *plugin.RequestContext) (any, error) {

@@ -2,7 +2,6 @@ package chroma
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"time"
 
@@ -16,18 +15,17 @@ func serverMetrics(rc *plugin.RequestContext, client plugin.ClientStream) error 
 	if err != nil {
 		return err
 	}
-	return pump(rc, client, func(ctx context.Context) row {
-		return serverFrame(ctx, s, sc)
+	return plugin.ServeMetrics(rc, client, metricsInterval, func(ctx context.Context, at time.Time) (map[string]any, error) {
+		return serverFrame(ctx, s, sc, at)
 	})
 }
 
-func serverFrame(ctx context.Context, s *Session, sc scope) row {
-	frame := row{}
-	start := time.Now()
+func serverFrame(ctx context.Context, s *Session, sc scope, at time.Time) (row, error) {
 	var beat map[string]any
-	if err := s.do(ctx, http.MethodGet, "/heartbeat", nil, nil, &beat); err == nil {
-		frame["heartbeatMs"] = round(float64(time.Since(start).Microseconds())/1000, 3)
+	if err := s.do(ctx, http.MethodGet, "/heartbeat", nil, nil, &beat); err != nil {
+		return nil, err
 	}
+	frame := row{"heartbeatMs": round(float64(time.Since(at).Microseconds())/1000, 3)}
 	if databases, err := s.databases(ctx, sc.Tenant); err == nil {
 		frame["databases"] = len(databases)
 	}
@@ -58,7 +56,7 @@ func serverFrame(ctx context.Context, s *Session, sc scope) row {
 	if err := s.do(ctx, http.MethodGet, "/pre-flight-checks", nil, nil, &checks); err == nil {
 		frame["maxBatchSize"] = checks.MaxBatchSize
 	}
-	return frame
+	return frame, nil
 }
 
 func collectionMetrics(rc *plugin.RequestContext, client plugin.ClientStream) error {
@@ -66,29 +64,29 @@ func collectionMetrics(rc *plugin.RequestContext, client plugin.ClientStream) er
 	if err != nil {
 		return err
 	}
-	return pump(rc, client, func(ctx context.Context) row {
+	return plugin.ServeMetrics(rc, client, metricsInterval, func(ctx context.Context, _ time.Time) (map[string]any, error) {
 		return collectionFrame(ctx, s, sc, col.ID)
 	})
 }
 
-func collectionFrame(ctx context.Context, s *Session, sc scope, id string) row {
-	frame := row{}
+func collectionFrame(ctx context.Context, s *Session, sc scope, id string) (row, error) {
+	col, err := s.getCollection(ctx, sc, id)
+	if err != nil {
+		return nil, err
+	}
+	frame := row{"version": col.Version, "logPosition": col.LogPosition}
 	if count, err := s.count(ctx, sc, id); err == nil {
 		frame["records"] = count
 	}
-	if col, err := s.getCollection(ctx, sc, id); err == nil {
-		frame["version"] = col.Version
-		frame["logPosition"] = col.LogPosition
-		if col.Dimension != nil {
-			frame["dimension"] = *col.Dimension
-			if count, ok := frame["records"].(int); ok {
-				frame["vectorBytes"] = count * *col.Dimension * 4
-			}
+	if col.Dimension != nil {
+		frame["dimension"] = *col.Dimension
+		if count, ok := frame["records"].(int); ok {
+			frame["vectorBytes"] = count * *col.Dimension * 4
 		}
-		if params := col.params(); params != nil {
-			frame["efSearch"] = intOrZero(params.EFSearch)
-			frame["maxNeighbors"] = intOrZero(params.MaxNeighbors)
-		}
+	}
+	if params := col.params(); params != nil {
+		frame["efSearch"] = intOrZero(params.EFSearch)
+		frame["maxNeighbors"] = intOrZero(params.MaxNeighbors)
 	}
 	// Indexing status only exists on distributed Chroma; a single-node server
 	// answers "not implemented", so the usage row simply stays empty there.
@@ -102,25 +100,5 @@ func collectionFrame(ctx context.Context, s *Session, sc scope, id string) row {
 		frame["indexedOps"] = status.Indexed
 		frame["totalOps"] = status.Total
 	}
-	return frame
-}
-
-// pump writes the first frame immediately, then keeps a fixed cadence until the
-// browser or the request context goes away.
-func pump(rc *plugin.RequestContext, client plugin.ClientStream, frame func(context.Context) row) error {
-	enc := json.NewEncoder(client)
-	ticker := time.NewTicker(metricsInterval)
-	defer ticker.Stop()
-	for {
-		if err := enc.Encode(frame(rc.Ctx)); err != nil {
-			return nil
-		}
-		select {
-		case <-client.Context().Done():
-			return nil
-		case <-rc.Ctx.Done():
-			return nil
-		case <-ticker.C:
-		}
-	}
+	return frame, nil
 }
