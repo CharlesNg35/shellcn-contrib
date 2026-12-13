@@ -31,19 +31,7 @@ func replStream(rc *plugin.RequestContext, client plugin.ClientStream) error {
 		return err
 	}
 	defer ch.Close()
-
-	errc := make(chan error, 2)
-	go func() { _, e := io.Copy(client, ch); errc <- e }()
-	go func() { errc <- plugin.CopyTerminalInput(ch, client) }()
-	select {
-	case <-client.Context().Done():
-		return nil
-	case err := <-errc:
-		if err == io.EOF {
-			return nil
-		}
-		return err
-	}
+	return plugin.ServeTerminal(client, ch)
 }
 
 // repl is a pseudo-terminal Channel: bytes written by the browser are buffered
@@ -348,9 +336,8 @@ func unionKeys(objects []map[string]any) []string {
 // the live-list pattern honestly, without a native change feed.
 func tailStream(rc *plugin.RequestContext, client plugin.ClientStream) error {
 	table := rc.Param("table")
-	enc := json.NewEncoder(client)
 	if table == "" {
-		_ = enc.Encode(map[string]any{"message": "select a table to tail"})
+		_ = plugin.WriteLogNotice(client, "select a table to tail")
 		<-client.Context().Done()
 		return nil
 	}
@@ -364,7 +351,8 @@ func tailStream(rc *plugin.RequestContext, client plugin.ClientStream) error {
 	seen := map[string]bool{}
 	ticker := time.NewTicker(2 * time.Second)
 	defer ticker.Stop()
-	_ = enc.Encode(map[string]any{"message": fmt.Sprintf("tailing %s every 2s", table)})
+	enc := json.NewEncoder(client)
+	_ = plugin.WriteLogNotice(client, "tailing %s every 2s", table)
 
 	for {
 		select {
@@ -377,7 +365,7 @@ func tailStream(rc *plugin.RequestContext, client plugin.ClientStream) error {
 				"SELECT * FROM type::table($tb) ORDER BY id DESC LIMIT 50",
 				map[string]any{"tb": table})
 			if err != nil {
-				_ = enc.Encode(map[string]any{"error": err.Error()})
+				_ = plugin.WriteLogNotice(client, "poll failed: %v", err)
 				continue
 			}
 			for _, row := range rows {

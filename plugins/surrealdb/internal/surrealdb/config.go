@@ -62,7 +62,7 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 		o.port = defaultPort
 	}
 	o.scheme = "http"
-	if tls, _ := cfg.Config["tls"].(bool); tls {
+	if cfg.Bool("tls") {
 		o.scheme = "https"
 	}
 

@@ -35,7 +35,7 @@ func routes() []plugin.Route {
 		},
 		{
 			ID: "surrealdb.table.remove", Method: plugin.MethodDelete, Path: "/tables/{table}",
-			Permission: "surrealdb.tables.delete", Risk: plugin.RiskDestructive, AuditEvent: "surrealdb.table.remove",
+			Permission: "surrealdb.tables.delete", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: "surrealdb.table.remove",
 			Handle: removeTable,
 		},
 		{
@@ -82,7 +82,7 @@ func routes() []plugin.Route {
 		},
 		{
 			ID: "surrealdb.index.remove", Method: plugin.MethodDelete, Path: "/tables/{table}/indexes/{name}",
-			Permission: "surrealdb.tables.write", Risk: plugin.RiskDestructive, AuditEvent: "surrealdb.index.remove",
+			Permission: "surrealdb.tables.write", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: "surrealdb.index.remove",
 			Handle: removeIndex,
 		},
 

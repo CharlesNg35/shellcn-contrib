@@ -242,8 +242,8 @@ func actions() []plugin.Action {
 		{ID: "surrealdb.table.define", Label: "Define table", Icon: icon("plus"), RouteID: "surrealdb.table.define"},
 		{
 			ID: "surrealdb.table.remove", Label: "Remove", Icon: icon("trash-2"), RouteID: "surrealdb.table.remove",
-			Params: map[string]string{"table": "${resource.uid}"}, Confirm: true,
-			ConfirmText: "Remove this table and all its records?",
+			Params: map[string]string{"table": "${resource.uid}"}, Target: "table ${resource.name}", Confirm: true,
+			ConfirmText: "Remove table ${resource.name} and all its records?",
 			OnSuccess:   &plugin.ActionSuccess{Navigate: plugin.NavigateList},
 			Bulk:        true,
 		},
@@ -257,7 +257,7 @@ func actions() []plugin.Action {
 		},
 		{
 			ID: "surrealdb.record.remove", Label: "Delete", Icon: icon("trash-2"), RouteID: "surrealdb.record.remove",
-			Params: map[string]string{"id": "${resource.uid}"}, Confirm: true, ConfirmText: "Delete this record?",
+			Params: map[string]string{"id": "${resource.uid}"}, Target: "record ${resource.uid}", Confirm: true, ConfirmText: "Delete this record?",
 			OnSuccess: &plugin.ActionSuccess{Navigate: plugin.NavigateList},
 			Bulk:      true,
 		},
@@ -267,7 +267,8 @@ func actions() []plugin.Action {
 		},
 		{
 			ID: "surrealdb.field.remove", Label: "Remove", Icon: icon("trash-2"), RouteID: "surrealdb.field.remove",
-			Params: map[string]string{"table": "${record.table}", "name": "${record.name}"}, Confirm: true,
+			Params: map[string]string{"table": "${record.table}", "name": "${record.name}"},
+			Target: "field ${record.table}.${record.name}", Confirm: true,
 			ConfirmText: "Remove this field definition?",
 			Bulk:        true,
 		},
@@ -277,8 +278,9 @@ func actions() []plugin.Action {
 		},
 		{
 			ID: "surrealdb.index.remove", Label: "Remove", Icon: icon("trash-2"), RouteID: "surrealdb.index.remove",
-			Params: map[string]string{"table": "${record.table}", "name": "${record.name}"}, Confirm: true,
-			ConfirmText: "Remove this index?",
+			Params: map[string]string{"table": "${record.table}", "name": "${record.name}"},
+			Target: "index ${record.name} on ${record.table}", ConfirmPhrase: "${record.name}", Confirm: true,
+			ConfirmText: "Remove index ${record.name}? Queries relying on it lose the index.",
 			Bulk:        true,
 		},
 		{
@@ -289,7 +291,8 @@ func actions() []plugin.Action {
 	for _, k := range objectKindSpecs {
 		acts = append(acts, plugin.Action{
 			ID: "surrealdb." + k.kind + ".remove", Label: "Remove", Icon: icon("trash-2"), RouteID: "surrealdb.object.remove",
-			Params: map[string]string{"kind": k.kind, "name": "${resource.name}"}, Confirm: true,
+			Params: map[string]string{"kind": k.kind, "name": "${resource.name}"},
+			Target: k.kind + " ${resource.name}", Confirm: true,
 			ConfirmText: "Remove this " + k.kind + "?",
 			Bulk:        true,
 		})
