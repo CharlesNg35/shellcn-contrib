@@ -14,6 +14,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/charlesng35/shellcn-contrib/shared/auditresult"
+	"github.com/charlesng35/shellcn-contrib/shared/readonly"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -1163,14 +1165,7 @@ func statementsRequireReview(statements []string) bool {
 }
 
 func queryAuditResult(err error) plugin.AuditResult {
-	if err == nil {
-		return plugin.AuditAllowed
-	}
-	var confirmErr confirmationError
-	if errors.As(err, &confirmErr) {
-		return plugin.AuditDenied
-	}
-	return plugin.AuditError
+	return auditresult.For(err, auditresult.As[confirmationError])
 }
 
 func execStatement(rc *plugin.RequestContext, statement string) (any, error) {
@@ -1528,10 +1523,7 @@ func ddlColumn(spec sqldb.ColumnSpec) (string, error) {
 }
 
 func ensureWritable(s *Session) error {
-	if s.opts.ReadOnly {
-		return fmt.Errorf("%w: read-only mode blocks write operations", plugin.ErrForbidden)
-	}
-	return nil
+	return readonly.Check(s.opts.ReadOnly)
 }
 
 func trinoErr(err error) error {

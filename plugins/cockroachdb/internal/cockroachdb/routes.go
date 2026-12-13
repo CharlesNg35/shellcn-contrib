@@ -16,6 +16,9 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/charlesng35/shellcn-contrib/shared/auditresult"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
+	"github.com/charlesng35/shellcn-contrib/shared/readonly"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -393,7 +396,7 @@ func listRanges(rc *plugin.RequestContext) (any, error) {
 		}
 		orderBy = " ORDER BY " + sqldb.QuoteIdent(col) + " " + dir
 	}
-	offset, err := cursorOffset(req.Cursor)
+	offset, err := paging.Offset(req.Cursor)
 	if err != nil {
 		return nil, err
 	}
@@ -745,7 +748,7 @@ func tableRows(rc *plugin.RequestContext) (any, error) {
 	if limit > s.opts.RowLimit {
 		limit = s.opts.RowLimit
 	}
-	offset, err := cursorOffset(req.Cursor)
+	offset, err := paging.Offset(req.Cursor)
 	if err != nil {
 		return nil, err
 	}
@@ -1758,14 +1761,7 @@ func executeQueryRequest(parent context.Context, s *Session, req sqldb.QueryRequ
 }
 
 func queryAuditResult(err error) plugin.AuditResult {
-	if err == nil {
-		return plugin.AuditAllowed
-	}
-	var confirmErr confirmationError
-	if errors.As(err, &confirmErr) {
-		return plugin.AuditDenied
-	}
-	return plugin.AuditError
+	return auditresult.For(err, auditresult.As[confirmationError])
 }
 
 func statementsRequireReview(statements []string) bool {
@@ -1889,7 +1885,7 @@ func pageScannedRows(rc *plugin.RequestContext, rows []row, truncated bool) (plu
 	}
 	rows = filterRows(rows, req.Search())
 	sortRows(rows, req.Sort)
-	start, err := cursorOffset(req.Cursor)
+	start, err := paging.Offset(req.Cursor)
 	if err != nil {
 		return plugin.Page[row]{}, err
 	}
@@ -2068,22 +2064,8 @@ func sortRows(rows []row, keys []plugin.SortKey) {
 	})
 }
 
-func cursorOffset(raw string) (int, error) {
-	if raw == "" {
-		return 0, nil
-	}
-	n, err := strconv.Atoi(raw)
-	if err != nil || n < 0 {
-		return 0, fmt.Errorf("%w: cursor must be an offset", plugin.ErrInvalidInput)
-	}
-	return n, nil
-}
-
 func ensureWritable(s *Session) error {
-	if s.opts.ReadOnly {
-		return fmt.Errorf("%w: read-only mode blocks write operations", plugin.ErrForbidden)
-	}
-	return nil
+	return readonly.Check(s.opts.ReadOnly)
 }
 
 func cockroachErr(err error) error {

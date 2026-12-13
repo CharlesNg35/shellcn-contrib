@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"slices"
 	"sort"
 	"strconv"
@@ -15,6 +16,9 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/charlesng35/shellcn-contrib/shared/auditresult"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
+	"github.com/charlesng35/shellcn-contrib/shared/readonly"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -525,7 +529,7 @@ func tableRows(rc *plugin.RequestContext) (any, error) {
 	if limit > s.opts.RowLimit {
 		limit = s.opts.RowLimit
 	}
-	offset, err := cursorOffset(req.Cursor)
+	offset, err := paging.Offset(req.Cursor)
 	if err != nil {
 		return nil, err
 	}
@@ -1359,7 +1363,7 @@ func buildAlterUpdate(table string, key, values map[string]any) (string, []any, 
 	if len(key) == 0 {
 		return "", nil, fmt.Errorf("%w: row key is required to update a row", plugin.ErrInvalidInput)
 	}
-	setCols := sortedKeys(values)
+	setCols := slices.Sorted(maps.Keys(values))
 	set := make([]string, len(setCols))
 	args := make([]any, 0, len(setCols)+len(key))
 	for i, c := range setCols {
@@ -1394,7 +1398,7 @@ func buildAlterDelete(table string, key map[string]any) (string, []any, error) {
 // matchClause builds a "col = ? AND …" (or "col IS NULL") predicate over the key
 // columns in stable sorted order, returning the bound arguments for non-NULL keys.
 func matchClause(key map[string]any) (string, []any, error) {
-	cols := sortedKeys(key)
+	cols := slices.Sorted(maps.Keys(key))
 	parts := make([]string, len(cols))
 	args := make([]any, 0, len(cols))
 	for i, c := range cols {
@@ -1410,15 +1414,6 @@ func matchClause(key map[string]any) (string, []any, error) {
 		args = append(args, key[c])
 	}
 	return strings.Join(parts, " AND "), args, nil
-}
-
-func sortedKeys(m map[string]any) []string {
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
 }
 
 // sortingKeyColumns returns the table's ORDER BY (sorting) key columns in order.
@@ -1625,14 +1620,7 @@ func statementReturnsRows(statement string) bool {
 }
 
 func queryAuditResult(err error) plugin.AuditResult {
-	if err == nil {
-		return plugin.AuditAllowed
-	}
-	var confirmErr confirmationError
-	if errors.As(err, &confirmErr) {
-		return plugin.AuditDenied
-	}
-	return plugin.AuditError
+	return auditresult.For(err, auditresult.As[confirmationError])
 }
 
 func statementsRequireReview(statements []string) bool {
@@ -1744,7 +1732,7 @@ func pageScannedRows(rc *plugin.RequestContext, rows []row, truncated bool) (plu
 	}
 	rows = filterRows(rows, req.Search())
 	sortRows(rows, req.Sort)
-	start, err := cursorOffset(req.Cursor)
+	start, err := paging.Offset(req.Cursor)
 	if err != nil {
 		return plugin.Page[row]{}, err
 	}
@@ -1857,22 +1845,8 @@ func sortRows(rows []row, keys []plugin.SortKey) {
 	})
 }
 
-func cursorOffset(raw string) (int, error) {
-	if raw == "" {
-		return 0, nil
-	}
-	n, err := strconv.Atoi(raw)
-	if err != nil || n < 0 {
-		return 0, fmt.Errorf("%w: cursor must be an offset", plugin.ErrInvalidInput)
-	}
-	return n, nil
-}
-
 func ensureWritable(s *Session) error {
-	if s.opts.ReadOnly {
-		return fmt.Errorf("%w: read-only mode blocks write operations", plugin.ErrForbidden)
-	}
-	return nil
+	return readonly.Check(s.opts.ReadOnly)
 }
 
 func clickhouseErr(err error) error {

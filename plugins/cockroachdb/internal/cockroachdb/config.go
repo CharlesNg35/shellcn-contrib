@@ -10,8 +10,11 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/charlesng35/shellcn-contrib/shared/configschema"
+	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/dbcred"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
+	"github.com/charlesng35/shellcn-contrib/shared/tlsconf"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -52,10 +55,6 @@ func configSchema() plugin.Schema {
 	usernameAuth := plugin.Condition{AnyOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: authPassword}, {Field: "auth", Op: plugin.OpEq, Value: authClientCert}, {Field: authCertField, Op: plugin.OpNotEmpty}}}
 	credentialAuth := plugin.Condition{AnyOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: authCredential}, {Field: credentialIDField, Op: plugin.OpNotEmpty}}}
 	optionalClientCertificate := plugin.Condition{AllOf: []plugin.Rule{{Field: "tls_mode", Op: plugin.OpNeq, Value: "disable"}, {Field: "auth", Op: plugin.OpNeq, Value: authClientCert}}}
-	verifyTLS := plugin.Condition{AnyOf: []plugin.Rule{
-		{Field: "tls_mode", Op: plugin.OpEq, Value: "verify-ca"},
-		{Field: "tls_mode", Op: plugin.OpEq, Value: "verify-full"},
-	}}
 	return plugin.Schema{Groups: []plugin.Group{
 		{Name: "Server", Fields: []plugin.Field{
 			{Key: "host", Label: "Host", Type: plugin.FieldText, Required: true, Placeholder: "cockroach.example.internal"},
@@ -77,20 +76,13 @@ func configSchema() plugin.Schema {
 			}, VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: authClientCert}}}, Help: "Reusable client certificate and private key used for certificate authentication."},
 			{Key: "password", Label: "Password", Type: plugin.FieldPassword, Secret: true, VisibleWhen: &passwordAuth},
 		}},
-		{Name: "TLS", Fields: []plugin.Field{
-			{Key: "tls_mode", Label: "TLS mode", Type: plugin.FieldSelect, Required: true, Default: "disable", Options: []plugin.Option{
-				{Label: "Disable", Value: "disable"},
-				{Label: "Require encryption", Value: "require"},
-				{Label: "Verify CA", Value: "verify-ca"},
-				{Label: "Verify full", Value: "verify-full"},
-			}},
-			{Key: "ca_certificate", Label: "CA certificate", Type: plugin.FieldTextarea, Secret: true, VisibleWhen: &verifyTLS, Help: "PEM CA bundle used for verify-ca and verify-full."},
-			{Key: clientCertField, Label: "Client certificate", Type: plugin.FieldCredentialRef, Credential: &plugin.CredentialSelector{
-				Kind: plugin.CredentialKindTLSClientCert, Protocols: []string{protocolName},
-			}, VisibleWhen: &optionalClientCertificate, Help: "Optional PEM containing the client certificate and private key for mTLS when password authentication is used."},
-		}},
+		configschema.TLSGroup(
+			configschema.TLSModeField(configschema.TLSMode{RequireLabel: "Require encryption"}),
+			configschema.CACertificateField(configschema.CACertificate{Help: "PEM CA bundle used for verify-ca and verify-full.", VisibleWhen: configschema.TLSVerifiedAnyOf()}),
+			configschema.ClientCertificateField(clientCertField, protocolName, "Optional PEM containing the client certificate and private key for mTLS when password authentication is used.", &optionalClientCertificate),
+		),
 		{Name: "Safety", Fields: []plugin.Field{
-			{Key: "read_only", Label: "Read-only mode", Type: plugin.FieldToggle, Default: true, Help: "Blocks INSERT, UPSERT, UPDATE, DELETE, IMPORT, BACKUP, RESTORE, DDL, TRUNCATE, and other write statements."},
+			configschema.ReadOnlyField("Blocks INSERT, UPSERT, UPDATE, DELETE, IMPORT, BACKUP, RESTORE, DDL, TRUNCATE, and other write statements."),
 			{Key: "require_destructive_confirmation", Label: "Confirm destructive statements", Type: plugin.FieldToggle, Default: true, Help: "Requires explicit confirmation before write, DDL, job-control, backup/restore, grant, and revoke statements execute."},
 			{Key: "query_timeout", Label: "Query timeout", Type: plugin.FieldDuration, Default: defaultTimeout.String()},
 			{Key: "row_limit", Label: "Row limit", Type: plugin.FieldNumber, Default: defaultRowLimit, Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 1}, {Type: plugin.ValidatorMax, Value: plugin.MaxPageLimit}}},
@@ -116,7 +108,7 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 	if database == "" {
 		return options{}, fmt.Errorf("%w: database is required", plugin.ErrInvalidInput)
 	}
-	tlsMode := stringDefault(cfg.String("tls_mode"), "disable")
+	tlsMode := configval.String(cfg.String("tls_mode"), "disable")
 	auth := dbcred.ApplyPasswordCredential(cfg, cfg.String("username"), cfg.String("password"))
 	clientCertificate := dbcred.ResolvedClientCertificate(cfg, clientCertField)
 	certAuthMode := cfg.String("auth") == authClientCert || dbcred.ResolvedClientCertificate(cfg, authCertField) != ""
@@ -148,7 +140,7 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 	if maxConns > 20 {
 		maxConns = 20
 	}
-	timeout := sqldb.DurationValue(cfg.Config["query_timeout"], defaultTimeout)
+	timeout := configval.Duration(cfg.Config["query_timeout"], defaultTimeout)
 	return options{
 		Host:              host,
 		Port:              port,
@@ -158,8 +150,8 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 		TLSMode:           tlsMode,
 		CACertificate:     cfg.String("ca_certificate"),
 		ClientCertificate: clientCertificate,
-		ReadOnly:          sqldb.BoolValue(cfg.Config["read_only"], true),
-		RequireConfirm:    sqldb.BoolValue(cfg.Config["require_destructive_confirmation"], true),
+		ReadOnly:          configval.Bool(cfg.Config["read_only"], true),
+		RequireConfirm:    configval.Bool(cfg.Config["require_destructive_confirmation"], true),
 		QueryTimeout:      timeout,
 		RowLimit:          rowLimit,
 		MaxConns:          maxConns,
@@ -184,7 +176,7 @@ func poolConfig(opts options, netTransport plugin.NetTransport) (*pgxpool.Config
 		return nil, fmt.Errorf("%w: invalid CockroachDB connection config: %v", plugin.ErrInvalidInput, err)
 	}
 	pc.ConnConfig.DialFunc = netTransport.DialContext
-	tlsConfig, err := sqldb.TLSConfig(sqldb.TLSOptions{
+	tlsConfig, err := tlsconf.Config(tlsconf.Options{
 		Mode:              opts.TLSMode,
 		Host:              opts.Host,
 		CACertificate:     opts.CACertificate,
@@ -199,11 +191,4 @@ func poolConfig(opts options, netTransport plugin.NetTransport) (*pgxpool.Config
 	pc.HealthCheckPeriod = 30 * time.Second
 	pc.MaxConnIdleTime = 5 * time.Minute
 	return pc, nil
-}
-
-func stringDefault(v, def string) string {
-	if strings.TrimSpace(v) == "" {
-		return def
-	}
-	return strings.TrimSpace(v)
 }

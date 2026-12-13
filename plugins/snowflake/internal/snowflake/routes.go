@@ -18,7 +18,9 @@ import (
 	"github.com/google/uuid"
 	sf "github.com/snowflakedb/gosnowflake/v2"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/auditresult"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
+	"github.com/charlesng35/shellcn-contrib/shared/readonly"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -585,7 +587,7 @@ func tableColumnsRoute(rc *plugin.RequestContext) (any, error) {
 		readOnly := slices.Contains(key, column) || sqldb.RedactColumn(column, s.opts.RedactPatterns)
 		sqldb.AnnotateTableColumn(r, text(r["type"]), readOnly)
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 // columnRows renders the declared type the way Snowflake spells it, so the grid
@@ -2250,14 +2252,7 @@ func statementReturnsRows(statement string) bool {
 }
 
 func queryAuditResult(err error) plugin.AuditResult {
-	if err == nil {
-		return plugin.AuditAllowed
-	}
-	var confirmErr confirmationError
-	if errors.As(err, &confirmErr) {
-		return plugin.AuditDenied
-	}
-	return plugin.AuditError
+	return auditresult.For(err, auditresult.As[confirmationError])
 }
 
 func statementsRequireReview(statements []string) bool {
@@ -2791,10 +2786,7 @@ func schemaScopedOverview(rc *plugin.RequestContext, spec func(string) selectSpe
 // ------------------------------------------------------------------ misc
 
 func ensureWritable(s *Session) error {
-	if s.opts.ReadOnly {
-		return fmt.Errorf("%w: read-only mode blocks write operations", plugin.ErrForbidden)
-	}
-	return nil
+	return readonly.Check(s.opts.ReadOnly)
 }
 
 // ensureWritableColumns refuses a row mutation that targets a redacted column.

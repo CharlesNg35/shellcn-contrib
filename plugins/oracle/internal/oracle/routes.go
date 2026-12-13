@@ -15,6 +15,11 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/charlesng35/shellcn-contrib/shared/auditresult"
+	"github.com/charlesng35/shellcn-contrib/shared/configval"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
+	"github.com/charlesng35/shellcn-contrib/shared/readonly"
+	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -353,7 +358,7 @@ func relationGraph(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	schema, err := optionalIdent(paramOrQuery(rc, "schema"))
+	schema, err := optionalIdent(reqparam.Value(rc, "schema"))
 	if err != nil {
 		return nil, err
 	}
@@ -415,7 +420,7 @@ func relationList(rc *plugin.RequestContext, objectType string, refKind string) 
 	if err != nil {
 		return nil, err
 	}
-	schema, err := optionalIdent(paramOrQuery(rc, "schema"))
+	schema, err := optionalIdent(reqparam.Value(rc, "schema"))
 	if err != nil {
 		return nil, err
 	}
@@ -458,7 +463,7 @@ func objectList(rc *plugin.RequestContext, types []string, refKind string) (any,
 	if err != nil {
 		return nil, err
 	}
-	schema, err := optionalIdent(paramOrQuery(rc, "schema"))
+	schema, err := optionalIdent(reqparam.Value(rc, "schema"))
 	if err != nil {
 		return nil, err
 	}
@@ -494,7 +499,7 @@ func listSequences(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	schema, err := optionalIdent(paramOrQuery(rc, "schema"))
+	schema, err := optionalIdent(reqparam.Value(rc, "schema"))
 	if err != nil {
 		return nil, err
 	}
@@ -866,7 +871,7 @@ func tableRows(rc *plugin.RequestContext) (any, error) {
 	if limit > s.opts.RowLimit {
 		limit = s.opts.RowLimit
 	}
-	offset, err := offsetCursor(req.Cursor)
+	offset, err := paging.Offset(req.Cursor)
 	if err != nil {
 		return nil, err
 	}
@@ -1781,7 +1786,7 @@ func queryStream(rc *plugin.RequestContext, client plugin.ClientStream) error {
 			}
 			continue
 		}
-		schema := stringDefault(rc.Param("schema"), s.opts.Username)
+		schema := configval.String(rc.Param("schema"), s.opts.Username)
 		statements := sqldb.SplitStatements(req.Query)
 		result, err := executeQueryRequest(client.Context(), s, schema, req)
 		rc.Audit(queryAuditResult(err), sqldb.AuditParams(sqldb.QueryAudit{
@@ -1997,14 +2002,7 @@ func isDestructiveStatement(statement string) bool {
 }
 
 func queryAuditResult(err error) plugin.AuditResult {
-	if err == nil {
-		return plugin.AuditAllowed
-	}
-	var confirmErr confirmationError
-	if errors.As(err, &confirmErr) || errors.Is(err, plugin.ErrForbidden) {
-		return plugin.AuditDenied
-	}
-	return plugin.AuditError
+	return auditresult.For(err, auditresult.As[confirmationError], auditresult.Is(plugin.ErrForbidden))
 }
 
 func statementsRequireReview(statements []string) bool {
@@ -2032,7 +2030,7 @@ func pageScannedRows(rc *plugin.RequestContext, rows []row, truncated bool) (plu
 	}
 	rows = filterRows(rows, req.Search())
 	sortRows(rows, req.Sort)
-	start, err := offsetCursor(req.Cursor)
+	start, err := paging.Offset(req.Cursor)
 	if err != nil {
 		return plugin.Page[row]{}, err
 	}
@@ -2309,22 +2307,8 @@ func quoteIdent(s string) string {
 	return `"` + strings.ReplaceAll(s, `"`, `""`) + `"`
 }
 
-func offsetCursor(raw string) (int, error) {
-	if raw == "" {
-		return 0, nil
-	}
-	n, err := strconv.Atoi(raw)
-	if err != nil || n < 0 {
-		return 0, fmt.Errorf("%w: cursor must be an offset", plugin.ErrInvalidInput)
-	}
-	return n, nil
-}
-
 func ensureWritable(s *Session) error {
-	if s.opts.ReadOnly {
-		return fmt.Errorf("%w: read-only mode blocks write operations", plugin.ErrForbidden)
-	}
-	return nil
+	return readonly.Check(s.opts.ReadOnly)
 }
 
 func oracleErr(err error) error {
@@ -2381,11 +2365,4 @@ func nullIfEmpty(v string) any {
 		return nil
 	}
 	return v
-}
-
-func paramOrQuery(rc *plugin.RequestContext, key string) string {
-	if v := rc.Param(key); v != "" {
-		return v
-	}
-	return rc.Query().Get("p." + key)
 }

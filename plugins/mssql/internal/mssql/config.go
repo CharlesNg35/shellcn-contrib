@@ -11,8 +11,11 @@ import (
 	mssqldriver "github.com/microsoft/go-mssqldb"
 	"github.com/microsoft/go-mssqldb/msdsn"
 
+	"github.com/charlesng35/shellcn-contrib/shared/configschema"
+	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/dbcred"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
+	"github.com/charlesng35/shellcn-contrib/shared/tlsconf"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -78,12 +81,10 @@ func configSchema() plugin.Schema {
 				{Label: "Verify full", Value: "verify-full"},
 			}},
 			{Key: "ca_certificate", Label: "CA certificate", Type: plugin.FieldTextarea, Secret: true, VisibleWhen: &verifyTLS, Help: "PEM CA bundle used for verify-ca and verify-full."},
-			{Key: clientCertField, Label: "Client certificate", Type: plugin.FieldCredentialRef, Credential: &plugin.CredentialSelector{
-				Kind: plugin.CredentialKindTLSClientCert, Protocols: []string{protocolName},
-			}, VisibleWhen: &tlsEnabled, Help: "Optional PEM containing the client certificate and private key for TLS client authentication."},
+			configschema.ClientCertificateField(clientCertField, protocolName, "Optional PEM containing the client certificate and private key for TLS client authentication.", &tlsEnabled),
 		}},
 		{Name: "Safety", Fields: []plugin.Field{
-			{Key: "read_only", Label: "Read-only mode", Type: plugin.FieldToggle, Default: true, Help: "Blocks INSERT, UPDATE, DELETE, DDL, EXEC, TRUNCATE, GRANT, and other write statements."},
+			configschema.ReadOnlyField("Blocks INSERT, UPDATE, DELETE, DDL, EXEC, TRUNCATE, GRANT, and other write statements."),
 			{Key: "require_destructive_confirmation", Label: "Confirm destructive statements", Type: plugin.FieldToggle, Default: true, Help: "Requires explicit confirmation before write, DDL, EXEC, and privileged statements execute."},
 			{Key: "query_timeout", Label: "Query timeout", Type: plugin.FieldDuration, Default: defaultTimeout.String()},
 			{Key: "row_limit", Label: "Row limit", Type: plugin.FieldNumber, Default: defaultRowLimit, Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 1}, {Type: plugin.ValidatorMax, Value: plugin.MaxPageLimit}}},
@@ -133,12 +134,12 @@ func parseOptions(cfg plugin.ConnectConfig) (optionsData, error) {
 		Database:          database,
 		Username:          auth.Username,
 		Password:          auth.Password,
-		EncryptMode:       stringDefault(cfg.String("encrypt"), "require"),
+		EncryptMode:       configval.String(cfg.String("encrypt"), "require"),
 		CACertificate:     cfg.String("ca_certificate"),
 		ClientCertificate: dbcred.ResolvedClientCertificate(cfg, clientCertField),
-		ReadOnly:          sqldb.BoolValue(cfg.Config["read_only"], true),
-		RequireConfirm:    sqldb.BoolValue(cfg.Config["require_destructive_confirmation"], true),
-		QueryTimeout:      sqldb.DurationValue(cfg.Config["query_timeout"], defaultTimeout),
+		ReadOnly:          configval.Bool(cfg.Config["read_only"], true),
+		RequireConfirm:    configval.Bool(cfg.Config["require_destructive_confirmation"], true),
+		QueryTimeout:      configval.Duration(cfg.Config["query_timeout"], defaultTimeout),
 		RowLimit:          rowLimit,
 		MaxConns:          maxConns,
 		RedactPatterns:    sqldb.ParsePatterns(cfg.String("redact_columns"), sqldb.DefaultRedactColumnPatterns()),
@@ -190,7 +191,7 @@ func mssqlTLSConfig(opts optionsData) (*tls.Config, msdsn.Encryption, bool, erro
 	default:
 		return nil, 0, false, fmt.Errorf("%w: unsupported encryption mode %q", plugin.ErrInvalidInput, opts.EncryptMode)
 	}
-	cfg, err := sqldb.TLSConfig(sqldb.TLSOptions{
+	cfg, err := tlsconf.Config(tlsconf.Options{
 		Mode:              opts.EncryptMode,
 		Host:              opts.Host,
 		CACertificate:     opts.CACertificate,
@@ -201,11 +202,4 @@ func mssqlTLSConfig(opts optionsData) (*tls.Config, msdsn.Encryption, bool, erro
 	}
 	trust := opts.EncryptMode == "require"
 	return cfg, msdsn.EncryptionRequired, trust, nil
-}
-
-func stringDefault(v, def string) string {
-	if strings.TrimSpace(v) == "" {
-		return def
-	}
-	return strings.TrimSpace(v)
 }

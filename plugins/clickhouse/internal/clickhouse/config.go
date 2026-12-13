@@ -9,8 +9,11 @@ import (
 
 	clickhousedriver "github.com/ClickHouse/clickhouse-go/v2"
 
+	"github.com/charlesng35/shellcn-contrib/shared/configschema"
+	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/dbcred"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
+	"github.com/charlesng35/shellcn-contrib/shared/tlsconf"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -51,10 +54,6 @@ func configSchema() plugin.Schema {
 	usernameAuth := plugin.Condition{AnyOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: authPassword}, {Field: "auth", Op: plugin.OpEq, Value: authClientCert}, {Field: authCertField, Op: plugin.OpNotEmpty}}}
 	credentialAuth := plugin.Condition{AnyOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: authCredential}, {Field: credentialIDField, Op: plugin.OpNotEmpty}}}
 	optionalClientCertificate := plugin.Condition{AllOf: []plugin.Rule{{Field: "tls_mode", Op: plugin.OpNeq, Value: "disable"}, {Field: "auth", Op: plugin.OpNeq, Value: authClientCert}}}
-	verifyTLS := plugin.Condition{AnyOf: []plugin.Rule{
-		{Field: "tls_mode", Op: plugin.OpEq, Value: "verify-ca"},
-		{Field: "tls_mode", Op: plugin.OpEq, Value: "verify-full"},
-	}}
 	return plugin.Schema{Groups: []plugin.Group{
 		{Name: "Server", Fields: []plugin.Field{
 			{Key: "host", Label: "Host", Type: plugin.FieldText, Required: true, Placeholder: "clickhouse.example.internal"},
@@ -76,20 +75,13 @@ func configSchema() plugin.Schema {
 			}, VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: authClientCert}}}, Help: "Reusable client certificate and private key used for certificate authentication."},
 			{Key: "password", Label: "Password", Type: plugin.FieldPassword, Secret: true, VisibleWhen: &passwordAuth},
 		}},
-		{Name: "TLS", Fields: []plugin.Field{
-			{Key: "tls_mode", Label: "TLS mode", Type: plugin.FieldSelect, Required: true, Default: "disable", Options: []plugin.Option{
-				{Label: "Disable", Value: "disable"},
-				{Label: "Require encryption", Value: "require"},
-				{Label: "Verify CA", Value: "verify-ca"},
-				{Label: "Verify full", Value: "verify-full"},
-			}},
-			{Key: "ca_certificate", Label: "CA certificate", Type: plugin.FieldTextarea, Secret: true, VisibleWhen: &verifyTLS, Help: "PEM CA bundle used for verify-ca and verify-full."},
-			{Key: clientCertField, Label: "Client certificate", Type: plugin.FieldCredentialRef, Credential: &plugin.CredentialSelector{
-				Kind: plugin.CredentialKindTLSClientCert, Protocols: []string{protocolName},
-			}, VisibleWhen: &optionalClientCertificate, Help: "Optional PEM containing the client certificate and private key for mTLS when password authentication is used."},
-		}},
+		configschema.TLSGroup(
+			configschema.TLSModeField(configschema.TLSMode{RequireLabel: "Require encryption"}),
+			configschema.CACertificateField(configschema.CACertificate{Help: "PEM CA bundle used for verify-ca and verify-full.", VisibleWhen: configschema.TLSVerifiedAnyOf()}),
+			configschema.ClientCertificateField(clientCertField, protocolName, "Optional PEM containing the client certificate and private key for mTLS when password authentication is used.", &optionalClientCertificate),
+		),
 		{Name: "Safety", Fields: []plugin.Field{
-			{Key: "read_only", Label: "Read-only mode", Type: plugin.FieldToggle, Default: true, Help: "Blocks INSERT, ALTER, DELETE, DDL, TRUNCATE, OPTIMIZE, SYSTEM, KILL, GRANT, and other write or operational statements."},
+			configschema.ReadOnlyField("Blocks INSERT, ALTER, DELETE, DDL, TRUNCATE, OPTIMIZE, SYSTEM, KILL, GRANT, and other write or operational statements."),
 			{Key: "require_destructive_confirmation", Label: "Confirm destructive statements", Type: plugin.FieldToggle, Default: true, Help: "Requires explicit confirmation before writes, DDL, mutations, OPTIMIZE, SYSTEM, KILL, and privileged statements execute."},
 			{Key: "query_timeout", Label: "Query timeout", Type: plugin.FieldDuration, Default: defaultTimeout.String()},
 			{Key: "row_limit", Label: "Row limit", Type: plugin.FieldNumber, Default: defaultRowLimit, Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 1}, {Type: plugin.ValidatorMax, Value: plugin.MaxPageLimit}}},
@@ -115,7 +107,7 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 	if database == "" {
 		return options{}, fmt.Errorf("%w: database is required", plugin.ErrInvalidInput)
 	}
-	tlsMode := stringDefault(cfg.String("tls_mode"), "disable")
+	tlsMode := configval.String(cfg.String("tls_mode"), "disable")
 	auth := dbcred.ApplyPasswordCredential(cfg, cfg.String("username"), cfg.String("password"))
 	clientCertificate := dbcred.ResolvedClientCertificate(cfg, clientCertField)
 	certAuthMode := cfg.String("auth") == authClientCert || dbcred.ResolvedClientCertificate(cfg, authCertField) != ""
@@ -155,9 +147,9 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 		TLSMode:           tlsMode,
 		CACertificate:     cfg.String("ca_certificate"),
 		ClientCertificate: clientCertificate,
-		ReadOnly:          sqldb.BoolValue(cfg.Config["read_only"], true),
-		RequireConfirm:    sqldb.BoolValue(cfg.Config["require_destructive_confirmation"], true),
-		QueryTimeout:      sqldb.DurationValue(cfg.Config["query_timeout"], defaultTimeout),
+		ReadOnly:          configval.Bool(cfg.Config["read_only"], true),
+		RequireConfirm:    configval.Bool(cfg.Config["require_destructive_confirmation"], true),
+		QueryTimeout:      configval.Duration(cfg.Config["query_timeout"], defaultTimeout),
 		RowLimit:          rowLimit,
 		MaxConns:          maxConns,
 		ApplicationName:   plugin.DefaultClientName + "-clickhouse",
@@ -166,7 +158,7 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 }
 
 func driverOptions(opts options, netTransport plugin.NetTransport) (*clickhousedriver.Options, error) {
-	tlsConfig, err := sqldb.TLSConfig(sqldb.TLSOptions{
+	tlsConfig, err := tlsconf.Config(tlsconf.Options{
 		Mode:              opts.TLSMode,
 		Host:              opts.Host,
 		CACertificate:     opts.CACertificate,
@@ -199,11 +191,4 @@ func driverOptions(opts options, netTransport plugin.NetTransport) (*clickhoused
 			Version string
 		}{{Name: opts.ApplicationName, Version: "0.1.0"}}},
 	}, nil
-}
-
-func stringDefault(v, def string) string {
-	if strings.TrimSpace(v) == "" {
-		return def
-	}
-	return strings.TrimSpace(v)
 }

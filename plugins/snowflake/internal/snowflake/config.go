@@ -12,6 +12,8 @@ import (
 
 	sf "github.com/snowflakedb/gosnowflake/v2"
 
+	"github.com/charlesng35/shellcn-contrib/shared/configschema"
+	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/dbcred"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
@@ -119,7 +121,7 @@ func configSchema() plugin.Schema {
 			}, VisibleWhen: &keyPairAuth, Help: "Unencrypted PKCS#8 or PKCS#1 RSA private key whose public key is set on the Snowflake user with ALTER USER ... SET RSA_PUBLIC_KEY."},
 		}},
 		{Name: "Safety", Fields: []plugin.Field{
-			{Key: "read_only", Label: "Read-only mode", Type: plugin.FieldToggle, Default: true, Help: "Blocks INSERT, UPDATE, DELETE, MERGE, COPY, DDL, GRANT, and other write statements."},
+			configschema.ReadOnlyField("Blocks INSERT, UPDATE, DELETE, MERGE, COPY, DDL, GRANT, and other write statements."),
 			{Key: "require_destructive_confirmation", Label: "Confirm destructive statements", Type: plugin.FieldToggle, Default: true, Help: "Requires explicit confirmation before writes, DDL, grants, and session-state statements execute."},
 			{Key: "query_timeout", Label: "Query timeout", Type: plugin.FieldDuration, Default: defaultTimeout.String(), Help: "Also applied as the session STATEMENT_TIMEOUT_IN_SECONDS."},
 			{Key: "row_limit", Label: "Row limit", Type: plugin.FieldNumber, Default: defaultRowLimit, Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 1}, {Type: plugin.ValidatorMax, Value: plugin.MaxPageLimit}}},
@@ -154,7 +156,7 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 	if err != nil {
 		return options{}, fmt.Errorf("%w: database is required", plugin.ErrInvalidInput)
 	}
-	schema, err := optionalIdentifier(stringDefault(cfg.String("schema"), defaultSchema))
+	schema, err := optionalIdentifier(configval.String(cfg.String("schema"), defaultSchema))
 	if err != nil {
 		return options{}, err
 	}
@@ -175,13 +177,13 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 		Role:            role,
 		Database:        database,
 		Schema:          schema,
-		ReadOnly:        sqldb.BoolValue(cfg.Config["read_only"], true),
-		RequireConfirm:  sqldb.BoolValue(cfg.Config["require_destructive_confirmation"], true),
-		QueryTimeout:    sqldb.DurationValue(cfg.Config["query_timeout"], defaultTimeout),
+		ReadOnly:        configval.Bool(cfg.Config["read_only"], true),
+		RequireConfirm:  configval.Bool(cfg.Config["require_destructive_confirmation"], true),
+		QueryTimeout:    configval.Duration(cfg.Config["query_timeout"], defaultTimeout),
 		RowLimit:        boundedInt(cfg, "row_limit", defaultRowLimit, 1, plugin.MaxPageLimit),
 		MaxConns:        boundedInt(cfg, "max_connections", defaultMaxConns, 1, 20),
 		HistoryWindow:   boundedInt(cfg, "history_window", defaultHistoryWindow, 1, maxHistoryWindow),
-		MetricsInterval: sqldb.DurationValue(cfg.Config["metrics_interval"], defaultMetricsInterval),
+		MetricsInterval: configval.Duration(cfg.Config["metrics_interval"], defaultMetricsInterval),
 		ApplicationName: plugin.DefaultClientName + "_snowflake",
 		RedactPatterns:  sqldb.ParsePatterns(cfg.String("redact_columns"), sqldb.DefaultRedactColumnPatterns()),
 	}
@@ -321,11 +323,4 @@ func boundedInt(cfg plugin.ConnectConfig, key string, fallback, low, high int) i
 		value = high
 	}
 	return value
-}
-
-func stringDefault(v, def string) string {
-	if strings.TrimSpace(v) == "" {
-		return def
-	}
-	return strings.TrimSpace(v)
 }

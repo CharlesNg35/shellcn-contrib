@@ -15,6 +15,10 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/charlesng35/shellcn-contrib/shared/auditresult"
+	"github.com/charlesng35/shellcn-contrib/shared/configval"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
+	"github.com/charlesng35/shellcn-contrib/shared/readonly"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -817,7 +821,7 @@ func tableRows(rc *plugin.RequestContext) (any, error) {
 	if limit > s.opts.RowLimit {
 		limit = s.opts.RowLimit
 	}
-	offset, err := offsetCursor(req.Cursor)
+	offset, err := paging.Offset(req.Cursor)
 	if err != nil {
 		return nil, err
 	}
@@ -1659,7 +1663,7 @@ func queryStream(rc *plugin.RequestContext, client plugin.ClientStream) error {
 			}
 			continue
 		}
-		database := stringDefault(rc.Param("database"), s.opts.Database)
+		database := configval.String(rc.Param("database"), s.opts.Database)
 		statements := sqldb.SplitStatements(req.Query)
 		result, err := executeQueryRequest(client.Context(), s, database, req)
 		rc.Audit(queryAuditResult(err), sqldb.AuditParams(sqldb.QueryAudit{
@@ -1870,14 +1874,7 @@ func isDestructiveStatement(statement string) bool {
 }
 
 func queryAuditResult(err error) plugin.AuditResult {
-	if err == nil {
-		return plugin.AuditAllowed
-	}
-	var confirmErr confirmationError
-	if errors.As(err, &confirmErr) || errors.Is(err, plugin.ErrForbidden) {
-		return plugin.AuditDenied
-	}
-	return plugin.AuditError
+	return auditresult.For(err, auditresult.As[confirmationError], auditresult.Is(plugin.ErrForbidden))
 }
 
 func statementsRequireReview(statements []string) bool {
@@ -1905,7 +1902,7 @@ func pageScannedRows(rc *plugin.RequestContext, rows []row, truncated bool) (plu
 	}
 	rows = filterRows(rows, req.Search())
 	sortRows(rows, req.Sort)
-	start, err := offsetCursor(req.Cursor)
+	start, err := paging.Offset(req.Cursor)
 	if err != nil {
 		return plugin.Page[row]{}, err
 	}
@@ -2213,22 +2210,8 @@ func refTableClause(raw string) (string, error) {
 	return strings.Join(quoted, "."), nil
 }
 
-func offsetCursor(raw string) (int, error) {
-	if raw == "" {
-		return 0, nil
-	}
-	n, err := strconv.Atoi(raw)
-	if err != nil || n < 0 {
-		return 0, fmt.Errorf("%w: cursor must be an offset", plugin.ErrInvalidInput)
-	}
-	return n, nil
-}
-
 func ensureWritable(s *Session) error {
-	if s.opts.ReadOnly {
-		return fmt.Errorf("%w: read-only mode blocks write operations", plugin.ErrForbidden)
-	}
-	return nil
+	return readonly.Check(s.opts.ReadOnly)
 }
 
 func boolish(v any) bool {

@@ -12,8 +12,11 @@ import (
 
 	go_ora "github.com/sijms/go-ora/v2"
 
+	"github.com/charlesng35/shellcn-contrib/shared/configschema"
+	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/dbcred"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
+	"github.com/charlesng35/shellcn-contrib/shared/tlsconf"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -55,10 +58,6 @@ func configSchema() plugin.Schema {
 	passwordAuth := plugin.Condition{AllOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: authPassword}, {Field: credentialIDField, Op: plugin.OpEmpty}, {Field: authCertField, Op: plugin.OpEmpty}}}
 	credentialAuth := plugin.Condition{AnyOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: authCredential}, {Field: credentialIDField, Op: plugin.OpNotEmpty}}}
 	optionalClientCertificate := plugin.Condition{AllOf: []plugin.Rule{{Field: "tls_mode", Op: plugin.OpNeq, Value: "disable"}, {Field: "auth", Op: plugin.OpNeq, Value: authClientCert}}}
-	verifyTLS := plugin.Condition{AnyOf: []plugin.Rule{
-		{Field: "tls_mode", Op: plugin.OpEq, Value: "verify-ca"},
-		{Field: "tls_mode", Op: plugin.OpEq, Value: "verify-full"},
-	}}
 	return plugin.Schema{Groups: []plugin.Group{
 		{Name: "Server", Fields: []plugin.Field{
 			{Key: "host", Label: "Host", Type: plugin.FieldText, Required: true, Placeholder: "oracle.example.internal"},
@@ -86,20 +85,13 @@ func configSchema() plugin.Schema {
 				{Label: "SYSOPER", Value: "SYSOPER"},
 			}, Help: "Only use privileged modes for dedicated administrative connections."},
 		}},
-		{Name: "TLS", Fields: []plugin.Field{
-			{Key: "tls_mode", Label: "TLS mode", Type: plugin.FieldSelect, Required: true, Default: "disable", Options: []plugin.Option{
-				{Label: "Disable", Value: "disable"},
-				{Label: "Require encryption", Value: "require"},
-				{Label: "Verify CA", Value: "verify-ca"},
-				{Label: "Verify full", Value: "verify-full"},
-			}},
-			{Key: "ca_certificate", Label: "CA certificate", Type: plugin.FieldTextarea, Secret: true, VisibleWhen: &verifyTLS, Help: "PEM CA bundle used for verify-ca and verify-full."},
-			{Key: clientCertField, Label: "Client certificate", Type: plugin.FieldCredentialRef, Credential: &plugin.CredentialSelector{
-				Kind: plugin.CredentialKindTLSClientCert, Protocols: []string{protocolName},
-			}, VisibleWhen: &optionalClientCertificate, Help: "Optional PEM containing the client certificate and private key for TCPS client authentication."},
-		}},
+		configschema.TLSGroup(
+			configschema.TLSModeField(configschema.TLSMode{RequireLabel: "Require encryption"}),
+			configschema.CACertificateField(configschema.CACertificate{Help: "PEM CA bundle used for verify-ca and verify-full.", VisibleWhen: configschema.TLSVerifiedAnyOf()}),
+			configschema.ClientCertificateField(clientCertField, protocolName, "Optional PEM containing the client certificate and private key for TCPS client authentication.", &optionalClientCertificate),
+		),
 		{Name: "Safety", Fields: []plugin.Field{
-			{Key: "read_only", Label: "Read-only mode", Type: plugin.FieldToggle, Default: true, Help: "Blocks INSERT, UPDATE, DELETE, MERGE, PL/SQL blocks, DDL, TRUNCATE, GRANT, and other write statements."},
+			configschema.ReadOnlyField("Blocks INSERT, UPDATE, DELETE, MERGE, PL/SQL blocks, DDL, TRUNCATE, GRANT, and other write statements."),
 			{Key: "require_destructive_confirmation", Label: "Confirm destructive statements", Type: plugin.FieldToggle, Default: true, Help: "Requires explicit confirmation before write, DDL, PL/SQL, and privileged statements execute."},
 			{Key: "query_timeout", Label: "Query timeout", Type: plugin.FieldDuration, Default: defaultTimeout.String()},
 			{Key: "row_limit", Label: "Row limit", Type: plugin.FieldNumber, Default: defaultRowLimit, Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 1}, {Type: plugin.ValidatorMax, Value: plugin.MaxPageLimit}}},
@@ -126,7 +118,7 @@ func parseOptions(cfg plugin.ConnectConfig) (optionsData, error) {
 	if serviceName == "" && sid == "" {
 		serviceName = "FREEPDB1"
 	}
-	tlsMode := stringDefault(cfg.String("tls_mode"), "disable")
+	tlsMode := configval.String(cfg.String("tls_mode"), "disable")
 	auth := dbcred.ApplyPasswordCredential(cfg, cfg.String("username"), cfg.String("password"))
 	clientCertificate := dbcred.ResolvedClientCertificate(cfg, clientCertField)
 	tcpsAuth := cfg.String("auth") == authClientCert || dbcred.ResolvedClientCertificate(cfg, authCertField) != ""
@@ -169,9 +161,9 @@ func parseOptions(cfg plugin.ConnectConfig) (optionsData, error) {
 		ClientCertificate: clientCertificate,
 		TCPSAuth:          tcpsAuth,
 		DBAPrivilege:      strings.ToUpper(strings.TrimSpace(cfg.String("dba_privilege"))),
-		ReadOnly:          sqldb.BoolValue(cfg.Config["read_only"], true),
-		RequireConfirm:    sqldb.BoolValue(cfg.Config["require_destructive_confirmation"], true),
-		QueryTimeout:      sqldb.DurationValue(cfg.Config["query_timeout"], defaultTimeout),
+		ReadOnly:          configval.Bool(cfg.Config["read_only"], true),
+		RequireConfirm:    configval.Bool(cfg.Config["require_destructive_confirmation"], true),
+		QueryTimeout:      configval.Duration(cfg.Config["query_timeout"], defaultTimeout),
 		RowLimit:          rowLimit,
 		MaxConns:          maxConns,
 		RedactPatterns:    sqldb.ParsePatterns(cfg.String("redact_columns"), sqldb.DefaultRedactColumnPatterns()),
@@ -238,7 +230,7 @@ func oracleTLSConfig(opts optionsData) (*tls.Config, bool, bool, error) {
 	default:
 		return nil, false, false, fmt.Errorf("%w: unsupported TLS mode %q", plugin.ErrInvalidInput, opts.TLSMode)
 	}
-	cfg, err := sqldb.TLSConfig(sqldb.TLSOptions{
+	cfg, err := tlsconf.Config(tlsconf.Options{
 		Mode:              opts.TLSMode,
 		Host:              opts.Host,
 		CACertificate:     opts.CACertificate,
@@ -249,11 +241,4 @@ func oracleTLSConfig(opts optionsData) (*tls.Config, bool, bool, error) {
 	}
 	verify := opts.TLSMode == "verify-ca" || opts.TLSMode == "verify-full"
 	return cfg, true, verify, nil
-}
-
-func stringDefault(v, def string) string {
-	if strings.TrimSpace(v) == "" {
-		return def
-	}
-	return strings.TrimSpace(v)
 }

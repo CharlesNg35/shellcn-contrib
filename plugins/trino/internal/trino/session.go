@@ -13,7 +13,8 @@ import (
 
 	trinodriver "github.com/trinodb/trino-go-client/trino"
 
-	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
+	"github.com/charlesng35/shellcn-contrib/shared/sessions"
+	"github.com/charlesng35/shellcn-contrib/shared/tlsconf"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -75,7 +76,7 @@ func httpClientFor(opts options, transport plugin.NetTransport) (*http.Client, s
 	if upstream, rt, ok := transport.HTTP(); ok && rt != nil {
 		return &http.Client{Transport: withAuth(rt, opts)}, strings.TrimSpace(upstream), nil
 	}
-	tlsConfig, err := sqldb.TLSConfig(sqldb.TLSOptions{
+	tlsConfig, err := tlsconf.Config(tlsconf.Options{
 		Mode:              opts.TLSMode,
 		Host:              opts.Host,
 		CACertificate:     opts.CACertificate,
@@ -124,19 +125,10 @@ func (t *authTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	return t.base.RoundTrip(out)
 }
 
+var errNoSession = fmt.Errorf("%w: Trino session unavailable", plugin.ErrUnavailable)
+
 func unwrap(sess plugin.Session) (*Session, error) {
-	if s, ok := sess.(*Session); ok {
-		return s, nil
-	}
-	type sessionGetter interface {
-		Session() plugin.Session
-	}
-	if h, ok := sess.(sessionGetter); ok {
-		if s, ok := h.Session().(*Session); ok {
-			return s, nil
-		}
-	}
-	return nil, fmt.Errorf("%w: Trino session unavailable", plugin.ErrUnavailable)
+	return sessions.As[*Session](sess, errNoSession)
 }
 
 func (s *Session) HealthCheck(ctx context.Context) error {

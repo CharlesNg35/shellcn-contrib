@@ -11,6 +11,8 @@ import (
 
 	trinodriver "github.com/trinodb/trino-go-client/trino"
 
+	"github.com/charlesng35/shellcn-contrib/shared/configschema"
+	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/dbcred"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
@@ -87,10 +89,6 @@ func configSchema() plugin.Schema {
 		{Field: "tls_mode", Op: plugin.OpNeq, Value: "disable"},
 		{Field: "auth", Op: plugin.OpNeq, Value: authClientCert},
 	}}
-	verifyTLS := plugin.Condition{AnyOf: []plugin.Rule{
-		{Field: "tls_mode", Op: plugin.OpEq, Value: "verify-ca"},
-		{Field: "tls_mode", Op: plugin.OpEq, Value: "verify-full"},
-	}}
 	return plugin.Schema{Groups: []plugin.Group{
 		{Name: "Coordinator", Fields: []plugin.Field{
 			{Key: "host", Label: "Host", Type: plugin.FieldText, Required: true, Placeholder: "trino.example.internal", Help: "Trino coordinator host."},
@@ -118,25 +116,18 @@ func configSchema() plugin.Schema {
 				Kind: plugin.CredentialKindTLSClientCert, Protocols: []string{protocolName},
 			}, VisibleWhen: &certAuth, Help: "Reusable certificate and private key used for Trino CERTIFICATE authentication."},
 		}},
-		{Name: "TLS", Fields: []plugin.Field{
-			{Key: "tls_mode", Label: "TLS mode", Type: plugin.FieldSelect, Required: true, Default: "disable", Options: []plugin.Option{
-				{Label: "Disable", Value: "disable"},
-				{Label: "Require encryption", Value: "require"},
-				{Label: "Verify CA", Value: "verify-ca"},
-				{Label: "Verify full", Value: "verify-full"},
-			}, Help: "Anything other than disable makes the coordinator URL https."},
-			{Key: "ca_certificate", Label: "CA certificate", Type: plugin.FieldTextarea, Secret: true, VisibleWhen: &verifyTLS, Help: "PEM CA bundle used for verify-ca and verify-full."},
-			{Key: clientCertField, Label: "Client certificate", Type: plugin.FieldCredentialRef, Credential: &plugin.CredentialSelector{
-				Kind: plugin.CredentialKindTLSClientCert, Protocols: []string{protocolName},
-			}, VisibleWhen: &optionalClientCertificate, Help: "Optional PEM certificate and private key for mTLS when another authentication mode is used."},
-		}},
+		configschema.TLSGroup(
+			configschema.TLSModeField(configschema.TLSMode{RequireLabel: "Require encryption", Help: "Anything other than disable makes the coordinator URL https."}),
+			configschema.CACertificateField(configschema.CACertificate{Help: "PEM CA bundle used for verify-ca and verify-full.", VisibleWhen: configschema.TLSVerifiedAnyOf()}),
+			configschema.ClientCertificateField(clientCertField, protocolName, "Optional PEM certificate and private key for mTLS when another authentication mode is used.", &optionalClientCertificate),
+		),
 		{Name: "Session", Fields: []plugin.Field{
 			{Key: "source", Label: "Source", Type: plugin.FieldText, Default: plugin.DefaultClientName, Help: "Reported as X-Trino-Source; resource groups can match on it."},
 			{Key: "client_tags", Label: "Client tags", Type: plugin.FieldText, Help: "Comma separated tags reported to the coordinator for resource group selection."},
 			{Key: "session_properties", Label: "Session properties", Type: plugin.FieldTextarea, Help: "One name=value per line, e.g. query_max_run_time=10m."},
 		}},
 		{Name: "Safety", Fields: []plugin.Field{
-			{Key: "read_only", Label: "Read-only mode", Type: plugin.FieldToggle, Default: true, Help: "Blocks INSERT, UPDATE, DELETE, MERGE, DDL, CALL, GRANT, SET SESSION, and EXPLAIN ANALYZE."},
+			configschema.ReadOnlyField("Blocks INSERT, UPDATE, DELETE, MERGE, DDL, CALL, GRANT, SET SESSION, and EXPLAIN ANALYZE."),
 			{Key: "require_destructive_confirmation", Label: "Confirm destructive statements", Type: plugin.FieldToggle, Default: true, Help: "Requires explicit confirmation before writes, DDL, procedure calls, and privilege changes execute."},
 			{Key: "query_timeout", Label: "Query timeout", Type: plugin.FieldDuration, Default: defaultTimeout.String()},
 			{Key: "row_limit", Label: "Row limit", Type: plugin.FieldNumber, Default: defaultRowLimit, Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 1}, {Type: plugin.ValidatorMax, Value: plugin.MaxPageLimit}}},
@@ -170,7 +161,7 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 	if mode == "" {
 		mode = authUser
 	}
-	tlsMode := stringDefault(cfg.String("tls_mode"), "disable")
+	tlsMode := configval.String(cfg.String("tls_mode"), "disable")
 	auth := dbcred.ApplyPasswordCredential(cfg, cfg.String("username"), cfg.String("password"))
 	clientCertificate := dbcred.ResolvedClientCertificate(cfg, clientCertField)
 	accessToken := ""
@@ -242,12 +233,12 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 		TLSMode:           tlsMode,
 		CACertificate:     cfg.String("ca_certificate"),
 		ClientCertificate: clientCertificate,
-		Source:            stringDefault(cfg.String("source"), plugin.DefaultClientName),
+		Source:            configval.String(cfg.String("source"), plugin.DefaultClientName),
 		ClientTags:        splitList(cfg.String("client_tags")),
 		SessionProperties: properties,
-		ReadOnly:          sqldb.BoolValue(cfg.Config["read_only"], true),
-		RequireConfirm:    sqldb.BoolValue(cfg.Config["require_destructive_confirmation"], true),
-		QueryTimeout:      sqldb.DurationValue(cfg.Config["query_timeout"], defaultTimeout),
+		ReadOnly:          configval.Bool(cfg.Config["read_only"], true),
+		RequireConfirm:    configval.Bool(cfg.Config["require_destructive_confirmation"], true),
+		QueryTimeout:      configval.Duration(cfg.Config["query_timeout"], defaultTimeout),
 		RowLimit:          rowLimit,
 		MaxConns:          maxConns,
 		RedactPatterns:    sqldb.ParsePatterns(cfg.String("redact_columns"), sqldb.DefaultRedactColumnPatterns()),
@@ -344,11 +335,4 @@ func optionalIdentifier(raw string) (string, error) {
 		return "", nil
 	}
 	return safeIdentifier(raw)
-}
-
-func stringDefault(v, def string) string {
-	if strings.TrimSpace(v) == "" {
-		return def
-	}
-	return strings.TrimSpace(v)
 }
