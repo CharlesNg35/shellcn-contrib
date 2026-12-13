@@ -12,6 +12,7 @@ import (
 
 	"github.com/gocql/gocql"
 
+	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -652,7 +653,18 @@ func listConfig(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	for _, r := range rows {
+		redactConfigValue(r, s.opts.RedactPatterns)
+	}
 	return pageRows(rc, rows)
+}
+
+// redactConfigValue masks a setting whose name looks secret (an LDAP bind
+// password, a keystore password), since the key is the row's name, not a column.
+func redactConfigValue(r row, patterns []string) {
+	if r["value"] != nil && r["value"] != "" && sqldb.RedactColumn(fmt.Sprint(r["name"]), patterns) {
+		r["value"] = sqldb.RedactedValue
+	}
 }
 
 func configValues(ctx context.Context, s *Session, names ...string) map[string]string {
