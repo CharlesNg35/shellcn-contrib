@@ -160,3 +160,16 @@ func TestAdminRoutesMetadata(t *testing.T) {
 
 // ensure the SDK paginator constructor exists for the version we build against.
 var _ = awss3.NewListObjectVersionsPaginator
+
+func TestBucketDeleteIsCritical(t *testing.T) {
+	for _, r := range AdminRoutes("minio") {
+		if r.ID == "minio.bucket.delete" && !r.Critical {
+			t.Fatal("bucket delete should ask for typed confirmation")
+		}
+	}
+	for _, a := range Actions("minio") {
+		if a.ID == "minio.bucket.delete" && a.Target == "" {
+			t.Fatal("bucket delete should name its target")
+		}
+	}
+}

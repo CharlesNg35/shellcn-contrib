@@ -73,7 +73,7 @@ func bucketColumns() []plugin.Column {
 func Actions(protocol string) []plugin.Action {
 	return []plugin.Action{
 		{ID: routeID(protocol, "bucket.create"), Label: "Create bucket", Icon: icon("plus"), RouteID: routeID(protocol, "bucket.create")},
-		{ID: routeID(protocol, "bucket.delete"), Label: "Delete", Icon: icon("trash-2"), RouteID: routeID(protocol, "bucket.delete"), Params: bucketParams(), Confirm: true, ConfirmText: "Delete this bucket? The bucket must be empty.", Bulk: true},
+		{ID: routeID(protocol, "bucket.delete"), Label: "Delete", Icon: icon("trash-2"), RouteID: routeID(protocol, "bucket.delete"), Params: bucketParams(), Target: "bucket ${record.name}", Confirm: true, ConfirmText: "Delete this bucket? The bucket must be empty.", Bulk: true},
 		{ID: routeID(protocol, "bucket.versioning.set"), Label: "Set versioning", Icon: icon("history"), RouteID: routeID(protocol, "bucket.versioning.set"), Params: bucketParams()},
 	}
 }
@@ -86,7 +86,7 @@ func AdminRoutes(protocol string) []plugin.Route {
 	return []plugin.Route{
 		{ID: routeID(protocol, "buckets.list"), Method: plugin.MethodGet, Path: "/buckets", Permission: protocol + ".buckets.read", Risk: plugin.RiskSafe, AuditEvent: routeID(protocol, "buckets.list"), Handle: listBuckets},
 		{ID: routeID(protocol, "bucket.create"), Method: plugin.MethodPost, Path: "/buckets", Permission: protocol + ".buckets.write", Risk: plugin.RiskWrite, AuditEvent: routeID(protocol, "bucket.create"), Input: bucketCreateSchema(), Handle: createBucket},
-		{ID: routeID(protocol, "bucket.delete"), Method: plugin.MethodDelete, Path: "/buckets/{bucket}", Permission: protocol + ".buckets.delete", Risk: plugin.RiskDestructive, AuditEvent: routeID(protocol, "bucket.delete"), Handle: deleteBucket},
+		{ID: routeID(protocol, "bucket.delete"), Method: plugin.MethodDelete, Path: "/buckets/{bucket}", Permission: protocol + ".buckets.delete", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: routeID(protocol, "bucket.delete"), Handle: deleteBucket},
 		{ID: routeID(protocol, "bucket.versioning"), Method: plugin.MethodGet, Path: "/buckets/{bucket}/versioning", Permission: protocol + ".buckets.read", Risk: plugin.RiskSafe, AuditEvent: routeID(protocol, "bucket.versioning"), Handle: getVersioning},
 		{ID: routeID(protocol, "bucket.versioning.set"), Method: plugin.MethodPut, Path: "/buckets/{bucket}/versioning", Permission: protocol + ".buckets.write", Risk: plugin.RiskWrite, AuditEvent: routeID(protocol, "bucket.versioning.set"), Input: versioningSchema(), Handle: setVersioning},
 		{ID: routeID(protocol, "bucket.versions"), Method: plugin.MethodGet, Path: "/buckets/{bucket}/versions", Permission: protocol + ".buckets.read", Risk: plugin.RiskSafe, AuditEvent: routeID(protocol, "bucket.versions"), Handle: listVersions},

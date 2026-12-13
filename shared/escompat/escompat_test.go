@@ -95,3 +95,21 @@ func TestUnwrapResolvesThroughHandleWrapper(t *testing.T) {
 		t.Fatalf("wrapped session must resolve to the inner session: got %v, err %v", got, err)
 	}
 }
+
+func TestWideDeletesAskForTypedConfirmation(t *testing.T) {
+	p := New(Provider{Protocol: "elasticsearch", Product: ProductElasticsearch})
+	critical := map[string]bool{}
+	for _, r := range p.Routes() {
+		critical[r.ID] = r.Critical
+	}
+	for _, id := range []string{"elasticsearch.index.delete", "elasticsearch.documents.delete_by_query"} {
+		if !critical[id] {
+			t.Errorf("%s should be critical", id)
+		}
+	}
+	for _, id := range []string{"elasticsearch.document.delete", "elasticsearch.alias.delete"} {
+		if critical[id] {
+			t.Errorf("%s deletes one item and should not be critical", id)
+		}
+	}
+}
