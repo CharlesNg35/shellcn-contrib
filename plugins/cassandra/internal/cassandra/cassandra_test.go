@@ -335,3 +335,31 @@ func assertArrayItemKeys(t *testing.T, p plugin.Plugin, routeID, fieldKey string
 		}
 	}
 }
+
+func TestWideDestructiveRoutesAreCritical(t *testing.T) {
+	routes := plugintest.RouteMap(New().Routes())
+	critical := map[string]bool{}
+	for id, rt := range routes {
+		if rt.Critical {
+			critical[id] = true
+		}
+	}
+	want := []string{"cassandra.keyspace.drop", "cassandra.table.truncate", "cassandra.table.drop"}
+	if len(critical) != len(want) {
+		t.Fatalf("critical routes = %v, want %v", critical, want)
+	}
+	for _, id := range want {
+		if !critical[id] {
+			t.Fatalf("%s must be critical", id)
+		}
+	}
+}
+
+func TestDestructiveActionsNameTheirTarget(t *testing.T) {
+	routes := plugintest.RouteMap(New().Routes())
+	for _, a := range New().Manifest().Actions {
+		if routes[a.RouteID].Risk == plugin.RiskDestructive && a.Target == "" {
+			t.Errorf("destructive action %s has no target", a.ID)
+		}
+	}
+}
