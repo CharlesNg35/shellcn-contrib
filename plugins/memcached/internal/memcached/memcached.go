@@ -438,16 +438,16 @@ func actions() []plugin.Action {
 		{ID: "memcached.server.stats_reset", Label: "Reset statistics", Icon: icon("rotate-ccw"), RouteID: "memcached.server.stats_reset", Group: serverGroup,
 			Confirm: true, ConfirmText: "Reset every counter on this memcached server? Hit ratios, eviction counts, and traffic totals restart from zero for all clients."},
 		{ID: "memcached.server.memlimit", Label: "Set memory limit", Icon: icon("hard-drive"), RouteID: "memcached.server.memlimit", Group: serverGroup,
-			Confirm: true, ConfirmText: "Change the cache memory limit at runtime? Lowering it can force memcached to evict live items."},
+			ConfirmPhrase: "memlimit", Confirm: true, ConfirmText: "Change the cache memory limit at runtime? Lowering it can force memcached to evict live items."},
 		{ID: "memcached.server.verbosity", Label: "Set verbosity", Icon: icon("scroll-text"), RouteID: "memcached.server.verbosity", Group: serverGroup,
-			Confirm: true, ConfirmText: "Change server log verbosity? High verbosity can flood the memcached host's logs."},
+			ConfirmPhrase: "verbosity", Confirm: true, ConfirmText: "Change server log verbosity? High verbosity can flood the memcached host's logs."},
 		{ID: "memcached.server.flush", Label: "Flush cache", Icon: icon("trash-2"), RouteID: "memcached.server.flush", Group: serverGroup,
-			Confirm: true, ConfirmText: "Invalidate every item on this memcached server? All clients lose their cached data immediately and will fall through to the origin."},
+			ConfirmPhrase: "flush_all", Confirm: true, ConfirmText: "Invalidate every item on this memcached server? All clients lose their cached data immediately and will fall through to the origin."},
 
 		{ID: "memcached.commands.save", Label: "Save command", Icon: icon("bookmark-plus"), RouteID: "memcached.commands.save",
 			OnSuccess: &plugin.ActionSuccess{SelectTab: "commands"}},
 		{ID: "memcached.commands.delete", Label: "Delete", Icon: icon("trash-2"), RouteID: "memcached.commands.delete",
-			Params: map[string]string{"id": "${record.id}"}, Confirm: true, ConfirmText: "Delete this saved command?", Bulk: true},
+			Params: map[string]string{"id": "${record.id}"}, Target: "saved command ${record.name}", Confirm: true, ConfirmText: "Delete this saved command?", Bulk: true},
 	}
 }
 

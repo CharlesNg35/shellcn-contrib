@@ -23,6 +23,8 @@ const (
 	permQueryWr  = "memcached.commands.write"
 )
 
+const metricsInterval = 5 * time.Second
+
 type actionResult struct {
 	OK      bool   `json:"ok"`
 	Message string `json:"message,omitempty"`
@@ -61,7 +63,7 @@ func routes() []plugin.Route {
 		{ID: "memcached.commands.save", Method: plugin.MethodPost, Path: "/commands", Permission: permQueryWr, Risk: plugin.RiskWrite, AuditEvent: "memcached.commands.save", Input: savedCommandSchema(), Handle: saveCommand},
 		{ID: "memcached.commands.delete", Method: plugin.MethodDelete, Path: "/commands/{id}", Permission: permQueryWr, Risk: plugin.RiskDestructive, AuditEvent: "memcached.commands.delete", Handle: deleteSavedCommand},
 
-		{ID: "memcached.server.flush", Method: plugin.MethodPost, Path: "/flush", Permission: permAdmin, Risk: plugin.RiskDestructive, AuditEvent: "memcached.server.flush", Input: flushSchema(), Handle: flushAll},
+		{ID: "memcached.server.flush", Method: plugin.MethodPost, Path: "/flush", Permission: permAdmin, Risk: plugin.RiskDestructive, Critical: true, AuditEvent: "memcached.server.flush", Input: flushSchema(), Handle: flushAll},
 		{ID: "memcached.server.stats_reset", Method: plugin.MethodPost, Path: "/stats/reset", Permission: permAdmin, Risk: plugin.RiskDestructive, AuditEvent: "memcached.server.stats_reset", Handle: resetStats},
 		{ID: "memcached.server.memlimit", Method: plugin.MethodPost, Path: "/memlimit", Permission: permAdmin, Risk: plugin.RiskPrivileged, AuditEvent: "memcached.server.memlimit", Input: memlimitSchema(), Handle: setMemlimit},
 		{ID: "memcached.server.verbosity", Method: plugin.MethodPost, Path: "/verbosity", Permission: permAdmin, Risk: plugin.RiskPrivileged, AuditEvent: "memcached.server.verbosity", Input: verbositySchema(), Handle: setVerbosity},
@@ -150,25 +152,12 @@ func metricsStream(rc *plugin.RequestContext, client plugin.ClientStream) error 
 	if err != nil {
 		return err
 	}
-	enc := json.NewEncoder(client)
-	ticker := time.NewTicker(5 * time.Second)
-	defer ticker.Stop()
-	var watcher metricsWatcher
-	for {
-		ctx, cancel := context.WithTimeout(client.Context(), s.opts.Timeout)
-		overview, pollErr := s.readOverview(ctx)
-		cancel()
-		if err := enc.Encode(watcher.frame(overview, pollErr)); err != nil {
-			return nil
-		}
-		select {
-		case <-client.Context().Done():
-			return nil
-		case <-rc.Ctx.Done():
-			return nil
-		case <-ticker.C:
-		}
-	}
+	m := &metricsSampler{read: func(ctx context.Context) (serverOverview, error) {
+		ctx, cancel := context.WithTimeout(ctx, s.opts.Timeout)
+		defer cancel()
+		return s.readOverview(ctx)
+	}}
+	return plugin.ServeMetrics(rc, client, metricsInterval, m.sample)
 }
 
 func listKeys(rc *plugin.RequestContext) (any, error) {
