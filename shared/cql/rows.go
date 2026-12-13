@@ -186,29 +186,6 @@ func RelationsTree(rc *plugin.RequestContext, tableIcon, viewIcon plugin.Icon, t
 	return sqltree.Relations(tablePage, viewPage, tableIcon, viewIcon), nil
 }
 
-// ScopedOverview finds the row whose keyspace and rowNameKey cells match the
-// route's namespaceParam and nameParam.
-func ScopedOverview(rc *plugin.RequestContext, namespaceParam, nameParam, rowNameKey string, load func(*plugin.RequestContext) ([]plugin.TableRow, error)) (any, error) {
-	namespace, err := sqldb.SafeIdentifier(rc.Param(namespaceParam))
-	if err != nil {
-		return nil, err
-	}
-	name, err := sqldb.SafeIdentifier(rc.Param(nameParam))
-	if err != nil {
-		return nil, err
-	}
-	items, err := load(rc)
-	if err != nil {
-		return nil, err
-	}
-	for _, r := range items {
-		if r["keyspace"] == namespace && r[rowNameKey] == name {
-			return r, nil
-		}
-	}
-	return nil, plugin.ErrNotFound
-}
-
 // StatementResult shapes rows read for statement. columns is the driver's
 // column order; without it the row keys are used, sorted.
 func StatementResult(statement string, columns []string, rows []plugin.TableRow, start time.Time) sqldb.StatementResult {

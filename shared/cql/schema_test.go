@@ -2,23 +2,18 @@ package cql
 
 import (
 	"context"
-	"net/url"
 	"testing"
 )
 
-func TestTypesSkipsSystemAndOtherKeyspaces(t *testing.T) {
+func TestTypesSkipSystemKeyspaces(t *testing.T) {
 	db := &fakeDB{rows: map[string][]row{"system_schema.types": {
 		{"keyspace_name": "shop", "type_name": "address", "field_names": []string{"street"}, "field_types": []string{"text"}},
 		{"keyspace_name": "crm", "type_name": "contact"},
 		{"keyspace_name": "system_auth", "type_name": "x"},
 	}}}
-	all, err := Types(paramRC(nil, nil), db)
+	all, err := Types(context.Background(), db, Scope{})
 	if err != nil || len(all) != 2 || all[0]["fields"] != "street text" {
 		t.Fatalf("types = %v, %v", all, err)
-	}
-	scoped, err := Types(paramRC(nil, url.Values{"p.keyspace": {"crm"}}), db)
-	if err != nil || len(scoped) != 1 || scoped[0]["name"] != "contact" {
-		t.Fatalf("scoped types = %v, %v", scoped, err)
 	}
 }
 

@@ -202,23 +202,20 @@ func treeFunctions(rc *plugin.RequestContext) (any, error) {
 }
 
 func listKeyspaces(rc *plugin.RequestContext) (any, error) {
-	rows, err := keyspaceItems(rc)
+	rows, err := keyspaceItems(rc, "")
 	if err != nil {
 		return nil, err
 	}
 	return cql.PageRows(rc, rows, scanCap)
 }
 
-// keyspaceItems builds the unpaged keyspace list. Detail routes read it directly
-// so a lookup still finds its record when the caller's page ends before it.
-func keyspaceItems(rc *plugin.RequestContext) ([]row, error) {
+// keyspaceItems reads every keyspace, or just the one named by only.
+func keyspaceItems(rc *plugin.RequestContext, only string) ([]row, error) {
 	s, err := scyllaSession(rc)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.Rows(rc.Ctx, `
-SELECT keyspace_name, durable_writes, replication
-FROM system_schema.keyspaces`)
+	rows, err := cql.SchemaRows(rc.Ctx, s, cql.Scope{Keyspace: only}, "system_schema.keyspaces", "", "keyspace_name, durable_writes, replication")
 	if err != nil {
 		return nil, err
 	}
@@ -228,9 +225,6 @@ FROM system_schema.keyspaces`)
 	out := make([]row, 0, len(rows))
 	for _, r := range rows {
 		name := fmt.Sprint(r["keyspace_name"])
-		if cql.IsSystemKeyspace(name) {
-			continue
-		}
 		totals := keyspaceEstimateTotals(rc.Ctx, s, name)
 		out = append(out, row{
 			"name":            name,
@@ -256,21 +250,16 @@ func keyspaceOverview(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	items, err := keyspaceItems(rc)
+	item, err := cql.One(keyspaceItems(rc, keyspace))
 	if err != nil {
 		return nil, err
 	}
-	for _, r := range items {
-		if r["name"] != keyspace {
-			continue
-		}
-		ranges, err := s.Rows(rc.Ctx, `SELECT start_token FROM system.token_ring WHERE keyspace_name = ?`, keyspace)
-		if err == nil {
-			r["token_ranges"] = len(ranges)
-		}
-		return r, nil
+	r := item.(row)
+	ranges, err := s.Rows(rc.Ctx, `SELECT start_token FROM system.token_ring WHERE keyspace_name = ?`, keyspace)
+	if err == nil {
+		r["token_ranges"] = len(ranges)
 	}
-	return nil, plugin.ErrNotFound
+	return r, nil
 }
 
 func listTables(rc *plugin.RequestContext) (any, error) {
@@ -278,13 +267,12 @@ func listTables(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	keyspace, err := cql.ScopedKeyspace(rc)
+	scope, err := cql.ListScope(rc)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.Rows(rc.Ctx, `
-SELECT keyspace_name, table_name, comment, gc_grace_seconds, bloom_filter_fp_chance, caching, compaction, compression, default_time_to_live, speculative_retry
-FROM system_schema.tables`)
+	rows, err := cql.SchemaRows(rc.Ctx, s, scope, "system_schema.tables", "table_name",
+		"keyspace_name, table_name, comment, gc_grace_seconds, bloom_filter_fp_chance, caching, compaction, compression, default_time_to_live, speculative_retry")
 	if err != nil {
 		return nil, err
 	}
@@ -292,9 +280,6 @@ FROM system_schema.tables`)
 	out := make([]row, 0, len(rows))
 	for _, r := range rows {
 		ks, name := fmt.Sprint(r["keyspace_name"]), fmt.Sprint(r["table_name"])
-		if cql.IsSystemKeyspace(ks) || (keyspace != "" && ks != keyspace) {
-			continue
-		}
 		if _, ok := estimates[ks]; !ok {
 			estimates[ks] = keyspaceEstimateTotals(rc.Ctx, s, ks)
 		}
@@ -319,123 +304,26 @@ FROM system_schema.tables`)
 	return cql.PageRows(rc, out, scanCap)
 }
 
-func listViews(rc *plugin.RequestContext) (any, error) {
-	rows, err := viewItems(rc)
-	if err != nil {
-		return nil, err
-	}
-	return cql.PageRows(rc, rows, scanCap)
-}
+var (
+	catalog = cql.Catalog{Session: querier, ScanCap: scanCap}
 
-func viewItems(rc *plugin.RequestContext) ([]row, error) {
+	tableColumnsRoute = cql.Paged(tableColumnItems, scanCap)
+	tableIndexes      = cql.Paged(tableIndexItems, scanCap)
+
+	listViews        = catalog.ListViews
+	viewDefinition   = catalog.ViewDefinition
+	listTypes        = catalog.ListTypes
+	typeOverview     = catalog.TypeOverview
+	listFunctions    = catalog.ListFunctions
+	functionOverview = catalog.FunctionOverview
+)
+
+func querier(rc *plugin.RequestContext) (cql.Querier, error) {
 	s, err := scyllaSession(rc)
 	if err != nil {
 		return nil, err
 	}
-	keyspace, err := cql.ScopedKeyspace(rc)
-	if err != nil {
-		return nil, err
-	}
-	rows, err := s.Rows(rc.Ctx, `
-SELECT keyspace_name, view_name, base_table_name, where_clause, include_all_columns
-FROM system_schema.views`)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]row, 0, len(rows))
-	for _, r := range rows {
-		ks, name := fmt.Sprint(r["keyspace_name"]), fmt.Sprint(r["view_name"])
-		if cql.IsSystemKeyspace(ks) || (keyspace != "" && ks != keyspace) {
-			continue
-		}
-		out = append(out, row{
-			"name":                name,
-			"keyspace":            ks,
-			"base_table":          r["base_table_name"],
-			"where_clause":        r["where_clause"],
-			"include_all_columns": r["include_all_columns"],
-			"ref":                 plugin.ResourceIdentity{Kind: "view", Namespace: ks, Name: name, UID: ks + "." + name},
-		})
-	}
-	return out, nil
-}
-
-func listTypes(rc *plugin.RequestContext) (any, error) {
-	rows, err := typeItems(rc)
-	if err != nil {
-		return nil, err
-	}
-	return cql.PageRows(rc, rows, scanCap)
-}
-
-func typeItems(rc *plugin.RequestContext) ([]row, error) {
-	s, err := scyllaSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	return cql.Types(rc, s)
-}
-
-func typeOverview(rc *plugin.RequestContext) (any, error) {
-	return cql.ScopedOverview(rc, "keyspace", "name", "name", typeItems)
-}
-
-func listFunctions(rc *plugin.RequestContext) (any, error) {
-	rows, err := functionItems(rc)
-	if err != nil {
-		return nil, err
-	}
-	return cql.PageRows(rc, rows, scanCap)
-}
-
-func functionItems(rc *plugin.RequestContext) ([]row, error) {
-	s, err := scyllaSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	keyspace, err := cql.ScopedKeyspace(rc)
-	if err != nil {
-		return nil, err
-	}
-	rows, err := s.Rows(rc.Ctx, `
-SELECT keyspace_name, function_name, argument_names, argument_types, return_type, language, body
-FROM system_schema.functions`)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]row, 0, len(rows))
-	for _, r := range rows {
-		ks, name := fmt.Sprint(r["keyspace_name"]), fmt.Sprint(r["function_name"])
-		if cql.IsSystemKeyspace(ks) || (keyspace != "" && ks != keyspace) {
-			continue
-		}
-		args := cql.TypeFields(r["argument_names"], r["argument_types"])
-		out = append(out, row{
-			"name":        name,
-			"keyspace":    ks,
-			"arguments":   args,
-			"return_type": r["return_type"],
-			"language":    r["language"],
-			"body":        r["body"],
-			"ref":         plugin.ResourceIdentity{Kind: "function", Namespace: ks, Name: name, UID: ks + "." + name + "(" + args + ")"},
-		})
-	}
-	return out, nil
-}
-
-func functionOverview(rc *plugin.RequestContext) (any, error) {
-	id := rc.Param("id")
-	items, err := functionItems(rc)
-	if err != nil {
-		return nil, err
-	}
-	for _, r := range items {
-		ref, _ := r["ref"].(plugin.ResourceIdentity)
-		if ref.UID == id {
-			return r, nil
-		}
-	}
-	return nil, plugin.ErrNotFound
+	return s, nil
 }
 
 func tableRows(rc *plugin.RequestContext) (any, error) {
@@ -536,7 +424,7 @@ func partitionKeyColumns(ctx context.Context, q cql.Querier, keyspace, table str
 	return cql.KeyColumns(rows, "partition_key"), nil
 }
 
-func tableColumnsRoute(rc *plugin.RequestContext) (any, error) {
+func tableColumnItems(rc *plugin.RequestContext) ([]row, error) {
 	keyspace, table, err := cql.TableIdent(rc)
 	if err != nil {
 		return nil, err
@@ -568,10 +456,10 @@ WHERE keyspace_name = ? AND table_name = ?`, keyspace, table)
 		readOnly := sqldb.RedactColumn(columnName, s.Opts.RedactPatterns) || kind == "partition_key" || kind == "clustering"
 		sqldb.AnnotateTableColumn(rows[i], databaseType, readOnly)
 	}
-	return cql.PageRows(rc, rows, scanCap)
+	return rows, nil
 }
 
-func tableIndexes(rc *plugin.RequestContext) (any, error) {
+func tableIndexItems(rc *plugin.RequestContext) ([]row, error) {
 	keyspace, table, err := cql.TableIdent(rc)
 	if err != nil {
 		return nil, err
@@ -593,7 +481,7 @@ WHERE keyspace_name = ? AND table_name = ?`, keyspace, table)
 		r["keyspace"] = keyspace
 		r["table"] = table
 	}
-	return cql.PageRows(rc, rows, scanCap)
+	return rows, nil
 }
 
 func tableDefinition(rc *plugin.RequestContext) (any, error) {
@@ -601,11 +489,11 @@ func tableDefinition(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	cols, err := tableColumnsRoute(rc)
+	cols, err := tableColumnItems(rc)
 	if err != nil {
 		return nil, err
 	}
-	indexes, err := tableIndexes(rc)
+	indexes, err := tableIndexItems(rc)
 	if err != nil {
 		return nil, err
 	}
@@ -618,10 +506,10 @@ SELECT * FROM system_schema.tables WHERE keyspace_name = ? AND table_name = ?`, 
 	if err != nil {
 		return nil, err
 	}
-	definition := row{"keyspace": keyspace, "table": table, "columns": cols, "indexes": indexes}
+	definition := row{"keyspace": keyspace, "table": table, "columns": cql.All(cols), "indexes": cql.All(indexes)}
 	if len(meta) > 0 {
 		definition["options"] = meta[0]
-		definition["cql"] = createTableCQL(keyspace, table, cols.(plugin.Page[row]).Items, meta[0])
+		definition["cql"] = createTableCQL(keyspace, table, cols, meta[0])
 	}
 	return definition, nil
 }
@@ -660,23 +548,6 @@ func createTableCQL(keyspace, table string, columns []row, options row) string {
 	fmt.Fprintf(&b, "    AND gc_grace_seconds = %d\n", intValue(options["gc_grace_seconds"]))
 	fmt.Fprintf(&b, "    AND default_time_to_live = %d;", intValue(options["default_time_to_live"]))
 	return b.String()
-}
-
-func viewDefinition(rc *plugin.RequestContext) (any, error) {
-	keyspace, view, err := cql.TableIdent(rc)
-	if err != nil {
-		return nil, err
-	}
-	items, err := viewItems(rc)
-	if err != nil {
-		return nil, err
-	}
-	for _, r := range items {
-		if r["keyspace"] == keyspace && r["name"] == view {
-			return r, nil
-		}
-	}
-	return nil, plugin.ErrNotFound
 }
 
 func completionRoute(rc *plugin.RequestContext) (any, error) {

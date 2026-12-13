@@ -196,19 +196,6 @@ func TestTrees(t *testing.T) {
 	}
 }
 
-func TestScopedOverview(t *testing.T) {
-	load := func(*plugin.RequestContext) ([]row, error) {
-		return []row{{"keyspace": "shop", "name": "address"}}, nil
-	}
-	got, err := ScopedOverview(paramRC(map[string]string{"keyspace": "shop", "name": "address"}, nil), "keyspace", "name", "name", load)
-	if err != nil || got.(row)["name"] != "address" {
-		t.Fatalf("overview = %v, %v", got, err)
-	}
-	if _, err := ScopedOverview(paramRC(map[string]string{"keyspace": "shop", "name": "other"}, nil), "keyspace", "name", "name", load); !errors.Is(err, plugin.ErrNotFound) {
-		t.Fatalf("missing = %v", err)
-	}
-}
-
 func TestStatementResultKeepsTheDriverColumnOrder(t *testing.T) {
 	rows := []row{{"b": 1, "a": 2}}
 	res := StatementResult("select b, a from t", []string{"b", "a"}, rows, time.Now())
