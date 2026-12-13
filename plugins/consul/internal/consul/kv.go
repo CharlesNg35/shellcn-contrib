@@ -11,6 +11,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/charlesng35/shellcn-contrib/shared/lucide"
+
 	"github.com/hashicorp/consul/api"
 
 	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
@@ -96,7 +98,7 @@ func kvTree(rc *plugin.RequestContext) (any, error) {
 	if reqparam.Value(rc, "prefix") == "" {
 		label := rootLabel(prefix)
 		nodes = append(nodes, plugin.TreeNode{
-			Key: "kv:root", Label: label, Icon: icon("folder-root"), Leaf: true,
+			Key: "kv:root", Label: label, Icon: lucide.Icon("folder-root"), Leaf: true,
 			Ref:  &plugin.ResourceIdentity{Kind: kindKV, Name: label, UID: kvRootToken},
 			Data: map[string]any{"prefix": prefix},
 		})
@@ -112,7 +114,7 @@ func kvTree(rc *plugin.RequestContext) (any, error) {
 		folders++
 		label := strings.TrimSuffix(strings.TrimPrefix(key, prefix), "/")
 		nodes = append(nodes, plugin.TreeNode{
-			Key: "kv:" + key, Label: label, Icon: icon("folder"),
+			Key: "kv:" + key, Label: label, Icon: lucide.Icon("folder"),
 			Ref:            &plugin.ResourceIdentity{Kind: kindKV, Name: label, UID: key},
 			ChildrenSource: &plugin.DataSource{RouteID: rid("kv.tree"), Params: map[string]string{"prefix": key}},
 			Data:           map[string]any{"prefix": key},

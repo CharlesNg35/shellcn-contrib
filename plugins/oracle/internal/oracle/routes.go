@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/charlesng35/shellcn-contrib/shared/lucide"
+
 	"github.com/charlesng35/shellcn-contrib/shared/auditresult"
 	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
@@ -193,12 +195,12 @@ func treeSchemas(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return sqltree.NamedBranches(page, "schema", "schema:", icon("folder-tree"), "oracle.relations.tree", "schema"), nil
+	return sqltree.NamedBranches(page, "schema", "schema:", lucide.Icon("folder-tree"), "oracle.relations.tree", "schema"), nil
 }
 
 // treeRelations lists a schema's tables and views as leaves (scoped by p.schema).
 func treeRelations(rc *plugin.RequestContext) (any, error) {
-	return sqltree.RelationsOf(rc, listTables, listViews, icon("table-2"), icon("panel-top"))
+	return sqltree.RelationsOf(rc, listTables, listViews, lucide.Icon("table-2"), lucide.Icon("panel-top"))
 }
 
 func treeTables(rc *plugin.RequestContext) (any, error) {
@@ -1396,7 +1398,7 @@ func treeFromPage(rc *plugin.RequestContext, kind string, iconName string, label
 		if owner := fmt.Sprint(r["owner"]); owner != "" && owner != "<nil>" && kind != "schema" && kind != "user" && owner != label {
 			label = owner + "." + label
 		}
-		node := sqltree.Leaf(ref, label, icon(iconName))
+		node := sqltree.Leaf(ref, label, lucide.Icon(iconName))
 		node.Key = kind + ":" + ref.UID
 		return node, ok
 	}), nil

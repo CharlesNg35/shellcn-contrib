@@ -1,20 +1,19 @@
 package nomad
 
-import "github.com/charlesng35/shellcn/sdk/plugin"
-
-func icon(name string) plugin.Icon {
-	return plugin.Icon{Type: plugin.IconLucide, Value: name}
-}
+import (
+	"github.com/charlesng35/shellcn-contrib/shared/lucide"
+	"github.com/charlesng35/shellcn/sdk/plugin"
+)
 
 func scope() []plugin.ScopeFilter {
 	return []plugin.ScopeFilter{
 		{
-			Param: "namespace", Label: "Namespace", Icon: icon("folder"), Control: plugin.ScopeSelect,
+			Param: "namespace", Label: "Namespace", Icon: lucide.Icon("folder"), Control: plugin.ScopeSelect,
 			OptionsSource: &plugin.DataSource{RouteID: "nomad.scope.namespaces"},
 			ValueField:    "value", LabelField: "label",
 		},
 		{
-			Param: "region", Label: "Region", Icon: icon("globe"), Control: plugin.ScopeSelect,
+			Param: "region", Label: "Region", Icon: lucide.Icon("globe"), Control: plugin.ScopeSelect,
 			OptionsSource: &plugin.DataSource{RouteID: "nomad.regions.list"},
 			ValueField:    "name", LabelField: "label", AllLabel: "Connection region",
 		},
@@ -52,15 +51,15 @@ func recording() []plugin.RecordingCapability {
 
 func tree() []plugin.TreeGroup {
 	return []plugin.TreeGroup{
-		{Key: "cluster", Label: "Cluster", Icon: icon("ship-wheel"), Ref: &plugin.ResourceIdentity{Kind: "cluster", Name: "cluster", UID: "cluster"}},
-		{Key: "namespaces", Label: "Namespaces", Icon: icon("folders"), Source: plugin.DataSource{RouteID: "nomad.tree.namespaces"}},
-		{Key: "jobs", Label: "Jobs", Icon: icon("briefcase"), ResourceKind: "job"},
-		{Key: "allocations", Label: "Allocations", Icon: icon("boxes"), ResourceKind: "allocation"},
-		{Key: "clients", Label: "Clients", Icon: icon("hard-drive"), ResourceKind: "node"},
-		{Key: "deployments", Label: "Deployments", Icon: icon("rocket"), ResourceKind: "deployment"},
-		{Key: "evaluations", Label: "Evaluations", Icon: icon("list-checks"), ResourceKind: "evaluation"},
-		{Key: "csi-volumes", Label: "CSI volumes", Icon: icon("database"), ResourceKind: "volume"},
-		{Key: "host-volumes", Label: "Host volumes", Icon: icon("folder-tree"), ResourceKind: "host_volume"},
+		{Key: "cluster", Label: "Cluster", Icon: lucide.Icon("ship-wheel"), Ref: &plugin.ResourceIdentity{Kind: "cluster", Name: "cluster", UID: "cluster"}},
+		{Key: "namespaces", Label: "Namespaces", Icon: lucide.Icon("folders"), Source: plugin.DataSource{RouteID: "nomad.tree.namespaces"}},
+		{Key: "jobs", Label: "Jobs", Icon: lucide.Icon("briefcase"), ResourceKind: "job"},
+		{Key: "allocations", Label: "Allocations", Icon: lucide.Icon("boxes"), ResourceKind: "allocation"},
+		{Key: "clients", Label: "Clients", Icon: lucide.Icon("hard-drive"), ResourceKind: "node"},
+		{Key: "deployments", Label: "Deployments", Icon: lucide.Icon("rocket"), ResourceKind: "deployment"},
+		{Key: "evaluations", Label: "Evaluations", Icon: lucide.Icon("list-checks"), ResourceKind: "evaluation"},
+		{Key: "csi-volumes", Label: "CSI volumes", Icon: lucide.Icon("database"), ResourceKind: "volume"},
+		{Key: "host-volumes", Label: "Host volumes", Icon: lucide.Icon("folder-tree"), ResourceKind: "host_volume"},
 	}
 }
 
@@ -309,7 +308,7 @@ func actions() []plugin.Action {
 	deploymentParams := map[string]string{"ns": "${resource.namespace}", "deployment": "${resource.uid}"}
 	return []plugin.Action{
 		{
-			ID: "nomad.job.submit", Label: "Submit job", Icon: icon("upload"), RouteID: "nomad.job.submit",
+			ID: "nomad.job.submit", Label: "Submit job", Icon: lucide.Icon("upload"), RouteID: "nomad.job.submit",
 			Open: plugin.OpenDialog, Panel: plugin.PanelCodeEditor,
 			Config: plugin.CodeEditorConfig{
 				Language: "hcl", InitialContent: sampleJobHCL,
@@ -319,57 +318,57 @@ func actions() []plugin.Action {
 			},
 			OnSuccess: &plugin.ActionSuccess{Navigate: plugin.NavigateList},
 		},
-		{ID: "nomad.job.plan", Label: "Plan job", Icon: icon("clipboard-check"), RouteID: "nomad.job.plan"},
-		{ID: "nomad.job.evaluate", Label: "Force evaluate", Icon: icon("refresh-cw"), RouteID: "nomad.job.evaluate", Params: jobParams, Group: "Lifecycle"},
+		{ID: "nomad.job.plan", Label: "Plan job", Icon: lucide.Icon("clipboard-check"), RouteID: "nomad.job.plan"},
+		{ID: "nomad.job.evaluate", Label: "Force evaluate", Icon: lucide.Icon("refresh-cw"), RouteID: "nomad.job.evaluate", Params: jobParams, Group: "Lifecycle"},
 		{
-			ID: "nomad.job.periodic", Label: "Force periodic run", Icon: icon("timer"), RouteID: "nomad.job.periodic", Params: jobParams, Group: "Lifecycle",
+			ID: "nomad.job.periodic", Label: "Force periodic run", Icon: lucide.Icon("timer"), RouteID: "nomad.job.periodic", Params: jobParams, Group: "Lifecycle",
 			VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "periodic", Op: plugin.OpEq, Value: true}}},
 		},
 		{
-			ID: "nomad.job.scale", Label: "Scale group", Icon: icon("scaling"), RouteID: "nomad.job.scale", Params: jobParams, Group: "Lifecycle",
+			ID: "nomad.job.scale", Label: "Scale group", Icon: lucide.Icon("scaling"), RouteID: "nomad.job.scale", Params: jobParams, Group: "Lifecycle",
 			VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "type", Op: plugin.OpIn, Value: []any{"service", "batch"}}}},
 		},
 		{
-			ID: "nomad.job.restart", Label: "Restart allocations", Icon: icon("rotate-ccw"), RouteID: "nomad.job.restart", Params: jobParams, Group: "Lifecycle",
+			ID: "nomad.job.restart", Label: "Restart allocations", Icon: lucide.Icon("rotate-ccw"), RouteID: "nomad.job.restart", Params: jobParams, Group: "Lifecycle",
 			Confirm: true, ConfirmText: "Restart every running allocation of this job?",
 		},
 		{
-			ID: "nomad.job.revert", Label: "Revert to this version", Icon: icon("undo-2"), RouteID: "nomad.job.revert",
+			ID: "nomad.job.revert", Label: "Revert to this version", Icon: lucide.Icon("undo-2"), RouteID: "nomad.job.revert",
 			Params:  jobParams,
 			Confirm: true, ConfirmText: "Roll the job back to this version? Running allocations are replaced.",
 		},
 		{
-			ID: "nomad.job.stop", Label: "Stop", Icon: icon("square"), RouteID: "nomad.job.stop", Params: jobParams,
+			ID: "nomad.job.stop", Label: "Stop", Icon: lucide.Icon("square"), RouteID: "nomad.job.stop", Params: jobParams,
 			Target: jobTarget, Confirm: true, ConfirmText: "Stop this job? Every allocation is shut down.", Bulk: true,
 		},
 		{
-			ID: "nomad.job.purge", Label: "Purge", Icon: icon("trash-2"), RouteID: "nomad.job.purge", Params: jobParams,
+			ID: "nomad.job.purge", Label: "Purge", Icon: lucide.Icon("trash-2"), RouteID: "nomad.job.purge", Params: jobParams,
 			Target: jobTarget, Confirm: true, ConfirmText: "Purge this job? It is removed from state and cannot be inspected afterwards.", Bulk: true,
 		},
 
-		{ID: "nomad.alloc.restart", Label: "Restart", Icon: icon("rotate-ccw"), RouteID: "nomad.alloc.restart", Params: allocParams},
-		{ID: "nomad.alloc.signal", Label: "Send signal", Icon: icon("zap"), RouteID: "nomad.alloc.signal", Params: allocParams},
+		{ID: "nomad.alloc.restart", Label: "Restart", Icon: lucide.Icon("rotate-ccw"), RouteID: "nomad.alloc.restart", Params: allocParams},
+		{ID: "nomad.alloc.signal", Label: "Send signal", Icon: lucide.Icon("zap"), RouteID: "nomad.alloc.signal", Params: allocParams},
 		{
-			ID: "nomad.alloc.stop", Label: "Stop", Icon: icon("square"), RouteID: "nomad.alloc.stop", Params: allocParams,
+			ID: "nomad.alloc.stop", Label: "Stop", Icon: lucide.Icon("square"), RouteID: "nomad.alloc.stop", Params: allocParams,
 			Target: "allocation ${resource.name}", Confirm: true, ConfirmText: "Stop this allocation? It is rescheduled according to the job policy.", Bulk: true,
 		},
 
 		{
-			ID: "nomad.node.drain", Label: "Drain", Icon: icon("download"), RouteID: "nomad.node.drain", Params: nodeParams,
+			ID: "nomad.node.drain", Label: "Drain", Icon: lucide.Icon("download"), RouteID: "nomad.node.drain", Params: nodeParams,
 			Target: "client ${resource.name}", Confirm: true, ConfirmText: "Drain this client? Every allocation migrates off it.",
 			VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "drain", Op: plugin.OpNeq, Value: true}}},
 		},
 		{
-			ID: "nomad.node.drain.cancel", Label: "Cancel drain", Icon: icon("circle-stop"), RouteID: "nomad.node.drain.cancel", Params: nodeParams,
+			ID: "nomad.node.drain.cancel", Label: "Cancel drain", Icon: lucide.Icon("circle-stop"), RouteID: "nomad.node.drain.cancel", Params: nodeParams,
 			VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "drain", Op: plugin.OpEq, Value: true}}},
 		},
-		{ID: "nomad.node.eligibility", Label: "Scheduling eligibility", Icon: icon("toggle-left"), RouteID: "nomad.node.eligibility", Params: nodeParams},
+		{ID: "nomad.node.eligibility", Label: "Scheduling eligibility", Icon: lucide.Icon("toggle-left"), RouteID: "nomad.node.eligibility", Params: nodeParams},
 
-		{ID: "nomad.deployment.promote", Label: "Promote canaries", Icon: icon("badge-check"), RouteID: "nomad.deployment.promote", Params: deploymentParams},
-		{ID: "nomad.deployment.pause", Label: "Pause or resume", Icon: icon("pause"), RouteID: "nomad.deployment.pause", Params: deploymentParams},
-		{ID: "nomad.deployment.unblock", Label: "Unblock", Icon: icon("unlock"), RouteID: "nomad.deployment.unblock", Params: deploymentParams},
+		{ID: "nomad.deployment.promote", Label: "Promote canaries", Icon: lucide.Icon("badge-check"), RouteID: "nomad.deployment.promote", Params: deploymentParams},
+		{ID: "nomad.deployment.pause", Label: "Pause or resume", Icon: lucide.Icon("pause"), RouteID: "nomad.deployment.pause", Params: deploymentParams},
+		{ID: "nomad.deployment.unblock", Label: "Unblock", Icon: lucide.Icon("unlock"), RouteID: "nomad.deployment.unblock", Params: deploymentParams},
 		{
-			ID: "nomad.deployment.fail", Label: "Fail rollout", Icon: icon("octagon-x"), RouteID: "nomad.deployment.fail", Params: deploymentParams,
+			ID: "nomad.deployment.fail", Label: "Fail rollout", Icon: lucide.Icon("octagon-x"), RouteID: "nomad.deployment.fail", Params: deploymentParams,
 			Target: "deployment ${resource.name}", Confirm: true, ConfirmText: "Fail this rollout? Nomad reverts to the previous stable version when auto-revert is on.",
 		},
 	}
@@ -633,7 +632,7 @@ func hostVolumeSections() []plugin.ObjectDetailSection {
 
 func allocTable(params map[string]string) plugin.Panel {
 	return plugin.Panel{
-		Key: "allocations", Label: "Allocations", Icon: icon("boxes"), Type: plugin.PanelTable,
+		Key: "allocations", Label: "Allocations", Icon: lucide.Icon("boxes"), Type: plugin.PanelTable,
 		Source: &plugin.DataSource{RouteID: "nomad.allocs.list", Params: params},
 		Config: plugin.TableConfig{
 			Columns: allocColumns(), RowActionIDs: []string{"nomad.alloc.stop"},
@@ -657,27 +656,27 @@ func resources() []plugin.ResourceType {
 				Header: plugin.HeaderSpec{Title: "Cluster"}, DefaultTab: "overview",
 				Tabs: []plugin.Panel{
 					{
-						Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+						Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail,
 						Source: &plugin.DataSource{RouteID: "nomad.cluster.overview"},
 						Config: objectDetail(clusterSections(), nil),
 					},
 					{
-						Key: "servers", Label: "Servers", Icon: icon("server"), Type: plugin.PanelTable,
+						Key: "servers", Label: "Servers", Icon: lucide.Icon("server"), Type: plugin.PanelTable,
 						Source: &plugin.DataSource{RouteID: "nomad.members.list"},
 						Config: plugin.TableConfig{Columns: memberColumns(), DefaultSort: &plugin.SortKey{Field: "name"}, EmptyText: "No server members reported.", RefreshIntervalMs: 15000, Exportable: true},
 					},
 					{
-						Key: "cluster-namespaces", Label: "Namespaces", Icon: icon("folders"), Type: plugin.PanelTable,
+						Key: "cluster-namespaces", Label: "Namespaces", Icon: lucide.Icon("folders"), Type: plugin.PanelTable,
 						Source: &plugin.DataSource{RouteID: "nomad.namespaces.list"},
 						Config: plugin.TableConfig{Columns: namespaceColumns(), DefaultSort: &plugin.SortKey{Field: "name"}, EmptyText: "No namespaces are readable with this token.", RefreshIntervalMs: 30000, Exportable: true},
 					},
 					{
-						Key: "cluster-regions", Label: "Regions", Icon: icon("globe"), Type: plugin.PanelTable,
+						Key: "cluster-regions", Label: "Regions", Icon: lucide.Icon("globe"), Type: plugin.PanelTable,
 						Source: &plugin.DataSource{RouteID: "nomad.regions.list"},
 						Config: plugin.TableConfig{Columns: regionColumns(), DefaultSort: &plugin.SortKey{Field: "name"}, EmptyText: "No federated regions.", RefreshIntervalMs: 30000},
 					},
 					{
-						Key: "cluster-datacenters", Label: "Datacenters", Icon: icon("map-pin"), Type: plugin.PanelTable,
+						Key: "cluster-datacenters", Label: "Datacenters", Icon: lucide.Icon("map-pin"), Type: plugin.PanelTable,
 						Source: &plugin.DataSource{RouteID: "nomad.datacenters.list"},
 						Config: plugin.TableConfig{Columns: datacenterColumns(), DefaultSort: &plugin.SortKey{Field: "name"}, EmptyText: "No client has declared a datacenter.", RefreshIntervalMs: 30000, Exportable: true},
 					},
@@ -695,33 +694,33 @@ func resources() []plugin.ResourceType {
 				Header: plugin.HeaderSpec{Title: "${resource.name}", StatusField: "status", Severities: jobSeverities()}, DefaultTab: "overview",
 				Tabs: []plugin.Panel{
 					{
-						Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+						Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail,
 						Source: &plugin.DataSource{RouteID: "nomad.job.overview", Params: jobParams},
 						Config: objectDetail(jobSections(), &plugin.DataSource{RouteID: "nomad.job.watch", Method: plugin.MethodWS, Params: jobParams}),
 					},
 					{
-						Key: "groups", Label: "Task groups", Icon: icon("layers"), Type: plugin.PanelTable,
+						Key: "groups", Label: "Task groups", Icon: lucide.Icon("layers"), Type: plugin.PanelTable,
 						Source: &plugin.DataSource{RouteID: "nomad.job.groups", Params: jobParams},
 						Config: plugin.TableConfig{Columns: taskGroupColumns(), RowActionIDs: []string{"nomad.job.scale"}, DefaultSort: &plugin.SortKey{Field: "name"}, EmptyText: "This job declares no task groups.", RefreshIntervalMs: 15000, Exportable: true},
 					},
 					allocTable(jobParams),
 					{
-						Key: "deployments", Label: "Deployments", Icon: icon("rocket"), Type: plugin.PanelTable,
+						Key: "deployments", Label: "Deployments", Icon: lucide.Icon("rocket"), Type: plugin.PanelTable,
 						Source: &plugin.DataSource{RouteID: "nomad.deployments.list", Params: jobParams},
 						Config: plugin.TableConfig{Columns: deploymentColumns(), DefaultSort: &plugin.SortKey{Field: "createTime", Desc: true}, EmptyText: "This job has never rolled out.", RefreshIntervalMs: 10000, Exportable: true},
 					},
 					{
-						Key: "evaluations", Label: "Evaluations", Icon: icon("list-checks"), Type: plugin.PanelTable,
+						Key: "evaluations", Label: "Evaluations", Icon: lucide.Icon("list-checks"), Type: plugin.PanelTable,
 						Source: &plugin.DataSource{RouteID: "nomad.evals.list", Params: jobParams},
 						Config: plugin.TableConfig{Columns: evalColumns(), DefaultSort: &plugin.SortKey{Field: "createTime", Desc: true}, EmptyText: "No evaluations for this job.", RefreshIntervalMs: 10000, Exportable: true},
 					},
 					{
-						Key: "versions", Label: "Versions", Icon: icon("history"), Type: plugin.PanelTable,
+						Key: "versions", Label: "Versions", Icon: lucide.Icon("history"), Type: plugin.PanelTable,
 						Source: &plugin.DataSource{RouteID: "nomad.job.versions", Params: jobParams},
 						Config: plugin.TableConfig{Columns: jobVersionColumns(), RowActionIDs: []string{"nomad.job.revert"}, DefaultSort: &plugin.SortKey{Field: "version", Desc: true}, EmptyText: "Only one version has been submitted.", RefreshIntervalMs: 30000, Exportable: true},
 					},
 					{
-						Key: "spec", Label: "Specification", Icon: icon("code"), Type: plugin.PanelCodeEditor,
+						Key: "spec", Label: "Specification", Icon: lucide.Icon("code"), Type: plugin.PanelCodeEditor,
 						Source: &plugin.DataSource{RouteID: "nomad.job.spec", Params: jobParams},
 						Config: plugin.CodeEditorConfig{
 							Language: "hcl", SaveRouteID: "nomad.job.spec.save", SaveMethod: plugin.MethodPut, SaveParams: jobParams,
@@ -742,12 +741,12 @@ func resources() []plugin.ResourceType {
 				Header: plugin.HeaderSpec{Title: "${resource.name}", StatusField: "clientStatus", Severities: allocSeverities()}, DefaultTab: "alloc-overview",
 				Tabs: []plugin.Panel{
 					{
-						Key: "alloc-overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+						Key: "alloc-overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail,
 						Source: &plugin.DataSource{RouteID: "nomad.alloc.overview", Params: allocParams},
 						Config: objectDetail(allocSections(), &plugin.DataSource{RouteID: "nomad.alloc.watch", Method: plugin.MethodWS, Params: allocParams}),
 					},
 					{
-						Key: "alloc-events", Label: "Task events", Icon: icon("history"), Type: plugin.PanelTimeline,
+						Key: "alloc-events", Label: "Task events", Icon: lucide.Icon("history"), Type: plugin.PanelTimeline,
 						Source: &plugin.DataSource{RouteID: "nomad.alloc.events", Params: allocParams},
 						Config: plugin.TimelineConfig{
 							TimestampField: "time", TitleField: "reason", BodyField: "message", SeverityField: "severity",
@@ -755,7 +754,7 @@ func resources() []plugin.ResourceType {
 						},
 					},
 					{
-						Key: "alloc-logs", Label: "Logs", Icon: icon("scroll-text"), Type: plugin.PanelLogStream,
+						Key: "alloc-logs", Label: "Logs", Icon: lucide.Icon("scroll-text"), Type: plugin.PanelLogStream,
 						Source: &plugin.DataSource{RouteID: "nomad.alloc.logs", Method: plugin.MethodWS, Params: allocParams},
 						Config: plugin.LogStreamConfig{Tail: true, Controls: []plugin.StreamControl{
 							{Param: "task", Label: "Task", OptionsSource: &plugin.DataSource{RouteID: "nomad.alloc.tasks", Params: allocParams}},
@@ -763,7 +762,7 @@ func resources() []plugin.ResourceType {
 						}},
 					},
 					{
-						Key: "alloc-exec", Label: "Exec", Icon: icon("terminal"), Type: plugin.PanelTerminal,
+						Key: "alloc-exec", Label: "Exec", Icon: lucide.Icon("terminal"), Type: plugin.PanelTerminal,
 						Source: &plugin.DataSource{RouteID: "nomad.alloc.exec", Method: plugin.MethodWS, Params: allocParams},
 						Config: plugin.TerminalConfig{Zoom: true, Search: true, Controls: []plugin.StreamControl{
 							{Param: "task", Label: "Task", OptionsSource: &plugin.DataSource{RouteID: "nomad.alloc.tasks", Params: allocParams}},
@@ -771,7 +770,7 @@ func resources() []plugin.ResourceType {
 						VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "clientStatus", Op: plugin.OpEq, Value: "running"}}},
 					},
 					{
-						Key: "alloc-metrics", Label: "Metrics", Icon: icon("activity"), Type: plugin.PanelMetrics,
+						Key: "alloc-metrics", Label: "Metrics", Icon: lucide.Icon("activity"), Type: plugin.PanelMetrics,
 						Source: &plugin.DataSource{RouteID: "nomad.alloc.metrics", Method: plugin.MethodWS, Params: allocParams},
 						Config: plugin.MetricsConfig{
 							Stats: []plugin.MetricStat{
@@ -806,13 +805,13 @@ func resources() []plugin.ResourceType {
 				Header: plugin.HeaderSpec{Title: "${resource.name}", StatusField: "status", Severities: nodeSeverities()}, DefaultTab: "node-overview",
 				Tabs: []plugin.Panel{
 					{
-						Key: "node-overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+						Key: "node-overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail,
 						Source: &plugin.DataSource{RouteID: "nomad.node.overview", Params: nodeParams},
 						Config: objectDetail(nodeSections(), &plugin.DataSource{RouteID: "nomad.node.watch", Method: plugin.MethodWS, Params: nodeParams}),
 					},
 					allocTable(nodeParams),
 					{
-						Key: "node-metrics", Label: "Metrics", Icon: icon("activity"), Type: plugin.PanelMetrics,
+						Key: "node-metrics", Label: "Metrics", Icon: lucide.Icon("activity"), Type: plugin.PanelMetrics,
 						Source: &plugin.DataSource{RouteID: "nomad.node.metrics", Method: plugin.MethodWS, Params: nodeParams},
 						Config: plugin.MetricsConfig{
 							Stats: []plugin.MetricStat{
@@ -839,7 +838,7 @@ func resources() []plugin.ResourceType {
 						},
 					},
 					{
-						Key: "node-volumes", Label: "Host volumes", Icon: icon("folder-tree"), Type: plugin.PanelTable,
+						Key: "node-volumes", Label: "Host volumes", Icon: lucide.Icon("folder-tree"), Type: plugin.PanelTable,
 						Source: &plugin.DataSource{RouteID: "nomad.hostvolumes.list", Params: nodeParams},
 						Config: plugin.TableConfig{Columns: hostVolumeColumns(), DefaultSort: &plugin.SortKey{Field: "name"}, EmptyText: "No dynamic host volumes on this client.", RefreshIntervalMs: 30000, Exportable: true},
 					},
@@ -855,12 +854,12 @@ func resources() []plugin.ResourceType {
 				Header: plugin.HeaderSpec{Title: "${resource.name}", StatusField: "status", Severities: deploymentSeverities()}, DefaultTab: "rollout",
 				Tabs: []plugin.Panel{
 					{
-						Key: "rollout", Label: "Rollout", Icon: icon("rocket"), Type: plugin.PanelTaskProgress,
+						Key: "rollout", Label: "Rollout", Icon: lucide.Icon("rocket"), Type: plugin.PanelTaskProgress,
 						Source: &plugin.DataSource{RouteID: "nomad.deployment.progress", Method: plugin.MethodWS, Params: deploymentParams},
 						Config: plugin.TaskProgressConfig{Title: "Deployment rollout", CancelRouteID: "nomad.deployment.fail"},
 					},
 					{
-						Key: "deployment-overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+						Key: "deployment-overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail,
 						Source: &plugin.DataSource{RouteID: "nomad.deployment.overview", Params: deploymentParams},
 						Config: objectDetail(deploymentSections(), nil),
 					},
@@ -874,7 +873,7 @@ func resources() []plugin.ResourceType {
 				Header: plugin.HeaderSpec{Title: "${resource.name}", StatusField: "status", Severities: evalSeverities()}, DefaultTab: "eval-overview",
 				Tabs: []plugin.Panel{
 					{
-						Key: "eval-overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+						Key: "eval-overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail,
 						Source: &plugin.DataSource{RouteID: "nomad.eval.overview", Params: map[string]string{"ns": "${resource.namespace}", "eval": "${resource.uid}"}},
 						Config: objectDetail(evalSections(), nil),
 					},
@@ -888,7 +887,7 @@ func resources() []plugin.ResourceType {
 				Header: plugin.HeaderSpec{Title: "${resource.name}"}, DefaultTab: "volume-overview",
 				Tabs: []plugin.Panel{
 					{
-						Key: "volume-overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+						Key: "volume-overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail,
 						Source: &plugin.DataSource{RouteID: "nomad.volume.overview", Params: map[string]string{"ns": "${resource.namespace}", "volume": "${resource.uid}"}},
 						Config: objectDetail(volumeSections(), nil),
 					},
@@ -901,7 +900,7 @@ func resources() []plugin.ResourceType {
 				Header: plugin.HeaderSpec{Title: "${resource.name}", StatusField: "state", Severities: volumeSeverities()}, DefaultTab: "host-volume-overview",
 				Tabs: []plugin.Panel{
 					{
-						Key: "host-volume-overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+						Key: "host-volume-overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail,
 						Source: &plugin.DataSource{RouteID: "nomad.hostvolume.overview", Params: map[string]string{"ns": "${resource.namespace}", "volume": "${resource.uid}"}},
 						Config: objectDetail(hostVolumeSections(), nil),
 					},

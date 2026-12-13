@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charlesng35/shellcn-contrib/shared/lucide"
+
 	"github.com/charlesng35/shellcn-contrib/shared/listtree"
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn-contrib/shared/querystream"
@@ -28,7 +30,7 @@ type envelope struct {
 func Routes() []plugin.Route {
 	return []plugin.Route{
 		{ID: rid("overview"), Method: plugin.MethodGet, Path: "/overview", Permission: "loki.read", Risk: plugin.RiskSafe, AuditEvent: rid("overview"), Handle: overview},
-		{ID: rid("labels.tree"), Method: plugin.MethodGet, Path: "/tree/labels", Permission: "loki.labels.read", Risk: plugin.RiskSafe, AuditEvent: rid("labels.tree"), Handle: listtree.Leaves(listLabels, "label", "label:", icon("tag"))},
+		{ID: rid("labels.tree"), Method: plugin.MethodGet, Path: "/tree/labels", Permission: "loki.labels.read", Risk: plugin.RiskSafe, AuditEvent: rid("labels.tree"), Handle: listtree.Leaves(listLabels, "label", "label:", lucide.Icon("tag"))},
 		{ID: rid("labels.list"), Method: plugin.MethodGet, Path: "/labels", Permission: "loki.labels.read", Risk: plugin.RiskSafe, AuditEvent: rid("labels.list"), Handle: listLabels},
 		{ID: rid("label.values"), Method: plugin.MethodGet, Path: "/labels/{label}/values", Permission: "loki.labels.read", Risk: plugin.RiskSafe, AuditEvent: rid("label.values"), Handle: labelValues},
 		{ID: rid("streams.list"), Method: plugin.MethodGet, Path: "/streams", Permission: "loki.streams.read", Risk: plugin.RiskSafe, AuditEvent: rid("streams.list"), Handle: listStreams},

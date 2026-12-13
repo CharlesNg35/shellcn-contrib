@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charlesng35/shellcn-contrib/shared/lucide"
+
 	vaultapi "github.com/hashicorp/vault/api"
 
 	"github.com/charlesng35/shellcn-contrib/shared/configval"
@@ -499,7 +501,7 @@ func treeMounts(rc *plugin.RequestContext) (any, error) {
 		node := plugin.TreeNode{
 			Key:   "mount:" + path,
 			Label: name,
-			Icon:  icon("database"),
+			Icon:  lucide.Icon("database"),
 			Ref:   &plugin.ResourceIdentity{Kind: "mount", Name: name, UID: path},
 			Leaf:  m.KVVersion == 0,
 			Data:  map[string]any{"type": m.Type, "kv": m.KVVersion > 0},
@@ -536,7 +538,7 @@ func treeAuth(rc *plugin.RequestContext) (any, error) {
 		nodes = append(nodes, plugin.TreeNode{
 			Key:   "auth:" + path,
 			Label: name,
-			Icon:  icon("key-round"),
+			Icon:  lucide.Icon("key-round"),
 			Ref:   &plugin.ResourceIdentity{Kind: "auth", Name: name, UID: path},
 			Leaf:  true,
 		})

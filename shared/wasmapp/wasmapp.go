@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charlesng35/shellcn-contrib/shared/lucide"
+
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -53,7 +55,7 @@ func (a App) Manifest() plugin.Manifest {
 		Tabs: []plugin.Panel{{
 			Key:   "explorer",
 			Label: a.PanelLabel,
-			Icon:  plugin.Icon{Type: plugin.IconLucide, Value: a.PanelIcon},
+			Icon:  lucide.Icon(a.PanelIcon),
 			Type:  plugin.PanelWasm,
 			Config: plugin.WasmConfig{
 				Entry:        "app.js",

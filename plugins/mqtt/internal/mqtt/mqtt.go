@@ -4,6 +4,8 @@ package mqtt
 import (
 	"context"
 
+	"github.com/charlesng35/shellcn-contrib/shared/lucide"
+
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -52,10 +54,6 @@ func (p *Plugin) Connect(ctx context.Context, cfg plugin.ConnectConfig) (plugin.
 	return connect(ctx, cfg)
 }
 
-func icon(name string) plugin.Icon {
-	return plugin.Icon{Type: plugin.IconLucide, Value: name}
-}
-
 func streams() []plugin.Stream {
 	return []plugin.Stream{
 		{ID: "mqtt.subscribe", Kind: plugin.StreamLogs, RouteID: "mqtt.subscribe"},
@@ -64,7 +62,7 @@ func streams() []plugin.Stream {
 
 func livePanel() plugin.Panel {
 	return plugin.Panel{
-		Key: "live", Label: "Live", Icon: icon("radio"), Type: plugin.PanelLogStream,
+		Key: "live", Label: "Live", Icon: lucide.Icon("radio"), Type: plugin.PanelLogStream,
 		Source: &plugin.DataSource{RouteID: "mqtt.subscribe", Method: plugin.MethodWS},
 		Config: plugin.LogStreamConfig{Controls: []plugin.StreamControl{
 			{Param: "filter", Label: "Topic filter", OptionsSource: &plugin.DataSource{RouteID: "mqtt.filters.options"}},
@@ -77,7 +75,7 @@ func livePanel() plugin.Panel {
 // option would replace the topic this tab is scoped to.
 func topicLivePanel() plugin.Panel {
 	return plugin.Panel{
-		Key: "topic_live", Label: "Live", Icon: icon("radio"), Type: plugin.PanelLogStream,
+		Key: "topic_live", Label: "Live", Icon: lucide.Icon("radio"), Type: plugin.PanelLogStream,
 		Source: &plugin.DataSource{RouteID: "mqtt.subscribe", Method: plugin.MethodWS, Params: topicParams()},
 		Config: plugin.LogStreamConfig{Controls: []plugin.StreamControl{
 			{Param: "qos", Label: "QoS", OptionsSource: &plugin.DataSource{RouteID: "mqtt.qos.options"}},
@@ -89,12 +87,12 @@ func tabs() []plugin.Panel {
 	return []plugin.Panel{
 		livePanel(),
 		{
-			Key: "broker", Label: "Broker", Icon: icon("server"), Type: plugin.PanelObjectDetail,
+			Key: "broker", Label: "Broker", Icon: lucide.Icon("server"), Type: plugin.PanelObjectDetail,
 			Source: &plugin.DataSource{RouteID: "mqtt.overview"},
 			Config: plugin.ObjectDetailConfig{Sections: brokerSections(), RawToggle: true},
 		},
 		{
-			Key: "retained", Label: "Retained", Icon: icon("pin"), Type: plugin.PanelTable,
+			Key: "retained", Label: "Retained", Icon: lucide.Icon("pin"), Type: plugin.PanelTable,
 			Source: &plugin.DataSource{RouteID: "mqtt.retained.list"},
 			Config: plugin.TableConfig{
 				Columns: topicColumns(), DefaultSort: &plugin.SortKey{Field: "topic"},
@@ -104,7 +102,7 @@ func tabs() []plugin.Panel {
 			},
 		},
 		{
-			Key: "messages", Label: "Messages", Icon: icon("mail"), Type: plugin.PanelTable,
+			Key: "messages", Label: "Messages", Icon: lucide.Icon("mail"), Type: plugin.PanelTable,
 			Source: &plugin.DataSource{RouteID: "mqtt.messages.list"},
 			Config: plugin.TableConfig{
 				Columns: messageColumns(), DefaultSort: &plugin.SortKey{Field: "seq", Desc: true},
@@ -114,7 +112,7 @@ func tabs() []plugin.Panel {
 			},
 		},
 		{
-			Key: "sys", Label: "$SYS", Icon: icon("activity"), Type: plugin.PanelTable,
+			Key: "sys", Label: "$SYS", Icon: lucide.Icon("activity"), Type: plugin.PanelTable,
 			Source: &plugin.DataSource{RouteID: "mqtt.sys.list"},
 			Config: plugin.TableConfig{
 				Columns: sysColumns(), DefaultSort: &plugin.SortKey{Field: "topic"},
@@ -123,7 +121,7 @@ func tabs() []plugin.Panel {
 			},
 		},
 		{
-			Key: "subscriptions", Label: "Subscriptions", Icon: icon("list-tree"), Type: plugin.PanelTable,
+			Key: "subscriptions", Label: "Subscriptions", Icon: lucide.Icon("list-tree"), Type: plugin.PanelTable,
 			Source: &plugin.DataSource{RouteID: "mqtt.emqx.subscriptions.list"},
 			Config: plugin.TableConfig{
 				Columns: subscriptionColumns(), RefreshIntervalMs: 15000, Exportable: true,
@@ -133,7 +131,7 @@ func tabs() []plugin.Panel {
 		{
 			// No DefaultSort: EMQX cannot sort server-side, so a sorted default
 			// would force every load of this tab through a bounded cluster walk.
-			Key: "routes", Label: "Routed topics", Icon: icon("route"), Type: plugin.PanelTable,
+			Key: "routes", Label: "Routed topics", Icon: lucide.Icon("route"), Type: plugin.PanelTable,
 			Source: &plugin.DataSource{RouteID: "mqtt.emqx.topics.list"},
 			Config: plugin.TableConfig{
 				Columns: emqxTopicColumns(), RefreshIntervalMs: 15000, Exportable: true,
@@ -141,7 +139,7 @@ func tabs() []plugin.Panel {
 			},
 		},
 		{
-			Key: "nodes", Label: "Nodes", Icon: icon("cpu"), Type: plugin.PanelTable,
+			Key: "nodes", Label: "Nodes", Icon: lucide.Icon("cpu"), Type: plugin.PanelTable,
 			Source: &plugin.DataSource{RouteID: "mqtt.emqx.nodes.list"},
 			Config: plugin.TableConfig{
 				Columns: nodeColumns(), RefreshIntervalMs: 15000, Exportable: true,
@@ -153,8 +151,8 @@ func tabs() []plugin.Panel {
 
 func tree() []plugin.TreeGroup {
 	return []plugin.TreeGroup{
-		{Key: "topics", Label: "Topics", Icon: icon("list-tree"), Source: plugin.DataSource{RouteID: "mqtt.topics.tree"}, ResourceKind: "topic"},
-		{Key: "clients", Label: "Clients", Icon: icon("users"), ResourceKind: "client"},
+		{Key: "topics", Label: "Topics", Icon: lucide.Icon("list-tree"), Source: plugin.DataSource{RouteID: "mqtt.topics.tree"}, ResourceKind: "topic"},
+		{Key: "clients", Label: "Clients", Icon: lucide.Icon("users"), ResourceKind: "client"},
 	}
 }
 
@@ -170,12 +168,12 @@ func resources() []plugin.ResourceType {
 			},
 			Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}"}, Tabs: []plugin.Panel{
 				{
-					Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+					Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: "mqtt.topic.overview", Params: topicParams()},
 					Config: plugin.ObjectDetailConfig{Sections: topicSections(), RawToggle: true},
 				},
 				{
-					Key: "topic_messages", Label: "Messages", Icon: icon("mail"), Type: plugin.PanelTable,
+					Key: "topic_messages", Label: "Messages", Icon: lucide.Icon("mail"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: "mqtt.messages.list", Params: topicParams()},
 					Config: plugin.TableConfig{
 						Columns: messageColumns(), DefaultSort: &plugin.SortKey{Field: "seq", Desc: true},
@@ -195,12 +193,12 @@ func resources() []plugin.ResourceType {
 			},
 			Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}", StatusField: "connected", Severities: connectedSeverities}, Tabs: []plugin.Panel{
 				{
-					Key: "client_overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+					Key: "client_overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: "mqtt.emqx.client.overview", Params: clientParams()},
 					Config: plugin.ObjectDetailConfig{Sections: clientSections(), RawToggle: true},
 				},
 				{
-					Key: "client_subscriptions", Label: "Subscriptions", Icon: icon("list-tree"), Type: plugin.PanelTable,
+					Key: "client_subscriptions", Label: "Subscriptions", Icon: lucide.Icon("list-tree"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: "mqtt.emqx.subscriptions.list", Params: clientParams()},
 					Config: plugin.TableConfig{
 						Columns: subscriptionColumns(), RefreshIntervalMs: 15000, Exportable: true,
@@ -214,19 +212,19 @@ func resources() []plugin.ResourceType {
 
 func actions() []plugin.Action {
 	return []plugin.Action{
-		{ID: "mqtt.message.publish", Label: "Publish", Icon: icon("send"), RouteID: "mqtt.publish"},
-		{ID: "mqtt.topic.publish", Label: "Publish", Icon: icon("send"), RouteID: "mqtt.publish", Params: topicParams()},
-		{ID: "mqtt.retained.rescan", Label: "Rescan retained", Icon: icon("refresh-cw"), RouteID: "mqtt.retained.rescan", Confirm: true, ConfirmText: "Drop the observation cache and re-subscribe so the broker replays its retained messages?"},
+		{ID: "mqtt.message.publish", Label: "Publish", Icon: lucide.Icon("send"), RouteID: "mqtt.publish"},
+		{ID: "mqtt.topic.publish", Label: "Publish", Icon: lucide.Icon("send"), RouteID: "mqtt.publish", Params: topicParams()},
+		{ID: "mqtt.retained.rescan", Label: "Rescan retained", Icon: lucide.Icon("refresh-cw"), RouteID: "mqtt.retained.rescan", Confirm: true, ConfirmText: "Drop the observation cache and re-subscribe so the broker replays its retained messages?"},
 		{
 			// Every row that carries this action is a topic resource, so the
 			// resource token also resolves in the topic detail view.
-			ID: "mqtt.retained.clear", Label: "Clear retained", Icon: icon("eraser"), RouteID: "mqtt.retained.clear",
+			ID: "mqtt.retained.clear", Label: "Clear retained", Icon: lucide.Icon("eraser"), RouteID: "mqtt.retained.clear",
 			Params: map[string]string{"topic": "${resource.name}"}, Confirm: true, Bulk: true, Target: "retained message on ${resource.name}",
 			ConfirmText: "Remove the retained message from the broker? Subscribers will no longer receive it on connect.",
 		},
-		{ID: "mqtt.messages.clear", Label: "Clear buffer", Icon: icon("trash-2"), RouteID: "mqtt.messages.clear", Confirm: true, ConfirmText: "Discard the buffered messages held for this connection?"},
+		{ID: "mqtt.messages.clear", Label: "Clear buffer", Icon: lucide.Icon("trash-2"), RouteID: "mqtt.messages.clear", Confirm: true, ConfirmText: "Discard the buffered messages held for this connection?"},
 		{
-			ID: "mqtt.client.kick", Label: "Kick", Icon: icon("user-x"), RouteID: "mqtt.emqx.client.kick",
+			ID: "mqtt.client.kick", Label: "Kick", Icon: lucide.Icon("user-x"), RouteID: "mqtt.emqx.client.kick",
 			Params: map[string]string{"clientid": "${resource.name}"}, Confirm: true, Bulk: true, Target: "client ${resource.name}",
 			ConfirmText: "Disconnect this client from the broker?",
 		},

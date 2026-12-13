@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/charlesng35/shellcn-contrib/shared/lucide"
+
 	"github.com/charlesng35/shellcn-contrib/shared/detailscan"
 	"github.com/charlesng35/shellcn-contrib/shared/jsontext"
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
@@ -135,7 +137,7 @@ func treeCollections(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	nodes := treenode.Leaves(page.Items, "collection", "collection:", icon("database"))
+	nodes := treenode.Leaves(page.Items, "collection", "collection:", lucide.Icon("database"))
 	return plugin.Page[plugin.TreeNode]{Items: nodes, NextCursor: page.NextCursor, Total: page.Total}, nil
 }
 

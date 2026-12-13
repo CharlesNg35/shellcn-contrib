@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charlesng35/shellcn-contrib/shared/lucide"
+
 	"github.com/charlesng35/shellcn-contrib/shared/jsontext"
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
@@ -200,7 +202,7 @@ func treeIndexes(rc *plugin.RequestContext) (any, error) {
 	for _, item := range page.rows {
 		name := fmt.Sprint(item["index"])
 		ref := plugin.ResourceIdentity{Kind: "index", Name: name, UID: name}
-		nodes = append(nodes, plugin.TreeNode{Key: "index:" + name, Label: name, Icon: icon("database"), Ref: &ref, Leaf: true})
+		nodes = append(nodes, plugin.TreeNode{Key: "index:" + name, Label: name, Icon: lucide.Icon("database"), Ref: &ref, Leaf: true})
 	}
 	return plugin.Page[plugin.TreeNode]{Items: nodes, NextCursor: page.next}, nil
 }

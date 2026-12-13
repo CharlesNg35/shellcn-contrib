@@ -1,6 +1,9 @@
 package neo4j
 
-import "github.com/charlesng35/shellcn/sdk/plugin"
+import (
+	"github.com/charlesng35/shellcn-contrib/shared/lucide"
+	"github.com/charlesng35/shellcn/sdk/plugin"
+)
 
 // statusSeverities colors a database status / index state badge by value.
 var statusSeverities = map[string]plugin.Severity{
@@ -16,10 +19,10 @@ func objectDetailConfig() plugin.ObjectDetailConfig {
 
 func tree() []plugin.TreeGroup {
 	return []plugin.TreeGroup{
-		{Key: "databases", Label: "Databases", Icon: icon("database"), Source: plugin.DataSource{RouteID: rid("databases.tree")}, ResourceKind: "database"},
-		{Key: "labels", Label: "Labels", Icon: icon("tags"), Source: plugin.DataSource{RouteID: rid("labels.tree")}, ResourceKind: "label"},
-		{Key: "relationships", Label: "Relationship Types", Icon: icon("git-branch"), Source: plugin.DataSource{RouteID: rid("relationship_types.tree")}, ResourceKind: "relationship_type"},
-		{Key: "schema", Label: "Schema", Icon: icon("list-tree"), Source: plugin.DataSource{RouteID: rid("schema.tree")}, ResourceKind: "schema_item"},
+		{Key: "databases", Label: "Databases", Icon: lucide.Icon("database"), Source: plugin.DataSource{RouteID: rid("databases.tree")}, ResourceKind: "database"},
+		{Key: "labels", Label: "Labels", Icon: lucide.Icon("tags"), Source: plugin.DataSource{RouteID: rid("labels.tree")}, ResourceKind: "label"},
+		{Key: "relationships", Label: "Relationship Types", Icon: lucide.Icon("git-branch"), Source: plugin.DataSource{RouteID: rid("relationship_types.tree")}, ResourceKind: "relationship_type"},
+		{Key: "schema", Label: "Schema", Icon: lucide.Icon("list-tree"), Source: plugin.DataSource{RouteID: rid("schema.tree")}, ResourceKind: "schema_item"},
 	}
 }
 
@@ -46,13 +49,13 @@ func databaseResource() plugin.ResourceType {
 			{Key: "address", Label: "Address"},
 		},
 		Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}"}, Tabs: []plugin.Panel{
-			{Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid("database.overview"), Params: map[string]string{"database": "${resource.uid}"}}, Config: objectDetailConfig()},
-			{Key: "graph", Label: "Graph", Icon: icon("workflow"), Type: plugin.PanelGraph, Source: &plugin.DataSource{RouteID: rid("graph"), Params: map[string]string{"database": "${resource.uid}"}}, Config: plugin.GraphConfig{FitView: true, ExpandRouteID: rid("node.graph"), Exportable: new(true)}},
-			{Key: "labels", Label: "Labels", Icon: icon("tags"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("labels.list"), Params: map[string]string{"database": "${resource.uid}"}}, Config: plugin.TableConfig{Columns: labelColumns(), ActionIDs: []string{rid("node.create.database")}, Exportable: true}},
-			{Key: "relationship_types", Label: "Relationship Types", Icon: icon("git-branch"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("relationship_types.list"), Params: map[string]string{"database": "${resource.uid}"}}, Config: plugin.TableConfig{Columns: relationshipTypeColumns(), ActionIDs: []string{rid("relationship.create.database")}, Exportable: true}},
-			{Key: "indexes", Label: "Indexes", Icon: icon("list-tree"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("indexes.list"), Params: map[string]string{"database": "${resource.uid}"}}, Config: plugin.TableConfig{Columns: indexColumns(), ActionIDs: []string{rid("index.create")}, RowActionIDs: []string{rid("schema.drop")}, Exportable: true}},
-			{Key: "constraints", Label: "Constraints", Icon: icon("shield-check"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("constraints.list"), Params: map[string]string{"database": "${resource.uid}"}}, Config: plugin.TableConfig{Columns: constraintColumns(), ActionIDs: []string{rid("constraint.create")}, RowActionIDs: []string{rid("schema.drop")}, Exportable: true}},
-			{Key: "cypher", Label: "Cypher", Icon: icon("square-terminal"), Type: plugin.PanelQueryEditor, Source: &plugin.DataSource{RouteID: rid("query"), Method: plugin.MethodWS, Params: map[string]string{"database": "${resource.uid}"}}, Config: queryConfig("MATCH (n) RETURN n LIMIT 25")},
+			{Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid("database.overview"), Params: map[string]string{"database": "${resource.uid}"}}, Config: objectDetailConfig()},
+			{Key: "graph", Label: "Graph", Icon: lucide.Icon("workflow"), Type: plugin.PanelGraph, Source: &plugin.DataSource{RouteID: rid("graph"), Params: map[string]string{"database": "${resource.uid}"}}, Config: plugin.GraphConfig{FitView: true, ExpandRouteID: rid("node.graph"), Exportable: new(true)}},
+			{Key: "labels", Label: "Labels", Icon: lucide.Icon("tags"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("labels.list"), Params: map[string]string{"database": "${resource.uid}"}}, Config: plugin.TableConfig{Columns: labelColumns(), ActionIDs: []string{rid("node.create.database")}, Exportable: true}},
+			{Key: "relationship_types", Label: "Relationship Types", Icon: lucide.Icon("git-branch"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("relationship_types.list"), Params: map[string]string{"database": "${resource.uid}"}}, Config: plugin.TableConfig{Columns: relationshipTypeColumns(), ActionIDs: []string{rid("relationship.create.database")}, Exportable: true}},
+			{Key: "indexes", Label: "Indexes", Icon: lucide.Icon("list-tree"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("indexes.list"), Params: map[string]string{"database": "${resource.uid}"}}, Config: plugin.TableConfig{Columns: indexColumns(), ActionIDs: []string{rid("index.create")}, RowActionIDs: []string{rid("schema.drop")}, Exportable: true}},
+			{Key: "constraints", Label: "Constraints", Icon: lucide.Icon("shield-check"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("constraints.list"), Params: map[string]string{"database": "${resource.uid}"}}, Config: plugin.TableConfig{Columns: constraintColumns(), ActionIDs: []string{rid("constraint.create")}, RowActionIDs: []string{rid("schema.drop")}, Exportable: true}},
+			{Key: "cypher", Label: "Cypher", Icon: lucide.Icon("square-terminal"), Type: plugin.PanelQueryEditor, Source: &plugin.DataSource{RouteID: rid("query"), Method: plugin.MethodWS, Params: map[string]string{"database": "${resource.uid}"}}, Config: queryConfig("MATCH (n) RETURN n LIMIT 25")},
 		}},
 	}
 }
@@ -75,7 +78,7 @@ func relationshipTypeResource() plugin.ResourceType {
 
 // membersPanel lists the nodes or relationships of one catalogue entry.
 func membersPanel(key, label, iconName string, columns []plugin.Column, createAction, deleteAction string) plugin.Panel {
-	return plugin.Panel{Key: key, Label: label, Icon: icon(iconName), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid(key + ".list")}, Config: plugin.TableConfig{Columns: columns, ActionIDs: []string{rid(createAction)}, RowActionIDs: []string{rid(deleteAction)}, Exportable: true}}
+	return plugin.Panel{Key: key, Label: label, Icon: lucide.Icon(iconName), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid(key + ".list")}, Config: plugin.TableConfig{Columns: columns, ActionIDs: []string{rid(createAction)}, RowActionIDs: []string{rid(deleteAction)}, Exportable: true}}
 }
 
 type catalogueResourceSpec struct {
@@ -96,10 +99,10 @@ func catalogueResource(spec catalogueResourceSpec) plugin.ResourceType {
 		List:    plugin.DataSource{RouteID: rid(spec.kind + "s.list")},
 		Columns: spec.columns,
 		Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: spec.header}, Tabs: []plugin.Panel{
-			{Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid(spec.kind + ".overview"), Params: scoped()}, Config: objectDetailConfig()},
-			{Key: "graph", Label: "Graph", Icon: icon("workflow"), Type: plugin.PanelGraph, Source: &plugin.DataSource{RouteID: rid(spec.kind + ".graph"), Params: scoped()}, Config: plugin.GraphConfig{FitView: true, ExpandRouteID: rid("node.graph"), Exportable: new(true)}},
+			{Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid(spec.kind + ".overview"), Params: scoped()}, Config: objectDetailConfig()},
+			{Key: "graph", Label: "Graph", Icon: lucide.Icon("workflow"), Type: plugin.PanelGraph, Source: &plugin.DataSource{RouteID: rid(spec.kind + ".graph"), Params: scoped()}, Config: plugin.GraphConfig{FitView: true, ExpandRouteID: rid("node.graph"), Exportable: new(true)}},
 			members,
-			{Key: "cypher", Label: "Cypher", Icon: icon("square-terminal"), Type: plugin.PanelQueryEditor, Source: &plugin.DataSource{RouteID: rid("query"), Method: plugin.MethodWS, Params: map[string]string{"database": "${resource.namespace}"}}, Config: queryConfig(spec.cypher)},
+			{Key: "cypher", Label: "Cypher", Icon: lucide.Icon("square-terminal"), Type: plugin.PanelQueryEditor, Source: &plugin.DataSource{RouteID: rid("query"), Method: plugin.MethodWS, Params: map[string]string{"database": "${resource.namespace}"}}, Config: queryConfig(spec.cypher)},
 		}},
 	}
 }
@@ -114,9 +117,9 @@ func nodeResource() plugin.ResourceType {
 			Detail: []string{rid("node.delete")},
 		},
 		Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}"}, Tabs: []plugin.Panel{
-			{Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid("node.read"), Params: map[string]string{"id": "${resource.uid}"}}, Config: objectDetailConfig()},
-			{Key: "properties", Label: "Properties", Icon: icon("braces"), Type: plugin.PanelCodeEditor, Source: &plugin.DataSource{RouteID: rid("node.properties"), Params: map[string]string{"id": "${resource.uid}"}}, Config: propertiesEditorConfig(rid("node.update"))},
-			{Key: "relationships", Label: "Relationships", Icon: icon("git-branch"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("node.relationships"), Params: map[string]string{"id": "${resource.uid}"}}, Config: plugin.TableConfig{Columns: relationshipColumns(), RowActionIDs: []string{rid("relationship.delete")}, Exportable: true}},
+			{Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid("node.read"), Params: map[string]string{"id": "${resource.uid}"}}, Config: objectDetailConfig()},
+			{Key: "properties", Label: "Properties", Icon: lucide.Icon("braces"), Type: plugin.PanelCodeEditor, Source: &plugin.DataSource{RouteID: rid("node.properties"), Params: map[string]string{"id": "${resource.uid}"}}, Config: propertiesEditorConfig(rid("node.update"))},
+			{Key: "relationships", Label: "Relationships", Icon: lucide.Icon("git-branch"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("node.relationships"), Params: map[string]string{"id": "${resource.uid}"}}, Config: plugin.TableConfig{Columns: relationshipColumns(), RowActionIDs: []string{rid("relationship.delete")}, Exportable: true}},
 		}},
 	}
 }
@@ -131,8 +134,8 @@ func relationshipResource() plugin.ResourceType {
 			Detail: []string{rid("relationship.delete")},
 		},
 		Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}"}, Tabs: []plugin.Panel{
-			{Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid("relationship.read"), Params: map[string]string{"id": "${resource.uid}"}}, Config: objectDetailConfig()},
-			{Key: "properties", Label: "Properties", Icon: icon("braces"), Type: plugin.PanelCodeEditor, Source: &plugin.DataSource{RouteID: rid("relationship.properties"), Params: map[string]string{"id": "${resource.uid}"}}, Config: propertiesEditorConfig(rid("relationship.update"))},
+			{Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid("relationship.read"), Params: map[string]string{"id": "${resource.uid}"}}, Config: objectDetailConfig()},
+			{Key: "properties", Label: "Properties", Icon: lucide.Icon("braces"), Type: plugin.PanelCodeEditor, Source: &plugin.DataSource{RouteID: rid("relationship.properties"), Params: map[string]string{"id": "${resource.uid}"}}, Config: propertiesEditorConfig(rid("relationship.update"))},
 		}},
 	}
 }
@@ -154,22 +157,22 @@ func schemaItemResource() plugin.ResourceType {
 			Detail: []string{rid("schema.drop")},
 		},
 		Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}"}, Tabs: []plugin.Panel{
-			{Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid("schema.read"), Params: map[string]string{"id": "${resource.uid}"}}, Config: objectDetailConfig()},
+			{Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid("schema.read"), Params: map[string]string{"id": "${resource.uid}"}}, Config: objectDetailConfig()},
 		}},
 	}
 }
 
 func actions() []plugin.Action {
 	return []plugin.Action{
-		{ID: rid("node.create.database"), Label: "Create node", Icon: icon("plus"), RouteID: rid("node.create"), Params: map[string]string{"database": "${resource.uid}"}, OnSuccess: &plugin.ActionSuccess{SelectTab: "nodes"}},
-		{ID: rid("node.create.label"), Label: "Create node", Icon: icon("plus"), RouteID: rid("node.create"), Params: map[string]string{"database": "${resource.namespace}"}, OnSuccess: &plugin.ActionSuccess{SelectTab: "nodes"}},
-		{ID: rid("node.delete"), Label: "Delete node", Icon: icon("trash"), RouteID: rid("node.delete"), Params: map[string]string{"id": "${resource.uid}"}, Confirm: true, ConfirmText: "Delete this node and detach its relationships?", Bulk: true},
-		{ID: rid("relationship.create.database"), Label: "Create relationship", Icon: icon("git-branch-plus"), RouteID: rid("relationship.create"), Params: map[string]string{"database": "${resource.uid}"}, OnSuccess: &plugin.ActionSuccess{SelectTab: "relationships"}},
-		{ID: rid("relationship.create.type"), Label: "Create relationship", Icon: icon("git-branch-plus"), RouteID: rid("relationship.create"), Params: map[string]string{"database": "${resource.namespace}"}, OnSuccess: &plugin.ActionSuccess{SelectTab: "relationships"}},
-		{ID: rid("relationship.delete"), Label: "Delete relationship", Icon: icon("trash"), RouteID: rid("relationship.delete"), Params: map[string]string{"id": "${resource.uid}"}, Confirm: true, ConfirmText: "Delete this relationship?", Bulk: true},
-		{ID: rid("index.create"), Label: "Create index", Icon: icon("plus"), RouteID: rid("index.create"), Params: map[string]string{"database": "${resource.uid}"}, OnSuccess: &plugin.ActionSuccess{SelectTab: "indexes"}},
-		{ID: rid("constraint.create"), Label: "Create constraint", Icon: icon("plus"), RouteID: rid("constraint.create"), Params: map[string]string{"database": "${resource.uid}"}, OnSuccess: &plugin.ActionSuccess{SelectTab: "constraints"}},
-		{ID: rid("schema.drop"), Label: "Drop", Icon: icon("trash"), RouteID: rid("schema.drop"), Params: map[string]string{"id": "${resource.uid}"}, Target: "${resource.name} in ${resource.namespace}", Confirm: true, ConfirmText: "Drop this index or constraint?", Bulk: true},
+		{ID: rid("node.create.database"), Label: "Create node", Icon: lucide.Icon("plus"), RouteID: rid("node.create"), Params: map[string]string{"database": "${resource.uid}"}, OnSuccess: &plugin.ActionSuccess{SelectTab: "nodes"}},
+		{ID: rid("node.create.label"), Label: "Create node", Icon: lucide.Icon("plus"), RouteID: rid("node.create"), Params: map[string]string{"database": "${resource.namespace}"}, OnSuccess: &plugin.ActionSuccess{SelectTab: "nodes"}},
+		{ID: rid("node.delete"), Label: "Delete node", Icon: lucide.Icon("trash"), RouteID: rid("node.delete"), Params: map[string]string{"id": "${resource.uid}"}, Confirm: true, ConfirmText: "Delete this node and detach its relationships?", Bulk: true},
+		{ID: rid("relationship.create.database"), Label: "Create relationship", Icon: lucide.Icon("git-branch-plus"), RouteID: rid("relationship.create"), Params: map[string]string{"database": "${resource.uid}"}, OnSuccess: &plugin.ActionSuccess{SelectTab: "relationships"}},
+		{ID: rid("relationship.create.type"), Label: "Create relationship", Icon: lucide.Icon("git-branch-plus"), RouteID: rid("relationship.create"), Params: map[string]string{"database": "${resource.namespace}"}, OnSuccess: &plugin.ActionSuccess{SelectTab: "relationships"}},
+		{ID: rid("relationship.delete"), Label: "Delete relationship", Icon: lucide.Icon("trash"), RouteID: rid("relationship.delete"), Params: map[string]string{"id": "${resource.uid}"}, Confirm: true, ConfirmText: "Delete this relationship?", Bulk: true},
+		{ID: rid("index.create"), Label: "Create index", Icon: lucide.Icon("plus"), RouteID: rid("index.create"), Params: map[string]string{"database": "${resource.uid}"}, OnSuccess: &plugin.ActionSuccess{SelectTab: "indexes"}},
+		{ID: rid("constraint.create"), Label: "Create constraint", Icon: lucide.Icon("plus"), RouteID: rid("constraint.create"), Params: map[string]string{"database": "${resource.uid}"}, OnSuccess: &plugin.ActionSuccess{SelectTab: "constraints"}},
+		{ID: rid("schema.drop"), Label: "Drop", Icon: lucide.Icon("trash"), RouteID: rid("schema.drop"), Params: map[string]string{"id": "${resource.uid}"}, Target: "${resource.name} in ${resource.namespace}", Confirm: true, ConfirmText: "Drop this index or constraint?", Bulk: true},
 	}
 }
 

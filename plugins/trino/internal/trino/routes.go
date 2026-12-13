@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charlesng35/shellcn-contrib/shared/lucide"
+
 	"github.com/charlesng35/shellcn-contrib/shared/readonly"
 	"github.com/charlesng35/shellcn-contrib/shared/sessions"
 	"github.com/charlesng35/shellcn-contrib/shared/sqlaction"
@@ -138,7 +140,7 @@ func treeCatalogs(rc *plugin.RequestContext) (any, error) {
 	return sqltree.Nodes(page, func(r row) (plugin.TreeNode, bool) {
 		ref, ok := sqltree.Ref(r)
 		name := fmt.Sprint(r["catalog"])
-		return sqltree.Branch("catalog:"+name, name, icon("library-big"), ref, "trino.schemas.tree", map[string]string{"catalog": name}), ok
+		return sqltree.Branch("catalog:"+name, name, lucide.Icon("library-big"), ref, "trino.schemas.tree", map[string]string{"catalog": name}), ok
 	}), nil
 }
 
@@ -147,7 +149,7 @@ func treeSchemas(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return sqltree.ScopedBranches(page, "schema:", "schema", "catalog", "schema", icon("folder-tree"), "trino.relations.tree"), nil
+	return sqltree.ScopedBranches(page, "schema:", "schema", "catalog", "schema", lucide.Icon("folder-tree"), "trino.relations.tree"), nil
 }
 
 // treeRelations lists a schema's tables and views from one paged query so the
@@ -157,7 +159,7 @@ func treeRelations(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return sqltree.RelationLeaves(page, icon("table-2"), icon("panel-top")), nil
+	return sqltree.RelationLeaves(page, lucide.Icon("table-2"), lucide.Icon("panel-top")), nil
 }
 
 func treeNodes(rc *plugin.RequestContext) (any, error) {
@@ -165,7 +167,7 @@ func treeNodes(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return sqltree.ScopedLeaves(page, "node", "node_id", "", icon("server")), nil
+	return sqltree.ScopedLeaves(page, "node", "node_id", "", lucide.Icon("server")), nil
 }
 
 func treeQueries(rc *plugin.RequestContext) (any, error) {
@@ -173,7 +175,7 @@ func treeQueries(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return sqltree.ScopedLeaves(page, "query", "query_id", "", icon("activity")), nil
+	return sqltree.ScopedLeaves(page, "query", "query_id", "", lucide.Icon("activity")), nil
 }
 
 func listCatalogs(rc *plugin.RequestContext) (any, error) {

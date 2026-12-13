@@ -1,11 +1,10 @@
 package chroma
 
 import (
+	"github.com/charlesng35/shellcn-contrib/shared/lucide"
 	"github.com/charlesng35/shellcn-contrib/shared/vectorui"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
-
-func icon(name string) plugin.Icon { return plugin.Icon{Type: plugin.IconLucide, Value: name} }
 
 func rid(suffix string) string { return protocolName + "." + suffix }
 
@@ -48,8 +47,8 @@ func streams() []plugin.Stream {
 func tree() []plugin.TreeGroup {
 	ref := serverRef()
 	return []plugin.TreeGroup{
-		{Key: "server", Label: "Server", Icon: icon("layout-dashboard"), Ref: &ref},
-		{Key: "tenants", Label: "Tenants", Icon: icon("building-2"), Source: plugin.DataSource{RouteID: rid("tenants.tree")}},
+		{Key: "server", Label: "Server", Icon: lucide.Icon("layout-dashboard"), Ref: &ref},
+		{Key: "tenants", Label: "Tenants", Icon: lucide.Icon("building-2"), Source: plugin.DataSource{RouteID: rid("tenants.tree")}},
 	}
 }
 
@@ -94,27 +93,27 @@ func resources() []plugin.ResourceType {
 				DefaultTab: "overview",
 				Tabs: []plugin.Panel{
 					{
-						Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+						Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail,
 						Source: &plugin.DataSource{RouteID: rid("overview")}, Config: serverDetailConfig(),
 					},
 					{
-						Key: "metrics", Label: "Metrics", Icon: icon("activity"), Type: plugin.PanelMetrics,
+						Key: "metrics", Label: "Metrics", Icon: lucide.Icon("activity"), Type: plugin.PanelMetrics,
 						Source: &plugin.DataSource{RouteID: rid("server.metrics"), Method: plugin.MethodWS}, Config: serverMetricsConfig(),
 					},
 					{
-						Key: "databases", Label: "Databases", Icon: icon("database"), Type: plugin.PanelTable,
+						Key: "databases", Label: "Databases", Icon: lucide.Icon("database"), Type: plugin.PanelTable,
 						Source: &plugin.DataSource{RouteID: rid("databases.list")}, Config: databaseTableConfig(),
 					},
 					{
-						Key: "collections", Label: "Collections", Icon: icon("layers"), Type: plugin.PanelTable,
+						Key: "collections", Label: "Collections", Icon: lucide.Icon("layers"), Type: plugin.PanelTable,
 						Source: &plugin.DataSource{RouteID: rid("collections.list")}, Config: collectionTableConfig(),
 					},
 					{
-						Key: "tenant", Label: "Tenant", Icon: icon("building-2"), Type: plugin.PanelObjectDetail,
+						Key: "tenant", Label: "Tenant", Icon: lucide.Icon("building-2"), Type: plugin.PanelObjectDetail,
 						Source: &plugin.DataSource{RouteID: rid("tenant.read")}, Config: tenantDetailConfig(),
 					},
 					{
-						Key: "saved", Label: "Saved queries", Icon: icon("bookmark"), Type: plugin.PanelTable,
+						Key: "saved", Label: "Saved queries", Icon: lucide.Icon("bookmark"), Type: plugin.PanelTable,
 						Source: &plugin.DataSource{RouteID: rid("queries.list")}, Config: savedQueryTableConfig(),
 					},
 				},
@@ -137,35 +136,35 @@ func resources() []plugin.ResourceType {
 				DefaultTab: "overview",
 				Tabs: []plugin.Panel{
 					{
-						Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+						Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail,
 						Source: &plugin.DataSource{RouteID: rid("collection.read"), Params: collectionParams()}, Config: collectionDetailConfig(),
 					},
 					{
-						Key: "records", Label: "Records", Icon: icon("table"), Type: plugin.PanelTable,
+						Key: "records", Label: "Records", Icon: lucide.Icon("table"), Type: plugin.PanelTable,
 						Source: &plugin.DataSource{RouteID: rid("records.list"), Params: collectionParams()}, Config: recordTableConfig(),
 					},
 					{
-						Key: "query", Label: "Search", Icon: icon("search"), Type: plugin.PanelQueryEditor,
+						Key: "query", Label: "Search", Icon: lucide.Icon("search"), Type: plugin.PanelQueryEditor,
 						Source: &plugin.DataSource{RouteID: rid("query"), Method: plugin.MethodWS, Params: collectionParams()}, Config: queryConfig(),
 					},
 					{
-						Key: "map", Label: "Embedding map", Icon: icon("scatter-chart"), Type: plugin.PanelCanvas,
+						Key: "map", Label: "Embedding map", Icon: lucide.Icon("scatter-chart"), Type: plugin.PanelCanvas,
 						Source: &plugin.DataSource{RouteID: rid("projection"), Method: plugin.MethodWS, Params: collectionParams()}, Config: projectionConfig(),
 					},
 					{
-						Key: "spaces", Label: "Distance spaces", Icon: icon("git-compare"), Type: plugin.PanelCanvas,
+						Key: "spaces", Label: "Distance spaces", Icon: lucide.Icon("git-compare"), Type: plugin.PanelCanvas,
 						Source: &plugin.DataSource{RouteID: rid("spaces"), Method: plugin.MethodWS, Params: collectionParams()}, Config: spacesConfig(),
 					},
 					{
-						Key: "schema", Label: "Schema", Icon: icon("list-tree"), Type: plugin.PanelTable,
+						Key: "schema", Label: "Schema", Icon: lucide.Icon("list-tree"), Type: plugin.PanelTable,
 						Source: &plugin.DataSource{RouteID: rid("collection.schema"), Params: collectionParams()}, Config: schemaTableConfig(),
 					},
 					{
-						Key: "metrics", Label: "Metrics", Icon: icon("activity"), Type: plugin.PanelMetrics,
+						Key: "metrics", Label: "Metrics", Icon: lucide.Icon("activity"), Type: plugin.PanelMetrics,
 						Source: &plugin.DataSource{RouteID: rid("collection.metrics"), Method: plugin.MethodWS, Params: collectionParams()}, Config: collectionMetricsConfig(),
 					},
 					{
-						Key: "history", Label: "History", Icon: icon("history"), Type: plugin.PanelTimeline,
+						Key: "history", Label: "History", Icon: lucide.Icon("history"), Type: plugin.PanelTimeline,
 						Source: &plugin.DataSource{RouteID: rid("history.list"), Params: collectionParams()}, Config: historyConfig(),
 					},
 				},
@@ -181,52 +180,52 @@ func resources() []plugin.ResourceType {
 func actions() []plugin.Action {
 	return []plugin.Action{
 		{
-			ID: rid("tenant.create"), Label: "Create tenant", Icon: icon("building"), RouteID: rid("tenant.create"), Group: "Create",
+			ID: rid("tenant.create"), Label: "Create tenant", Icon: lucide.Icon("building"), RouteID: rid("tenant.create"), Group: "Create",
 			OnSuccess: &plugin.ActionSuccess{SelectTab: "tenant"},
 		},
 		{
-			ID: rid("database.create"), Label: "Create database", Icon: icon("database"), RouteID: rid("database.create"), Group: "Create",
+			ID: rid("database.create"), Label: "Create database", Icon: lucide.Icon("database"), RouteID: rid("database.create"), Group: "Create",
 			OnSuccess: &plugin.ActionSuccess{SelectTab: "databases"},
 		},
 		{
-			ID: rid("database.delete"), Label: "Delete database", Icon: icon("trash-2"), RouteID: rid("database.delete"),
+			ID: rid("database.delete"), Label: "Delete database", Icon: lucide.Icon("trash-2"), RouteID: rid("database.delete"),
 			Params: databaseRecordParams(), Target: "database ${record.tenant}/${record.name}", ConfirmPhrase: "${record.name}", Confirm: true, Bulk: true,
 			ConfirmText: "Delete this database and every collection inside it? Vectors, documents, and metadata are removed permanently.",
 		},
 		{
-			ID: rid("collection.create"), Label: "Create collection", Icon: icon("plus"), RouteID: rid("collection.create"), Group: "Create",
+			ID: rid("collection.create"), Label: "Create collection", Icon: lucide.Icon("plus"), RouteID: rid("collection.create"), Group: "Create",
 			OnSuccess: &plugin.ActionSuccess{SelectTab: "collections"},
 		},
 		{
-			ID: rid("collection.update"), Label: "Edit collection", Icon: icon("pencil"), RouteID: rid("collection.update"), Params: collectionParams(),
+			ID: rid("collection.update"), Label: "Edit collection", Icon: lucide.Icon("pencil"), RouteID: rid("collection.update"), Params: collectionParams(),
 			OnSuccess: &plugin.ActionSuccess{SelectTab: "overview"},
 		},
 		{
-			ID: rid("collection.delete"), Label: "Delete", Icon: icon("trash-2"), RouteID: rid("collection.delete"), Params: collectionParams(),
+			ID: rid("collection.delete"), Label: "Delete", Icon: lucide.Icon("trash-2"), RouteID: rid("collection.delete"), Params: collectionParams(),
 			Target: "collection ${resource.namespace}/${resource.name}", ConfirmPhrase: "${resource.name}", Confirm: true, Bulk: true, ConfirmText: "Delete this collection and every record in it? Embeddings cannot be recovered.",
 			OnSuccess: &plugin.ActionSuccess{Navigate: plugin.NavigateList},
 		},
 		{
-			ID: rid("records.add"), Label: "Add records", Icon: icon("file-plus"), RouteID: rid("records.add"), Params: collectionParams(),
+			ID: rid("records.add"), Label: "Add records", Icon: lucide.Icon("file-plus"), RouteID: rid("records.add"), Params: collectionParams(),
 			Open: plugin.OpenDialog, Panel: plugin.PanelCodeEditor, Config: recordEditorConfig(),
 			OnSuccess: &plugin.ActionSuccess{SelectTab: "records"},
 		},
 		{
-			ID: rid("record.delete"), Label: "Delete", Icon: icon("trash"), RouteID: rid("records.delete"),
+			ID: rid("record.delete"), Label: "Delete", Icon: lucide.Icon("trash"), RouteID: rid("records.delete"),
 			Params: recordScopeParams(), Body: map[string]any{"id": "${resource.name}"},
 			Target: "record ${resource.name}", Confirm: true, Bulk: true, ConfirmText: "Delete the selected record(s) from this collection?",
 		},
 		{
-			ID: rid("query.save"), Label: "Save query", Icon: icon("bookmark-plus"), RouteID: rid("queries.save"), Group: "Queries",
+			ID: rid("query.save"), Label: "Save query", Icon: lucide.Icon("bookmark-plus"), RouteID: rid("queries.save"), Group: "Queries",
 			OnSuccess: &plugin.ActionSuccess{SelectTab: "query"},
 		},
 		{
-			ID: rid("query.delete"), Label: "Delete", Icon: icon("trash"), RouteID: rid("queries.delete"),
+			ID: rid("query.delete"), Label: "Delete", Icon: lucide.Icon("trash"), RouteID: rid("queries.delete"),
 			Params: map[string]string{"id": "${record.id}"}, Target: "saved query ${record.name}", Confirm: true, Bulk: true,
 			ConfirmText: "Delete this saved query?",
 		},
 		{
-			ID: rid("history.clear"), Label: "Clear history", Icon: icon("eraser"), RouteID: rid("history.clear"), Params: collectionParams(),
+			ID: rid("history.clear"), Label: "Clear history", Icon: lucide.Icon("eraser"), RouteID: rid("history.clear"), Params: collectionParams(),
 			Confirm: true, ConfirmText: "Delete the recorded search history for this collection?", Group: "Queries",
 			OnSuccess: &plugin.ActionSuccess{SelectTab: "history"},
 		},

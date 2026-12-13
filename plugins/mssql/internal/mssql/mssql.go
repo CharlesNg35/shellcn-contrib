@@ -4,6 +4,8 @@ package mssql
 import (
 	"context"
 
+	"github.com/charlesng35/shellcn-contrib/shared/lucide"
+
 	"github.com/charlesng35/shellcn-contrib/shared/sqlplugin"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -34,17 +36,15 @@ func (p *Plugin) Connect(ctx context.Context, cfg plugin.ConnectConfig) (plugin.
 	return connect(ctx, cfg)
 }
 
-var icon = sqlplugin.Icon
-
 func boolPtr(v bool) *bool {
 	return &v
 }
 
 func tree() []plugin.TreeGroup {
 	return []plugin.TreeGroup{
-		{Key: "databases", Label: "Databases", Icon: icon("database"), Source: plugin.DataSource{RouteID: "mssql.databases.tree"}, Ref: &plugin.ResourceIdentity{Kind: "server", Name: "Databases", UID: "server"}},
-		{Key: "users", Label: "Users", Icon: icon("users"), Source: plugin.DataSource{RouteID: "mssql.users.tree"}, ResourceKind: "user"},
-		{Key: "jobs", Label: "Jobs", Icon: icon("calendar-clock"), ResourceKind: "job"},
+		{Key: "databases", Label: "Databases", Icon: lucide.Icon("database"), Source: plugin.DataSource{RouteID: "mssql.databases.tree"}, Ref: &plugin.ResourceIdentity{Kind: "server", Name: "Databases", UID: "server"}},
+		{Key: "users", Label: "Users", Icon: lucide.Icon("users"), Source: plugin.DataSource{RouteID: "mssql.users.tree"}, ResourceKind: "user"},
+		{Key: "jobs", Label: "Jobs", Icon: lucide.Icon("calendar-clock"), ResourceKind: "job"},
 	}
 }
 
@@ -70,7 +70,7 @@ func serverResource() plugin.ResourceType {
 		Detail: plugin.DetailView{
 			Header: plugin.HeaderSpec{Title: "Databases"},
 			Tabs: []plugin.Panel{
-				{Key: "databases", Label: "Databases", Icon: icon("database"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "mssql.databases.list"}, Config: plugin.TableConfig{ActionIDs: []string{"mssql.database.create"}}},
+				{Key: "databases", Label: "Databases", Icon: lucide.Icon("database"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "mssql.databases.list"}, Config: plugin.TableConfig{ActionIDs: []string{"mssql.database.create"}}},
 				sqlplugin.QueryPanel("console", protocolName, nil, queryConfig("SELECT SYSDATETIMEOFFSET() AS now;")),
 			},
 		},
@@ -95,8 +95,8 @@ func databaseResource() plugin.ResourceType {
 		},
 		Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}"}, Tabs: []plugin.Panel{
 			sqlplugin.OverviewPanel("mssql.database.overview", map[string]string{"database": "${resource.uid}"}),
-			{Key: "schemas", Label: "Schemas", Icon: icon("folder-tree"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "mssql.schemas.list", Params: map[string]string{"database": "${resource.uid}"}}, Config: plugin.TableConfig{Columns: schemaColumns(), ActionIDs: []string{"mssql.schema.create"}, RowActionIDs: []string{"mssql.schema.drop"}}},
-			{Key: "relations", Label: "Relationships", Icon: icon("workflow"), Type: plugin.PanelGraph, Source: &plugin.DataSource{RouteID: "mssql.relations.graph", Params: map[string]string{"database": "${resource.uid}"}}, Config: plugin.GraphConfig{Layout: plugin.GraphLayoutGrid, FitView: true, Exportable: boolPtr(true)}},
+			{Key: "schemas", Label: "Schemas", Icon: lucide.Icon("folder-tree"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "mssql.schemas.list", Params: map[string]string{"database": "${resource.uid}"}}, Config: plugin.TableConfig{Columns: schemaColumns(), ActionIDs: []string{"mssql.schema.create"}, RowActionIDs: []string{"mssql.schema.drop"}}},
+			{Key: "relations", Label: "Relationships", Icon: lucide.Icon("workflow"), Type: plugin.PanelGraph, Source: &plugin.DataSource{RouteID: "mssql.relations.graph", Params: map[string]string{"database": "${resource.uid}"}}, Config: plugin.GraphConfig{Layout: plugin.GraphLayoutGrid, FitView: true, Exportable: boolPtr(true)}},
 			queryTab(map[string]string{"database": "${resource.uid}"}, queryConfig("SELECT SYSDATETIMEOFFSET() AS now;")),
 		}},
 	}
@@ -110,9 +110,9 @@ func schemaResource() plugin.ResourceType {
 		Actions: plugin.ResourceActions{Row: []string{"mssql.schema.drop"}},
 		Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}"}, Tabs: []plugin.Panel{
 			sqlplugin.OverviewPanel("mssql.schema.overview", map[string]string{"database": "${resource.namespace}", "schema": "${resource.name}"}),
-			{Key: "tables", Label: "Tables", Icon: icon("table-2"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "mssql.tables.list", Params: map[string]string{"database": "${resource.namespace}", "schema": "${resource.name}"}}, Config: plugin.TableConfig{Columns: tableColumns(), ActionIDs: []string{"mssql.table.create"}, RowActionIDs: []string{"mssql.table.truncate", "mssql.table.drop"}}},
-			{Key: "views", Label: "Views", Icon: icon("panel-top"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "mssql.views.list", Params: map[string]string{"database": "${resource.namespace}", "schema": "${resource.name}"}}, Config: plugin.TableConfig{Columns: viewColumns(), RowActionIDs: []string{"mssql.view.drop"}}},
-			{Key: "procedures", Label: "Procedures", Icon: icon("function-square"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "mssql.procedures.list", Params: map[string]string{"database": "${resource.namespace}", "schema": "${resource.name}"}}, Config: plugin.TableConfig{Columns: procedureColumns()}},
+			{Key: "tables", Label: "Tables", Icon: lucide.Icon("table-2"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "mssql.tables.list", Params: map[string]string{"database": "${resource.namespace}", "schema": "${resource.name}"}}, Config: plugin.TableConfig{Columns: tableColumns(), ActionIDs: []string{"mssql.table.create"}, RowActionIDs: []string{"mssql.table.truncate", "mssql.table.drop"}}},
+			{Key: "views", Label: "Views", Icon: lucide.Icon("panel-top"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "mssql.views.list", Params: map[string]string{"database": "${resource.namespace}", "schema": "${resource.name}"}}, Config: plugin.TableConfig{Columns: viewColumns(), RowActionIDs: []string{"mssql.view.drop"}}},
+			{Key: "procedures", Label: "Procedures", Icon: lucide.Icon("function-square"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "mssql.procedures.list", Params: map[string]string{"database": "${resource.namespace}", "schema": "${resource.name}"}}, Config: plugin.TableConfig{Columns: procedureColumns()}},
 		}},
 	}
 }
@@ -127,29 +127,20 @@ func tableResource() plugin.ResourceType {
 			Detail: []string{"mssql.table.rename", "mssql.table.truncate", "mssql.table.drop"},
 		},
 		Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.namespace}.${resource.name}"}, Tabs: []plugin.Panel{
-			{Key: "data", Label: "Data", Icon: icon("table"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "mssql.table.rows", Params: objectParams()}, Config: dataGridConfig()},
-			{Key: "columns", Label: "Columns", Icon: icon("columns-3"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "mssql.table.columns", Params: objectParams()}, Config: plugin.TableConfig{Columns: columnColumns(), ActionIDs: []string{"mssql.column.add", "mssql.column.alter"}, RowActionIDs: []string{"mssql.column.drop"}}},
-			{Key: "indexes", Label: "Indexes", Icon: icon("key-round"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "mssql.table.indexes", Params: objectParams()}, Config: plugin.TableConfig{Columns: indexColumns(), ActionIDs: []string{"mssql.index.create"}, RowActionIDs: []string{"mssql.index.drop"}}},
-			{Key: "constraints", Label: "Constraints", Icon: icon("shield-check"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "mssql.table.constraints", Params: objectParams()}, Config: plugin.TableConfig{Columns: constraintColumns(), ActionIDs: []string{"mssql.constraint.add"}, RowActionIDs: []string{"mssql.constraint.drop"}}},
+			{Key: "data", Label: "Data", Icon: lucide.Icon("table"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "mssql.table.rows", Params: objectParams()}, Config: dataGridConfig()},
+			{Key: "columns", Label: "Columns", Icon: lucide.Icon("columns-3"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "mssql.table.columns", Params: objectParams()}, Config: plugin.TableConfig{Columns: columnColumns(), ActionIDs: []string{"mssql.column.add", "mssql.column.alter"}, RowActionIDs: []string{"mssql.column.drop"}}},
+			{Key: "indexes", Label: "Indexes", Icon: lucide.Icon("key-round"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "mssql.table.indexes", Params: objectParams()}, Config: plugin.TableConfig{Columns: indexColumns(), ActionIDs: []string{"mssql.index.create"}, RowActionIDs: []string{"mssql.index.drop"}}},
+			{Key: "constraints", Label: "Constraints", Icon: lucide.Icon("shield-check"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "mssql.table.constraints", Params: objectParams()}, Config: plugin.TableConfig{Columns: constraintColumns(), ActionIDs: []string{"mssql.constraint.add"}, RowActionIDs: []string{"mssql.constraint.drop"}}},
 			sqlplugin.QueryPanel("query", protocolName, map[string]string{"database": "${resource.namespace}"}, queryConfig("SELECT TOP (100) * FROM ${resource.name};")),
 		}},
 	}
 }
 
 func viewResource() plugin.ResourceType {
-	return plugin.ResourceType{
-		Kind: "view", Title: "Views",
-		List: plugin.DataSource{RouteID: "mssql.views.list"}, Columns: viewColumns(),
-		Actions: plugin.ResourceActions{
-			Row:    []string{"mssql.view.drop"},
-			Detail: []string{"mssql.view.drop"},
-		},
-		Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.namespace}.${resource.name}"}, Tabs: []plugin.Panel{
-			{Key: "data", Label: "Data", Icon: icon("table-properties"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "mssql.view.rows", Params: objectParams()}},
-			{Key: "definition", Label: "Definition", Icon: icon("code"), Type: plugin.PanelDocument, Source: &plugin.DataSource{RouteID: "mssql.view.definition", Params: objectParams()}},
-			sqlplugin.QueryPanel("query", protocolName, map[string]string{"database": "${resource.namespace}"}, queryConfig("SELECT TOP (100) * FROM ${resource.name};")),
-		}},
-	}
+	return sqlplugin.ViewResource{
+		Name: protocolName, Columns: viewColumns(), Header: "${resource.namespace}.${resource.name}", Params: objectParams(),
+		Query: sqlplugin.QueryPanel("query", protocolName, map[string]string{"database": "${resource.namespace}"}, queryConfig("SELECT TOP (100) * FROM ${resource.name};")),
+	}.Resource()
 }
 
 func procedureResource() plugin.ResourceType {
@@ -157,7 +148,7 @@ func procedureResource() plugin.ResourceType {
 		Kind: "procedure", Title: "Procedures",
 		List: plugin.DataSource{RouteID: "mssql.procedures.list"}, Columns: procedureColumns(),
 		Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.namespace}.${resource.name}"}, Tabs: []plugin.Panel{
-			{Key: "definition", Label: "Definition", Icon: icon("code"), Type: plugin.PanelDocument, Source: &plugin.DataSource{RouteID: "mssql.procedure.definition", Params: objectParams()}},
+			{Key: "definition", Label: "Definition", Icon: lucide.Icon("code"), Type: plugin.PanelDocument, Source: &plugin.DataSource{RouteID: "mssql.procedure.definition", Params: objectParams()}},
 		}},
 	}
 }
@@ -241,27 +232,27 @@ func constraintColumns() []plugin.Column {
 
 func actions() []plugin.Action {
 	return []plugin.Action{
-		{ID: "mssql.database.create", Label: "Create database", Icon: icon("plus"), RouteID: "mssql.database.create"},
-		{ID: "mssql.database.drop", Label: "Drop database", Icon: icon("trash-2"), RouteID: "mssql.database.drop", Params: map[string]string{"database": "${resource.uid}"}, Confirm: true, ConfirmText: "Drop this database? All of its schemas and data will be permanently deleted.", Bulk: true},
-		{ID: "mssql.schema.create", Label: "Create schema", Icon: icon("folder-plus"), RouteID: "mssql.schema.create", Params: map[string]string{"database": "${resource.uid}"}, OnSuccess: &plugin.ActionSuccess{SelectTab: "schemas"}},
-		{ID: "mssql.schema.drop", Label: "Drop schema", Icon: icon("trash-2"), RouteID: "mssql.schema.drop", Params: map[string]string{"database": "${resource.namespace}", "schema": "${resource.name}"}, Target: "${resource.namespace}.${resource.name}", Confirm: true, ConfirmText: "Drop this schema? It must be empty.", Bulk: true},
-		{ID: "mssql.table.create", Label: "Create table", Icon: icon("plus"), RouteID: "mssql.table.create", Params: map[string]string{"database": "${resource.namespace}", "schema": "${resource.name}"}, OnSuccess: &plugin.ActionSuccess{SelectTab: "tables"}},
-		{ID: "mssql.table.rename", Label: "Rename", Icon: icon("pencil"), RouteID: "mssql.table.rename", Params: objectParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "data"}},
-		{ID: "mssql.column.add", Label: "Add column", Icon: icon("columns-3"), RouteID: "mssql.column.add", Params: objectParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "columns"}},
-		{ID: "mssql.column.alter", Label: "Alter column", Icon: icon("pencil"), RouteID: "mssql.column.alter", Params: objectParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "columns"}},
-		{ID: "mssql.column.drop", Label: "Drop column", Icon: icon("trash"), RouteID: "mssql.column.drop", Params: map[string]string{"id": "${record.id}", "name": "${record.name}"}, Target: "${record.name}", Confirm: true, ConfirmText: "Drop this column? Its data is permanently removed.", OnSuccess: &plugin.ActionSuccess{SelectTab: "columns"}, Bulk: true},
-		{ID: "mssql.constraint.add", Label: "Add constraint", Icon: icon("plus"), RouteID: "mssql.constraint.add", Params: objectParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "constraints"}},
-		{ID: "mssql.constraint.drop", Label: "Drop constraint", Icon: icon("trash"), RouteID: "mssql.constraint.drop", Params: map[string]string{"id": "${record.id}", "name": "${record.name}"}, Target: "${record.name}", Confirm: true, ConfirmText: "Drop this constraint?", OnSuccess: &plugin.ActionSuccess{SelectTab: "constraints"}, Bulk: true},
-		{ID: "mssql.index.create", Label: "Create index", Icon: icon("plus"), RouteID: "mssql.index.create", Params: objectParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "indexes"}},
-		{ID: "mssql.index.drop", Label: "Drop index", Icon: icon("trash"), RouteID: "mssql.index.drop", Params: map[string]string{"id": "${record.id}", "name": "${record.name}"}, Target: "${record.name}", Confirm: true, ConfirmText: "Drop this index?", OnSuccess: &plugin.ActionSuccess{SelectTab: "indexes"}, Bulk: true},
-		{ID: "mssql.table.truncate", Label: "Truncate", Icon: icon("trash"), RouteID: "mssql.table.truncate", Params: tableParams(), Target: "${resource.namespace}.${resource.name}", Confirm: true, ConfirmText: "Truncate this table? Every row will be deleted.", Bulk: true},
-		{ID: "mssql.table.drop", Label: "Drop", Icon: icon("trash-2"), RouteID: "mssql.table.drop", Params: tableParams(), Target: "${resource.namespace}.${resource.name}", Confirm: true, ConfirmText: "Drop this table? The table definition and data will be permanently deleted.", Bulk: true},
-		{ID: "mssql.view.drop", Label: "Drop", Icon: icon("trash-2"), RouteID: "mssql.view.drop", Params: objectParams(), Target: "${resource.namespace}.${resource.name}", Confirm: true, ConfirmText: "Drop this view?", Bulk: true},
-		{ID: "mssql.job.start", Label: "Start job", Icon: icon("play"), RouteID: "mssql.job.start", Params: map[string]string{"name": "${resource.name}"}, Confirm: true, ConfirmText: "Start this SQL Agent job now?"},
-		{ID: "mssql.job.enable", Label: "Enable job", Icon: icon("toggle-right"), RouteID: "mssql.job.enable", Params: map[string]string{"name": "${resource.name}"}},
-		{ID: "mssql.job.disable", Label: "Disable job", Icon: icon("toggle-left"), RouteID: "mssql.job.disable", Params: map[string]string{"name": "${resource.name}"}},
-		{ID: "mssql.user.create", Label: "Create user", Icon: icon("user-plus"), RouteID: "mssql.user.create"},
-		{ID: "mssql.user.grant", Label: "Grant permission", Icon: icon("shield-check"), RouteID: "mssql.user.grant", Params: map[string]string{"database": "${resource.namespace}", "user": "${resource.name}"}, Target: "user ${resource.name} in ${resource.namespace}", Confirm: true, ConfirmText: "Grant this permission to the user?"},
-		{ID: "mssql.user.drop", Label: "Drop user", Icon: icon("user-minus"), RouteID: "mssql.user.drop", Params: map[string]string{"database": "${resource.namespace}", "user": "${resource.name}"}, Target: "user ${resource.name} in ${resource.namespace}", Confirm: true, ConfirmText: "Drop this database user?", Bulk: true},
+		{ID: "mssql.database.create", Label: "Create database", Icon: lucide.Icon("plus"), RouteID: "mssql.database.create"},
+		{ID: "mssql.database.drop", Label: "Drop database", Icon: lucide.Icon("trash-2"), RouteID: "mssql.database.drop", Params: map[string]string{"database": "${resource.uid}"}, Confirm: true, ConfirmText: "Drop this database? All of its schemas and data will be permanently deleted.", Bulk: true},
+		{ID: "mssql.schema.create", Label: "Create schema", Icon: lucide.Icon("folder-plus"), RouteID: "mssql.schema.create", Params: map[string]string{"database": "${resource.uid}"}, OnSuccess: &plugin.ActionSuccess{SelectTab: "schemas"}},
+		{ID: "mssql.schema.drop", Label: "Drop schema", Icon: lucide.Icon("trash-2"), RouteID: "mssql.schema.drop", Params: map[string]string{"database": "${resource.namespace}", "schema": "${resource.name}"}, Target: "${resource.namespace}.${resource.name}", Confirm: true, ConfirmText: "Drop this schema? It must be empty.", Bulk: true},
+		{ID: "mssql.table.create", Label: "Create table", Icon: lucide.Icon("plus"), RouteID: "mssql.table.create", Params: map[string]string{"database": "${resource.namespace}", "schema": "${resource.name}"}, OnSuccess: &plugin.ActionSuccess{SelectTab: "tables"}},
+		{ID: "mssql.table.rename", Label: "Rename", Icon: lucide.Icon("pencil"), RouteID: "mssql.table.rename", Params: objectParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "data"}},
+		{ID: "mssql.column.add", Label: "Add column", Icon: lucide.Icon("columns-3"), RouteID: "mssql.column.add", Params: objectParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "columns"}},
+		{ID: "mssql.column.alter", Label: "Alter column", Icon: lucide.Icon("pencil"), RouteID: "mssql.column.alter", Params: objectParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "columns"}},
+		{ID: "mssql.column.drop", Label: "Drop column", Icon: lucide.Icon("trash"), RouteID: "mssql.column.drop", Params: map[string]string{"id": "${record.id}", "name": "${record.name}"}, Target: "${record.name}", Confirm: true, ConfirmText: "Drop this column? Its data is permanently removed.", OnSuccess: &plugin.ActionSuccess{SelectTab: "columns"}, Bulk: true},
+		{ID: "mssql.constraint.add", Label: "Add constraint", Icon: lucide.Icon("plus"), RouteID: "mssql.constraint.add", Params: objectParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "constraints"}},
+		{ID: "mssql.constraint.drop", Label: "Drop constraint", Icon: lucide.Icon("trash"), RouteID: "mssql.constraint.drop", Params: map[string]string{"id": "${record.id}", "name": "${record.name}"}, Target: "${record.name}", Confirm: true, ConfirmText: "Drop this constraint?", OnSuccess: &plugin.ActionSuccess{SelectTab: "constraints"}, Bulk: true},
+		{ID: "mssql.index.create", Label: "Create index", Icon: lucide.Icon("plus"), RouteID: "mssql.index.create", Params: objectParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "indexes"}},
+		{ID: "mssql.index.drop", Label: "Drop index", Icon: lucide.Icon("trash"), RouteID: "mssql.index.drop", Params: map[string]string{"id": "${record.id}", "name": "${record.name}"}, Target: "${record.name}", Confirm: true, ConfirmText: "Drop this index?", OnSuccess: &plugin.ActionSuccess{SelectTab: "indexes"}, Bulk: true},
+		{ID: "mssql.table.truncate", Label: "Truncate", Icon: lucide.Icon("trash"), RouteID: "mssql.table.truncate", Params: tableParams(), Target: "${resource.namespace}.${resource.name}", Confirm: true, ConfirmText: "Truncate this table? Every row will be deleted.", Bulk: true},
+		{ID: "mssql.table.drop", Label: "Drop", Icon: lucide.Icon("trash-2"), RouteID: "mssql.table.drop", Params: tableParams(), Target: "${resource.namespace}.${resource.name}", Confirm: true, ConfirmText: "Drop this table? The table definition and data will be permanently deleted.", Bulk: true},
+		{ID: "mssql.view.drop", Label: "Drop", Icon: lucide.Icon("trash-2"), RouteID: "mssql.view.drop", Params: objectParams(), Target: "${resource.namespace}.${resource.name}", Confirm: true, ConfirmText: "Drop this view?", Bulk: true},
+		{ID: "mssql.job.start", Label: "Start job", Icon: lucide.Icon("play"), RouteID: "mssql.job.start", Params: map[string]string{"name": "${resource.name}"}, Confirm: true, ConfirmText: "Start this SQL Agent job now?"},
+		{ID: "mssql.job.enable", Label: "Enable job", Icon: lucide.Icon("toggle-right"), RouteID: "mssql.job.enable", Params: map[string]string{"name": "${resource.name}"}},
+		{ID: "mssql.job.disable", Label: "Disable job", Icon: lucide.Icon("toggle-left"), RouteID: "mssql.job.disable", Params: map[string]string{"name": "${resource.name}"}},
+		{ID: "mssql.user.create", Label: "Create user", Icon: lucide.Icon("user-plus"), RouteID: "mssql.user.create"},
+		{ID: "mssql.user.grant", Label: "Grant permission", Icon: lucide.Icon("shield-check"), RouteID: "mssql.user.grant", Params: map[string]string{"database": "${resource.namespace}", "user": "${resource.name}"}, Target: "user ${resource.name} in ${resource.namespace}", Confirm: true, ConfirmText: "Grant this permission to the user?"},
+		{ID: "mssql.user.drop", Label: "Drop user", Icon: lucide.Icon("user-minus"), RouteID: "mssql.user.drop", Params: map[string]string{"database": "${resource.namespace}", "user": "${resource.name}"}, Target: "user ${resource.name} in ${resource.namespace}", Confirm: true, ConfirmText: "Drop this database user?", Bulk: true},
 	}
 }

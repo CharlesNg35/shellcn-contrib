@@ -13,6 +13,8 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/charlesng35/shellcn-contrib/shared/lucide"
+
 	"github.com/aws/aws-sdk-go-v2/aws"
 	awsdynamodb "github.com/aws/aws-sdk-go-v2/service/dynamodb"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
@@ -132,7 +134,7 @@ func tablesTree(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	nodes := treenode.Leaves(page.Items, "table", "table:", icon("table-2"))
+	nodes := treenode.Leaves(page.Items, "table", "table:", lucide.Icon("table-2"))
 	return plugin.Page[plugin.TreeNode]{Items: nodes, NextCursor: page.NextCursor, Total: page.Total}, nil
 }
 
@@ -479,7 +481,7 @@ func backupsTree(rc *plugin.RequestContext) (any, error) {
 	for _, item := range page.Items {
 		name, arn := fmt.Sprint(item["name"]), fmt.Sprint(item["arn"])
 		ref := plugin.ResourceIdentity{Kind: "backup", Namespace: fmt.Sprint(item["table"]), Name: name, UID: arn}
-		nodes = append(nodes, plugin.TreeNode{Key: "backup:" + arn, Label: name, Icon: icon("archive"), Ref: &ref, Leaf: true})
+		nodes = append(nodes, plugin.TreeNode{Key: "backup:" + arn, Label: name, Icon: lucide.Icon("archive"), Ref: &ref, Leaf: true})
 	}
 	return plugin.Page[plugin.TreeNode]{Items: nodes, NextCursor: page.NextCursor, Total: page.Total}, nil
 }

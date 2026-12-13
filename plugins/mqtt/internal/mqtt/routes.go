@@ -16,6 +16,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/charlesng35/shellcn-contrib/shared/lucide"
+
 	mqttclient "github.com/eclipse/paho.mqtt.golang"
 
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
@@ -261,7 +263,7 @@ func treeTopics(rc *plugin.RequestContext) (any, error) {
 		node := plugin.TreeNode{
 			Key:   "topic:" + full,
 			Label: fmt.Sprint(item["segment"]),
-			Icon:  icon("hash"),
+			Icon:  lucide.Icon("hash"),
 			Leaf:  item["leaf"] == true,
 			Data:  map[string]any{"topic": full, "messages": item["messages"]},
 		}
@@ -269,7 +271,7 @@ func treeTopics(rc *plugin.RequestContext) (any, error) {
 			node.Ref = &plugin.ResourceIdentity{Kind: "topic", Name: full, UID: full}
 		}
 		if item["leaf"] != true {
-			node.Icon = icon("folder")
+			node.Icon = lucide.Icon("folder")
 			node.ChildrenSource = &plugin.DataSource{RouteID: "mqtt.topics.tree", Params: map[string]string{"prefix": full}}
 		}
 		nodes = append(nodes, node)

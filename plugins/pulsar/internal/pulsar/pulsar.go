@@ -4,6 +4,8 @@ package pulsar
 import (
 	"context"
 
+	"github.com/charlesng35/shellcn-contrib/shared/lucide"
+
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -58,18 +60,14 @@ func (p *Plugin) Connect(ctx context.Context, cfg plugin.ConnectConfig) (plugin.
 	return connect(ctx, cfg)
 }
 
-func icon(name string) plugin.Icon {
-	return plugin.Icon{Type: plugin.IconLucide, Value: name}
-}
-
 var instanceRef = plugin.ResourceIdentity{Kind: "instance", Name: "Cluster", UID: "instance"}
 
 func tree() []plugin.TreeGroup {
 	return []plugin.TreeGroup{
-		{Key: "overview", Label: "Overview", Icon: icon("layout-dashboard"), Ref: &instanceRef},
-		{Key: "tenants", Label: "Tenants", Icon: icon("building-2"), Source: plugin.DataSource{RouteID: "pulsar.tenants.tree"}, ResourceKind: "tenant"},
-		{Key: "clusters", Label: "Clusters", Icon: icon("globe"), ResourceKind: "cluster"},
-		{Key: "brokers", Label: "Brokers", Icon: icon("server"), ResourceKind: "broker"},
+		{Key: "overview", Label: "Overview", Icon: lucide.Icon("layout-dashboard"), Ref: &instanceRef},
+		{Key: "tenants", Label: "Tenants", Icon: lucide.Icon("building-2"), Source: plugin.DataSource{RouteID: "pulsar.tenants.tree"}, ResourceKind: "tenant"},
+		{Key: "clusters", Label: "Clusters", Icon: lucide.Icon("globe"), ResourceKind: "cluster"},
+		{Key: "brokers", Label: "Brokers", Icon: lucide.Icon("server"), ResourceKind: "broker"},
 	}
 }
 
@@ -101,7 +99,7 @@ func resources() []plugin.ResourceType {
 			Columns: []plugin.Column{{Key: "admin_url", Label: "Admin API URL"}},
 			Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "Pulsar"}, Tabs: []plugin.Panel{
 				{
-					Key: "instance-overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+					Key: "instance-overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: "pulsar.overview"},
 					Config: plugin.ObjectDetailConfig{RawToggle: true, Sections: []plugin.ObjectDetailSection{
 						{Title: "Connection", Fields: []plugin.ObjectDetailField{
@@ -130,7 +128,7 @@ func resources() []plugin.ResourceType {
 			},
 			Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}"}, Tabs: []plugin.Panel{
 				{
-					Key: "tenant-overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+					Key: "tenant-overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: "pulsar.tenant.read", Params: map[string]string{"tenant": "${resource.name}"}},
 					Config: plugin.ObjectDetailConfig{RawToggle: true, Sections: []plugin.ObjectDetailSection{{Title: "Tenant", Fields: []plugin.ObjectDetailField{
 						{Key: "name", Label: "Name", Copy: true},
@@ -140,7 +138,7 @@ func resources() []plugin.ResourceType {
 					}}}},
 				},
 				{
-					Key: "tenant-namespaces", Label: "Namespaces", Icon: icon("folder"), Type: plugin.PanelTable,
+					Key: "tenant-namespaces", Label: "Namespaces", Icon: lucide.Icon("folder"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: "pulsar.namespaces.list", Params: map[string]string{"tenant": "${resource.name}"}},
 					Config: plugin.TableConfig{
 						Columns: namespaceColumns(), ActionIDs: []string{"pulsar.namespace.create"},
@@ -159,7 +157,7 @@ func resources() []plugin.ResourceType {
 			},
 			Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.namespace}/${resource.name}"}, Tabs: []plugin.Panel{
 				{
-					Key: "namespace-topics", Label: "Topics", Icon: icon("radio-tower"), Type: plugin.PanelTable,
+					Key: "namespace-topics", Label: "Topics", Icon: lucide.Icon("radio-tower"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: "pulsar.topics.list", Params: namespaceParams()},
 					Config: plugin.TableConfig{
 						Columns: topicColumns(), ActionIDs: []string{"pulsar.topic.create"},
@@ -168,7 +166,7 @@ func resources() []plugin.ResourceType {
 					},
 				},
 				{
-					Key: "namespace-policies", Label: "Policies", Icon: icon("shield"), Type: plugin.PanelObjectDetail,
+					Key: "namespace-policies", Label: "Policies", Icon: lucide.Icon("shield"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: "pulsar.namespace.policies", Params: namespaceParams()},
 					Config: plugin.ObjectDetailConfig{RawToggle: true, Sections: namespaceSections()},
 				},
@@ -187,12 +185,12 @@ func resources() []plugin.ResourceType {
 			},
 			Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}"}, Tabs: []plugin.Panel{
 				{
-					Key: "topic-stats", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+					Key: "topic-stats", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: "pulsar.topic.stats", Params: topicParams()},
 					Config: plugin.ObjectDetailConfig{RawToggle: true, Sections: topicSections()},
 				},
 				{
-					Key: "topic-subscriptions", Label: "Subscriptions", Icon: icon("users"), Type: plugin.PanelTable,
+					Key: "topic-subscriptions", Label: "Subscriptions", Icon: lucide.Icon("users"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: "pulsar.subscriptions.list", Params: topicParams()},
 					Config: plugin.TableConfig{
 						Columns: subscriptionColumns(), ActionIDs: []string{"pulsar.subscription.create"},
@@ -202,7 +200,7 @@ func resources() []plugin.ResourceType {
 					},
 				},
 				{
-					Key: "topic-producers", Label: "Producers", Icon: icon("send"), Type: plugin.PanelTable,
+					Key: "topic-producers", Label: "Producers", Icon: lucide.Icon("send"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: "pulsar.producers.list", Params: topicParams()},
 					Config: plugin.TableConfig{
 						Columns: producerColumns(), ActionIDs: []string{"pulsar.message.produce"},
@@ -210,7 +208,7 @@ func resources() []plugin.ResourceType {
 					},
 				},
 				{
-					Key: "topic-consumers", Label: "Consumers", Icon: icon("download"), Type: plugin.PanelTable,
+					Key: "topic-consumers", Label: "Consumers", Icon: lucide.Icon("download"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: "pulsar.consumers.list", Params: topicParams()},
 					Config: plugin.TableConfig{
 						Columns: consumerColumns(), EmptyText: "No consumer is connected to this topic.",
@@ -218,7 +216,7 @@ func resources() []plugin.ResourceType {
 					},
 				},
 				{
-					Key: "topic-partitions", Label: "Partitions", Icon: icon("columns-3"), Type: plugin.PanelTable,
+					Key: "topic-partitions", Label: "Partitions", Icon: lucide.Icon("columns-3"), Type: plugin.PanelTable,
 					Source:      &plugin.DataSource{RouteID: "pulsar.topic.partitions", Params: topicParams()},
 					VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "partitioned", Op: plugin.OpEq, Value: true}}},
 					Config: plugin.TableConfig{
@@ -227,7 +225,7 @@ func resources() []plugin.ResourceType {
 					},
 				},
 				{
-					Key: "topic-messages", Label: "Messages", Icon: icon("mail"), Type: plugin.PanelTable,
+					Key: "topic-messages", Label: "Messages", Icon: lucide.Icon("mail"), Type: plugin.PanelTable,
 					Source:      &plugin.DataSource{RouteID: "pulsar.messages.list", Params: topicParams()},
 					VisibleWhen: browsableTopic(),
 					Config: plugin.TableConfig{
@@ -236,7 +234,7 @@ func resources() []plugin.ResourceType {
 					},
 				},
 				{
-					Key: "topic-tail", Label: "Live tail", Icon: icon("activity"), Type: plugin.PanelLogStream,
+					Key: "topic-tail", Label: "Live tail", Icon: lucide.Icon("activity"), Type: plugin.PanelLogStream,
 					Source: &plugin.DataSource{RouteID: "pulsar.messages.consume", Method: plugin.MethodWS, Params: topicParams()},
 					Config: plugin.LogStreamConfig{Controls: []plugin.StreamControl{{
 						Param: "position", Label: "Start from",
@@ -244,7 +242,7 @@ func resources() []plugin.ResourceType {
 					}}},
 				},
 				{
-					Key: "topic-schema", Label: "Schema", Icon: icon("file-code"), Type: plugin.PanelObjectDetail,
+					Key: "topic-schema", Label: "Schema", Icon: lucide.Icon("file-code"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: "pulsar.topic.schema", Params: topicParams()},
 					Config: plugin.ObjectDetailConfig{RawToggle: true, Sections: []plugin.ObjectDetailSection{{Title: "Schema", Fields: []plugin.ObjectDetailField{
 						{Key: "type", Label: "Type", Type: plugin.ColumnBadge},
@@ -256,7 +254,7 @@ func resources() []plugin.ResourceType {
 					}}}},
 				},
 				{
-					Key: "topic-internal", Label: "Internal", Icon: icon("hard-drive"), Type: plugin.PanelObjectDetail,
+					Key: "topic-internal", Label: "Internal", Icon: lucide.Icon("hard-drive"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: "pulsar.topic.internal_stats", Params: topicParams()},
 					Config: plugin.ObjectDetailConfig{RawToggle: true, Sections: []plugin.ObjectDetailSection{{Title: "Managed ledger", Fields: []plugin.ObjectDetailField{
 						{Key: "entriesAddedCounter", Label: "Entries added", Type: plugin.ColumnNumber},
@@ -284,12 +282,12 @@ func resources() []plugin.ResourceType {
 			},
 			Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}"}, Tabs: []plugin.Panel{
 				{
-					Key: "subscription-overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+					Key: "subscription-overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: "pulsar.subscription.read", Params: subscriptionParams()},
 					Config: plugin.ObjectDetailConfig{RawToggle: true, Sections: subscriptionSections()},
 				},
 				{
-					Key: "subscription-consumers", Label: "Consumers", Icon: icon("users"), Type: plugin.PanelTable,
+					Key: "subscription-consumers", Label: "Consumers", Icon: lucide.Icon("users"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: "pulsar.consumers.list", Params: subscriptionParams()},
 					Config: plugin.TableConfig{
 						Columns: consumerColumns(), EmptyText: "No consumer is attached to this subscription.",
@@ -297,7 +295,7 @@ func resources() []plugin.ResourceType {
 					},
 				},
 				{
-					Key: "subscription-messages", Label: "Backlog", Icon: icon("mail"), Type: plugin.PanelTable,
+					Key: "subscription-messages", Label: "Backlog", Icon: lucide.Icon("mail"), Type: plugin.PanelTable,
 					Source:      &plugin.DataSource{RouteID: "pulsar.messages.list", Params: subscriptionParams()},
 					VisibleWhen: browsableTopic(),
 					Config: plugin.TableConfig{
@@ -312,7 +310,7 @@ func resources() []plugin.ResourceType {
 			Columns: clusterColumns(),
 			Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}"}, Tabs: []plugin.Panel{
 				{
-					Key: "cluster-overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+					Key: "cluster-overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: "pulsar.cluster.read", Params: map[string]string{"cluster": "${resource.name}"}},
 					Config: plugin.ObjectDetailConfig{RawToggle: true, Sections: []plugin.ObjectDetailSection{{Title: "Cluster", Fields: []plugin.ObjectDetailField{
 						{Key: "name", Label: "Name", Copy: true},
@@ -330,7 +328,7 @@ func resources() []plugin.ResourceType {
 			Columns: brokerColumns(),
 			Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}"}, Tabs: []plugin.Panel{
 				{
-					Key: "broker-overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+					Key: "broker-overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: "pulsar.broker.read", Params: map[string]string{"cluster": "${resource.namespace}", "broker": "${resource.name}"}},
 					Config: plugin.ObjectDetailConfig{RawToggle: true, Sections: []plugin.ObjectDetailSection{{Title: "Broker", Fields: []plugin.ObjectDetailField{
 						{Key: "broker", Label: "Broker", Copy: true},
@@ -346,67 +344,67 @@ func resources() []plugin.ResourceType {
 
 func actions() []plugin.Action {
 	return []plugin.Action{
-		{ID: "pulsar.tenant.create", Label: "Create tenant", Icon: icon("plus"), RouteID: "pulsar.tenant.create"},
-		{ID: "pulsar.tenant.update", Label: "Edit", Icon: icon("pencil"), RouteID: "pulsar.tenant.update", Params: map[string]string{"tenant": "${resource.name}"}},
+		{ID: "pulsar.tenant.create", Label: "Create tenant", Icon: lucide.Icon("plus"), RouteID: "pulsar.tenant.create"},
+		{ID: "pulsar.tenant.update", Label: "Edit", Icon: lucide.Icon("pencil"), RouteID: "pulsar.tenant.update", Params: map[string]string{"tenant": "${resource.name}"}},
 		{
-			ID: "pulsar.tenant.delete", Label: "Delete", Icon: icon("trash-2"), RouteID: "pulsar.tenant.delete", Params: map[string]string{"tenant": "${resource.name}"},
+			ID: "pulsar.tenant.delete", Label: "Delete", Icon: lucide.Icon("trash-2"), RouteID: "pulsar.tenant.delete", Params: map[string]string{"tenant": "${resource.name}"},
 			Confirm: true, Target: "tenant ${resource.name}", ConfirmText: "Delete this tenant? It must have no namespaces left.", Bulk: true, OnSuccess: &plugin.ActionSuccess{Navigate: plugin.NavigateList},
 		},
 
-		{ID: "pulsar.namespace.create", Label: "Create namespace", Icon: icon("plus"), RouteID: "pulsar.namespace.create", Params: map[string]string{"tenant": "${resource.name}"}},
-		{ID: "pulsar.namespace.retention", Label: "Set retention", Icon: icon("archive"), RouteID: "pulsar.namespace.retention", Params: namespaceParams()},
+		{ID: "pulsar.namespace.create", Label: "Create namespace", Icon: lucide.Icon("plus"), RouteID: "pulsar.namespace.create", Params: map[string]string{"tenant": "${resource.name}"}},
+		{ID: "pulsar.namespace.retention", Label: "Set retention", Icon: lucide.Icon("archive"), RouteID: "pulsar.namespace.retention", Params: namespaceParams()},
 		{
-			ID: "pulsar.namespace.unload", Label: "Unload", Icon: icon("power"), RouteID: "pulsar.namespace.unload", Params: namespaceParams(),
+			ID: "pulsar.namespace.unload", Label: "Unload", Icon: lucide.Icon("power"), RouteID: "pulsar.namespace.unload", Params: namespaceParams(),
 			Confirm: true, Target: "namespace ${resource.namespace}/${resource.name}", ConfirmText: "Unload this namespace? Every producer and consumer on it is disconnected while the bundles move.",
 		},
 		{
-			ID: "pulsar.namespace.delete", Label: "Delete", Icon: icon("trash-2"), RouteID: "pulsar.namespace.delete", Params: namespaceParams(),
+			ID: "pulsar.namespace.delete", Label: "Delete", Icon: lucide.Icon("trash-2"), RouteID: "pulsar.namespace.delete", Params: namespaceParams(),
 			Confirm: true, Target: "namespace ${resource.namespace}/${resource.name}", ConfirmText: "Delete this namespace and every topic in it?", Bulk: true, OnSuccess: &plugin.ActionSuccess{Navigate: plugin.NavigateList},
 		},
 
-		{ID: "pulsar.topic.create", Label: "Create topic", Icon: icon("plus"), RouteID: "pulsar.topic.create", Params: namespaceParams()},
-		{ID: "pulsar.topic.compact", Label: "Compact", Icon: icon("layers"), RouteID: "pulsar.topic.compact", Params: topicParams()},
+		{ID: "pulsar.topic.create", Label: "Create topic", Icon: lucide.Icon("plus"), RouteID: "pulsar.topic.create", Params: namespaceParams()},
+		{ID: "pulsar.topic.compact", Label: "Compact", Icon: lucide.Icon("layers"), RouteID: "pulsar.topic.compact", Params: topicParams()},
 		{
-			ID: "pulsar.topic.unload", Label: "Unload", Icon: icon("power"), RouteID: "pulsar.topic.unload", Params: topicParams(),
+			ID: "pulsar.topic.unload", Label: "Unload", Icon: lucide.Icon("power"), RouteID: "pulsar.topic.unload", Params: topicParams(),
 			Confirm: true, Target: "topic ${resource.uid}", ConfirmText: "Unload this topic? Connected producers and consumers reconnect through another broker.",
 		},
 		{
-			ID: "pulsar.topic.terminate", Label: "Terminate", Icon: icon("octagon-x"), RouteID: "pulsar.topic.terminate", Params: topicParams(),
+			ID: "pulsar.topic.terminate", Label: "Terminate", Icon: lucide.Icon("octagon-x"), RouteID: "pulsar.topic.terminate", Params: topicParams(),
 			Confirm: true, Target: "topic ${resource.uid}", ConfirmText: "Terminate this topic? No message can ever be published to it again.",
 		},
 		{
-			ID: "pulsar.topic.delete", Label: "Delete", Icon: icon("trash-2"), RouteID: "pulsar.topic.delete", Params: topicParams(),
+			ID: "pulsar.topic.delete", Label: "Delete", Icon: lucide.Icon("trash-2"), RouteID: "pulsar.topic.delete", Params: topicParams(),
 			Confirm: true, Target: "topic ${resource.uid}", ConfirmText: "Delete this topic and every message stored in it?", Bulk: true, OnSuccess: &plugin.ActionSuccess{Navigate: plugin.NavigateList},
 		},
 		{
-			ID: "pulsar.topic.schema.delete", Label: "Delete schema", Icon: icon("file-x"), RouteID: "pulsar.topic.schema.delete", Params: topicParams(),
+			ID: "pulsar.topic.schema.delete", Label: "Delete schema", Icon: lucide.Icon("file-x"), RouteID: "pulsar.topic.schema.delete", Params: topicParams(),
 			Confirm: true, Target: "topic ${resource.uid}", ConfirmText: "Delete every registered schema version for this topic?",
 		},
 
 		{
-			ID: "pulsar.message.produce", Label: "Produce", Icon: icon("send"), RouteID: "pulsar.message.produce", Params: topicParams(),
+			ID: "pulsar.message.produce", Label: "Produce", Icon: lucide.Icon("send"), RouteID: "pulsar.message.produce", Params: topicParams(),
 			Confirm: true, ConfirmText: "Publish this message to the topic?",
 		},
 
-		{ID: "pulsar.subscription.create", Label: "Create subscription", Icon: icon("user-plus"), RouteID: "pulsar.subscription.create", Params: topicParams()},
+		{ID: "pulsar.subscription.create", Label: "Create subscription", Icon: lucide.Icon("user-plus"), RouteID: "pulsar.subscription.create", Params: topicParams()},
 		{
-			ID: "pulsar.subscription.skip", Label: "Skip messages", Icon: icon("skip-forward"), RouteID: "pulsar.subscription.skip", Params: subscriptionParams(),
+			ID: "pulsar.subscription.skip", Label: "Skip messages", Icon: lucide.Icon("skip-forward"), RouteID: "pulsar.subscription.skip", Params: subscriptionParams(),
 			Confirm: true, Target: "subscription ${resource.name} on ${resource.namespace}", ConfirmText: "Skip messages on this subscription? They are acknowledged without being delivered.",
 		},
 		{
-			ID: "pulsar.subscription.clear", Label: "Clear backlog", Icon: icon("eraser"), RouteID: "pulsar.subscription.clear", Params: subscriptionParams(),
+			ID: "pulsar.subscription.clear", Label: "Clear backlog", Icon: lucide.Icon("eraser"), RouteID: "pulsar.subscription.clear", Params: subscriptionParams(),
 			Confirm: true, Target: "subscription ${resource.name} on ${resource.namespace}", ConfirmText: "Clear the whole backlog? Every pending message is acknowledged and never delivered.", Bulk: true,
 		},
 		{
-			ID: "pulsar.subscription.reset", Label: "Reset cursor", Icon: icon("history"), RouteID: "pulsar.subscription.reset", Params: subscriptionParams(),
+			ID: "pulsar.subscription.reset", Label: "Reset cursor", Icon: lucide.Icon("history"), RouteID: "pulsar.subscription.reset", Params: subscriptionParams(),
 			Confirm: true, Target: "subscription ${resource.name} on ${resource.namespace}", ConfirmText: "Reset this cursor? Connected consumers are disconnected and the delivery position moves.",
 		},
 		{
-			ID: "pulsar.subscription.expire", Label: "Expire messages", Icon: icon("clock"), RouteID: "pulsar.subscription.expire", Params: subscriptionParams(),
+			ID: "pulsar.subscription.expire", Label: "Expire messages", Icon: lucide.Icon("clock"), RouteID: "pulsar.subscription.expire", Params: subscriptionParams(),
 			Confirm: true, Target: "subscription ${resource.name} on ${resource.namespace}", ConfirmText: "Expire the older part of this backlog? Those messages are acknowledged and never delivered.",
 		},
 		{
-			ID: "pulsar.subscription.delete", Label: "Delete", Icon: icon("trash-2"), RouteID: "pulsar.subscription.delete", Params: subscriptionParams(),
+			ID: "pulsar.subscription.delete", Label: "Delete", Icon: lucide.Icon("trash-2"), RouteID: "pulsar.subscription.delete", Params: subscriptionParams(),
 			Confirm: true, Target: "subscription ${resource.name} on ${resource.namespace}", ConfirmText: "Delete this subscription and its cursor?", Bulk: true,
 		},
 	}

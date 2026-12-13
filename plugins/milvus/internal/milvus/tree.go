@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"sort"
 
+	"github.com/charlesng35/shellcn-contrib/shared/lucide"
+
 	"github.com/milvus-io/milvus/client/v2/index"
 	"github.com/milvus-io/milvus/client/v2/milvusclient"
 
@@ -31,7 +33,7 @@ func treeCollections(rc *plugin.RequestContext) (any, error) {
 		nodes = append(nodes, plugin.TreeNode{
 			Key:   "collection:" + database + "/" + name,
 			Label: name,
-			Icon:  icon("table-2"),
+			Icon:  lucide.Icon("table-2"),
 			Ref:   &ref,
 			Data:  map[string]any{"state": state, "read_only": s.opts.ReadOnly},
 			ChildrenSource: &plugin.DataSource{
@@ -73,7 +75,7 @@ func treePartitions(rc *plugin.RequestContext) (any, error) {
 		nodes = append(nodes, plugin.TreeNode{
 			Key:   "partition:" + ref.UID,
 			Label: name,
-			Icon:  icon("split"),
+			Icon:  lucide.Icon("split"),
 			Ref:   &ref,
 			Leaf:  true,
 		})

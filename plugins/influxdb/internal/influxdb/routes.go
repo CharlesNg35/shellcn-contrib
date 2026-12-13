@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charlesng35/shellcn-contrib/shared/lucide"
+
 	"github.com/charlesng35/shellcn-contrib/shared/auditresult"
 	"github.com/charlesng35/shellcn-contrib/shared/listtree"
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
@@ -23,7 +25,7 @@ import (
 
 func routes() []plugin.Route {
 	return []plugin.Route{
-		{ID: rid("status.tree"), Method: plugin.MethodGet, Path: "/tree/status", Permission: "influxdb.status.read", Risk: plugin.RiskSafe, AuditEvent: rid("status.tree"), Handle: listtree.Leaves(statusList, "status", "status:", icon("activity"))},
+		{ID: rid("status.tree"), Method: plugin.MethodGet, Path: "/tree/status", Permission: "influxdb.status.read", Risk: plugin.RiskSafe, AuditEvent: rid("status.tree"), Handle: listtree.Leaves(statusList, "status", "status:", lucide.Icon("activity"))},
 		{ID: rid("status.list"), Method: plugin.MethodGet, Path: "/status", Permission: "influxdb.status.read", Risk: plugin.RiskSafe, AuditEvent: rid("status.list"), Handle: statusList},
 		{ID: rid("status.read"), Method: plugin.MethodGet, Path: "/status/{status}", Permission: "influxdb.status.read", Risk: plugin.RiskSafe, AuditEvent: rid("status.read"), Handle: statusRead},
 		{ID: rid("namespaces.tree"), Method: plugin.MethodGet, Path: "/tree/namespaces", Permission: "influxdb.namespaces.read", Risk: plugin.RiskSafe, AuditEvent: rid("namespaces.tree"), Handle: listtree.Nodes(namespaceList, namespaceNode)},
@@ -110,7 +112,7 @@ func namespaceNode(item row) plugin.TreeNode {
 	name := fmt.Sprint(item["name"])
 	ref := listtree.Ref("namespace", name)
 	return plugin.TreeNode{
-		Key: "namespace:" + name, Label: name, Icon: icon("database"), Ref: &ref,
+		Key: "namespace:" + name, Label: name, Icon: lucide.Icon("database"), Ref: &ref,
 		Leaf: true, ResourceKind: "measurement", ListParams: map[string]string{"namespace": name},
 	}
 }
@@ -119,7 +121,7 @@ func measurementNode(item row) plugin.TreeNode {
 	name := fmt.Sprint(item["name"])
 	namespace := fmt.Sprint(item["namespace"])
 	ref := plugin.ResourceIdentity{Kind: "measurement", Namespace: namespace, Name: name, UID: namespace + "." + name}
-	return plugin.TreeNode{Key: "measurement:" + namespace + ":" + name, Label: name, Icon: icon("table-2"), Ref: &ref, Leaf: true}
+	return plugin.TreeNode{Key: "measurement:" + namespace + ":" + name, Label: name, Icon: lucide.Icon("table-2"), Ref: &ref, Leaf: true}
 }
 
 func measurementList(rc *plugin.RequestContext) (any, error) {

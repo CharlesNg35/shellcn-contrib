@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charlesng35/shellcn-contrib/shared/lucide"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
@@ -509,7 +511,7 @@ func schemaTree(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return sqltree.NamedBranches(page, "schema", "schema:", icon("folder"), "cockroachdb.tables.tree", "schema"), nil
+	return sqltree.NamedBranches(page, "schema", "schema:", lucide.Icon("folder"), "cockroachdb.tables.tree", "schema"), nil
 }
 
 func listSchemas(rc *plugin.RequestContext) (any, error) {
@@ -1534,7 +1536,7 @@ func treeFromPage(rc *plugin.RequestContext, kind string, iconName string, label
 	if kind == "database" {
 		scope = ""
 	}
-	return sqltree.ScopedLeaves(page, kind, labelKey, scope, icon(iconName)), nil
+	return sqltree.ScopedLeaves(page, kind, labelKey, scope, lucide.Icon(iconName)), nil
 }
 
 func overviewFromRows(rc *plugin.RequestContext, param string, key string, load func(*plugin.RequestContext) (any, error)) (any, error) {

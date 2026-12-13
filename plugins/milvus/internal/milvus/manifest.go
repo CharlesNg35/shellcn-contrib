@@ -1,6 +1,9 @@
 package milvus
 
-import "github.com/charlesng35/shellcn/sdk/plugin"
+import (
+	"github.com/charlesng35/shellcn-contrib/shared/lucide"
+	"github.com/charlesng35/shellcn/sdk/plugin"
+)
 
 var loadSeverities = map[string]plugin.Severity{
 	"loaded":      plugin.SeveritySuccess,
@@ -53,7 +56,7 @@ func scopeFilters() []plugin.ScopeFilter {
 	return []plugin.ScopeFilter{{
 		Param:         "database",
 		Label:         "Database",
-		Icon:          icon("database"),
+		Icon:          lucide.Icon("database"),
 		Control:       plugin.ScopeSelect,
 		DisableSearch: true,
 		OptionsSource: &plugin.DataSource{RouteID: rid("databases.list")},
@@ -76,11 +79,11 @@ func streams() []plugin.Stream {
 
 func tree() []plugin.TreeGroup {
 	return []plugin.TreeGroup{
-		{Key: "cluster", Label: "Cluster", Icon: icon("server"), Ref: &plugin.ResourceIdentity{Kind: "server", Name: "Milvus", UID: "server"}},
-		{Key: "collections", Label: "Collections", Icon: icon("table-2"), Source: plugin.DataSource{RouteID: rid("tree.collections")}, ResourceKind: "collection"},
-		{Key: "databases", Label: "Databases", Icon: icon("database"), ResourceKind: "database"},
-		{Key: "users", Label: "Users", Icon: icon("users"), ResourceKind: "user"},
-		{Key: "roles", Label: "Roles", Icon: icon("shield"), ResourceKind: "role"},
+		{Key: "cluster", Label: "Cluster", Icon: lucide.Icon("server"), Ref: &plugin.ResourceIdentity{Kind: "server", Name: "Milvus", UID: "server"}},
+		{Key: "collections", Label: "Collections", Icon: lucide.Icon("table-2"), Source: plugin.DataSource{RouteID: rid("tree.collections")}, ResourceKind: "collection"},
+		{Key: "databases", Label: "Databases", Icon: lucide.Icon("database"), ResourceKind: "database"},
+		{Key: "users", Label: "Users", Icon: lucide.Icon("users"), ResourceKind: "user"},
+		{Key: "roles", Label: "Roles", Icon: lucide.Icon("shield"), ResourceKind: "role"},
 	}
 }
 
@@ -104,7 +107,7 @@ func serverResource() plugin.ResourceType {
 		Detail: plugin.DetailView{
 			Header: plugin.HeaderSpec{Title: "Milvus"},
 			Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Overview", Icon: icon("layout-dashboard"), Type: plugin.PanelDashboard, Config: plugin.DashboardConfig{Cells: []plugin.Panel{
+				{Key: "overview", Label: "Overview", Icon: lucide.Icon("layout-dashboard"), Type: plugin.PanelDashboard, Config: plugin.DashboardConfig{Cells: []plugin.Panel{
 					{
 						Key: "stats", Label: "Cluster", Span: 2, Type: plugin.PanelMetrics,
 						Source: &plugin.DataSource{RouteID: rid("overview.metrics"), Method: plugin.MethodWS},
@@ -117,26 +120,26 @@ func serverResource() plugin.ResourceType {
 					},
 				}}},
 				{
-					Key: "server", Label: "Server", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+					Key: "server", Label: "Server", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: rid("overview")}, Config: serverDetail(),
 				},
 				{
-					Key: "databases", Label: "Databases", Icon: icon("database"), Type: plugin.PanelTable,
+					Key: "databases", Label: "Databases", Icon: lucide.Icon("database"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("databases.list")},
 					Config: plugin.TableConfig{Columns: databaseColumns(), ActionIDs: []string{rid("database.create")}, RowActionIDs: []string{rid("database.drop")}, EmptyText: "No databases.", DefaultSort: &plugin.SortKey{Field: "name"}, RefreshIntervalMs: 30000, Exportable: true},
 				},
 				{
-					Key: "resource_groups", Label: "Resource groups", Icon: icon("boxes"), Type: plugin.PanelTable,
+					Key: "resource_groups", Label: "Resource groups", Icon: lucide.Icon("boxes"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("resourcegroups.list")},
 					Config: plugin.TableConfig{Columns: resourceGroupColumns(), EmptyText: "No resource groups.", DefaultSort: &plugin.SortKey{Field: "name"}, RefreshIntervalMs: 30000},
 				},
 				{
-					Key: "saved_queries", Label: "Saved queries", Icon: icon("bookmark"), Type: plugin.PanelTable,
+					Key: "saved_queries", Label: "Saved queries", Icon: lucide.Icon("bookmark"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("queries.list")},
 					Config: plugin.TableConfig{Columns: savedQueryColumns(), ActionIDs: []string{rid("query.save")}, RowActionIDs: []string{rid("query.delete")}, EmptyText: "Save a query from the console to reuse it here.", DefaultSort: &plugin.SortKey{Field: "name"}},
 				},
 				{
-					Key: "activity", Label: "Activity", Icon: icon("history"), Type: plugin.PanelTimeline,
+					Key: "activity", Label: "Activity", Icon: lucide.Icon("history"), Type: plugin.PanelTimeline,
 					Source: &plugin.DataSource{RouteID: rid("activity.list")},
 					Config: plugin.TimelineConfig{
 						TimestampField: "time", TitleField: "operation", BodyField: "message",
@@ -163,7 +166,7 @@ func databaseResource() plugin.ResourceType {
 			Header: plugin.HeaderSpec{Title: "${resource.name}"},
 			Tabs: []plugin.Panel{
 				{
-					Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+					Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: rid("database.read"), Params: databaseParams()},
 					Config: plugin.ObjectDetailConfig{RawToggle: true, Sections: []plugin.ObjectDetailSection{{
 						Title: "Database", Fields: []plugin.ObjectDetailField{
@@ -198,17 +201,17 @@ func collectionResource() plugin.ResourceType {
 			DefaultTab: "overview",
 			Tabs: []plugin.Panel{
 				{
-					Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+					Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: rid("collection.read"), Params: collectionParams()},
 					Config: collectionDetailConfig(),
 				},
 				{
-					Key: "metrics", Label: "Load & segments", Icon: icon("activity"), Type: plugin.PanelMetrics,
+					Key: "metrics", Label: "Load & segments", Icon: lucide.Icon("activity"), Type: plugin.PanelMetrics,
 					Source: &plugin.DataSource{RouteID: rid("collection.metrics"), Method: plugin.MethodWS, Params: collectionParams()},
 					Config: collectionMetricsConfig(),
 				},
 				{
-					Key: "data", Label: "Data", Icon: icon("table"), Type: plugin.PanelTable,
+					Key: "data", Label: "Data", Icon: lucide.Icon("table"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("entities.list"), Params: collectionParams()},
 					Config: entityGridConfig(true),
 					Variants: []plugin.PanelVariant{{
@@ -218,42 +221,42 @@ func collectionResource() plugin.ResourceType {
 					}},
 				},
 				{
-					Key: "schema", Label: "Schema", Icon: icon("list-tree"), Type: plugin.PanelTable,
+					Key: "schema", Label: "Schema", Icon: lucide.Icon("list-tree"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("collection.schema"), Params: collectionParams()},
 					Config: plugin.TableConfig{Columns: schemaColumns(), ActionIDs: []string{rid("collection.field.add")}, EmptyText: "This collection declares no fields.", DefaultSort: &plugin.SortKey{Field: "id"}, Exportable: true},
 				},
 				{
-					Key: "search", Label: "Search", Icon: icon("search"), Type: plugin.PanelQueryEditor,
+					Key: "search", Label: "Search", Icon: lucide.Icon("search"), Type: plugin.PanelQueryEditor,
 					Source: &plugin.DataSource{RouteID: rid("query"), Method: plugin.MethodWS, Params: collectionParams()},
 					Config: queryEditorConfig(),
 				},
 				{
-					Key: "projection", Label: "Vector space", Icon: icon("scatter-chart"), Type: plugin.PanelCanvas,
+					Key: "projection", Label: "Vector space", Icon: lucide.Icon("scatter-chart"), Type: plugin.PanelCanvas,
 					Source: &plugin.DataSource{RouteID: rid("collection.projection"), Method: plugin.MethodWS, Params: collectionParams()},
 					Config: projectionCanvasConfig(),
 				},
 				{
-					Key: "indexes", Label: "Indexes", Icon: icon("list-ordered"), Type: plugin.PanelTable,
+					Key: "indexes", Label: "Indexes", Icon: lucide.Icon("list-ordered"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("indexes.list"), Params: collectionParams()},
 					Config: plugin.TableConfig{Columns: indexColumns(), ActionIDs: []string{rid("index.create")}, RowActionIDs: []string{rid("index.drop")}, EmptyText: "No indexes. Vector search needs at least one vector index.", DefaultSort: &plugin.SortKey{Field: "name"}, RefreshIntervalMs: 10000, Exportable: true},
 				},
 				{
-					Key: "partitions", Label: "Partitions", Icon: icon("split"), Type: plugin.PanelTable,
+					Key: "partitions", Label: "Partitions", Icon: lucide.Icon("split"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("partitions.list"), Params: collectionParams()},
 					Config: plugin.TableConfig{Columns: partitionColumns(), ActionIDs: []string{rid("partition.create")}, RowActionIDs: []string{rid("partition.drop")}, EmptyText: "Only the default partition exists.", DefaultSort: &plugin.SortKey{Field: "name"}, RefreshIntervalMs: 15000, Exportable: true},
 				},
 				{
-					Key: "segments", Label: "Segments", Icon: icon("layers"), Type: plugin.PanelTable,
+					Key: "segments", Label: "Segments", Icon: lucide.Icon("layers"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("segments.list"), Params: collectionParams()},
 					Config: plugin.TableConfig{Columns: segmentColumns(), EmptyText: "No persistent segments yet. Flush the collection to seal growing data.", DefaultSort: &plugin.SortKey{Field: "id"}, RefreshIntervalMs: 15000, Exportable: true},
 				},
 				{
-					Key: "aliases", Label: "Aliases", Icon: icon("tags"), Type: plugin.PanelTable,
+					Key: "aliases", Label: "Aliases", Icon: lucide.Icon("tags"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("aliases.list"), Params: collectionParams()},
 					Config: plugin.TableConfig{Columns: aliasColumns(), ActionIDs: []string{rid("alias.create")}, RowActionIDs: []string{rid("alias.drop")}, EmptyText: "No aliases point at this collection.", DefaultSort: &plugin.SortKey{Field: "alias"}},
 				},
 				{
-					Key: "graph", Label: "Map", Icon: icon("workflow"), Type: plugin.PanelGraph,
+					Key: "graph", Label: "Map", Icon: lucide.Icon("workflow"), Type: plugin.PanelGraph,
 					Source: &plugin.DataSource{RouteID: rid("collection.graph"), Params: collectionParams()},
 					Config: plugin.GraphConfig{Layout: plugin.GraphLayoutGrid, FitView: true},
 				},
@@ -276,7 +279,7 @@ func partitionResource() plugin.ResourceType {
 			Header: plugin.HeaderSpec{Title: "${resource.scope} / ${resource.name}", StatusField: "state", Severities: loadSeverities},
 			Tabs: []plugin.Panel{
 				{
-					Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+					Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: rid("partition.read"), Params: partitionParams()},
 					Config: plugin.ObjectDetailConfig{RawToggle: true, Sections: []plugin.ObjectDetailSection{{
 						Title: "Partition", Fields: []plugin.ObjectDetailField{
@@ -291,7 +294,7 @@ func partitionResource() plugin.ResourceType {
 					}}},
 				},
 				{
-					Key: "data", Label: "Data", Icon: icon("table"), Type: plugin.PanelTable,
+					Key: "data", Label: "Data", Icon: lucide.Icon("table"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("entities.list"), Params: partitionParams()},
 					Config: plugin.TableConfig{
 						ColumnsSource: &plugin.DataSource{RouteID: rid("entities.columns"), Params: partitionParams()},
@@ -317,7 +320,7 @@ func indexResource() plugin.ResourceType {
 			Header: plugin.HeaderSpec{Title: "${resource.scope} / ${resource.name}", StatusField: "state", Severities: indexSeverities},
 			Tabs: []plugin.Panel{
 				{
-					Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+					Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: rid("index.read"), Params: indexParams()},
 					Config: plugin.ObjectDetailConfig{RawToggle: true, Sections: []plugin.ObjectDetailSection{{
 						Title: "Index", Fields: []plugin.ObjectDetailField{
@@ -336,7 +339,7 @@ func indexResource() plugin.ResourceType {
 					}}},
 				},
 				{
-					Key: "build", Label: "Build progress", Icon: icon("loader"), Type: plugin.PanelTaskProgress,
+					Key: "build", Label: "Build progress", Icon: lucide.Icon("loader"), Type: plugin.PanelTaskProgress,
 					Source: &plugin.DataSource{RouteID: rid("index.progress"), Method: plugin.MethodWS, Params: indexParams()},
 					Config: plugin.TaskProgressConfig{Title: "Index build", CancelRouteID: rid("index.drop")},
 				},
@@ -359,7 +362,7 @@ func userResource() plugin.ResourceType {
 			Header: plugin.HeaderSpec{Title: "${resource.name}"},
 			Tabs: []plugin.Panel{
 				{
-					Key: "overview", Label: "Overview", Icon: icon("user"), Type: plugin.PanelObjectDetail,
+					Key: "overview", Label: "Overview", Icon: lucide.Icon("user"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: rid("user.read"), Params: userParams()},
 					Config: plugin.ObjectDetailConfig{RawToggle: true, Sections: []plugin.ObjectDetailSection{{
 						Title: "User", Fields: []plugin.ObjectDetailField{
@@ -370,7 +373,7 @@ func userResource() plugin.ResourceType {
 					}}},
 				},
 				{
-					Key: "roles", Label: "Roles", Icon: icon("shield"), Type: plugin.PanelTable,
+					Key: "roles", Label: "Roles", Icon: lucide.Icon("shield"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("user.roles"), Params: userParams()},
 					Config: plugin.TableConfig{Columns: userRoleColumns(), ActionIDs: []string{rid("user.role.grant")}, RowActionIDs: []string{rid("user.role.revoke")}, EmptyText: "This user holds no roles.", DefaultSort: &plugin.SortKey{Field: "role"}},
 				},
@@ -393,7 +396,7 @@ func roleResource() plugin.ResourceType {
 			Header: plugin.HeaderSpec{Title: "${resource.name}"},
 			Tabs: []plugin.Panel{
 				{
-					Key: "overview", Label: "Overview", Icon: icon("shield"), Type: plugin.PanelObjectDetail,
+					Key: "overview", Label: "Overview", Icon: lucide.Icon("shield"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: rid("role.read"), Params: roleParams()},
 					Config: plugin.ObjectDetailConfig{RawToggle: true, Sections: []plugin.ObjectDetailSection{{
 						Title: "Role", Fields: []plugin.ObjectDetailField{
@@ -404,7 +407,7 @@ func roleResource() plugin.ResourceType {
 					}}},
 				},
 				{
-					Key: "privileges", Label: "Privileges", Icon: icon("key"), Type: plugin.PanelTable,
+					Key: "privileges", Label: "Privileges", Icon: lucide.Icon("key"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("role.privileges"), Params: roleParams()},
 					Config: plugin.TableConfig{Columns: privilegeColumns(), ActionIDs: []string{rid("role.privilege.grant")}, EmptyText: "This role holds no privileges.", DefaultSort: &plugin.SortKey{Field: "privilege"}, Exportable: true},
 				},
@@ -416,143 +419,143 @@ func roleResource() plugin.ResourceType {
 func actions() []plugin.Action {
 	return []plugin.Action{
 		{
-			ID: rid("database.create"), Label: "Create database", Icon: icon("plus"), RouteID: rid("database.create"),
+			ID: rid("database.create"), Label: "Create database", Icon: lucide.Icon("plus"), RouteID: rid("database.create"),
 			OnSuccess: &plugin.ActionSuccess{Navigate: plugin.NavigateList},
 		},
 		{
-			ID: rid("database.drop"), Label: "Drop database", Icon: icon("trash-2"), RouteID: rid("database.drop"), Target: "database ${resource.name}", Params: databaseParams(),
+			ID: rid("database.drop"), Label: "Drop database", Icon: lucide.Icon("trash-2"), RouteID: rid("database.drop"), Target: "database ${resource.name}", Params: databaseParams(),
 			Confirm: true, ConfirmText: "Drop this database and every collection inside it? Vectors and indexes are deleted permanently.", Bulk: true,
 			OnSuccess: &plugin.ActionSuccess{Navigate: plugin.NavigateList},
 		},
 
 		{
-			ID: rid("collection.create"), Label: "Create collection", Icon: icon("plus"), RouteID: rid("collection.create"),
+			ID: rid("collection.create"), Label: "Create collection", Icon: lucide.Icon("plus"), RouteID: rid("collection.create"),
 			OnSuccess: &plugin.ActionSuccess{Navigate: plugin.NavigateList},
 		},
 		{
-			ID: rid("collection.field.add"), Label: "Add field", Icon: icon("list-plus"), RouteID: rid("collection.field.add"), Params: collectionParams(),
+			ID: rid("collection.field.add"), Label: "Add field", Icon: lucide.Icon("list-plus"), RouteID: rid("collection.field.add"), Params: collectionParams(),
 			Group: "Schema", OnSuccess: &plugin.ActionSuccess{SelectTab: "schema"},
 		},
 		{
-			ID: rid("collection.rename"), Label: "Rename", Icon: icon("pencil"), RouteID: rid("collection.rename"), Params: collectionParams(),
+			ID: rid("collection.rename"), Label: "Rename", Icon: lucide.Icon("pencil"), RouteID: rid("collection.rename"), Params: collectionParams(),
 			Group: "Schema", OnSuccess: &plugin.ActionSuccess{Navigate: plugin.NavigateList},
 		},
 		{
-			ID: rid("collection.load"), Label: "Load", Icon: icon("download"), RouteID: rid("collection.load"), Params: collectionParams(),
+			ID: rid("collection.load"), Label: "Load", Icon: lucide.Icon("download"), RouteID: rid("collection.load"), Params: collectionParams(),
 			Group: "Lifecycle", EnabledWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "state", Op: plugin.OpNeq, Value: "loaded"}}},
 			OnSuccess: &plugin.ActionSuccess{SelectTab: "metrics"},
 		},
 		{
-			ID: rid("collection.release"), Label: "Release", Icon: icon("eject"), RouteID: rid("collection.release"), Params: collectionParams(),
+			ID: rid("collection.release"), Label: "Release", Icon: lucide.Icon("eject"), RouteID: rid("collection.release"), Params: collectionParams(),
 			Group: "Lifecycle", EnabledWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "state", Op: plugin.OpEq, Value: "loaded"}}},
 			OnSuccess: &plugin.ActionSuccess{SelectTab: "metrics"},
 		},
 		{
-			ID: rid("collection.flush"), Label: "Flush", Icon: icon("save"), RouteID: rid("collection.flush"), Params: collectionParams(),
+			ID: rid("collection.flush"), Label: "Flush", Icon: lucide.Icon("save"), RouteID: rid("collection.flush"), Params: collectionParams(),
 			Group: "Maintenance", Confirm: true, ConfirmText: "Seal growing segments and persist them? Writes pause briefly while the flush runs.",
 			OnSuccess: &plugin.ActionSuccess{SelectTab: "segments"},
 		},
 		{
-			ID: rid("collection.compact"), Label: "Compact", Icon: icon("layers"), RouteID: rid("collection.compact"), Params: collectionParams(),
+			ID: rid("collection.compact"), Label: "Compact", Icon: lucide.Icon("layers"), RouteID: rid("collection.compact"), Params: collectionParams(),
 			Group: "Maintenance", Confirm: true, ConfirmText: "Start a compaction? It rewrites segments and consumes cluster I/O until it finishes.",
 			OnSuccess: &plugin.ActionSuccess{SelectTab: "segments"},
 		},
 		{
-			ID: rid("collection.drop"), Label: "Drop collection", Icon: icon("trash-2"), RouteID: rid("collection.drop"), Target: "collection ${resource.namespace}.${resource.name}", Params: collectionParams(),
+			ID: rid("collection.drop"), Label: "Drop collection", Icon: lucide.Icon("trash-2"), RouteID: rid("collection.drop"), Target: "collection ${resource.namespace}.${resource.name}", Params: collectionParams(),
 			Confirm: true, ConfirmText: "Drop this collection? Every entity, index and partition is deleted permanently.", Bulk: true,
 			OnSuccess: &plugin.ActionSuccess{Navigate: plugin.NavigateList},
 		},
 
 		{
-			ID: rid("partition.create"), Label: "Create partition", Icon: icon("plus"), RouteID: rid("partition.create"), Params: collectionParams(),
+			ID: rid("partition.create"), Label: "Create partition", Icon: lucide.Icon("plus"), RouteID: rid("partition.create"), Params: collectionParams(),
 			OnSuccess: &plugin.ActionSuccess{SelectTab: "partitions"},
 		},
 		{
-			ID: rid("partition.load"), Label: "Load partition", Icon: icon("download"), RouteID: rid("partition.load"), Params: partitionParams(),
+			ID: rid("partition.load"), Label: "Load partition", Icon: lucide.Icon("download"), RouteID: rid("partition.load"), Params: partitionParams(),
 			Group: "Lifecycle", EnabledWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "state", Op: plugin.OpNeq, Value: "loaded"}}},
 			OnSuccess: &plugin.ActionSuccess{SelectTab: "overview"},
 		},
 		{
-			ID: rid("partition.release"), Label: "Release partition", Icon: icon("eject"), RouteID: rid("partition.release"), Params: partitionParams(),
+			ID: rid("partition.release"), Label: "Release partition", Icon: lucide.Icon("eject"), RouteID: rid("partition.release"), Params: partitionParams(),
 			Group: "Lifecycle", EnabledWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "state", Op: plugin.OpEq, Value: "loaded"}}},
 			OnSuccess: &plugin.ActionSuccess{SelectTab: "overview"},
 		},
 		{
-			ID: rid("partition.drop"), Label: "Drop partition", Icon: icon("trash"), RouteID: rid("partition.drop"), Target: "partition ${resource.name} of ${resource.namespace}.${resource.scope}", Params: partitionParams(),
+			ID: rid("partition.drop"), Label: "Drop partition", Icon: lucide.Icon("trash"), RouteID: rid("partition.drop"), Target: "partition ${resource.name} of ${resource.namespace}.${resource.scope}", Params: partitionParams(),
 			Confirm: true, ConfirmText: "Drop this partition? Its entities are deleted permanently.", Bulk: true,
 			OnSuccess: &plugin.ActionSuccess{Navigate: plugin.NavigateList},
 		},
 
 		{
-			ID: rid("index.create"), Label: "Create index", Icon: icon("plus"), RouteID: rid("index.create"), Params: collectionParams(),
+			ID: rid("index.create"), Label: "Create index", Icon: lucide.Icon("plus"), RouteID: rid("index.create"), Params: collectionParams(),
 			OnSuccess: &plugin.ActionSuccess{SelectTab: "indexes"},
 		},
 		{
-			ID: rid("index.drop"), Label: "Drop index", Icon: icon("trash"), RouteID: rid("index.drop"), Target: "index ${resource.name} on ${resource.namespace}.${resource.scope}", Params: indexParams(),
+			ID: rid("index.drop"), Label: "Drop index", Icon: lucide.Icon("trash"), RouteID: rid("index.drop"), Target: "index ${resource.name} on ${resource.namespace}.${resource.scope}", Params: indexParams(),
 			Confirm: true, ConfirmText: "Drop this index? Vector search falls back to brute force until it is rebuilt.", Bulk: true,
 			OnSuccess: &plugin.ActionSuccess{Navigate: plugin.NavigateList},
 		},
 
 		{
-			ID: rid("alias.create"), Label: "Create alias", Icon: icon("tag"), RouteID: rid("alias.create"), Params: collectionParams(),
+			ID: rid("alias.create"), Label: "Create alias", Icon: lucide.Icon("tag"), RouteID: rid("alias.create"), Params: collectionParams(),
 			OnSuccess: &plugin.ActionSuccess{SelectTab: "aliases"},
 		},
 		{
-			ID: rid("alias.drop"), Label: "Drop alias", Icon: icon("trash"), RouteID: rid("alias.drop"), Target: "alias ${record.alias}",
+			ID: rid("alias.drop"), Label: "Drop alias", Icon: lucide.Icon("trash"), RouteID: rid("alias.drop"), Target: "alias ${record.alias}",
 			Params:  map[string]string{"database": "${record.database}", "alias": "${record.alias}"},
 			Confirm: true, ConfirmText: "Drop this alias? Clients using it will stop resolving.", Bulk: true,
 		},
 
 		{
-			ID: rid("query.save"), Label: "Save query", Icon: icon("bookmark"), RouteID: rid("query.save"),
+			ID: rid("query.save"), Label: "Save query", Icon: lucide.Icon("bookmark"), RouteID: rid("query.save"),
 			OnSuccess: &plugin.ActionSuccess{SelectTab: "saved_queries"},
 		},
 		{
-			ID: rid("query.delete"), Label: "Delete saved query", Icon: icon("trash"), RouteID: rid("query.delete"), Target: "saved query ${record.name}",
+			ID: rid("query.delete"), Label: "Delete saved query", Icon: lucide.Icon("trash"), RouteID: rid("query.delete"), Target: "saved query ${record.name}",
 			Params: map[string]string{"id": "${record.id}"}, Confirm: true, ConfirmText: "Delete this saved query?", Bulk: true,
 		},
 
 		{
-			ID: rid("user.create"), Label: "Create user", Icon: icon("user-plus"), RouteID: rid("user.create"),
+			ID: rid("user.create"), Label: "Create user", Icon: lucide.Icon("user-plus"), RouteID: rid("user.create"),
 			OnSuccess: &plugin.ActionSuccess{Navigate: plugin.NavigateList},
 		},
 		{
-			ID: rid("user.password"), Label: "Change password", Icon: icon("key"), RouteID: rid("user.password"), Params: userParams(),
+			ID: rid("user.password"), Label: "Change password", Icon: lucide.Icon("key"), RouteID: rid("user.password"), Params: userParams(),
 			OnSuccess: &plugin.ActionSuccess{SelectTab: "overview"},
 		},
 		{
-			ID: rid("user.role.grant"), Label: "Grant role", Icon: icon("shield-plus"), RouteID: rid("user.role.grant"), Target: "user ${resource.name}", Params: userParams(),
+			ID: rid("user.role.grant"), Label: "Grant role", Icon: lucide.Icon("shield-plus"), RouteID: rid("user.role.grant"), Target: "user ${resource.name}", Params: userParams(),
 			Confirm: true, ConfirmText: "Grant this role? The user immediately gains every privilege the role holds.",
 			OnSuccess: &plugin.ActionSuccess{SelectTab: "roles"},
 		},
 		{
-			ID: rid("user.role.revoke"), Label: "Revoke role", Icon: icon("shield-minus"), RouteID: rid("user.role.revoke"), Target: "role ${record.role} from user ${resource.name}", ConfirmPhrase: "${record.role}",
+			ID: rid("user.role.revoke"), Label: "Revoke role", Icon: lucide.Icon("shield-minus"), RouteID: rid("user.role.revoke"), Target: "role ${record.role} from user ${resource.name}", ConfirmPhrase: "${record.role}",
 			Params:  map[string]string{"user": "${resource.name}", "role": "${record.role}"},
 			Confirm: true, ConfirmText: "Revoke this role from the user?", Bulk: true,
 			OnSuccess: &plugin.ActionSuccess{SelectTab: "roles"},
 		},
 		{
-			ID: rid("user.delete"), Label: "Delete user", Icon: icon("user-minus"), RouteID: rid("user.delete"), Target: "user ${resource.name}", Params: userParams(),
+			ID: rid("user.delete"), Label: "Delete user", Icon: lucide.Icon("user-minus"), RouteID: rid("user.delete"), Target: "user ${resource.name}", Params: userParams(),
 			Confirm: true, ConfirmText: "Delete this user? Their sessions stop working immediately.", Bulk: true,
 			OnSuccess: &plugin.ActionSuccess{Navigate: plugin.NavigateList},
 		},
 
 		{
-			ID: rid("role.create"), Label: "Create role", Icon: icon("plus"), RouteID: rid("role.create"),
+			ID: rid("role.create"), Label: "Create role", Icon: lucide.Icon("plus"), RouteID: rid("role.create"),
 			OnSuccess: &plugin.ActionSuccess{Navigate: plugin.NavigateList},
 		},
 		{
-			ID: rid("role.privilege.grant"), Label: "Grant privilege", Icon: icon("key"), RouteID: rid("role.privilege.grant"), Target: "role ${resource.name}", Params: roleParams(),
+			ID: rid("role.privilege.grant"), Label: "Grant privilege", Icon: lucide.Icon("key"), RouteID: rid("role.privilege.grant"), Target: "role ${resource.name}", Params: roleParams(),
 			Confirm: true, ConfirmText: "Grant this privilege? Every user holding the role gains it immediately.",
 			OnSuccess: &plugin.ActionSuccess{SelectTab: "privileges"},
 		},
 		{
-			ID: rid("role.privilege.revoke"), Label: "Revoke privilege", Icon: icon("shield-minus"), RouteID: rid("role.privilege.revoke"), Target: "role ${resource.name}", Params: roleParams(),
+			ID: rid("role.privilege.revoke"), Label: "Revoke privilege", Icon: lucide.Icon("shield-minus"), RouteID: rid("role.privilege.revoke"), Target: "role ${resource.name}", Params: roleParams(),
 			Confirm: true, ConfirmText: "Revoke this privilege from the role?",
 			OnSuccess: &plugin.ActionSuccess{SelectTab: "privileges"},
 		},
 		{
-			ID: rid("role.delete"), Label: "Delete role", Icon: icon("trash-2"), RouteID: rid("role.delete"), Target: "role ${resource.name}", Params: roleParams(),
+			ID: rid("role.delete"), Label: "Delete role", Icon: lucide.Icon("trash-2"), RouteID: rid("role.delete"), Target: "role ${resource.name}", Params: roleParams(),
 			Confirm: true, ConfirmText: "Delete this role? Users lose every privilege it granted.", Bulk: true,
 			OnSuccess: &plugin.ActionSuccess{Navigate: plugin.NavigateList},
 		},

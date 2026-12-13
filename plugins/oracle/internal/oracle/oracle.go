@@ -4,6 +4,8 @@ package oracle
 import (
 	"context"
 
+	"github.com/charlesng35/shellcn-contrib/shared/lucide"
+
 	"github.com/charlesng35/shellcn-contrib/shared/sqlplugin"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -34,18 +36,16 @@ func (p *Plugin) Connect(ctx context.Context, cfg plugin.ConnectConfig) (plugin.
 	return connect(ctx, cfg)
 }
 
-var icon = sqlplugin.Icon
-
 func boolPtr(v bool) *bool {
 	return &v
 }
 
 func tree() []plugin.TreeGroup {
 	return []plugin.TreeGroup{
-		{Key: "schemas", Label: "Schemas", Icon: icon("folder-tree"), Source: plugin.DataSource{RouteID: "oracle.schemas.tree"}, Ref: &plugin.ResourceIdentity{Kind: "server", Name: "Schemas", UID: "server"}},
-		{Key: "users", Label: "Users", Icon: icon("users"), Source: plugin.DataSource{RouteID: "oracle.users.tree"}, ResourceKind: "user"},
-		{Key: "tablespaces", Label: "Tablespaces", Icon: icon("hard-drive"), Source: plugin.DataSource{RouteID: "oracle.tablespaces.tree"}, ResourceKind: "tablespace"},
-		{Key: "sessions", Label: "Sessions", Icon: icon("activity"), ResourceKind: "session"},
+		{Key: "schemas", Label: "Schemas", Icon: lucide.Icon("folder-tree"), Source: plugin.DataSource{RouteID: "oracle.schemas.tree"}, Ref: &plugin.ResourceIdentity{Kind: "server", Name: "Schemas", UID: "server"}},
+		{Key: "users", Label: "Users", Icon: lucide.Icon("users"), Source: plugin.DataSource{RouteID: "oracle.users.tree"}, ResourceKind: "user"},
+		{Key: "tablespaces", Label: "Tablespaces", Icon: lucide.Icon("hard-drive"), Source: plugin.DataSource{RouteID: "oracle.tablespaces.tree"}, ResourceKind: "tablespace"},
+		{Key: "sessions", Label: "Sessions", Icon: lucide.Icon("activity"), ResourceKind: "session"},
 	}
 }
 
@@ -73,7 +73,7 @@ func serverResource() plugin.ResourceType {
 		Detail: plugin.DetailView{
 			Header: plugin.HeaderSpec{Title: "Schemas"},
 			Tabs: []plugin.Panel{
-				{Key: "schemas", Label: "Schemas", Icon: icon("folder-tree"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "oracle.schemas.list"}, Config: plugin.TableConfig{Columns: schemaColumns(), ActionIDs: []string{"oracle.schema.create"}, RowActionIDs: []string{"oracle.schema.drop"}}},
+				{Key: "schemas", Label: "Schemas", Icon: lucide.Icon("folder-tree"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "oracle.schemas.list"}, Config: plugin.TableConfig{Columns: schemaColumns(), ActionIDs: []string{"oracle.schema.create"}, RowActionIDs: []string{"oracle.schema.drop"}}},
 				sqlplugin.QueryPanel("console", protocolName, nil, queryConfig("SELECT SYSDATE AS now FROM dual")),
 			},
 		},
@@ -87,11 +87,11 @@ func schemaResource() plugin.ResourceType {
 		Columns: schemaColumns(),
 		Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}"}, Tabs: []plugin.Panel{
 			sqlplugin.OverviewPanel("oracle.schema.overview", map[string]string{"schema": "${resource.name}"}),
-			{Key: "tables", Label: "Tables", Icon: icon("table-2"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "oracle.tables.list", Params: map[string]string{"schema": "${resource.name}"}}, Config: plugin.TableConfig{Columns: tableColumns(), ActionIDs: []string{"oracle.table.create"}, RowActionIDs: []string{"oracle.table.truncate", "oracle.table.drop"}}},
-			{Key: "relations", Label: "Relationships", Icon: icon("workflow"), Type: plugin.PanelGraph, Source: &plugin.DataSource{RouteID: "oracle.relations.graph", Params: map[string]string{"schema": "${resource.name}"}}, Config: plugin.GraphConfig{Layout: plugin.GraphLayoutGrid, FitView: true, Exportable: boolPtr(true)}},
-			{Key: "views", Label: "Views", Icon: icon("panel-top"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "oracle.views.list", Params: map[string]string{"schema": "${resource.name}"}}, Config: plugin.TableConfig{Columns: viewColumns(), RowActionIDs: []string{"oracle.view.drop"}}},
-			{Key: "procedures", Label: "Procedures", Icon: icon("function-square"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "oracle.procedures.list", Params: map[string]string{"schema": "${resource.name}"}}, Config: plugin.TableConfig{Columns: procedureColumns()}},
-			{Key: "packages", Label: "Packages", Icon: icon("package"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "oracle.packages.list", Params: map[string]string{"schema": "${resource.name}"}}, Config: plugin.TableConfig{Columns: packageColumns()}},
+			{Key: "tables", Label: "Tables", Icon: lucide.Icon("table-2"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "oracle.tables.list", Params: map[string]string{"schema": "${resource.name}"}}, Config: plugin.TableConfig{Columns: tableColumns(), ActionIDs: []string{"oracle.table.create"}, RowActionIDs: []string{"oracle.table.truncate", "oracle.table.drop"}}},
+			{Key: "relations", Label: "Relationships", Icon: lucide.Icon("workflow"), Type: plugin.PanelGraph, Source: &plugin.DataSource{RouteID: "oracle.relations.graph", Params: map[string]string{"schema": "${resource.name}"}}, Config: plugin.GraphConfig{Layout: plugin.GraphLayoutGrid, FitView: true, Exportable: boolPtr(true)}},
+			{Key: "views", Label: "Views", Icon: lucide.Icon("panel-top"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "oracle.views.list", Params: map[string]string{"schema": "${resource.name}"}}, Config: plugin.TableConfig{Columns: viewColumns(), RowActionIDs: []string{"oracle.view.drop"}}},
+			{Key: "procedures", Label: "Procedures", Icon: lucide.Icon("function-square"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "oracle.procedures.list", Params: map[string]string{"schema": "${resource.name}"}}, Config: plugin.TableConfig{Columns: procedureColumns()}},
+			{Key: "packages", Label: "Packages", Icon: lucide.Icon("package"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "oracle.packages.list", Params: map[string]string{"schema": "${resource.name}"}}, Config: plugin.TableConfig{Columns: packageColumns()}},
 			sqlplugin.QueryPanel("query", protocolName, map[string]string{"schema": "${resource.name}"}, queryConfig("SELECT SYSDATE AS now FROM dual")),
 		}},
 	}
@@ -107,29 +107,20 @@ func tableResource() plugin.ResourceType {
 			Detail: []string{"oracle.table.rename", "oracle.table.truncate", "oracle.table.drop"},
 		},
 		Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}"}, Tabs: []plugin.Panel{
-			{Key: "data", Label: "Data", Icon: icon("table"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "oracle.table.rows", Params: objectParams()}, Config: dataGridConfig()},
-			{Key: "columns", Label: "Columns", Icon: icon("columns-3"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "oracle.table.columns", Params: objectParams()}, Config: plugin.TableConfig{Columns: columnColumns(), ActionIDs: []string{"oracle.column.add"}, RowActionIDs: []string{"oracle.column.alter", "oracle.column.rename", "oracle.column.drop"}}},
-			{Key: "indexes", Label: "Indexes", Icon: icon("key-round"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "oracle.table.indexes", Params: objectParams()}, Config: plugin.TableConfig{Columns: indexColumns(), ActionIDs: []string{"oracle.index.create"}, RowActionIDs: []string{"oracle.index.drop"}}},
-			{Key: "constraints", Label: "Constraints", Icon: icon("shield-check"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "oracle.table.constraints", Params: objectParams()}, Config: plugin.TableConfig{Columns: constraintColumns(), ActionIDs: []string{"oracle.constraint.add"}, RowActionIDs: []string{"oracle.constraint.drop"}}},
+			{Key: "data", Label: "Data", Icon: lucide.Icon("table"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "oracle.table.rows", Params: objectParams()}, Config: dataGridConfig()},
+			{Key: "columns", Label: "Columns", Icon: lucide.Icon("columns-3"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "oracle.table.columns", Params: objectParams()}, Config: plugin.TableConfig{Columns: columnColumns(), ActionIDs: []string{"oracle.column.add"}, RowActionIDs: []string{"oracle.column.alter", "oracle.column.rename", "oracle.column.drop"}}},
+			{Key: "indexes", Label: "Indexes", Icon: lucide.Icon("key-round"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "oracle.table.indexes", Params: objectParams()}, Config: plugin.TableConfig{Columns: indexColumns(), ActionIDs: []string{"oracle.index.create"}, RowActionIDs: []string{"oracle.index.drop"}}},
+			{Key: "constraints", Label: "Constraints", Icon: lucide.Icon("shield-check"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "oracle.table.constraints", Params: objectParams()}, Config: plugin.TableConfig{Columns: constraintColumns(), ActionIDs: []string{"oracle.constraint.add"}, RowActionIDs: []string{"oracle.constraint.drop"}}},
 			sqlplugin.QueryPanel("sql", protocolName, map[string]string{"schema": "${resource.namespace}"}, queryConfig("SELECT * FROM ${resource.name} FETCH FIRST 100 ROWS ONLY")),
 		}},
 	}
 }
 
 func viewResource() plugin.ResourceType {
-	return plugin.ResourceType{
-		Kind: "view", Title: "Views",
-		List: plugin.DataSource{RouteID: "oracle.views.list"}, Columns: viewColumns(),
-		Actions: plugin.ResourceActions{
-			Row:    []string{"oracle.view.drop"},
-			Detail: []string{"oracle.view.drop"},
-		},
-		Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}"}, Tabs: []plugin.Panel{
-			{Key: "data", Label: "Data", Icon: icon("table-properties"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "oracle.view.rows", Params: objectParams()}},
-			{Key: "definition", Label: "Definition", Icon: icon("code"), Type: plugin.PanelDocument, Source: &plugin.DataSource{RouteID: "oracle.view.definition", Params: objectParams()}},
-			sqlplugin.QueryPanel("sql", protocolName, map[string]string{"schema": "${resource.namespace}"}, queryConfig("SELECT * FROM ${resource.name} FETCH FIRST 100 ROWS ONLY")),
-		}},
-	}
+	return sqlplugin.ViewResource{
+		Name: protocolName, Columns: viewColumns(), Header: "${resource.name}", Params: objectParams(),
+		Query: sqlplugin.QueryPanel("sql", protocolName, map[string]string{"schema": "${resource.namespace}"}, queryConfig("SELECT * FROM ${resource.name} FETCH FIRST 100 ROWS ONLY")),
+	}.Resource()
 }
 
 func procedureResource() plugin.ResourceType {
@@ -137,7 +128,7 @@ func procedureResource() plugin.ResourceType {
 		Kind: "procedure", Title: "Procedures",
 		List: plugin.DataSource{RouteID: "oracle.procedures.list"}, Columns: procedureColumns(),
 		Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}"}, Tabs: []plugin.Panel{
-			{Key: "definition", Label: "Definition", Icon: icon("code"), Type: plugin.PanelDocument, Source: &plugin.DataSource{RouteID: "oracle.object.definition", Params: objectParams()}},
+			{Key: "definition", Label: "Definition", Icon: lucide.Icon("code"), Type: plugin.PanelDocument, Source: &plugin.DataSource{RouteID: "oracle.object.definition", Params: objectParams()}},
 		}},
 	}
 }
@@ -147,8 +138,8 @@ func packageResource() plugin.ResourceType {
 		Kind: "package", Title: "Packages",
 		List: plugin.DataSource{RouteID: "oracle.packages.list"}, Columns: packageColumns(),
 		Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}"}, Tabs: []plugin.Panel{
-			{Key: "spec", Label: "Spec", Icon: icon("code"), Type: plugin.PanelDocument, Source: &plugin.DataSource{RouteID: "oracle.package.spec", Params: objectParams()}},
-			{Key: "body", Label: "Body", Icon: icon("braces"), Type: plugin.PanelDocument, Source: &plugin.DataSource{RouteID: "oracle.package.body", Params: objectParams()}},
+			{Key: "spec", Label: "Spec", Icon: lucide.Icon("code"), Type: plugin.PanelDocument, Source: &plugin.DataSource{RouteID: "oracle.package.spec", Params: objectParams()}},
+			{Key: "body", Label: "Body", Icon: lucide.Icon("braces"), Type: plugin.PanelDocument, Source: &plugin.DataSource{RouteID: "oracle.package.body", Params: objectParams()}},
 		}},
 	}
 }
@@ -244,25 +235,25 @@ func constraintColumns() []plugin.Column {
 
 func actions() []plugin.Action {
 	return []plugin.Action{
-		{ID: "oracle.schema.create", Label: "Create schema", Icon: icon("folder-plus"), RouteID: "oracle.schema.create", Confirm: true, ConfirmText: "Create this schema user? It can own objects and may receive database privileges.", OnSuccess: &plugin.ActionSuccess{SelectTab: "schemas"}},
-		{ID: "oracle.schema.drop", Label: "Drop schema", Icon: icon("trash-2"), RouteID: "oracle.schema.drop", Params: map[string]string{"schema": "${resource.name}"}, Target: "schema ${resource.name}", Confirm: true, ConfirmText: "Drop this schema (user)? The user and every object it owns are permanently deleted.", OnSuccess: &plugin.ActionSuccess{SelectTab: "schemas"}, Bulk: true},
-		{ID: "oracle.table.create", Label: "Create table", Icon: icon("plus"), RouteID: "oracle.table.create", Params: map[string]string{"schema": "${resource.name}"}, OnSuccess: &plugin.ActionSuccess{SelectTab: "tables"}},
-		{ID: "oracle.table.rename", Label: "Rename table", Icon: icon("pencil"), RouteID: "oracle.table.rename", Params: objectParams()},
-		{ID: "oracle.column.add", Label: "Add column", Icon: icon("columns-3"), RouteID: "oracle.column.add", Params: objectParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "columns"}},
-		{ID: "oracle.column.alter", Label: "Modify column", Icon: icon("pencil"), RouteID: "oracle.column.alter", Params: map[string]string{"id": "${record.id}", "name": "${record.name}"}, OnSuccess: &plugin.ActionSuccess{SelectTab: "columns"}},
-		{ID: "oracle.column.rename", Label: "Rename column", Icon: icon("pencil-line"), RouteID: "oracle.column.rename", Params: map[string]string{"id": "${record.id}", "name": "${record.name}"}, OnSuccess: &plugin.ActionSuccess{SelectTab: "columns"}},
-		{ID: "oracle.column.drop", Label: "Drop column", Icon: icon("trash"), RouteID: "oracle.column.drop", Params: map[string]string{"id": "${record.id}", "name": "${record.name}"}, Target: "${record.name}", Confirm: true, ConfirmText: "Drop this column? Its data is permanently removed.", OnSuccess: &plugin.ActionSuccess{SelectTab: "columns"}, Bulk: true},
-		{ID: "oracle.index.create", Label: "Create index", Icon: icon("plus"), RouteID: "oracle.index.create", Params: objectParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "indexes"}},
-		{ID: "oracle.index.drop", Label: "Drop index", Icon: icon("trash"), RouteID: "oracle.index.drop", Params: map[string]string{"id": "${record.id}", "name": "${record.name}"}, Target: "${record.name}", Confirm: true, ConfirmText: "Drop this index?", OnSuccess: &plugin.ActionSuccess{SelectTab: "indexes"}, Bulk: true},
-		{ID: "oracle.constraint.add", Label: "Add constraint", Icon: icon("plus"), RouteID: "oracle.constraint.add", Params: objectParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "constraints"}},
-		{ID: "oracle.constraint.drop", Label: "Drop constraint", Icon: icon("trash"), RouteID: "oracle.constraint.drop", Params: map[string]string{"id": "${record.id}", "name": "${record.name}"}, Target: "${record.name}", Confirm: true, ConfirmText: "Drop this constraint?", OnSuccess: &plugin.ActionSuccess{SelectTab: "constraints"}, Bulk: true},
-		{ID: "oracle.table.truncate", Label: "Truncate", Icon: icon("trash"), RouteID: "oracle.table.truncate", Params: objectParams(), Confirm: true, ConfirmText: "Truncate this table? Every row will be deleted.", Bulk: true},
-		{ID: "oracle.table.drop", Label: "Drop", Icon: icon("trash-2"), RouteID: "oracle.table.drop", Params: objectParams(), Confirm: true, ConfirmText: "Drop this table? The table definition and data will be permanently deleted.", Bulk: true},
-		{ID: "oracle.view.drop", Label: "Drop", Icon: icon("trash-2"), RouteID: "oracle.view.drop", Params: objectParams(), Confirm: true, ConfirmText: "Drop this view?", Bulk: true},
-		{ID: "oracle.session.kill", Label: "Kill session", Icon: icon("circle-x"), RouteID: "oracle.session.kill", Params: map[string]string{"id": "${resource.uid}"}, Target: "session ${resource.name}", Confirm: true, ConfirmText: "Kill this session? In-flight work is rolled back and the connection is terminated immediately.", Bulk: true},
-		{ID: "oracle.user.lock", Label: "Lock account", Icon: icon("lock"), RouteID: "oracle.user.lock", Params: map[string]string{"user": "${resource.name}"}},
-		{ID: "oracle.user.unlock", Label: "Unlock account", Icon: icon("lock-open"), RouteID: "oracle.user.unlock", Params: map[string]string{"user": "${resource.name}"}},
-		{ID: "oracle.user.grant", Label: "Grant roles/privileges", Icon: icon("shield-plus"), RouteID: "oracle.user.grant", Params: map[string]string{"user": "${resource.name}"}, Target: "user ${resource.name}", Confirm: true, ConfirmText: "Grant roles or privileges to this user? This can expand access across schemas, objects, or administrative operations."},
-		{ID: "oracle.user.drop", Label: "Drop user", Icon: icon("trash-2"), RouteID: "oracle.user.drop", Params: map[string]string{"user": "${resource.name}"}, Target: "user ${resource.name}", Confirm: true, ConfirmText: "Drop this user? The user and every object it owns are permanently deleted.", Bulk: true},
+		{ID: "oracle.schema.create", Label: "Create schema", Icon: lucide.Icon("folder-plus"), RouteID: "oracle.schema.create", Confirm: true, ConfirmText: "Create this schema user? It can own objects and may receive database privileges.", OnSuccess: &plugin.ActionSuccess{SelectTab: "schemas"}},
+		{ID: "oracle.schema.drop", Label: "Drop schema", Icon: lucide.Icon("trash-2"), RouteID: "oracle.schema.drop", Params: map[string]string{"schema": "${resource.name}"}, Target: "schema ${resource.name}", Confirm: true, ConfirmText: "Drop this schema (user)? The user and every object it owns are permanently deleted.", OnSuccess: &plugin.ActionSuccess{SelectTab: "schemas"}, Bulk: true},
+		{ID: "oracle.table.create", Label: "Create table", Icon: lucide.Icon("plus"), RouteID: "oracle.table.create", Params: map[string]string{"schema": "${resource.name}"}, OnSuccess: &plugin.ActionSuccess{SelectTab: "tables"}},
+		{ID: "oracle.table.rename", Label: "Rename table", Icon: lucide.Icon("pencil"), RouteID: "oracle.table.rename", Params: objectParams()},
+		{ID: "oracle.column.add", Label: "Add column", Icon: lucide.Icon("columns-3"), RouteID: "oracle.column.add", Params: objectParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "columns"}},
+		{ID: "oracle.column.alter", Label: "Modify column", Icon: lucide.Icon("pencil"), RouteID: "oracle.column.alter", Params: map[string]string{"id": "${record.id}", "name": "${record.name}"}, OnSuccess: &plugin.ActionSuccess{SelectTab: "columns"}},
+		{ID: "oracle.column.rename", Label: "Rename column", Icon: lucide.Icon("pencil-line"), RouteID: "oracle.column.rename", Params: map[string]string{"id": "${record.id}", "name": "${record.name}"}, OnSuccess: &plugin.ActionSuccess{SelectTab: "columns"}},
+		{ID: "oracle.column.drop", Label: "Drop column", Icon: lucide.Icon("trash"), RouteID: "oracle.column.drop", Params: map[string]string{"id": "${record.id}", "name": "${record.name}"}, Target: "${record.name}", Confirm: true, ConfirmText: "Drop this column? Its data is permanently removed.", OnSuccess: &plugin.ActionSuccess{SelectTab: "columns"}, Bulk: true},
+		{ID: "oracle.index.create", Label: "Create index", Icon: lucide.Icon("plus"), RouteID: "oracle.index.create", Params: objectParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "indexes"}},
+		{ID: "oracle.index.drop", Label: "Drop index", Icon: lucide.Icon("trash"), RouteID: "oracle.index.drop", Params: map[string]string{"id": "${record.id}", "name": "${record.name}"}, Target: "${record.name}", Confirm: true, ConfirmText: "Drop this index?", OnSuccess: &plugin.ActionSuccess{SelectTab: "indexes"}, Bulk: true},
+		{ID: "oracle.constraint.add", Label: "Add constraint", Icon: lucide.Icon("plus"), RouteID: "oracle.constraint.add", Params: objectParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "constraints"}},
+		{ID: "oracle.constraint.drop", Label: "Drop constraint", Icon: lucide.Icon("trash"), RouteID: "oracle.constraint.drop", Params: map[string]string{"id": "${record.id}", "name": "${record.name}"}, Target: "${record.name}", Confirm: true, ConfirmText: "Drop this constraint?", OnSuccess: &plugin.ActionSuccess{SelectTab: "constraints"}, Bulk: true},
+		{ID: "oracle.table.truncate", Label: "Truncate", Icon: lucide.Icon("trash"), RouteID: "oracle.table.truncate", Params: objectParams(), Confirm: true, ConfirmText: "Truncate this table? Every row will be deleted.", Bulk: true},
+		{ID: "oracle.table.drop", Label: "Drop", Icon: lucide.Icon("trash-2"), RouteID: "oracle.table.drop", Params: objectParams(), Confirm: true, ConfirmText: "Drop this table? The table definition and data will be permanently deleted.", Bulk: true},
+		{ID: "oracle.view.drop", Label: "Drop", Icon: lucide.Icon("trash-2"), RouteID: "oracle.view.drop", Params: objectParams(), Confirm: true, ConfirmText: "Drop this view?", Bulk: true},
+		{ID: "oracle.session.kill", Label: "Kill session", Icon: lucide.Icon("circle-x"), RouteID: "oracle.session.kill", Params: map[string]string{"id": "${resource.uid}"}, Target: "session ${resource.name}", Confirm: true, ConfirmText: "Kill this session? In-flight work is rolled back and the connection is terminated immediately.", Bulk: true},
+		{ID: "oracle.user.lock", Label: "Lock account", Icon: lucide.Icon("lock"), RouteID: "oracle.user.lock", Params: map[string]string{"user": "${resource.name}"}},
+		{ID: "oracle.user.unlock", Label: "Unlock account", Icon: lucide.Icon("lock-open"), RouteID: "oracle.user.unlock", Params: map[string]string{"user": "${resource.name}"}},
+		{ID: "oracle.user.grant", Label: "Grant roles/privileges", Icon: lucide.Icon("shield-plus"), RouteID: "oracle.user.grant", Params: map[string]string{"user": "${resource.name}"}, Target: "user ${resource.name}", Confirm: true, ConfirmText: "Grant roles or privileges to this user? This can expand access across schemas, objects, or administrative operations."},
+		{ID: "oracle.user.drop", Label: "Drop user", Icon: lucide.Icon("trash-2"), RouteID: "oracle.user.drop", Params: map[string]string{"user": "${resource.name}"}, Target: "user ${resource.name}", Confirm: true, ConfirmText: "Drop this user? The user and every object it owns are permanently deleted.", Bulk: true},
 	}
 }

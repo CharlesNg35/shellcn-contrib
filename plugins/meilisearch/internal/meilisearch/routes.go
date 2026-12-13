@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charlesng35/shellcn-contrib/shared/lucide"
+
 	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/jsontext"
 	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
@@ -139,7 +141,7 @@ func treeIndexes(rc *plugin.RequestContext) (any, error) {
 	for _, item := range page.Items {
 		name := fmt.Sprint(item["uid"])
 		ref := plugin.ResourceIdentity{Kind: "index", Name: name, UID: name}
-		nodes = append(nodes, plugin.TreeNode{Key: "index:" + name, Label: name, Icon: icon("database"), Ref: &ref, Leaf: true})
+		nodes = append(nodes, plugin.TreeNode{Key: "index:" + name, Label: name, Icon: lucide.Icon("database"), Ref: &ref, Leaf: true})
 	}
 	return plugin.Page[plugin.TreeNode]{Items: nodes, NextCursor: page.NextCursor, Total: page.Total}, nil
 }
@@ -329,7 +331,7 @@ func treeTasks(rc *plugin.RequestContext) (any, error) {
 	for _, item := range page.Items {
 		name := fmt.Sprint(item["uid"])
 		ref := plugin.ResourceIdentity{Kind: "task", Name: name, UID: name}
-		nodes = append(nodes, plugin.TreeNode{Key: "task:" + name, Label: name + " " + fmt.Sprint(item["type"]), Icon: icon("list-checks"), Ref: &ref, Leaf: true})
+		nodes = append(nodes, plugin.TreeNode{Key: "task:" + name, Label: name + " " + fmt.Sprint(item["type"]), Icon: lucide.Icon("list-checks"), Ref: &ref, Leaf: true})
 	}
 	return plugin.Page[plugin.TreeNode]{Items: nodes, NextCursor: page.NextCursor, Total: page.Total}, nil
 }
@@ -404,7 +406,7 @@ func treeKeys(rc *plugin.RequestContext) (any, error) {
 	for _, item := range page.Items {
 		name := fmt.Sprint(item["uid"])
 		ref := plugin.ResourceIdentity{Kind: "key", Name: name, UID: name}
-		nodes = append(nodes, plugin.TreeNode{Key: "key:" + name, Label: displayName(item, name), Icon: icon("key-round"), Ref: &ref, Leaf: true})
+		nodes = append(nodes, plugin.TreeNode{Key: "key:" + name, Label: displayName(item, name), Icon: lucide.Icon("key-round"), Ref: &ref, Leaf: true})
 	}
 	return plugin.Page[plugin.TreeNode]{Items: nodes, NextCursor: page.NextCursor, Total: page.Total}, nil
 }

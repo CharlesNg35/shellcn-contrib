@@ -3,6 +3,7 @@ package cloudflare
 
 import (
 	"github.com/charlesng35/shellcn-contrib/shared/configschema"
+	"github.com/charlesng35/shellcn-contrib/shared/lucide"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -27,7 +28,7 @@ func (Cloudflare) Manifest() plugin.Manifest {
 			{
 				Key:   "cockpit",
 				Label: "Cockpit",
-				Icon:  icon("layout-dashboard"),
+				Icon:  lucide.Icon("layout-dashboard"),
 				Type:  plugin.PanelWasm,
 				Config: plugin.WasmConfig{
 					Entry:     "app.js",
@@ -54,7 +55,7 @@ func (Cloudflare) Manifest() plugin.Manifest {
 			{
 				Key:    "zones",
 				Label:  "Zones",
-				Icon:   icon("globe"),
+				Icon:   lucide.Icon("globe"),
 				Type:   plugin.PanelTable,
 				Source: &plugin.DataSource{RouteID: rid("zones.list")},
 				Config: plugin.TableConfig{Columns: zoneColumns(), Exportable: true, RowActionIDs: []string{rid("zone.pause"), rid("zone.unpause")}},
@@ -62,7 +63,7 @@ func (Cloudflare) Manifest() plugin.Manifest {
 			{
 				Key:    "accounts",
 				Label:  "Accounts",
-				Icon:   icon("building-2"),
+				Icon:   lucide.Icon("building-2"),
 				Type:   plugin.PanelTable,
 				Source: &plugin.DataSource{RouteID: rid("accounts.list")},
 				Config: plugin.TableConfig{Columns: accountColumns(), Exportable: true},
@@ -70,7 +71,7 @@ func (Cloudflare) Manifest() plugin.Manifest {
 			{
 				Key:   "api",
 				Label: "API",
-				Icon:  icon("send"),
+				Icon:  lucide.Icon("send"),
 				Type:  plugin.PanelHTTPClient,
 				Config: plugin.HTTPClientConfig{
 					ExecuteRouteID: rid("api.execute"),
@@ -88,10 +89,6 @@ func (Cloudflare) Manifest() plugin.Manifest {
 }
 
 func (Cloudflare) Routes() []plugin.Route { return routes() }
-
-func icon(name string) plugin.Icon {
-	return plugin.Icon{Type: plugin.IconLucide, Value: name}
-}
 
 func rid(name string) string { return protocolName + "." + name }
 
@@ -125,10 +122,10 @@ func configSchema() plugin.Schema {
 
 func tree() []plugin.TreeGroup {
 	return []plugin.TreeGroup{
-		{Key: "zones", Label: "Zones", Icon: icon("globe"), Source: plugin.DataSource{RouteID: rid("zones.tree")}, ResourceKind: "zone"},
-		{Key: "accounts", Label: "Accounts", Icon: icon("building-2"), Source: plugin.DataSource{RouteID: rid("accounts.tree")}, ResourceKind: "account"},
-		{Key: "rulesets", Label: "Rulesets", Icon: icon("shield"), ResourceKind: "ruleset"},
-		{Key: "tunnels", Label: "Tunnels", Icon: icon("route"), ResourceKind: "tunnel"},
+		{Key: "zones", Label: "Zones", Icon: lucide.Icon("globe"), Source: plugin.DataSource{RouteID: rid("zones.tree")}, ResourceKind: "zone"},
+		{Key: "accounts", Label: "Accounts", Icon: lucide.Icon("building-2"), Source: plugin.DataSource{RouteID: rid("accounts.tree")}, ResourceKind: "account"},
+		{Key: "rulesets", Label: "Rulesets", Icon: lucide.Icon("shield"), ResourceKind: "ruleset"},
+		{Key: "tunnels", Label: "Tunnels", Icon: lucide.Icon("route"), ResourceKind: "tunnel"},
 	}
 }
 
@@ -160,16 +157,16 @@ func zoneResource() plugin.ResourceType {
 			Header:     plugin.HeaderSpec{Title: "${resource.name}", StatusField: "status", Severities: statusSeverities()},
 			DefaultTab: "overview",
 			Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid("zone.read"), Params: zoneParams()}, Config: plugin.ObjectDetailConfig{RawToggle: true}},
-				{Key: "dns", Label: "DNS", Icon: icon("list-tree"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("dns.list"), Params: zoneParams()}, Config: plugin.TableConfig{Columns: dnsColumns(), Exportable: true, ActionIDs: []string{rid("dns.create")}, RowActionIDs: []string{rid("dns.update"), rid("dns.delete")}}},
-				{Key: "rulesets", Label: "Rulesets", Icon: icon("shield"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("rulesets.list"), Params: zoneParams()}, Config: plugin.TableConfig{Columns: rulesetColumns(), Exportable: true}},
-				{Key: "waf", Label: "WAF", Icon: icon("shield-alert"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("waf.list"), Params: zoneParams()}, Config: plugin.TableConfig{Columns: rulesetColumns(), Exportable: true}},
-				{Key: "firewall", Label: "Firewall", Icon: icon("flame"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("firewall.rules.list"), Params: zoneParams()}, Config: plugin.TableConfig{Columns: firewallColumns(), Exportable: true}},
-				{Key: "page_rules", Label: "Page rules", Icon: icon("scroll-text"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("page_rules.list"), Params: zoneParams()}, Config: plugin.TableConfig{Columns: pageRuleColumns(), Exportable: true, RowActionIDs: []string{rid("page_rule.delete")}}},
-				{Key: "certificates", Label: "Certificates", Icon: icon("badge-check"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("certificates.list"), Params: zoneParams()}, Config: plugin.TableConfig{Columns: certificateColumns(), Exportable: true}},
-				{Key: "workers", Label: "Workers", Icon: icon("workflow"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("workers.routes.list"), Params: zoneParams()}, Config: plugin.TableConfig{Columns: workerRouteColumns(), Exportable: true}},
-				{Key: "settings", Label: "Settings", Icon: icon("sliders-horizontal"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("zone.settings.list"), Params: zoneParams()}, Config: plugin.TableConfig{Columns: settingColumns(), Exportable: true, RowActionIDs: []string{rid("zone.setting.update")}}},
-				{Key: "cache", Label: "Cache", Icon: icon("refresh-cw"), Type: plugin.PanelForm, Config: plugin.FormPanelConfig{SubmitRouteID: rid("cache.purge"), SubmitMethod: plugin.MethodPost, SubmitLabel: "Purge cache", Params: zoneParams()}},
+				{Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid("zone.read"), Params: zoneParams()}, Config: plugin.ObjectDetailConfig{RawToggle: true}},
+				{Key: "dns", Label: "DNS", Icon: lucide.Icon("list-tree"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("dns.list"), Params: zoneParams()}, Config: plugin.TableConfig{Columns: dnsColumns(), Exportable: true, ActionIDs: []string{rid("dns.create")}, RowActionIDs: []string{rid("dns.update"), rid("dns.delete")}}},
+				{Key: "rulesets", Label: "Rulesets", Icon: lucide.Icon("shield"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("rulesets.list"), Params: zoneParams()}, Config: plugin.TableConfig{Columns: rulesetColumns(), Exportable: true}},
+				{Key: "waf", Label: "WAF", Icon: lucide.Icon("shield-alert"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("waf.list"), Params: zoneParams()}, Config: plugin.TableConfig{Columns: rulesetColumns(), Exportable: true}},
+				{Key: "firewall", Label: "Firewall", Icon: lucide.Icon("flame"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("firewall.rules.list"), Params: zoneParams()}, Config: plugin.TableConfig{Columns: firewallColumns(), Exportable: true}},
+				{Key: "page_rules", Label: "Page rules", Icon: lucide.Icon("scroll-text"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("page_rules.list"), Params: zoneParams()}, Config: plugin.TableConfig{Columns: pageRuleColumns(), Exportable: true, RowActionIDs: []string{rid("page_rule.delete")}}},
+				{Key: "certificates", Label: "Certificates", Icon: lucide.Icon("badge-check"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("certificates.list"), Params: zoneParams()}, Config: plugin.TableConfig{Columns: certificateColumns(), Exportable: true}},
+				{Key: "workers", Label: "Workers", Icon: lucide.Icon("workflow"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("workers.routes.list"), Params: zoneParams()}, Config: plugin.TableConfig{Columns: workerRouteColumns(), Exportable: true}},
+				{Key: "settings", Label: "Settings", Icon: lucide.Icon("sliders-horizontal"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("zone.settings.list"), Params: zoneParams()}, Config: plugin.TableConfig{Columns: settingColumns(), Exportable: true, RowActionIDs: []string{rid("zone.setting.update")}}},
+				{Key: "cache", Label: "Cache", Icon: lucide.Icon("refresh-cw"), Type: plugin.PanelForm, Config: plugin.FormPanelConfig{SubmitRouteID: rid("cache.purge"), SubmitMethod: plugin.MethodPost, SubmitLabel: "Purge cache", Params: zoneParams()}},
 			},
 		},
 	}
@@ -182,8 +179,8 @@ func accountResource() plugin.ResourceType {
 		List:    plugin.DataSource{RouteID: rid("accounts.list")},
 		Columns: accountColumns(),
 		Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}"}, Tabs: []plugin.Panel{
-			{Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid("account.read"), Params: accountParams()}, Config: plugin.ObjectDetailConfig{RawToggle: true}},
-			{Key: "tunnels", Label: "Tunnels", Icon: icon("route"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("tunnels.list"), Params: accountParams()}, Config: plugin.TableConfig{Columns: tunnelColumns(), Exportable: true}},
+			{Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid("account.read"), Params: accountParams()}, Config: plugin.ObjectDetailConfig{RawToggle: true}},
+			{Key: "tunnels", Label: "Tunnels", Icon: lucide.Icon("route"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("tunnels.list"), Params: accountParams()}, Config: plugin.TableConfig{Columns: tunnelColumns(), Exportable: true}},
 		}},
 	}
 }
@@ -196,7 +193,7 @@ func dnsRecordResource() plugin.ResourceType {
 		Columns: dnsColumns(),
 		Actions: plugin.ResourceActions{Toolbar: []string{rid("dns.create")}, Row: []string{rid("dns.update"), rid("dns.delete")}, Detail: []string{rid("dns.update"), rid("dns.delete")}},
 		Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}", StatusField: "type"}, Tabs: []plugin.Panel{
-			{Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid("dns.read"), Params: dnsParams()}, Config: plugin.ObjectDetailConfig{RawToggle: true}},
+			{Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid("dns.read"), Params: dnsParams()}, Config: plugin.ObjectDetailConfig{RawToggle: true}},
 		}},
 	}
 }
@@ -208,7 +205,7 @@ func rulesetResource() plugin.ResourceType {
 		List:    plugin.DataSource{RouteID: rid("rulesets.list")},
 		Columns: rulesetColumns(),
 		Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}", StatusField: "phase"}, Tabs: []plugin.Panel{
-			{Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid("ruleset.read"), Params: rulesetParams()}, Config: plugin.ObjectDetailConfig{RawToggle: true}},
+			{Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid("ruleset.read"), Params: rulesetParams()}, Config: plugin.ObjectDetailConfig{RawToggle: true}},
 		}},
 	}
 }
@@ -220,8 +217,8 @@ func tunnelResource() plugin.ResourceType {
 		List:    plugin.DataSource{RouteID: rid("tunnels.list")},
 		Columns: tunnelColumns(),
 		Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}", StatusField: "status", Severities: statusSeverities()}, Tabs: []plugin.Panel{
-			{Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid("tunnel.read"), Params: tunnelParams()}, Config: plugin.ObjectDetailConfig{RawToggle: true}},
-			{Key: "config", Label: "Config", Icon: icon("braces"), Type: plugin.PanelDocument, Source: &plugin.DataSource{RouteID: rid("tunnel.config"), Params: tunnelParams()}},
+			{Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid("tunnel.read"), Params: tunnelParams()}, Config: plugin.ObjectDetailConfig{RawToggle: true}},
+			{Key: "config", Label: "Config", Icon: lucide.Icon("braces"), Type: plugin.PanelDocument, Source: &plugin.DataSource{RouteID: rid("tunnel.config"), Params: tunnelParams()}},
 		}},
 	}
 }
@@ -256,28 +253,28 @@ func overviewResource(kind, title, listRoute, readRoute string, columns []plugin
 		List:    plugin.DataSource{RouteID: rid(listRoute)},
 		Columns: columns,
 		Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}"}, Tabs: []plugin.Panel{
-			{Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid(readRoute), Params: params}, Config: plugin.ObjectDetailConfig{RawToggle: true}},
+			{Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid(readRoute), Params: params}, Config: plugin.ObjectDetailConfig{RawToggle: true}},
 		}},
 	}
 }
 
 func actions() []plugin.Action {
 	return []plugin.Action{
-		{ID: rid("dns.create"), Label: "Create DNS record", Icon: icon("plus"), RouteID: rid("dns.create"), Params: zoneParams(), Confirm: true, OnSuccess: &plugin.ActionSuccess{SelectTab: "dns"}},
-		{ID: rid("dns.update"), Label: "Edit DNS record", Icon: icon("pencil"), RouteID: rid("dns.update"), Params: dnsParams(), Confirm: true, OnSuccess: &plugin.ActionSuccess{SelectTab: "dns"}},
-		{ID: rid("dns.delete"), Label: "Delete DNS record", Icon: icon("trash"), RouteID: rid("dns.delete"), Params: dnsParams(), Confirm: true, Target: "${resource.name} (${resource.uid})", ConfirmText: "Delete this Cloudflare DNS record?"},
-		{ID: rid("cache.purge"), Label: "Purge cache", Icon: icon("refresh-cw"), RouteID: rid("cache.purge"), Params: zoneParams(), Confirm: true, Target: "zone ${resource.name}", ConfirmText: "Purge selected Cloudflare cache objects?"},
+		{ID: rid("dns.create"), Label: "Create DNS record", Icon: lucide.Icon("plus"), RouteID: rid("dns.create"), Params: zoneParams(), Confirm: true, OnSuccess: &plugin.ActionSuccess{SelectTab: "dns"}},
+		{ID: rid("dns.update"), Label: "Edit DNS record", Icon: lucide.Icon("pencil"), RouteID: rid("dns.update"), Params: dnsParams(), Confirm: true, OnSuccess: &plugin.ActionSuccess{SelectTab: "dns"}},
+		{ID: rid("dns.delete"), Label: "Delete DNS record", Icon: lucide.Icon("trash"), RouteID: rid("dns.delete"), Params: dnsParams(), Confirm: true, Target: "${resource.name} (${resource.uid})", ConfirmText: "Delete this Cloudflare DNS record?"},
+		{ID: rid("cache.purge"), Label: "Purge cache", Icon: lucide.Icon("refresh-cw"), RouteID: rid("cache.purge"), Params: zoneParams(), Confirm: true, Target: "zone ${resource.name}", ConfirmText: "Purge selected Cloudflare cache objects?"},
 		{
-			ID: rid("cache.purge_all"), Label: "Purge everything", Icon: icon("flame"), RouteID: rid("cache.purge_all"), Params: zoneParams(), Confirm: true, Target: "zone ${resource.name}",
+			ID: rid("cache.purge_all"), Label: "Purge everything", Icon: lucide.Icon("flame"), RouteID: rid("cache.purge_all"), Params: zoneParams(), Confirm: true, Target: "zone ${resource.name}",
 			ConfirmText: "Purge every cached object of this zone? Every request goes to the origin until the cache warms again.",
 		},
 		{
-			ID: rid("zone.pause"), Label: "Pause zone", Icon: icon("pause"), RouteID: rid("zone.pause"), Params: zoneParams(), Confirm: true, Target: "zone ${resource.name}",
+			ID: rid("zone.pause"), Label: "Pause zone", Icon: lucide.Icon("pause"), RouteID: rid("zone.pause"), Params: zoneParams(), Confirm: true, Target: "zone ${resource.name}",
 			ConfirmText: "Pause Cloudflare on this zone? Traffic goes straight to the origin without the WAF, caching or DDoS protection.",
 		},
-		{ID: rid("zone.unpause"), Label: "Unpause zone", Icon: icon("play"), RouteID: rid("zone.unpause"), Params: zoneParams(), Confirm: true},
-		{ID: rid("page_rule.delete"), Label: "Delete page rule", Icon: icon("trash"), RouteID: rid("page_rule.delete"), Params: pageRuleParams(), Confirm: true, Target: "page rule ${resource.name}"},
-		{ID: rid("zone.setting.update"), Label: "Update setting", Icon: icon("save"), RouteID: rid("zone.setting.update"), Params: settingParams(), Confirm: true},
+		{ID: rid("zone.unpause"), Label: "Unpause zone", Icon: lucide.Icon("play"), RouteID: rid("zone.unpause"), Params: zoneParams(), Confirm: true},
+		{ID: rid("page_rule.delete"), Label: "Delete page rule", Icon: lucide.Icon("trash"), RouteID: rid("page_rule.delete"), Params: pageRuleParams(), Confirm: true, Target: "page rule ${resource.name}"},
+		{ID: rid("zone.setting.update"), Label: "Update setting", Icon: lucide.Icon("save"), RouteID: rid("zone.setting.update"), Params: settingParams(), Confirm: true},
 	}
 }
 

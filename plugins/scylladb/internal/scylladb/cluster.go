@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charlesng35/shellcn-contrib/shared/lucide"
+
 	"github.com/gocql/gocql"
 
 	"github.com/charlesng35/shellcn-contrib/shared/configval"
@@ -388,7 +390,7 @@ func treeNodes(rc *plugin.RequestContext) (any, error) {
 		nodes = append(nodes, plugin.TreeNode{
 			Key:   "node:" + ref.UID,
 			Label: fmt.Sprintf("%s (%s)", ref.Name, r["data_center"]),
-			Icon:  icon("server"),
+			Icon:  lucide.Icon("server"),
 			Ref:   &ref,
 			Leaf:  true,
 			Data:  map[string]any{"status": r["status"], "shards": r["shards"]},

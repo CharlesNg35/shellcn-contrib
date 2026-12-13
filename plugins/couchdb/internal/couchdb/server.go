@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charlesng35/shellcn-contrib/shared/lucide"
+
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -469,7 +471,7 @@ func treeNodes(rc *plugin.RequestContext) (any, error) {
 		name := stringOf(item["name"])
 		ref := plugin.ResourceIdentity{Kind: "node", Name: name, UID: name}
 		nodes = append(nodes, plugin.TreeNode{
-			Key: "node:" + name, Label: name, Icon: icon("cpu"), Ref: &ref, Leaf: true,
+			Key: "node:" + name, Label: name, Icon: lucide.Icon("cpu"), Ref: &ref, Leaf: true,
 			Data: map[string]any{"membership": item["membership"]},
 		})
 	}

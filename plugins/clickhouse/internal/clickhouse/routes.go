@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/charlesng35/shellcn-contrib/shared/lucide"
+
 	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn-contrib/shared/readonly"
@@ -177,14 +179,14 @@ func treeDatabases(rc *plugin.RequestContext) (any, error) {
 	return sqltree.Nodes(page, func(r row) (plugin.TreeNode, bool) {
 		name := fmt.Sprint(r["name"])
 		ref := plugin.ResourceIdentity{Kind: "database", Name: name, UID: name}
-		return sqltree.Branch("db:"+name, name, icon("database"), ref, "clickhouse.relations.tree", map[string]string{"database": name}), true
+		return sqltree.Branch("db:"+name, name, lucide.Icon("database"), ref, "clickhouse.relations.tree", map[string]string{"database": name}), true
 	}), nil
 }
 
 // treeRelations lists a database's tables and views as leaves (scoped by the
 // p.database param the parent node supplies).
 func treeRelations(rc *plugin.RequestContext) (any, error) {
-	return sqltree.RelationsOf(rc, listTables, listViews, icon("table-2"), icon("panel-top"))
+	return sqltree.RelationsOf(rc, listTables, listViews, lucide.Icon("table-2"), lucide.Icon("panel-top"))
 }
 
 func treeDictionaries(rc *plugin.RequestContext) (any, error) {
@@ -1295,7 +1297,7 @@ func treeFromPage(rc *plugin.RequestContext, kind string, iconName string, label
 		if database := fmt.Sprint(r["database"]); database != "" && database != "<nil>" && kind != "database" {
 			label = database + "." + label
 		}
-		node := sqltree.Leaf(ref, label, icon(iconName))
+		node := sqltree.Leaf(ref, label, lucide.Icon(iconName))
 		node.Key = kind + ":" + ref.UID
 		return node, ok
 	}), nil

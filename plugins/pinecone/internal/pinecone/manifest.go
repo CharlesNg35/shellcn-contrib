@@ -1,11 +1,10 @@
 package pinecone
 
 import (
+	"github.com/charlesng35/shellcn-contrib/shared/lucide"
 	"github.com/charlesng35/shellcn-contrib/shared/vectorui"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
-
-func icon(name string) plugin.Icon { return plugin.Icon{Type: plugin.IconLucide, Value: name} }
 
 func rid(suffix string) string { return protocolName + "." + suffix }
 
@@ -66,9 +65,9 @@ func streams() []plugin.Stream {
 func tree() []plugin.TreeGroup {
 	ref := serverRef()
 	return []plugin.TreeGroup{
-		{Key: "project", Label: "Project", Icon: icon("layout-dashboard"), Ref: &ref},
-		{Key: "indexes", Label: "Indexes", Icon: icon("box"), Source: plugin.DataSource{RouteID: rid("indexes.tree")}, ResourceKind: "index"},
-		{Key: "collections", Label: "Collections", Icon: icon("archive"), Source: plugin.DataSource{RouteID: rid("collections.tree")}, ResourceKind: "collection"},
+		{Key: "project", Label: "Project", Icon: lucide.Icon("layout-dashboard"), Ref: &ref},
+		{Key: "indexes", Label: "Indexes", Icon: lucide.Icon("box"), Source: plugin.DataSource{RouteID: rid("indexes.tree")}, ResourceKind: "index"},
+		{Key: "collections", Label: "Collections", Icon: lucide.Icon("archive"), Source: plugin.DataSource{RouteID: rid("collections.tree")}, ResourceKind: "collection"},
 	}
 }
 
@@ -108,15 +107,15 @@ func resources() []plugin.ResourceType {
 				DefaultTab: "overview",
 				Tabs: []plugin.Panel{
 					{
-						Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+						Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail,
 						Source: &plugin.DataSource{RouteID: rid("overview")}, Config: projectDetailConfig(),
 					},
 					{
-						Key: "indexes", Label: "Indexes", Icon: icon("box"), Type: plugin.PanelTable,
+						Key: "indexes", Label: "Indexes", Icon: lucide.Icon("box"), Type: plugin.PanelTable,
 						Source: &plugin.DataSource{RouteID: rid("indexes.list")}, Config: indexTableConfig(),
 					},
 					{
-						Key: "collections", Label: "Collections", Icon: icon("archive"), Type: plugin.PanelTable,
+						Key: "collections", Label: "Collections", Icon: lucide.Icon("archive"), Type: plugin.PanelTable,
 						Source: &plugin.DataSource{RouteID: rid("collections.list")}, Config: collectionTableConfig(),
 					},
 				},
@@ -139,27 +138,27 @@ func resources() []plugin.ResourceType {
 				DefaultTab: "overview",
 				Tabs: []plugin.Panel{
 					{
-						Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+						Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail,
 						Source: &plugin.DataSource{RouteID: rid("index.read"), Params: indexParams()}, Config: indexDetailConfig(),
 					},
 					{
-						Key: "namespaces", Label: "Namespaces", Icon: icon("folder-tree"), Type: plugin.PanelTable,
+						Key: "namespaces", Label: "Namespaces", Icon: lucide.Icon("folder-tree"), Type: plugin.PanelTable,
 						Source: &plugin.DataSource{RouteID: rid("namespaces.list"), Params: indexParams()}, Config: namespaceTableConfig(),
 					},
 					{
-						Key: "vectors", Label: "Vectors", Icon: icon("braces"), Type: plugin.PanelTable,
+						Key: "vectors", Label: "Vectors", Icon: lucide.Icon("braces"), Type: plugin.PanelTable,
 						Source: &plugin.DataSource{RouteID: rid("vectors.list"), Params: indexParams()}, Config: vectorTableConfig(),
 					},
 					{
-						Key: "search", Label: "Search", Icon: icon("search"), Type: plugin.PanelQueryEditor,
+						Key: "search", Label: "Search", Icon: lucide.Icon("search"), Type: plugin.PanelQueryEditor,
 						Source: &plugin.DataSource{RouteID: rid("query"), Method: plugin.MethodWS, Params: indexParams()}, Config: queryConfig(indexParams()),
 					},
 					{
-						Key: "stats", Label: "Stats", Icon: icon("gauge"), Type: plugin.PanelObjectDetail,
+						Key: "stats", Label: "Stats", Icon: lucide.Icon("gauge"), Type: plugin.PanelObjectDetail,
 						Source: &plugin.DataSource{RouteID: rid("index.stats"), Params: indexParams()}, Config: statsDetailConfig(),
 					},
 					{
-						Key: "metrics", Label: "Metrics", Icon: icon("activity"), Type: plugin.PanelMetrics,
+						Key: "metrics", Label: "Metrics", Icon: lucide.Icon("activity"), Type: plugin.PanelMetrics,
 						Source: &plugin.DataSource{RouteID: rid("index.metrics"), Method: plugin.MethodWS, Params: indexParams()}, Config: metricsConfig(),
 					},
 				},
@@ -178,15 +177,15 @@ func resources() []plugin.ResourceType {
 				DefaultTab: "overview",
 				Tabs: []plugin.Panel{
 					{
-						Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+						Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail,
 						Source: &plugin.DataSource{RouteID: rid("namespace.read"), Params: namespaceParams()}, Config: namespaceDetailConfig(),
 					},
 					{
-						Key: "vectors", Label: "Vectors", Icon: icon("braces"), Type: plugin.PanelTable,
+						Key: "vectors", Label: "Vectors", Icon: lucide.Icon("braces"), Type: plugin.PanelTable,
 						Source: &plugin.DataSource{RouteID: rid("vectors.list"), Params: namespaceParams()}, Config: vectorTableConfig(),
 					},
 					{
-						Key: "search", Label: "Search", Icon: icon("search"), Type: plugin.PanelQueryEditor,
+						Key: "search", Label: "Search", Icon: lucide.Icon("search"), Type: plugin.PanelQueryEditor,
 						Source: &plugin.DataSource{RouteID: rid("query"), Method: plugin.MethodWS, Params: namespaceParams()}, Config: queryConfig(namespaceParams()),
 					},
 				},
@@ -210,7 +209,7 @@ func resources() []plugin.ResourceType {
 				DefaultTab: "overview",
 				Tabs: []plugin.Panel{
 					{
-						Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+						Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail,
 						Source: &plugin.DataSource{RouteID: rid("collection.read"), Params: collectionParams()}, Config: collectionDetailConfig(),
 					},
 				},
@@ -222,52 +221,52 @@ func resources() []plugin.ResourceType {
 func actions() []plugin.Action {
 	return []plugin.Action{
 		{
-			ID: rid("index.create"), Label: "Create index", Icon: icon("plus"), RouteID: rid("index.create"), Group: "Create",
+			ID: rid("index.create"), Label: "Create index", Icon: lucide.Icon("plus"), RouteID: rid("index.create"), Group: "Create",
 			OnSuccess: &plugin.ActionSuccess{SelectTab: "indexes"},
 		},
 		{
-			ID: rid("index.configure"), Label: "Configure", Icon: icon("settings"), RouteID: rid("index.configure"), Params: indexParams(),
+			ID: rid("index.configure"), Label: "Configure", Icon: lucide.Icon("settings"), RouteID: rid("index.configure"), Params: indexParams(),
 			OnSuccess: &plugin.ActionSuccess{SelectTab: "overview"},
 		},
 		{
-			ID: rid("index.delete"), Label: "Delete", Icon: icon("trash-2"), RouteID: rid("index.delete"), Params: indexParams(),
+			ID: rid("index.delete"), Label: "Delete", Icon: lucide.Icon("trash-2"), RouteID: rid("index.delete"), Params: indexParams(),
 			Confirm: true, Bulk: true, Target: "index ${resource.name}",
 			ConfirmText: "Delete this index and every vector in it? Embeddings and metadata cannot be recovered without a collection backup.",
 			OnSuccess:   &plugin.ActionSuccess{Navigate: plugin.NavigateList},
 		},
 		{
-			ID: rid("collection.create"), Label: "Create collection", Icon: icon("archive"), RouteID: rid("collection.create"), Group: "Create",
+			ID: rid("collection.create"), Label: "Create collection", Icon: lucide.Icon("archive"), RouteID: rid("collection.create"), Group: "Create",
 			OnSuccess: &plugin.ActionSuccess{SelectTab: "collections"},
 		},
 		{
-			ID: rid("collection.delete"), Label: "Delete", Icon: icon("trash-2"), RouteID: rid("collection.delete"), Params: collectionParams(),
+			ID: rid("collection.delete"), Label: "Delete", Icon: lucide.Icon("trash-2"), RouteID: rid("collection.delete"), Params: collectionParams(),
 			Confirm: true, Bulk: true, Target: "collection ${resource.name}",
 			ConfirmText: "Delete this backup collection? Indexes restored from it are unaffected, but the backup is gone.",
 			OnSuccess:   &plugin.ActionSuccess{Navigate: plugin.NavigateList},
 		},
 		{
-			ID: rid("namespace.delete"), Label: "Delete", Icon: icon("trash-2"), RouteID: rid("namespace.delete"), Params: namespaceParams(),
+			ID: rid("namespace.delete"), Label: "Delete", Icon: lucide.Icon("trash-2"), RouteID: rid("namespace.delete"), Params: namespaceParams(),
 			Confirm: true, Bulk: true, Target: "namespace ${resource.scope}/${resource.name}",
 			ConfirmText: "Delete this namespace and every record inside it? Deleting a namespace is irreversible.",
 			OnSuccess:   &plugin.ActionSuccess{Navigate: plugin.NavigateList},
 		},
 		{
-			ID: rid("vectors.upsert"), Label: "Upsert vectors", Icon: icon("file-plus"), RouteID: rid("vectors.upsert"), Params: indexParams(),
+			ID: rid("vectors.upsert"), Label: "Upsert vectors", Icon: lucide.Icon("file-plus"), RouteID: rid("vectors.upsert"), Params: indexParams(),
 			Open: plugin.OpenDialog, Panel: plugin.PanelCodeEditor, Config: upsertEditorConfig(indexParams()),
 			OnSuccess: &plugin.ActionSuccess{SelectTab: "vectors"},
 		},
 		{
-			ID: rid("namespace.vectors.upsert"), Label: "Upsert vectors", Icon: icon("file-plus"), RouteID: rid("vectors.upsert"), Params: namespaceParams(),
+			ID: rid("namespace.vectors.upsert"), Label: "Upsert vectors", Icon: lucide.Icon("file-plus"), RouteID: rid("vectors.upsert"), Params: namespaceParams(),
 			Open: plugin.OpenDialog, Panel: plugin.PanelCodeEditor, Config: upsertEditorConfig(namespaceParams()),
 			OnSuccess: &plugin.ActionSuccess{SelectTab: "vectors"},
 		},
 		{
-			ID: rid("vector.delete"), Label: "Delete", Icon: icon("trash"), RouteID: rid("vectors.delete"),
+			ID: rid("vector.delete"), Label: "Delete", Icon: lucide.Icon("trash"), RouteID: rid("vectors.delete"),
 			Params: vectorScopeParams(), Body: map[string]any{"id": "${resource.name}"}, Target: "record ${resource.name}",
 			Confirm: true, Bulk: true, ConfirmText: "Delete the selected record(s) from this namespace?",
 		},
 		{
-			ID: rid("vectors.purge"), Label: "Delete all vectors", Icon: icon("eraser"), RouteID: rid("vectors.purge"), Params: indexParams(),
+			ID: rid("vectors.purge"), Label: "Delete all vectors", Icon: lucide.Icon("eraser"), RouteID: rid("vectors.purge"), Params: indexParams(),
 			Target: "index ${resource.name}",
 			Body:   map[string]any{"deleteAll": true}, Group: "Danger zone",
 			Confirm: true, ConfirmText: "Delete every record in this index's namespace? The vectors cannot be recovered.",

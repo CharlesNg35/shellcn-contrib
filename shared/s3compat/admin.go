@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charlesng35/shellcn-contrib/shared/lucide"
+
 	"github.com/aws/aws-sdk-go-v2/aws"
 	awss3 "github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
@@ -31,10 +33,6 @@ const (
 // is portable across both backends.
 var bucketNameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$`)
 
-func icon(name string) plugin.Icon {
-	return plugin.Icon{Type: plugin.IconLucide, Value: name}
-}
-
 func routeID(protocol, suffix string) string {
 	return protocol + "." + suffix
 }
@@ -45,7 +43,7 @@ func routeID(protocol, suffix string) string {
 // the account's buckets here.
 func BucketTab(protocol string) plugin.Panel {
 	return plugin.Panel{
-		Key: "buckets", Label: "Buckets", Icon: icon("database"),
+		Key: "buckets", Label: "Buckets", Icon: lucide.Icon("database"),
 		Type:   plugin.PanelTable,
 		Source: &plugin.DataSource{RouteID: routeID(protocol, "buckets.list")},
 		Config: plugin.TableConfig{
@@ -73,9 +71,9 @@ func bucketColumns() []plugin.Column {
 
 func Actions(protocol string) []plugin.Action {
 	return []plugin.Action{
-		{ID: routeID(protocol, "bucket.create"), Label: "Create bucket", Icon: icon("plus"), RouteID: routeID(protocol, "bucket.create")},
-		{ID: routeID(protocol, "bucket.delete"), Label: "Delete", Icon: icon("trash-2"), RouteID: routeID(protocol, "bucket.delete"), Params: bucketParams(), Target: "bucket ${record.name}", Confirm: true, ConfirmText: "Delete this bucket? The bucket must be empty.", Bulk: true},
-		{ID: routeID(protocol, "bucket.versioning.set"), Label: "Set versioning", Icon: icon("history"), RouteID: routeID(protocol, "bucket.versioning.set"), Params: bucketParams()},
+		{ID: routeID(protocol, "bucket.create"), Label: "Create bucket", Icon: lucide.Icon("plus"), RouteID: routeID(protocol, "bucket.create")},
+		{ID: routeID(protocol, "bucket.delete"), Label: "Delete", Icon: lucide.Icon("trash-2"), RouteID: routeID(protocol, "bucket.delete"), Params: bucketParams(), Target: "bucket ${record.name}", Confirm: true, ConfirmText: "Delete this bucket? The bucket must be empty.", Bulk: true},
+		{ID: routeID(protocol, "bucket.versioning.set"), Label: "Set versioning", Icon: lucide.Icon("history"), RouteID: routeID(protocol, "bucket.versioning.set"), Params: bucketParams()},
 	}
 }
 

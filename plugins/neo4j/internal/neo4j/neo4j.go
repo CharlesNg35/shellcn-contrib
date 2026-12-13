@@ -135,10 +135,6 @@ func unwrap(sess plugin.Session) (*Session, error) {
 	return sessions.As[*Session](sess, plugin.ErrInvalidInput)
 }
 
-func icon(name string) plugin.Icon {
-	return plugin.Icon{Type: plugin.IconLucide, Value: name}
-}
-
 func rid(name string) string { return protocolName + "." + name }
 
 func hostPort(host string, port int) string {

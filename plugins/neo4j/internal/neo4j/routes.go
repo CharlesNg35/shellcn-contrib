@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charlesng35/shellcn-contrib/shared/lucide"
+
 	driver "github.com/neo4j/neo4j-go-driver/v6/neo4j"
 
 	"github.com/charlesng35/shellcn-contrib/shared/auditresult"
@@ -90,7 +92,7 @@ func databasesTree(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	page := res.(plugin.Page[row])
-	nodes := treenode.Leaves(page.Items, "database", "database:", icon("database"))
+	nodes := treenode.Leaves(page.Items, "database", "database:", lucide.Icon("database"))
 	return plugin.Page[plugin.TreeNode]{Items: nodes, NextCursor: page.NextCursor, Total: page.Total}, nil
 }
 
@@ -180,7 +182,7 @@ func (c catalogue) tree(rc *plugin.RequestContext) (any, error) {
 	nodes := make([]plugin.TreeNode, 0, len(page.Items))
 	for _, item := range page.Items {
 		ref := c.ref(fmt.Sprint(item["database"]), fmt.Sprint(item["name"]))
-		nodes = append(nodes, plugin.TreeNode{Key: c.kind + ":" + ref.UID, Label: ref.Name, Icon: icon(c.icon), Ref: &ref, Leaf: true})
+		nodes = append(nodes, plugin.TreeNode{Key: c.kind + ":" + ref.UID, Label: ref.Name, Icon: lucide.Icon(c.icon), Ref: &ref, Leaf: true})
 	}
 	return plugin.Page[plugin.TreeNode]{Items: nodes, NextCursor: page.NextCursor, Total: page.Total}, nil
 }

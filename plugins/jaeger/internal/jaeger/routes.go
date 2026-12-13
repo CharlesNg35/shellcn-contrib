@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charlesng35/shellcn-contrib/shared/lucide"
+
 	"github.com/charlesng35/shellcn-contrib/shared/listtree"
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn/sdk/plugin"
@@ -28,7 +30,7 @@ type tracesResponse struct {
 func Routes() []plugin.Route {
 	return []plugin.Route{
 		{ID: rid("overview"), Method: plugin.MethodGet, Path: "/overview", Permission: "jaeger.read", Risk: plugin.RiskSafe, AuditEvent: rid("overview"), Handle: overview},
-		{ID: rid("services.tree"), Method: plugin.MethodGet, Path: "/tree/services", Permission: "jaeger.services.read", Risk: plugin.RiskSafe, AuditEvent: rid("services.tree"), Handle: listtree.Leaves(listServices, "service", "service:", icon("box"))},
+		{ID: rid("services.tree"), Method: plugin.MethodGet, Path: "/tree/services", Permission: "jaeger.services.read", Risk: plugin.RiskSafe, AuditEvent: rid("services.tree"), Handle: listtree.Leaves(listServices, "service", "service:", lucide.Icon("box"))},
 		{ID: rid("services.list"), Method: plugin.MethodGet, Path: "/services", Permission: "jaeger.services.read", Risk: plugin.RiskSafe, AuditEvent: rid("services.list"), Handle: listServices},
 		{ID: rid("operations.list"), Method: plugin.MethodGet, Path: "/services/{service}/operations", Permission: "jaeger.operations.read", Risk: plugin.RiskSafe, AuditEvent: rid("operations.list"), Handle: listOperations},
 		{ID: rid("traces.list"), Method: plugin.MethodGet, Path: "/services/{service}/traces", Permission: "jaeger.traces.read", Risk: plugin.RiskSafe, AuditEvent: rid("traces.list"), Handle: listTraces},

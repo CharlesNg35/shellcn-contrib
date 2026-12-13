@@ -1,6 +1,9 @@
 package prometheus
 
-import "github.com/charlesng35/shellcn/sdk/plugin"
+import (
+	"github.com/charlesng35/shellcn-contrib/shared/lucide"
+	"github.com/charlesng35/shellcn/sdk/plugin"
+)
 
 // Badge color maps: a lower-cased cell value to its severity.
 var (
@@ -18,8 +21,6 @@ var (
 	}
 )
 
-func icon(name string) plugin.Icon { return plugin.Icon{Type: plugin.IconLucide, Value: name} }
-
 func rid(suffix string) string { return protocolName + "." + suffix }
 
 func objectDetailConfig() plugin.ObjectDetailConfig {
@@ -28,13 +29,13 @@ func objectDetailConfig() plugin.ObjectDetailConfig {
 
 func tree() []plugin.TreeGroup {
 	return []plugin.TreeGroup{
-		{Key: "overview", Label: "Overview", Icon: icon("layout-dashboard"), Ref: &plugin.ResourceIdentity{Kind: "server", Name: "Prometheus", UID: "server"}},
-		{Key: "status", Label: "Status", Icon: icon("activity"), Source: plugin.DataSource{RouteID: rid("status.tree")}, ResourceKind: "status"},
-		{Key: "targets", Label: "Targets", Icon: icon("crosshair"), ResourceKind: "target"},
-		{Key: "alerts", Label: "Alerts", Icon: icon("bell"), ResourceKind: "alert"},
-		{Key: "rules", Label: "Rules", Icon: icon("list-checks"), ResourceKind: "rule"},
-		{Key: "metrics", Label: "Metrics", Icon: icon("chart-line"), ResourceKind: "metric"},
-		{Key: "labels", Label: "Labels", Icon: icon("tag"), ResourceKind: "label"},
+		{Key: "overview", Label: "Overview", Icon: lucide.Icon("layout-dashboard"), Ref: &plugin.ResourceIdentity{Kind: "server", Name: "Prometheus", UID: "server"}},
+		{Key: "status", Label: "Status", Icon: lucide.Icon("activity"), Source: plugin.DataSource{RouteID: rid("status.tree")}, ResourceKind: "status"},
+		{Key: "targets", Label: "Targets", Icon: lucide.Icon("crosshair"), ResourceKind: "target"},
+		{Key: "alerts", Label: "Alerts", Icon: lucide.Icon("bell"), ResourceKind: "alert"},
+		{Key: "rules", Label: "Rules", Icon: lucide.Icon("list-checks"), ResourceKind: "rule"},
+		{Key: "metrics", Label: "Metrics", Icon: lucide.Icon("chart-line"), ResourceKind: "metric"},
+		{Key: "labels", Label: "Labels", Icon: lucide.Icon("tag"), ResourceKind: "label"},
 	}
 }
 
@@ -47,41 +48,41 @@ func resources() []plugin.ResourceType {
 			List:    plugin.DataSource{RouteID: rid("overview")},
 			Actions: plugin.ResourceActions{Detail: []string{rid("snapshot.create"), rid("tombstones.clean"), rid("config.reload")}},
 			Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}"}, Tabs: []plugin.Panel{
-				{Key: "query", Label: "PromQL", Icon: icon("square-terminal"), Type: plugin.PanelQueryEditor, Source: &plugin.DataSource{RouteID: rid("query"), Method: plugin.MethodWS}, Config: queryConfig()},
-				{Key: "overview", Label: "Overview", Icon: icon("layout-dashboard"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid("overview")}, Config: objectDetailConfig()},
-				{Key: "live", Label: "Live", Icon: icon("activity"), Type: plugin.PanelMetrics, Source: &plugin.DataSource{RouteID: rid("metrics.live"), Method: plugin.MethodWS}, Config: liveMetricsConfig()},
-				{Key: "targets", Label: "Targets", Icon: icon("crosshair"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("targets.list")}, Config: plugin.TableConfig{Columns: targetColumns(), Exportable: true}},
-				{Key: "alerts", Label: "Alerts", Icon: icon("bell"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("alerts.list")}, Config: plugin.TableConfig{Columns: alertColumns(), Exportable: true}},
-				{Key: "rules", Label: "Rules", Icon: icon("list-checks"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("rules.list")}, Config: plugin.TableConfig{Columns: ruleColumns(), Exportable: true}},
+				{Key: "query", Label: "PromQL", Icon: lucide.Icon("square-terminal"), Type: plugin.PanelQueryEditor, Source: &plugin.DataSource{RouteID: rid("query"), Method: plugin.MethodWS}, Config: queryConfig()},
+				{Key: "overview", Label: "Overview", Icon: lucide.Icon("layout-dashboard"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid("overview")}, Config: objectDetailConfig()},
+				{Key: "live", Label: "Live", Icon: lucide.Icon("activity"), Type: plugin.PanelMetrics, Source: &plugin.DataSource{RouteID: rid("metrics.live"), Method: plugin.MethodWS}, Config: liveMetricsConfig()},
+				{Key: "targets", Label: "Targets", Icon: lucide.Icon("crosshair"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("targets.list")}, Config: plugin.TableConfig{Columns: targetColumns(), Exportable: true}},
+				{Key: "alerts", Label: "Alerts", Icon: lucide.Icon("bell"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("alerts.list")}, Config: plugin.TableConfig{Columns: alertColumns(), Exportable: true}},
+				{Key: "rules", Label: "Rules", Icon: lucide.Icon("list-checks"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("rules.list")}, Config: plugin.TableConfig{Columns: ruleColumns(), Exportable: true}},
 			}},
 		},
 		{
 			Kind: "status", Title: "Status", List: plugin.DataSource{RouteID: rid("status.list")},
 			Columns: statusColumns(),
 			Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}"}, Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid("status.read"), Params: statusParams()}, Config: objectDetailConfig()},
+				{Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid("status.read"), Params: statusParams()}, Config: objectDetailConfig()},
 			}},
 		},
 		{
 			Kind: "target", Title: "Targets", List: plugin.DataSource{RouteID: rid("targets.list")},
 			Columns: targetColumns(),
 			Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}"}, Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Overview", Icon: icon("crosshair"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid("target.read"), Params: targetParams()}, Config: objectDetailConfig()},
-				{Key: "metadata", Label: "Metadata", Icon: icon("database-zap"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("target.metadata"), Params: targetParams()}, Config: plugin.TableConfig{Columns: targetMetadataColumns(), Exportable: true}},
+				{Key: "overview", Label: "Overview", Icon: lucide.Icon("crosshair"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid("target.read"), Params: targetParams()}, Config: objectDetailConfig()},
+				{Key: "metadata", Label: "Metadata", Icon: lucide.Icon("database-zap"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("target.metadata"), Params: targetParams()}, Config: plugin.TableConfig{Columns: targetMetadataColumns(), Exportable: true}},
 			}},
 		},
 		{
 			Kind: "alert", Title: "Alerts", List: plugin.DataSource{RouteID: rid("alerts.list")},
 			Columns: alertColumns(),
 			Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}"}, Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Overview", Icon: icon("bell"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid("alert.read"), Params: alertParams()}, Config: objectDetailConfig()},
+				{Key: "overview", Label: "Overview", Icon: lucide.Icon("bell"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid("alert.read"), Params: alertParams()}, Config: objectDetailConfig()},
 			}},
 		},
 		{
 			Kind: "rule", Title: "Rules", List: plugin.DataSource{RouteID: rid("rules.list")},
 			Columns: ruleColumns(),
 			Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}"}, Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Overview", Icon: icon("list-checks"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid("rule.read"), Params: ruleParams()}, Config: objectDetailConfig()},
+				{Key: "overview", Label: "Overview", Icon: lucide.Icon("list-checks"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid("rule.read"), Params: ruleParams()}, Config: objectDetailConfig()},
 			}},
 		},
 		{
@@ -89,16 +90,16 @@ func resources() []plugin.ResourceType {
 			Columns: metricColumns(),
 			Actions: plugin.ResourceActions{Detail: []string{rid("series.delete")}},
 			Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}"}, Tabs: []plugin.Panel{
-				{Key: "metadata", Label: "Metadata", Icon: icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid("metric.read"), Params: metricParams()}, Config: objectDetailConfig()},
-				{Key: "series", Label: "Series", Icon: icon("list-tree"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("metric.series"), Params: metricParams()}, Config: plugin.TableConfig{Columns: seriesColumns(), Exportable: true}},
-				{Key: "query", Label: "PromQL", Icon: icon("square-terminal"), Type: plugin.PanelQueryEditor, Source: &plugin.DataSource{RouteID: rid("query"), Method: plugin.MethodWS}, Config: metricQueryConfig()},
+				{Key: "metadata", Label: "Metadata", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid("metric.read"), Params: metricParams()}, Config: objectDetailConfig()},
+				{Key: "series", Label: "Series", Icon: lucide.Icon("list-tree"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("metric.series"), Params: metricParams()}, Config: plugin.TableConfig{Columns: seriesColumns(), Exportable: true}},
+				{Key: "query", Label: "PromQL", Icon: lucide.Icon("square-terminal"), Type: plugin.PanelQueryEditor, Source: &plugin.DataSource{RouteID: rid("query"), Method: plugin.MethodWS}, Config: metricQueryConfig()},
 			}},
 		},
 		{
 			Kind: "label", Title: "Labels", List: plugin.DataSource{RouteID: rid("labels.list")},
 			Columns: labelColumns(),
 			Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}"}, Tabs: []plugin.Panel{
-				{Key: "values", Label: "Values", Icon: icon("tags"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("label.values"), Params: labelParams()}, Config: plugin.TableConfig{Columns: labelValueColumns(), Exportable: true}},
+				{Key: "values", Label: "Values", Icon: lucide.Icon("tags"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("label.values"), Params: labelParams()}, Config: plugin.TableConfig{Columns: labelValueColumns(), Exportable: true}},
 			}},
 		},
 	}
@@ -106,10 +107,10 @@ func resources() []plugin.ResourceType {
 
 func actions() []plugin.Action {
 	return []plugin.Action{
-		{ID: rid("snapshot.create"), Label: "Snapshot", Icon: icon("archive"), RouteID: rid("snapshot.create"), Confirm: true, ConfirmText: "Create a Prometheus TSDB snapshot?"},
-		{ID: rid("series.delete"), Label: "Delete series", Icon: icon("eraser"), RouteID: rid("series.delete"), Params: metricParams(), Target: "metric ${resource.name}", Confirm: true, ConfirmText: "Delete matching Prometheus series data?"},
-		{ID: rid("tombstones.clean"), Label: "Clean tombstones", Icon: icon("trash"), RouteID: rid("tombstones.clean"), Confirm: true, ConfirmText: "Clean deleted-series tombstones now?"},
-		{ID: rid("config.reload"), Label: "Reload config", Icon: icon("refresh-cw"), RouteID: rid("config.reload"), Confirm: true, ConfirmText: "Reload Prometheus configuration?"},
+		{ID: rid("snapshot.create"), Label: "Snapshot", Icon: lucide.Icon("archive"), RouteID: rid("snapshot.create"), Confirm: true, ConfirmText: "Create a Prometheus TSDB snapshot?"},
+		{ID: rid("series.delete"), Label: "Delete series", Icon: lucide.Icon("eraser"), RouteID: rid("series.delete"), Params: metricParams(), Target: "metric ${resource.name}", Confirm: true, ConfirmText: "Delete matching Prometheus series data?"},
+		{ID: rid("tombstones.clean"), Label: "Clean tombstones", Icon: lucide.Icon("trash"), RouteID: rid("tombstones.clean"), Confirm: true, ConfirmText: "Clean deleted-series tombstones now?"},
+		{ID: rid("config.reload"), Label: "Reload config", Icon: lucide.Icon("refresh-cw"), RouteID: rid("config.reload"), Confirm: true, ConfirmText: "Reload Prometheus configuration?"},
 	}
 }
 

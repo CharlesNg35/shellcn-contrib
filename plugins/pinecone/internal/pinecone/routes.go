@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/charlesng35/shellcn-contrib/shared/lucide"
+
 	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/decimals"
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
@@ -130,7 +132,7 @@ func indexesTree(rc *plugin.RequestContext) (any, error) {
 		nodes = append(nodes, plugin.TreeNode{
 			Key:   "index:" + name,
 			Label: name,
-			Icon:  icon("box"),
+			Icon:  lucide.Icon("box"),
 			Ref:   &ref,
 			Leaf:  true,
 			Data:  map[string]any{"state": item["state"], "deployment": item["deployment"]},
@@ -461,7 +463,7 @@ func collectionsTree(rc *plugin.RequestContext) (any, error) {
 		nodes = append(nodes, plugin.TreeNode{
 			Key:   "collection:" + name,
 			Label: name,
-			Icon:  icon("archive"),
+			Icon:  lucide.Icon("archive"),
 			Ref:   &ref,
 			Leaf:  true,
 			Data:  map[string]any{"status": item["status"]},

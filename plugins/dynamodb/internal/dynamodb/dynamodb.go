@@ -245,5 +245,3 @@ func unwrap(sess plugin.Session) (*Session, error) {
 }
 
 func rid(suffix string) string { return protocolName + "." + suffix }
-
-func icon(name string) plugin.Icon { return plugin.Icon{Type: plugin.IconLucide, Value: name} }

@@ -215,10 +215,6 @@ func unwrap(sess plugin.Session) (*Session, error) {
 
 func session(rc *plugin.RequestContext) (*Session, error) { return unwrap(rc.Session) }
 
-func icon(name string) plugin.Icon {
-	return plugin.Icon{Type: plugin.IconLucide, Value: name}
-}
-
 func rid(name string) string { return protocolName + "." + name }
 
 func hasPrefixBefore(key, database string) bool {

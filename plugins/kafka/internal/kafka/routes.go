@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charlesng35/shellcn-contrib/shared/lucide"
+
 	"github.com/IBM/sarama"
 
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
@@ -121,7 +123,7 @@ func treeTopics(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	nodes := treenode.Leaves(page.Items, "topic", "topic:", icon("radio-tower"))
+	nodes := treenode.Leaves(page.Items, "topic", "topic:", lucide.Icon("radio-tower"))
 	return plugin.Page[plugin.TreeNode]{Items: nodes, NextCursor: page.NextCursor, Total: page.Total}, nil
 }
 
@@ -130,7 +132,7 @@ func treeGroups(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	nodes := treenode.Leaves(page.Items, "consumer_group", "group:", icon("users"))
+	nodes := treenode.Leaves(page.Items, "consumer_group", "group:", lucide.Icon("users"))
 	return plugin.Page[plugin.TreeNode]{Items: nodes, NextCursor: page.NextCursor, Total: page.Total}, nil
 }
 

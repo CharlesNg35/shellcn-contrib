@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/charlesng35/shellcn-contrib/shared/lucide"
+
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
 	"github.com/charlesng35/shellcn-contrib/shared/sessions"
@@ -243,7 +245,7 @@ func tenantsTree(rc *plugin.RequestContext) (any, error) {
 		nodes = append(nodes, plugin.TreeNode{
 			Key:            "tenant:" + name,
 			Label:          name,
-			Icon:           icon("building-2"),
+			Icon:           lucide.Icon("building-2"),
 			ChildrenSource: &plugin.DataSource{RouteID: "pulsar.namespaces.tree", Params: map[string]string{"tenant": name}},
 			ResourceKind:   "namespace",
 			ListParams:     map[string]string{"tenant": name},
@@ -265,7 +267,7 @@ func namespacesTree(rc *plugin.RequestContext) (any, error) {
 		nodes = append(nodes, plugin.TreeNode{
 			Key:            "namespace:" + ref.UID,
 			Label:          name,
-			Icon:           icon("folder"),
+			Icon:           lucide.Icon("folder"),
 			Ref:            &ref,
 			ChildrenSource: &plugin.DataSource{RouteID: "pulsar.topics.tree", Params: map[string]string{"tenant": tenant, "namespace": name}},
 			Data:           map[string]any{"tenant": tenant, "namespace": name},
@@ -288,7 +290,7 @@ func topicsTree(rc *plugin.RequestContext) (any, error) {
 		nodes = append(nodes, plugin.TreeNode{
 			Key:   "topic:" + ref.UID,
 			Label: ref.Name,
-			Icon:  icon(topicIconName(fmt.Sprint(item["domain"]), item["partitioned"] == true)),
+			Icon:  lucide.Icon(topicIconName(fmt.Sprint(item["domain"]), item["partitioned"] == true)),
 			Ref:   &ref,
 			Leaf:  true,
 			Data:  map[string]any{"topic": ref.UID, "partitioned": item["partitioned"]},

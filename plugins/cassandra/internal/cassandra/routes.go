@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/charlesng35/shellcn-contrib/shared/lucide"
+
 	"github.com/gocql/gocql"
 
 	"github.com/charlesng35/shellcn-contrib/shared/cql"
@@ -125,7 +127,7 @@ func typeCreateSchema() *plugin.Schema {
 // treeKeyspaces lists keyspaces as expandable branches that drill into their
 // tables/materialized views (hierarchical, TablePlus-style).
 func treeKeyspaces(rc *plugin.RequestContext) (any, error) {
-	_, tree, err := cql.KeyspaceTree(rc, icon("database"), "cassandra.relations.tree", listKeyspaces)
+	_, tree, err := cql.KeyspaceTree(rc, lucide.Icon("database"), "cassandra.relations.tree", listKeyspaces)
 	if err != nil {
 		return nil, err
 	}
@@ -135,19 +137,19 @@ func treeKeyspaces(rc *plugin.RequestContext) (any, error) {
 // treeRelations lists a keyspace's tables and materialized views as leaves
 // (scoped by the p.keyspace param the parent node supplies).
 func treeRelations(rc *plugin.RequestContext) (any, error) {
-	return cql.RelationsTree(rc, icon("table-2"), icon("panel-top"), listTables, listViews)
+	return cql.RelationsTree(rc, lucide.Icon("table-2"), lucide.Icon("panel-top"), listTables, listViews)
 }
 
 func treeTypes(rc *plugin.RequestContext) (any, error) {
-	return cql.Tree(rc, "type", "name", icon("braces"), listTypes)
+	return cql.Tree(rc, "type", "name", lucide.Icon("braces"), listTypes)
 }
 
 func treeFunctions(rc *plugin.RequestContext) (any, error) {
-	return cql.Tree(rc, "function", "name", icon("function-square"), listFunctions)
+	return cql.Tree(rc, "function", "name", lucide.Icon("function-square"), listFunctions)
 }
 
 func treeNodes(rc *plugin.RequestContext) (any, error) {
-	return cql.Tree(rc, "node", "address", icon("server"), listNodes)
+	return cql.Tree(rc, "node", "address", lucide.Icon("server"), listNodes)
 }
 
 func listKeyspaces(rc *plugin.RequestContext) (any, error) {

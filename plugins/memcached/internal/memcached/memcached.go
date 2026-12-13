@@ -4,6 +4,8 @@ package memcached
 import (
 	"context"
 
+	"github.com/charlesng35/shellcn-contrib/shared/lucide"
+
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -50,10 +52,6 @@ func (p *Plugin) Connect(ctx context.Context, cfg plugin.ConnectConfig) (plugin.
 	return connect(ctx, cfg)
 }
 
-func icon(name string) plugin.Icon {
-	return plugin.Icon{Type: plugin.IconLucide, Value: name}
-}
-
 func streams() []plugin.Stream {
 	return []plugin.Stream{
 		{ID: "memcached.metrics", Kind: plugin.StreamMetrics, RouteID: "memcached.metrics"},
@@ -70,7 +68,7 @@ func slabClassScope() plugin.ScopeFilter {
 	return plugin.ScopeFilter{
 		Param:         classScopeParam,
 		Label:         "Slab class",
-		Icon:          icon("layers"),
+		Icon:          lucide.Icon("layers"),
 		Control:       plugin.ScopeSelect,
 		OptionsSource: &plugin.DataSource{RouteID: "memcached.slabs.options"},
 		ValueField:    "value",
@@ -81,9 +79,9 @@ func slabClassScope() plugin.ScopeFilter {
 
 func tabs() []plugin.Panel {
 	return []plugin.Panel{
-		{Key: "overview", Label: "Overview", Icon: icon("gauge"), Type: plugin.PanelDashboard, Config: overviewDashboard()},
+		{Key: "overview", Label: "Overview", Icon: lucide.Icon("gauge"), Type: plugin.PanelDashboard, Config: overviewDashboard()},
 		{
-			Key: "keys", Label: "Keys", Icon: icon("key-round"), Type: plugin.PanelKV,
+			Key: "keys", Label: "Keys", Icon: lucide.Icon("key-round"), Type: plugin.PanelKV,
 			Source: &plugin.DataSource{RouteID: "memcached.keys.list"},
 			Config: plugin.KVConfig{
 				CreateRouteID: "memcached.key.write",
@@ -96,9 +94,9 @@ func tabs() []plugin.Panel {
 				Delimiter:     keyDelimiter,
 			},
 		},
-		{Key: "slabs", Label: "Slabs", Icon: icon("layers"), Type: plugin.PanelSplit, Config: slabSplit()},
+		{Key: "slabs", Label: "Slabs", Icon: lucide.Icon("layers"), Type: plugin.PanelSplit, Config: slabSplit()},
 		{
-			Key: "lru", Label: "LRU", Icon: icon("history"), Type: plugin.PanelTable,
+			Key: "lru", Label: "LRU", Icon: lucide.Icon("history"), Type: plugin.PanelTable,
 			Source: &plugin.DataSource{RouteID: "memcached.items.list"},
 			Config: plugin.TableConfig{
 				Columns:           lruColumns(),
@@ -110,7 +108,7 @@ func tabs() []plugin.Panel {
 			},
 		},
 		{
-			Key: "connections", Label: "Connections", Icon: icon("plug"), Type: plugin.PanelTable,
+			Key: "connections", Label: "Connections", Icon: lucide.Icon("plug"), Type: plugin.PanelTable,
 			Source: &plugin.DataSource{RouteID: "memcached.conns.list"},
 			Config: plugin.TableConfig{
 				Columns:           connColumns(),
@@ -122,7 +120,7 @@ func tabs() []plugin.Panel {
 			},
 		},
 		{
-			Key: "settings", Label: "Settings", Icon: icon("sliders-horizontal"), Type: plugin.PanelTable,
+			Key: "settings", Label: "Settings", Icon: lucide.Icon("sliders-horizontal"), Type: plugin.PanelTable,
 			Source: &plugin.DataSource{RouteID: "memcached.settings.list"},
 			Config: plugin.TableConfig{
 				Columns:     settingColumns(),
@@ -132,7 +130,7 @@ func tabs() []plugin.Panel {
 			},
 		},
 		{
-			Key: "activity", Label: "Activity", Icon: icon("activity"), Type: plugin.PanelTimeline,
+			Key: "activity", Label: "Activity", Icon: lucide.Icon("activity"), Type: plugin.PanelTimeline,
 			Source: &plugin.DataSource{RouteID: "memcached.events.list"},
 			Config: plugin.TimelineConfig{
 				TimestampField: "time",
@@ -146,7 +144,7 @@ func tabs() []plugin.Panel {
 			},
 		},
 		{
-			Key: "console", Label: "Console", Icon: icon("square-terminal"), Type: plugin.PanelQueryEditor,
+			Key: "console", Label: "Console", Icon: lucide.Icon("square-terminal"), Type: plugin.PanelQueryEditor,
 			Source: &plugin.DataSource{RouteID: "memcached.console", Method: plugin.MethodWS},
 			Config: plugin.QueryEditorConfig{
 				Language:          "plaintext",
@@ -161,7 +159,7 @@ func tabs() []plugin.Panel {
 			},
 		},
 		{
-			Key: "commands", Label: "Saved commands", Icon: icon("bookmark"), Type: plugin.PanelTable,
+			Key: "commands", Label: "Saved commands", Icon: lucide.Icon("bookmark"), Type: plugin.PanelTable,
 			Source: &plugin.DataSource{RouteID: "memcached.commands.list"},
 			Config: plugin.TableConfig{
 				Columns:      savedCommandColumns(),
@@ -185,7 +183,7 @@ func slabSplit() plugin.SplitConfig {
 				Size:    58,
 				MinSize: 30,
 				Panel: plugin.Panel{
-					Key: "map", Label: "Allocation map", Icon: icon("layout-grid"), Type: plugin.PanelCanvas,
+					Key: "map", Label: "Allocation map", Icon: lucide.Icon("layout-grid"), Type: plugin.PanelCanvas,
 					Source: &plugin.DataSource{RouteID: "memcached.slabs.canvas", Method: plugin.MethodWS},
 					Config: plugin.CanvasConfig{
 						ScaleMode:      plugin.CanvasScaleResize,
@@ -205,7 +203,7 @@ func slabSplit() plugin.SplitConfig {
 				Size:    42,
 				MinSize: 20,
 				Panel: plugin.Panel{
-					Key: "table", Label: "Slab classes", Icon: icon("table"), Type: plugin.PanelTable,
+					Key: "table", Label: "Slab classes", Icon: lucide.Icon("table"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: "memcached.slabs.list"},
 					Config: plugin.TableConfig{
 						Columns:           slabColumns(),
@@ -224,12 +222,12 @@ func slabSplit() plugin.SplitConfig {
 func overviewDashboard() plugin.DashboardConfig {
 	return plugin.DashboardConfig{Cells: []plugin.Panel{
 		{
-			Key: "live", Label: "Cache activity", Icon: icon("activity"), Type: plugin.PanelMetrics, Span: 2,
+			Key: "live", Label: "Cache activity", Icon: lucide.Icon("activity"), Type: plugin.PanelMetrics, Span: 2,
 			Source: &plugin.DataSource{RouteID: "memcached.metrics", Method: plugin.MethodWS},
 			Config: metricsConfig(),
 		},
 		{
-			Key: "server", Label: "Server", Icon: icon("info"), Type: plugin.PanelObjectDetail, Span: 2,
+			Key: "server", Label: "Server", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail, Span: 2,
 			Source: &plugin.DataSource{RouteID: "memcached.overview"},
 			Config: overviewDetail(),
 		},
@@ -447,37 +445,37 @@ func actions() []plugin.Action {
 	const serverGroup = "Server"
 	return []plugin.Action{
 		{
-			ID: "memcached.key.store", Label: "Store item", Icon: icon("plus"), RouteID: "memcached.key.store", Group: keyGroup,
+			ID: "memcached.key.store", Label: "Store item", Icon: lucide.Icon("plus"), RouteID: "memcached.key.store", Group: keyGroup,
 			OnSuccess: &plugin.ActionSuccess{SelectTab: "keys"},
 		},
-		{ID: "memcached.key.touch", Label: "Touch TTL", Icon: icon("timer"), RouteID: "memcached.key.touch", Group: keyGroup},
-		{ID: "memcached.key.incr", Label: "Increment", Icon: icon("trending-up"), RouteID: "memcached.key.incr", Group: keyGroup},
-		{ID: "memcached.key.decr", Label: "Decrement", Icon: icon("trending-down"), RouteID: "memcached.key.decr", Group: keyGroup},
+		{ID: "memcached.key.touch", Label: "Touch TTL", Icon: lucide.Icon("timer"), RouteID: "memcached.key.touch", Group: keyGroup},
+		{ID: "memcached.key.incr", Label: "Increment", Icon: lucide.Icon("trending-up"), RouteID: "memcached.key.incr", Group: keyGroup},
+		{ID: "memcached.key.decr", Label: "Decrement", Icon: lucide.Icon("trending-down"), RouteID: "memcached.key.decr", Group: keyGroup},
 
-		{ID: "memcached.server.crawl", Label: "Run LRU crawler", Icon: icon("broom"), RouteID: "memcached.server.crawl", Group: serverGroup},
+		{ID: "memcached.server.crawl", Label: "Run LRU crawler", Icon: lucide.Icon("broom"), RouteID: "memcached.server.crawl", Group: serverGroup},
 		{
-			ID: "memcached.server.stats_reset", Label: "Reset statistics", Icon: icon("rotate-ccw"), RouteID: "memcached.server.stats_reset", Group: serverGroup,
+			ID: "memcached.server.stats_reset", Label: "Reset statistics", Icon: lucide.Icon("rotate-ccw"), RouteID: "memcached.server.stats_reset", Group: serverGroup,
 			Confirm: true, ConfirmText: "Reset every counter on this memcached server? Hit ratios, eviction counts, and traffic totals restart from zero for all clients.",
 		},
 		{
-			ID: "memcached.server.memlimit", Label: "Set memory limit", Icon: icon("hard-drive"), RouteID: "memcached.server.memlimit", Group: serverGroup,
+			ID: "memcached.server.memlimit", Label: "Set memory limit", Icon: lucide.Icon("hard-drive"), RouteID: "memcached.server.memlimit", Group: serverGroup,
 			ConfirmPhrase: "memlimit", Confirm: true, ConfirmText: "Change the cache memory limit at runtime? Lowering it can force memcached to evict live items.",
 		},
 		{
-			ID: "memcached.server.verbosity", Label: "Set verbosity", Icon: icon("scroll-text"), RouteID: "memcached.server.verbosity", Group: serverGroup,
+			ID: "memcached.server.verbosity", Label: "Set verbosity", Icon: lucide.Icon("scroll-text"), RouteID: "memcached.server.verbosity", Group: serverGroup,
 			ConfirmPhrase: "verbosity", Confirm: true, ConfirmText: "Change server log verbosity? High verbosity can flood the memcached host's logs.",
 		},
 		{
-			ID: "memcached.server.flush", Label: "Flush cache", Icon: icon("trash-2"), RouteID: "memcached.server.flush", Group: serverGroup,
+			ID: "memcached.server.flush", Label: "Flush cache", Icon: lucide.Icon("trash-2"), RouteID: "memcached.server.flush", Group: serverGroup,
 			ConfirmPhrase: "flush_all", Confirm: true, ConfirmText: "Invalidate every item on this memcached server? All clients lose their cached data immediately and will fall through to the origin.",
 		},
 
 		{
-			ID: "memcached.commands.save", Label: "Save command", Icon: icon("bookmark-plus"), RouteID: "memcached.commands.save",
+			ID: "memcached.commands.save", Label: "Save command", Icon: lucide.Icon("bookmark-plus"), RouteID: "memcached.commands.save",
 			OnSuccess: &plugin.ActionSuccess{SelectTab: "commands"},
 		},
 		{
-			ID: "memcached.commands.delete", Label: "Delete", Icon: icon("trash-2"), RouteID: "memcached.commands.delete",
+			ID: "memcached.commands.delete", Label: "Delete", Icon: lucide.Icon("trash-2"), RouteID: "memcached.commands.delete",
 			Params: map[string]string{"id": "${record.id}"}, Target: "saved command ${record.name}", Confirm: true, ConfirmText: "Delete this saved command?", Bulk: true,
 		},
 	}

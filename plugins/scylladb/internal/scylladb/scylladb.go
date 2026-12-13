@@ -4,6 +4,8 @@ package scylladb
 import (
 	"context"
 
+	"github.com/charlesng35/shellcn-contrib/shared/lucide"
+
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -47,10 +49,6 @@ func (p *Plugin) Connect(ctx context.Context, cfg plugin.ConnectConfig) (plugin.
 	return connect(ctx, cfg)
 }
 
-func icon(name string) plugin.Icon {
-	return plugin.Icon{Type: plugin.IconLucide, Value: name}
-}
-
 var nodeStatusSeverities = map[string]plugin.Severity{
 	"UN": plugin.SeveritySuccess,
 	"UJ": plugin.SeverityWarn,
@@ -64,12 +62,12 @@ var nodeStatusSeverities = map[string]plugin.Severity{
 
 func tree() []plugin.TreeGroup {
 	return []plugin.TreeGroup{
-		{Key: "keyspaces", Label: "Keyspaces", Icon: icon("database"), Source: plugin.DataSource{RouteID: "scylladb.keyspaces.tree"}, Ref: &plugin.ResourceIdentity{Kind: "server", Name: "Keyspaces", UID: "server"}},
-		{Key: "cluster", Label: "Cluster", Icon: icon("orbit"), Ref: &plugin.ResourceIdentity{Kind: "cluster", Name: "Cluster", UID: "cluster"}},
-		{Key: "nodes", Label: "Nodes", Icon: icon("server"), Source: plugin.DataSource{RouteID: "scylladb.nodes.tree"}, ResourceKind: "node"},
-		{Key: "traces", Label: "Tracing", Icon: icon("route"), ResourceKind: "trace"},
-		{Key: "types", Label: "Types", Icon: icon("braces"), Source: plugin.DataSource{RouteID: "scylladb.types.tree"}, ResourceKind: "type"},
-		{Key: "functions", Label: "Functions", Icon: icon("function-square"), Source: plugin.DataSource{RouteID: "scylladb.functions.tree"}, ResourceKind: "function"},
+		{Key: "keyspaces", Label: "Keyspaces", Icon: lucide.Icon("database"), Source: plugin.DataSource{RouteID: "scylladb.keyspaces.tree"}, Ref: &plugin.ResourceIdentity{Kind: "server", Name: "Keyspaces", UID: "server"}},
+		{Key: "cluster", Label: "Cluster", Icon: lucide.Icon("orbit"), Ref: &plugin.ResourceIdentity{Kind: "cluster", Name: "Cluster", UID: "cluster"}},
+		{Key: "nodes", Label: "Nodes", Icon: lucide.Icon("server"), Source: plugin.DataSource{RouteID: "scylladb.nodes.tree"}, ResourceKind: "node"},
+		{Key: "traces", Label: "Tracing", Icon: lucide.Icon("route"), ResourceKind: "trace"},
+		{Key: "types", Label: "Types", Icon: lucide.Icon("braces"), Source: plugin.DataSource{RouteID: "scylladb.types.tree"}, ResourceKind: "type"},
+		{Key: "functions", Label: "Functions", Icon: lucide.Icon("function-square"), Source: plugin.DataSource{RouteID: "scylladb.functions.tree"}, ResourceKind: "function"},
 	}
 }
 
@@ -110,9 +108,9 @@ func serverResource() plugin.ResourceType {
 		Detail: plugin.DetailView{
 			Header: plugin.HeaderSpec{Title: "Keyspaces"},
 			Tabs: []plugin.Panel{
-				{Key: "keyspaces", Label: "Keyspaces", Icon: icon("database"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "scylladb.keyspaces.list"}, Config: plugin.TableConfig{Columns: keyspaceColumns(), ActionIDs: []string{"scylladb.keyspace.create"}, RowActionIDs: []string{"scylladb.keyspace.drop"}, DefaultSort: &plugin.SortKey{Field: "name"}, EmptyText: "No user keyspaces yet.", RefreshIntervalMs: 30000, Exportable: true}},
-				{Key: "console", Label: "CQL", Icon: icon("square-terminal"), Type: plugin.PanelQueryEditor, Source: &plugin.DataSource{RouteID: "scylladb.query", Method: plugin.MethodWS}, Config: queryConfig("SELECT keyspace_name, durable_writes, replication FROM system_schema.keyspaces LIMIT 25;")},
-				{Key: "saved", Label: "Saved CQL", Icon: icon("bookmark"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "scylladb.queries.list"}, Config: plugin.TableConfig{Columns: savedQueryColumns(), ActionIDs: []string{"scylladb.query.save"}, RowActionIDs: []string{"scylladb.query.delete"}, DefaultSort: &plugin.SortKey{Field: "name"}, EmptyText: "No saved CQL yet. Use Save CQL to keep a statement for this connection.", RefreshIntervalMs: 60000}},
+				{Key: "keyspaces", Label: "Keyspaces", Icon: lucide.Icon("database"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "scylladb.keyspaces.list"}, Config: plugin.TableConfig{Columns: keyspaceColumns(), ActionIDs: []string{"scylladb.keyspace.create"}, RowActionIDs: []string{"scylladb.keyspace.drop"}, DefaultSort: &plugin.SortKey{Field: "name"}, EmptyText: "No user keyspaces yet.", RefreshIntervalMs: 30000, Exportable: true}},
+				{Key: "console", Label: "CQL", Icon: lucide.Icon("square-terminal"), Type: plugin.PanelQueryEditor, Source: &plugin.DataSource{RouteID: "scylladb.query", Method: plugin.MethodWS}, Config: queryConfig("SELECT keyspace_name, durable_writes, replication FROM system_schema.keyspaces LIMIT 25;")},
+				{Key: "saved", Label: "Saved CQL", Icon: lucide.Icon("bookmark"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "scylladb.queries.list"}, Config: plugin.TableConfig{Columns: savedQueryColumns(), ActionIDs: []string{"scylladb.query.save"}, RowActionIDs: []string{"scylladb.query.delete"}, DefaultSort: &plugin.SortKey{Field: "name"}, EmptyText: "No saved CQL yet. Use Save CQL to keep a statement for this connection.", RefreshIntervalMs: 60000}},
 			},
 		},
 	}
@@ -136,18 +134,18 @@ func clusterResource() plugin.ResourceType {
 			Header:     plugin.HeaderSpec{Title: "${resource.name}", StatusField: "health", Severities: map[string]plugin.Severity{"healthy": plugin.SeveritySuccess, "degraded": plugin.SeverityWarn, "down": plugin.SeverityDanger}},
 			DefaultTab: "overview",
 			Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Overview", Icon: icon("layout-dashboard"), Type: plugin.PanelDashboard, Config: plugin.DashboardConfig{Cells: []plugin.Panel{
-					{Key: "cluster-live", Label: "Live", Icon: icon("activity"), Span: 2, Type: plugin.PanelMetrics, Source: &plugin.DataSource{RouteID: "scylladb.cluster.metrics", Method: plugin.MethodWS}, Config: clusterMetricsConfig()},
-					{Key: "cluster-status", Label: "Cluster status", Icon: icon("server"), Span: 2, Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "scylladb.nodes.list"}, Config: plugin.TableConfig{Columns: nodeColumns(), DefaultSort: &plugin.SortKey{Field: "address"}, EmptyText: "No nodes reported by system.cluster_status.", Watch: &plugin.DataSource{RouteID: "scylladb.nodes.watch", Method: plugin.MethodWS}}},
-					{Key: "cluster-facts", Label: "Cluster", Icon: icon("info"), Span: 2, Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "scylladb.cluster.overview"}, Config: clusterOverviewConfig()},
+				{Key: "overview", Label: "Overview", Icon: lucide.Icon("layout-dashboard"), Type: plugin.PanelDashboard, Config: plugin.DashboardConfig{Cells: []plugin.Panel{
+					{Key: "cluster-live", Label: "Live", Icon: lucide.Icon("activity"), Span: 2, Type: plugin.PanelMetrics, Source: &plugin.DataSource{RouteID: "scylladb.cluster.metrics", Method: plugin.MethodWS}, Config: clusterMetricsConfig()},
+					{Key: "cluster-status", Label: "Cluster status", Icon: lucide.Icon("server"), Span: 2, Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "scylladb.nodes.list"}, Config: plugin.TableConfig{Columns: nodeColumns(), DefaultSort: &plugin.SortKey{Field: "address"}, EmptyText: "No nodes reported by system.cluster_status.", Watch: &plugin.DataSource{RouteID: "scylladb.nodes.watch", Method: plugin.MethodWS}}},
+					{Key: "cluster-facts", Label: "Cluster", Icon: lucide.Icon("info"), Span: 2, Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "scylladb.cluster.overview"}, Config: clusterOverviewConfig()},
 				}}},
-				{Key: "topology", Label: "Token ring", Icon: icon("orbit"), Type: plugin.PanelCanvas, Source: &plugin.DataSource{RouteID: "scylladb.topology", Method: plugin.MethodWS}, Config: topologyCanvasConfig()},
-				{Key: "nodes", Label: "Nodes", Icon: icon("server"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "scylladb.nodes.list"}, Config: plugin.TableConfig{Columns: nodeColumns(), DefaultSort: &plugin.SortKey{Field: "address"}, EmptyText: "No nodes reported by system.cluster_status.", Watch: &plugin.DataSource{RouteID: "scylladb.nodes.watch", Method: plugin.MethodWS}, Exportable: true}},
-				{Key: "compactions", Label: "Compactions", Icon: icon("layers"), Type: plugin.PanelTimeline, Source: &plugin.DataSource{RouteID: "scylladb.compactions.list"}, Config: compactionTimelineConfig()},
-				{Key: "clients", Label: "Clients", Icon: icon("plug"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "scylladb.clients.list"}, Config: plugin.TableConfig{Columns: clientColumns(), DefaultSort: &plugin.SortKey{Field: "address"}, EmptyText: "No CQL clients connected.", RefreshIntervalMs: 10000}},
-				{Key: "slowlog", Label: "Slow queries", Icon: icon("timer"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "scylladb.slowlog.list"}, Config: plugin.TableConfig{Columns: slowLogColumns(), DefaultSort: &plugin.SortKey{Field: "duration_us", Desc: true}, EmptyText: "No slow queries recorded. Enable the slow-query log on the node to populate system_traces.node_slow_log.", RefreshIntervalMs: 30000, Exportable: true}},
-				{Key: "config", Label: "Configuration", Icon: icon("sliders-horizontal"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "scylladb.config.list"}, Config: plugin.TableConfig{Columns: configColumns(), DefaultSort: &plugin.SortKey{Field: "name"}, EmptyText: "No configuration reported by system.config.", RefreshIntervalMs: 60000, Exportable: true}},
-				{Key: "console", Label: "CQL", Icon: icon("square-terminal"), Type: plugin.PanelQueryEditor, Source: &plugin.DataSource{RouteID: "scylladb.query", Method: plugin.MethodWS}, Config: queryConfig("SELECT peer, dc, rack, status, up, load, owns, tokens FROM system.cluster_status LIMIT 25;")},
+				{Key: "topology", Label: "Token ring", Icon: lucide.Icon("orbit"), Type: plugin.PanelCanvas, Source: &plugin.DataSource{RouteID: "scylladb.topology", Method: plugin.MethodWS}, Config: topologyCanvasConfig()},
+				{Key: "nodes", Label: "Nodes", Icon: lucide.Icon("server"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "scylladb.nodes.list"}, Config: plugin.TableConfig{Columns: nodeColumns(), DefaultSort: &plugin.SortKey{Field: "address"}, EmptyText: "No nodes reported by system.cluster_status.", Watch: &plugin.DataSource{RouteID: "scylladb.nodes.watch", Method: plugin.MethodWS}, Exportable: true}},
+				{Key: "compactions", Label: "Compactions", Icon: lucide.Icon("layers"), Type: plugin.PanelTimeline, Source: &plugin.DataSource{RouteID: "scylladb.compactions.list"}, Config: compactionTimelineConfig()},
+				{Key: "clients", Label: "Clients", Icon: lucide.Icon("plug"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "scylladb.clients.list"}, Config: plugin.TableConfig{Columns: clientColumns(), DefaultSort: &plugin.SortKey{Field: "address"}, EmptyText: "No CQL clients connected.", RefreshIntervalMs: 10000}},
+				{Key: "slowlog", Label: "Slow queries", Icon: lucide.Icon("timer"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "scylladb.slowlog.list"}, Config: plugin.TableConfig{Columns: slowLogColumns(), DefaultSort: &plugin.SortKey{Field: "duration_us", Desc: true}, EmptyText: "No slow queries recorded. Enable the slow-query log on the node to populate system_traces.node_slow_log.", RefreshIntervalMs: 30000, Exportable: true}},
+				{Key: "config", Label: "Configuration", Icon: lucide.Icon("sliders-horizontal"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "scylladb.config.list"}, Config: plugin.TableConfig{Columns: configColumns(), DefaultSort: &plugin.SortKey{Field: "name"}, EmptyText: "No configuration reported by system.config.", RefreshIntervalMs: 60000, Exportable: true}},
+				{Key: "console", Label: "CQL", Icon: lucide.Icon("square-terminal"), Type: plugin.PanelQueryEditor, Source: &plugin.DataSource{RouteID: "scylladb.query", Method: plugin.MethodWS}, Config: queryConfig("SELECT peer, dc, rack, status, up, load, owns, tokens FROM system.cluster_status LIMIT 25;")},
 			},
 		},
 	}
@@ -165,13 +163,13 @@ func keyspaceResource() plugin.ResourceType {
 			Detail:  []string{"scylladb.keyspace.drop"},
 		},
 		Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}"}, Tabs: []plugin.Panel{
-			{Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "scylladb.keyspace.overview", Params: map[string]string{"keyspace": "${resource.uid}"}}, Config: keyspaceOverviewConfig()},
-			{Key: "tables", Label: "Tables", Icon: icon("table-2"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "scylladb.tables.list", Params: map[string]string{"keyspace": "${resource.uid}"}}, Config: plugin.TableConfig{Columns: tableColumns(), ActionIDs: []string{"scylladb.table.create"}, RowActionIDs: []string{"scylladb.table.truncate", "scylladb.table.drop"}, DefaultSort: &plugin.SortKey{Field: "name"}, EmptyText: "No tables in this keyspace.", RefreshIntervalMs: 30000, Exportable: true}},
-			{Key: "views", Label: "Materialized views", Icon: icon("panel-top"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "scylladb.views.list", Params: map[string]string{"keyspace": "${resource.uid}"}}, Config: plugin.TableConfig{Columns: viewColumns(), RowActionIDs: []string{"scylladb.view.drop"}, DefaultSort: &plugin.SortKey{Field: "name"}, EmptyText: "No materialized views in this keyspace.", RefreshIntervalMs: 30000}},
-			{Key: "ring", Label: "Token ranges", Icon: icon("circle-dot"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "scylladb.tokenring.list", Params: map[string]string{"keyspace": "${resource.uid}"}}, Config: plugin.TableConfig{Columns: tokenRingColumns(), DefaultSort: &plugin.SortKey{Field: "start_token"}, EmptyText: "No token ranges reported for this keyspace.", RefreshIntervalMs: 60000, Exportable: true}},
-			{Key: "types", Label: "Types", Icon: icon("braces"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "scylladb.types.list", Params: map[string]string{"keyspace": "${resource.uid}"}}, Config: plugin.TableConfig{Columns: typeColumns(), ActionIDs: []string{"scylladb.type.create"}, RowActionIDs: []string{"scylladb.type.drop"}, DefaultSort: &plugin.SortKey{Field: "name"}, EmptyText: "No user-defined types in this keyspace.", RefreshIntervalMs: 60000}},
-			{Key: "functions", Label: "Functions", Icon: icon("function-square"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "scylladb.functions.list", Params: map[string]string{"keyspace": "${resource.uid}"}}, Config: plugin.TableConfig{Columns: functionColumns(), DefaultSort: &plugin.SortKey{Field: "name"}, EmptyText: "No user-defined functions in this keyspace.", RefreshIntervalMs: 60000}},
-			{Key: "query", Label: "CQL", Icon: icon("square-terminal"), Type: plugin.PanelQueryEditor, Source: &plugin.DataSource{RouteID: "scylladb.query", Method: plugin.MethodWS}, Config: queryConfig("SELECT table_name, comment, compaction, default_time_to_live FROM system_schema.tables WHERE keyspace_name = '${resource.name}' LIMIT 25;")},
+			{Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "scylladb.keyspace.overview", Params: map[string]string{"keyspace": "${resource.uid}"}}, Config: keyspaceOverviewConfig()},
+			{Key: "tables", Label: "Tables", Icon: lucide.Icon("table-2"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "scylladb.tables.list", Params: map[string]string{"keyspace": "${resource.uid}"}}, Config: plugin.TableConfig{Columns: tableColumns(), ActionIDs: []string{"scylladb.table.create"}, RowActionIDs: []string{"scylladb.table.truncate", "scylladb.table.drop"}, DefaultSort: &plugin.SortKey{Field: "name"}, EmptyText: "No tables in this keyspace.", RefreshIntervalMs: 30000, Exportable: true}},
+			{Key: "views", Label: "Materialized views", Icon: lucide.Icon("panel-top"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "scylladb.views.list", Params: map[string]string{"keyspace": "${resource.uid}"}}, Config: plugin.TableConfig{Columns: viewColumns(), RowActionIDs: []string{"scylladb.view.drop"}, DefaultSort: &plugin.SortKey{Field: "name"}, EmptyText: "No materialized views in this keyspace.", RefreshIntervalMs: 30000}},
+			{Key: "ring", Label: "Token ranges", Icon: lucide.Icon("circle-dot"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "scylladb.tokenring.list", Params: map[string]string{"keyspace": "${resource.uid}"}}, Config: plugin.TableConfig{Columns: tokenRingColumns(), DefaultSort: &plugin.SortKey{Field: "start_token"}, EmptyText: "No token ranges reported for this keyspace.", RefreshIntervalMs: 60000, Exportable: true}},
+			{Key: "types", Label: "Types", Icon: lucide.Icon("braces"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "scylladb.types.list", Params: map[string]string{"keyspace": "${resource.uid}"}}, Config: plugin.TableConfig{Columns: typeColumns(), ActionIDs: []string{"scylladb.type.create"}, RowActionIDs: []string{"scylladb.type.drop"}, DefaultSort: &plugin.SortKey{Field: "name"}, EmptyText: "No user-defined types in this keyspace.", RefreshIntervalMs: 60000}},
+			{Key: "functions", Label: "Functions", Icon: lucide.Icon("function-square"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "scylladb.functions.list", Params: map[string]string{"keyspace": "${resource.uid}"}}, Config: plugin.TableConfig{Columns: functionColumns(), DefaultSort: &plugin.SortKey{Field: "name"}, EmptyText: "No user-defined functions in this keyspace.", RefreshIntervalMs: 60000}},
+			{Key: "query", Label: "CQL", Icon: lucide.Icon("square-terminal"), Type: plugin.PanelQueryEditor, Source: &plugin.DataSource{RouteID: "scylladb.query", Method: plugin.MethodWS}, Config: queryConfig("SELECT table_name, comment, compaction, default_time_to_live FROM system_schema.tables WHERE keyspace_name = '${resource.name}' LIMIT 25;")},
 		}},
 	}
 }
@@ -186,15 +184,15 @@ func tableResource() plugin.ResourceType {
 			Detail: []string{"scylladb.partition.locate", "scylladb.trace.run", "scylladb.table.truncate", "scylladb.table.drop"},
 		},
 		Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.namespace}.${resource.name}"}, Tabs: []plugin.Panel{
-			{Key: "data", Label: "Data", Icon: icon("table-properties"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "scylladb.table.rows", Params: tableParams()}, Config: dataGridConfig()},
-			{Key: "columns", Label: "Columns", Icon: icon("columns-3"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "scylladb.table.columns", Params: tableParams()}, Config: plugin.TableConfig{Columns: columnColumns(), ActionIDs: []string{"scylladb.column.add"}, RowActionIDs: []string{"scylladb.column.drop"}, EmptyText: "No columns.", RefreshIntervalMs: 60000}},
-			{Key: "indexes", Label: "Indexes", Icon: icon("list-tree"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "scylladb.table.indexes", Params: tableParams()}, Config: plugin.TableConfig{Columns: indexColumns(), ActionIDs: []string{"scylladb.index.create"}, RowActionIDs: []string{"scylladb.index.drop"}, DefaultSort: &plugin.SortKey{Field: "index_name"}, EmptyText: "No secondary indexes on this table.", RefreshIntervalMs: 60000}},
-			{Key: "metrics", Label: "Live", Icon: icon("activity"), Type: plugin.PanelMetrics, Source: &plugin.DataSource{RouteID: "scylladb.table.metrics", Method: plugin.MethodWS, Params: tableParams()}, Config: tableMetricsConfig()},
-			{Key: "storage", Label: "Storage", Icon: icon("hard-drive"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "scylladb.table.estimates", Params: tableParams()}, Config: plugin.TableConfig{Columns: estimateColumns(), DefaultSort: &plugin.SortKey{Field: "partitions_count", Desc: true}, EmptyText: "No size estimates for this table yet; they are refreshed periodically by the node.", RefreshIntervalMs: 60000, Exportable: true}},
-			{Key: "large", Label: "Large partitions", Icon: icon("triangle-alert"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "scylladb.table.large", Params: tableParams()}, Config: plugin.TableConfig{Columns: largePartitionColumns(), DefaultSort: &plugin.SortKey{Field: "partition_size", Desc: true}, EmptyText: "No partitions crossed the large-partition threshold.", RefreshIntervalMs: 60000, Exportable: true}},
-			{Key: "compactions", Label: "Compactions", Icon: icon("layers"), Type: plugin.PanelTimeline, Source: &plugin.DataSource{RouteID: "scylladb.compactions.list", Params: tableParams()}, Config: compactionTimelineConfig()},
-			{Key: "definition", Label: "Definition", Icon: icon("code"), Type: plugin.PanelDocument, Source: &plugin.DataSource{RouteID: "scylladb.table.definition", Params: tableParams()}},
-			{Key: "query", Label: "CQL", Icon: icon("square-terminal"), Type: plugin.PanelQueryEditor, Source: &plugin.DataSource{RouteID: "scylladb.query", Method: plugin.MethodWS}, Config: queryConfig("SELECT * FROM \"${resource.namespace}\".\"${resource.name}\" LIMIT 25;")},
+			{Key: "data", Label: "Data", Icon: lucide.Icon("table-properties"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "scylladb.table.rows", Params: tableParams()}, Config: dataGridConfig()},
+			{Key: "columns", Label: "Columns", Icon: lucide.Icon("columns-3"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "scylladb.table.columns", Params: tableParams()}, Config: plugin.TableConfig{Columns: columnColumns(), ActionIDs: []string{"scylladb.column.add"}, RowActionIDs: []string{"scylladb.column.drop"}, EmptyText: "No columns.", RefreshIntervalMs: 60000}},
+			{Key: "indexes", Label: "Indexes", Icon: lucide.Icon("list-tree"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "scylladb.table.indexes", Params: tableParams()}, Config: plugin.TableConfig{Columns: indexColumns(), ActionIDs: []string{"scylladb.index.create"}, RowActionIDs: []string{"scylladb.index.drop"}, DefaultSort: &plugin.SortKey{Field: "index_name"}, EmptyText: "No secondary indexes on this table.", RefreshIntervalMs: 60000}},
+			{Key: "metrics", Label: "Live", Icon: lucide.Icon("activity"), Type: plugin.PanelMetrics, Source: &plugin.DataSource{RouteID: "scylladb.table.metrics", Method: plugin.MethodWS, Params: tableParams()}, Config: tableMetricsConfig()},
+			{Key: "storage", Label: "Storage", Icon: lucide.Icon("hard-drive"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "scylladb.table.estimates", Params: tableParams()}, Config: plugin.TableConfig{Columns: estimateColumns(), DefaultSort: &plugin.SortKey{Field: "partitions_count", Desc: true}, EmptyText: "No size estimates for this table yet; they are refreshed periodically by the node.", RefreshIntervalMs: 60000, Exportable: true}},
+			{Key: "large", Label: "Large partitions", Icon: lucide.Icon("triangle-alert"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "scylladb.table.large", Params: tableParams()}, Config: plugin.TableConfig{Columns: largePartitionColumns(), DefaultSort: &plugin.SortKey{Field: "partition_size", Desc: true}, EmptyText: "No partitions crossed the large-partition threshold.", RefreshIntervalMs: 60000, Exportable: true}},
+			{Key: "compactions", Label: "Compactions", Icon: lucide.Icon("layers"), Type: plugin.PanelTimeline, Source: &plugin.DataSource{RouteID: "scylladb.compactions.list", Params: tableParams()}, Config: compactionTimelineConfig()},
+			{Key: "definition", Label: "Definition", Icon: lucide.Icon("code"), Type: plugin.PanelDocument, Source: &plugin.DataSource{RouteID: "scylladb.table.definition", Params: tableParams()}},
+			{Key: "query", Label: "CQL", Icon: lucide.Icon("square-terminal"), Type: plugin.PanelQueryEditor, Source: &plugin.DataSource{RouteID: "scylladb.query", Method: plugin.MethodWS}, Config: queryConfig("SELECT * FROM \"${resource.namespace}\".\"${resource.name}\" LIMIT 25;")},
 		}},
 	}
 }
@@ -209,9 +207,9 @@ func viewResource() plugin.ResourceType {
 			Detail: []string{"scylladb.view.drop"},
 		},
 		Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.namespace}.${resource.name}"}, Tabs: []plugin.Panel{
-			{Key: "columns", Label: "Columns", Icon: icon("columns-3"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "scylladb.table.columns", Params: tableParams()}, Config: plugin.TableConfig{Columns: columnColumns(), EmptyText: "No columns.", RefreshIntervalMs: 60000}},
-			{Key: "definition", Label: "Definition", Icon: icon("code"), Type: plugin.PanelDocument, Source: &plugin.DataSource{RouteID: "scylladb.view.definition", Params: tableParams()}},
-			{Key: "query", Label: "CQL", Icon: icon("square-terminal"), Type: plugin.PanelQueryEditor, Source: &plugin.DataSource{RouteID: "scylladb.query", Method: plugin.MethodWS}, Config: queryConfig("SELECT * FROM \"${resource.namespace}\".\"${resource.name}\" LIMIT 25;")},
+			{Key: "columns", Label: "Columns", Icon: lucide.Icon("columns-3"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "scylladb.table.columns", Params: tableParams()}, Config: plugin.TableConfig{Columns: columnColumns(), EmptyText: "No columns.", RefreshIntervalMs: 60000}},
+			{Key: "definition", Label: "Definition", Icon: lucide.Icon("code"), Type: plugin.PanelDocument, Source: &plugin.DataSource{RouteID: "scylladb.view.definition", Params: tableParams()}},
+			{Key: "query", Label: "CQL", Icon: lucide.Icon("square-terminal"), Type: plugin.PanelQueryEditor, Source: &plugin.DataSource{RouteID: "scylladb.query", Method: plugin.MethodWS}, Config: queryConfig("SELECT * FROM \"${resource.namespace}\".\"${resource.name}\" LIMIT 25;")},
 		}},
 	}
 }
@@ -226,7 +224,7 @@ func typeResource() plugin.ResourceType {
 			Detail: []string{"scylladb.type.drop"},
 		},
 		Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.namespace}.${resource.name}"}, Tabs: []plugin.Panel{
-			{Key: "type-overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "scylladb.type.overview", Params: map[string]string{"keyspace": "${resource.namespace}", "name": "${resource.name}"}}, Config: objectDetail(plugin.ObjectDetailSection{Title: "Type", Fields: []plugin.ObjectDetailField{
+			{Key: "type-overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "scylladb.type.overview", Params: map[string]string{"keyspace": "${resource.namespace}", "name": "${resource.name}"}}, Config: objectDetail(plugin.ObjectDetailSection{Title: "Type", Fields: []plugin.ObjectDetailField{
 				{Key: "name", Label: "Name", Copy: true},
 				field("keyspace", "Keyspace"),
 				field("fields", "Fields"),
@@ -241,7 +239,7 @@ func functionResource() plugin.ResourceType {
 		List:    plugin.DataSource{RouteID: "scylladb.functions.list"},
 		Columns: functionColumns(),
 		Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.namespace}.${resource.name}"}, Tabs: []plugin.Panel{
-			{Key: "function-overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "scylladb.function.overview", Params: map[string]string{"id": "${resource.uid}"}}, Config: objectDetail(plugin.ObjectDetailSection{Title: "Function", Fields: []plugin.ObjectDetailField{
+			{Key: "function-overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "scylladb.function.overview", Params: map[string]string{"id": "${resource.uid}"}}, Config: objectDetail(plugin.ObjectDetailSection{Title: "Function", Fields: []plugin.ObjectDetailField{
 				{Key: "name", Label: "Name", Copy: true},
 				field("keyspace", "Keyspace"),
 				field("arguments", "Arguments"),
@@ -260,9 +258,9 @@ func nodeResource() plugin.ResourceType {
 		Watch:   &plugin.DataSource{RouteID: "scylladb.nodes.watch", Method: plugin.MethodWS},
 		Columns: nodeColumns(),
 		Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}", StatusField: "status", Severities: nodeStatusSeverities}, Tabs: []plugin.Panel{
-			{Key: "node-overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "scylladb.node.overview", Params: map[string]string{"address": "${resource.uid}"}}, Config: nodeOverviewConfig()},
-			{Key: "node-runtime", Label: "Runtime", Icon: icon("gauge"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "scylladb.node.runtime", Params: map[string]string{"address": "${resource.uid}"}}, Config: plugin.TableConfig{Columns: runtimeColumns(), DefaultSort: &plugin.SortKey{Field: "group"}, EmptyText: "No runtime counters reported by system.runtime_info.", RefreshIntervalMs: 5000, Exportable: true}},
-			{Key: "node-clients", Label: "Clients", Icon: icon("plug"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "scylladb.clients.list", Params: map[string]string{"address": "${resource.uid}"}}, Config: plugin.TableConfig{Columns: clientColumns(), DefaultSort: &plugin.SortKey{Field: "shard_id"}, EmptyText: "No CQL clients connected to this node.", RefreshIntervalMs: 10000}},
+			{Key: "node-overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "scylladb.node.overview", Params: map[string]string{"address": "${resource.uid}"}}, Config: nodeOverviewConfig()},
+			{Key: "node-runtime", Label: "Runtime", Icon: lucide.Icon("gauge"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "scylladb.node.runtime", Params: map[string]string{"address": "${resource.uid}"}}, Config: plugin.TableConfig{Columns: runtimeColumns(), DefaultSort: &plugin.SortKey{Field: "group"}, EmptyText: "No runtime counters reported by system.runtime_info.", RefreshIntervalMs: 5000, Exportable: true}},
+			{Key: "node-clients", Label: "Clients", Icon: lucide.Icon("plug"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "scylladb.clients.list", Params: map[string]string{"address": "${resource.uid}"}}, Config: plugin.TableConfig{Columns: clientColumns(), DefaultSort: &plugin.SortKey{Field: "shard_id"}, EmptyText: "No CQL clients connected to this node.", RefreshIntervalMs: 10000}},
 		}},
 	}
 }
@@ -277,7 +275,7 @@ func traceResource() plugin.ResourceType {
 			Detail:  []string{"scylladb.trace.run"},
 		},
 		Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}"}, DefaultTab: "trace-events", Tabs: []plugin.Panel{
-			{Key: "trace-events", Label: "Timeline", Icon: icon("route"), Type: plugin.PanelTimeline, Source: &plugin.DataSource{RouteID: "scylladb.trace.events", Params: map[string]string{"id": "${resource.uid}"}}, Config: plugin.TimelineConfig{
+			{Key: "trace-events", Label: "Timeline", Icon: lucide.Icon("route"), Type: plugin.PanelTimeline, Source: &plugin.DataSource{RouteID: "scylladb.trace.events", Params: map[string]string{"id": "${resource.uid}"}}, Config: plugin.TimelineConfig{
 				TimestampField: "time",
 				TitleField:     "activity",
 				BodyField:      "detail",
@@ -286,7 +284,7 @@ func traceResource() plugin.ResourceType {
 				ResourceField:  "source",
 				EmptyText:      "No trace events recorded for this session.",
 			}},
-			{Key: "trace-overview", Label: "Session", Icon: icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "scylladb.trace.overview", Params: map[string]string{"id": "${resource.uid}"}}, Config: traceOverviewConfig()},
+			{Key: "trace-overview", Label: "Session", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "scylladb.trace.overview", Params: map[string]string{"id": "${resource.uid}"}}, Config: traceOverviewConfig()},
 		}},
 	}
 }
@@ -714,20 +712,20 @@ func savedQueryColumns() []plugin.Column {
 
 func actions() []plugin.Action {
 	return []plugin.Action{
-		{ID: "scylladb.keyspace.create", Label: "Create keyspace", Icon: icon("plus"), RouteID: "scylladb.keyspace.create", OnSuccess: &plugin.ActionSuccess{SelectTab: "keyspaces"}},
-		{ID: "scylladb.keyspace.drop", Label: "Drop", Icon: icon("trash-2"), RouteID: "scylladb.keyspace.drop", Params: map[string]string{"keyspace": "${resource.uid}"}, Target: "keyspace ${resource.name}", Confirm: true, ConfirmText: "Drop this keyspace? Every table, view, type, and all data within it will be permanently deleted.", Bulk: true},
-		{ID: "scylladb.type.create", Label: "Create type", Icon: icon("plus"), RouteID: "scylladb.type.create", Params: map[string]string{"keyspace": "${resource.uid}"}, OnSuccess: &plugin.ActionSuccess{SelectTab: "types"}},
-		{ID: "scylladb.type.drop", Label: "Drop", Icon: icon("trash-2"), RouteID: "scylladb.type.drop", Params: map[string]string{"keyspace": "${resource.namespace}", "name": "${resource.name}"}, Target: "type ${resource.namespace}.${resource.name}", Confirm: true, ConfirmText: "Drop this type? Tables and columns that use it must already be gone.", Bulk: true},
-		{ID: "scylladb.table.create", Label: "Create table", Icon: icon("plus"), RouteID: "scylladb.table.create", Params: map[string]string{"keyspace": "${resource.uid}"}, OnSuccess: &plugin.ActionSuccess{SelectTab: "tables"}},
-		{ID: "scylladb.column.add", Label: "Add column", Icon: icon("columns-3"), RouteID: "scylladb.column.add", Params: tableParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "columns"}},
-		{ID: "scylladb.column.drop", Label: "Drop column", Icon: icon("trash"), RouteID: "scylladb.column.drop", Params: map[string]string{"keyspace": "${record.keyspace}", "table": "${record.table}", "name": "${record.column_name}"}, Target: "column ${record.column_name} of ${record.keyspace}.${record.table}", Confirm: true, ConfirmText: "Drop this column? Its data is permanently removed.", OnSuccess: &plugin.ActionSuccess{SelectTab: "columns"}, Bulk: true},
-		{ID: "scylladb.index.create", Label: "Create index", Icon: icon("plus"), RouteID: "scylladb.index.create", Params: tableParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "indexes"}},
-		{ID: "scylladb.index.drop", Label: "Drop index", Icon: icon("trash"), RouteID: "scylladb.index.drop", Params: map[string]string{"keyspace": "${record.keyspace}", "name": "${record.index_name}"}, Target: "index ${record.keyspace}.${record.index_name}", Confirm: true, ConfirmText: "Drop this index? Queries relying on it will start failing.", OnSuccess: &plugin.ActionSuccess{SelectTab: "indexes"}, Bulk: true},
-		{ID: "scylladb.table.truncate", Label: "Truncate", Icon: icon("eraser"), RouteID: "scylladb.table.truncate", Params: tableParams(), Target: "${resource.namespace}.${resource.name}", Confirm: true, ConfirmText: "Truncate this table? Every partition and row will be deleted on every replica.", Bulk: true},
-		{ID: "scylladb.table.drop", Label: "Drop", Icon: icon("trash-2"), RouteID: "scylladb.table.drop", Params: tableParams(), Target: "${resource.namespace}.${resource.name}", Confirm: true, ConfirmText: "Drop this table? The table definition and data will be permanently deleted.", Bulk: true},
-		{ID: "scylladb.view.drop", Label: "Drop", Icon: icon("trash-2"), RouteID: "scylladb.view.drop", Params: map[string]string{"keyspace": "${resource.namespace}", "view": "${resource.name}"}, Target: "view ${resource.namespace}.${resource.name}", Confirm: true, ConfirmText: "Drop this materialized view? It will stop being maintained and its data is removed.", Bulk: true},
+		{ID: "scylladb.keyspace.create", Label: "Create keyspace", Icon: lucide.Icon("plus"), RouteID: "scylladb.keyspace.create", OnSuccess: &plugin.ActionSuccess{SelectTab: "keyspaces"}},
+		{ID: "scylladb.keyspace.drop", Label: "Drop", Icon: lucide.Icon("trash-2"), RouteID: "scylladb.keyspace.drop", Params: map[string]string{"keyspace": "${resource.uid}"}, Target: "keyspace ${resource.name}", Confirm: true, ConfirmText: "Drop this keyspace? Every table, view, type, and all data within it will be permanently deleted.", Bulk: true},
+		{ID: "scylladb.type.create", Label: "Create type", Icon: lucide.Icon("plus"), RouteID: "scylladb.type.create", Params: map[string]string{"keyspace": "${resource.uid}"}, OnSuccess: &plugin.ActionSuccess{SelectTab: "types"}},
+		{ID: "scylladb.type.drop", Label: "Drop", Icon: lucide.Icon("trash-2"), RouteID: "scylladb.type.drop", Params: map[string]string{"keyspace": "${resource.namespace}", "name": "${resource.name}"}, Target: "type ${resource.namespace}.${resource.name}", Confirm: true, ConfirmText: "Drop this type? Tables and columns that use it must already be gone.", Bulk: true},
+		{ID: "scylladb.table.create", Label: "Create table", Icon: lucide.Icon("plus"), RouteID: "scylladb.table.create", Params: map[string]string{"keyspace": "${resource.uid}"}, OnSuccess: &plugin.ActionSuccess{SelectTab: "tables"}},
+		{ID: "scylladb.column.add", Label: "Add column", Icon: lucide.Icon("columns-3"), RouteID: "scylladb.column.add", Params: tableParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "columns"}},
+		{ID: "scylladb.column.drop", Label: "Drop column", Icon: lucide.Icon("trash"), RouteID: "scylladb.column.drop", Params: map[string]string{"keyspace": "${record.keyspace}", "table": "${record.table}", "name": "${record.column_name}"}, Target: "column ${record.column_name} of ${record.keyspace}.${record.table}", Confirm: true, ConfirmText: "Drop this column? Its data is permanently removed.", OnSuccess: &plugin.ActionSuccess{SelectTab: "columns"}, Bulk: true},
+		{ID: "scylladb.index.create", Label: "Create index", Icon: lucide.Icon("plus"), RouteID: "scylladb.index.create", Params: tableParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "indexes"}},
+		{ID: "scylladb.index.drop", Label: "Drop index", Icon: lucide.Icon("trash"), RouteID: "scylladb.index.drop", Params: map[string]string{"keyspace": "${record.keyspace}", "name": "${record.index_name}"}, Target: "index ${record.keyspace}.${record.index_name}", Confirm: true, ConfirmText: "Drop this index? Queries relying on it will start failing.", OnSuccess: &plugin.ActionSuccess{SelectTab: "indexes"}, Bulk: true},
+		{ID: "scylladb.table.truncate", Label: "Truncate", Icon: lucide.Icon("eraser"), RouteID: "scylladb.table.truncate", Params: tableParams(), Target: "${resource.namespace}.${resource.name}", Confirm: true, ConfirmText: "Truncate this table? Every partition and row will be deleted on every replica.", Bulk: true},
+		{ID: "scylladb.table.drop", Label: "Drop", Icon: lucide.Icon("trash-2"), RouteID: "scylladb.table.drop", Params: tableParams(), Target: "${resource.namespace}.${resource.name}", Confirm: true, ConfirmText: "Drop this table? The table definition and data will be permanently deleted.", Bulk: true},
+		{ID: "scylladb.view.drop", Label: "Drop", Icon: lucide.Icon("trash-2"), RouteID: "scylladb.view.drop", Params: map[string]string{"keyspace": "${resource.namespace}", "view": "${resource.name}"}, Target: "view ${resource.namespace}.${resource.name}", Confirm: true, ConfirmText: "Drop this materialized view? It will stop being maintained and its data is removed.", Bulk: true},
 		{
-			ID: "scylladb.partition.locate", Label: "Locate partition", Icon: icon("crosshair"), RouteID: "scylladb.partition.locate",
+			ID: "scylladb.partition.locate", Label: "Locate partition", Icon: lucide.Icon("crosshair"), RouteID: "scylladb.partition.locate",
 			Params: tableParams(),
 			OnSuccess: &plugin.ActionSuccess{Effects: []plugin.ActionEffect{{
 				Type: plugin.ActionEffectOpenPanel,
@@ -735,7 +733,7 @@ func actions() []plugin.Action {
 					Open:  plugin.OpenDialog,
 					Panel: plugin.PanelObjectDetail,
 					Title: "Partition ${response.token}",
-					Icon:  icon("crosshair"),
+					Icon:  lucide.Icon("crosshair"),
 					Source: &plugin.DataSource{RouteID: "scylladb.partition.owner", Params: map[string]string{
 						"keyspace": "${response.keyspace}",
 						"table":    "${response.table}",
@@ -746,7 +744,7 @@ func actions() []plugin.Action {
 			}}},
 		},
 		{
-			ID: "scylladb.trace.run", Label: "Trace a statement", Icon: icon("route"), RouteID: "scylladb.trace.run",
+			ID: "scylladb.trace.run", Label: "Trace a statement", Icon: lucide.Icon("route"), RouteID: "scylladb.trace.run",
 			ConfirmPhrase: "trace", Confirm: true, ConfirmText: "Run this statement on the cluster with server-side tracing enabled? Tracing adds load and writes rows to system_traces.",
 			OnSuccess: &plugin.ActionSuccess{Effects: []plugin.ActionEffect{{
 				Type: plugin.ActionEffectOpenPanel,
@@ -754,7 +752,7 @@ func actions() []plugin.Action {
 					Open:   plugin.OpenDialog,
 					Panel:  plugin.PanelTimeline,
 					Title:  "Trace ${response.session_id}",
-					Icon:   icon("route"),
+					Icon:   lucide.Icon("route"),
 					Source: &plugin.DataSource{RouteID: "scylladb.trace.events", Params: map[string]string{"id": "${response.session_id}"}},
 					Config: plugin.TimelineConfig{
 						TimestampField: "time",
@@ -768,8 +766,8 @@ func actions() []plugin.Action {
 				},
 			}}},
 		},
-		{ID: "scylladb.query.save", Label: "Save CQL", Icon: icon("bookmark-plus"), RouteID: "scylladb.query.save", OnSuccess: &plugin.ActionSuccess{SelectTab: "saved"}},
-		{ID: "scylladb.query.delete", Label: "Delete", Icon: icon("trash"), RouteID: "scylladb.query.delete", Params: map[string]string{"key": "${record.key}"}, Target: "saved query ${record.name}", Confirm: true, ConfirmText: "Delete this saved CQL statement?", OnSuccess: &plugin.ActionSuccess{SelectTab: "saved"}, Bulk: true},
+		{ID: "scylladb.query.save", Label: "Save CQL", Icon: lucide.Icon("bookmark-plus"), RouteID: "scylladb.query.save", OnSuccess: &plugin.ActionSuccess{SelectTab: "saved"}},
+		{ID: "scylladb.query.delete", Label: "Delete", Icon: lucide.Icon("trash"), RouteID: "scylladb.query.delete", Params: map[string]string{"key": "${record.key}"}, Target: "saved query ${record.name}", Confirm: true, ConfirmText: "Delete this saved CQL statement?", OnSuccess: &plugin.ActionSuccess{SelectTab: "saved"}, Bulk: true},
 	}
 }
 

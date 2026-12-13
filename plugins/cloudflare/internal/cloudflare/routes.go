@@ -14,6 +14,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charlesng35/shellcn-contrib/shared/lucide"
+
 	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -806,7 +808,7 @@ func treeFromPage(page plugin.Page[row], kind, iconName string) plugin.Page[plug
 	for _, item := range page.Items {
 		id := text(item, "id")
 		name := text(item, "name")
-		nodes = append(nodes, plugin.TreeNode{Key: kind + ":" + id, Label: name, Icon: icon(iconName), Ref: &plugin.ResourceIdentity{Kind: kind, Name: name, UID: id}, Leaf: true})
+		nodes = append(nodes, plugin.TreeNode{Key: kind + ":" + id, Label: name, Icon: lucide.Icon(iconName), Ref: &plugin.ResourceIdentity{Kind: kind, Name: name, UID: id}, Leaf: true})
 	}
 	return plugin.Page[plugin.TreeNode]{Items: nodes, NextCursor: page.NextCursor, Total: page.Total}
 }

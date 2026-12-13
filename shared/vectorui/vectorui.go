@@ -2,7 +2,10 @@
 // plugins.
 package vectorui
 
-import "github.com/charlesng35/shellcn/sdk/plugin"
+import (
+	"github.com/charlesng35/shellcn-contrib/shared/lucide"
+	"github.com/charlesng35/shellcn/sdk/plugin"
+)
 
 // Records describes a plugin's embedded-record resource. For Kind "record"
 // the plugin serves records.list, record.read, record.neighbors, and
@@ -19,7 +22,6 @@ type Records struct {
 // RecordResource is the record resource: its detail and its nearest
 // neighbors.
 func RecordResource(r Records) plugin.ResourceType {
-	icon := func(name string) plugin.Icon { return plugin.Icon{Type: plugin.IconLucide, Value: name} }
 	return plugin.ResourceType{
 		Kind: r.Kind, Title: r.Title,
 		List:    plugin.DataSource{RouteID: r.RouteID(r.Kind + "s.list")},
@@ -33,11 +35,11 @@ func RecordResource(r Records) plugin.ResourceType {
 			DefaultTab: "overview",
 			Tabs: []plugin.Panel{
 				{
-					Key: "overview", Label: "Record", Icon: icon("file-text"), Type: plugin.PanelObjectDetail,
+					Key: "overview", Label: "Record", Icon: lucide.Icon("file-text"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: r.RouteID(r.Kind + ".read"), Params: r.Params()}, Config: r.Detail,
 				},
 				{
-					Key: "neighbors", Label: "Nearest neighbors", Icon: icon("radar"), Type: plugin.PanelTable,
+					Key: "neighbors", Label: "Nearest neighbors", Icon: lucide.Icon("radar"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: r.RouteID(r.Kind + ".neighbors"), Params: r.Params()}, Config: r.Neighbors,
 				},
 			},

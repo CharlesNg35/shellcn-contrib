@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charlesng35/shellcn-contrib/shared/lucide"
+
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -206,7 +208,7 @@ func treeDatabases(rc *plugin.RequestContext) (any, error) {
 	for _, name := range names {
 		ref := plugin.ResourceIdentity{Kind: "database", Name: name, UID: name}
 		nodes = append(nodes, plugin.TreeNode{
-			Key: "database:" + name, Label: name, Icon: icon("database"), Ref: &ref, Leaf: true,
+			Key: "database:" + name, Label: name, Icon: lucide.Icon("database"), Ref: &ref, Leaf: true,
 		})
 	}
 	return plugin.Page[plugin.TreeNode]{Items: nodes, NextCursor: next, Total: total}, nil

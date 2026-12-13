@@ -13,6 +13,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/charlesng35/shellcn-contrib/shared/lucide"
+
 	"github.com/hashicorp/consul/api"
 
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
@@ -328,12 +330,12 @@ func catalogTree(rc *plugin.RequestContext) (any, error) {
 	}
 	return treePage([]plugin.TreeNode{
 		{
-			Key: "catalog:services", Label: "Services", Icon: icon("boxes"), ResourceKind: kindService,
+			Key: "catalog:services", Label: "Services", Icon: lucide.Icon("boxes"), ResourceKind: kindService,
 			ChildrenSource: &plugin.DataSource{RouteID: rid("services.tree")},
 		},
-		{Key: "catalog:nodes", Label: "Nodes", Icon: icon("server"), Leaf: true, ResourceKind: kindNode},
+		{Key: "catalog:nodes", Label: "Nodes", Icon: lucide.Icon("server"), Leaf: true, ResourceKind: kindNode},
 		{
-			Key: "catalog:checks", Label: "Health checks", Icon: icon("heart-pulse"), ResourceKind: kindCheck,
+			Key: "catalog:checks", Label: "Health checks", Icon: lucide.Icon("heart-pulse"), ResourceKind: kindCheck,
 			ListParams:     map[string]string{"state": api.HealthAny},
 			ChildrenSource: &plugin.DataSource{RouteID: rid("checks.tree")},
 		},
@@ -366,11 +368,11 @@ func servicesTree(rc *plugin.RequestContext) (any, error) {
 	}
 	nodes := make([]plugin.TreeNode, 0, len(tags)+1)
 	nodes = append(nodes, plugin.TreeNode{
-		Key: "services:all", Label: "All services", Icon: icon("boxes"), Leaf: true, ResourceKind: kindService,
+		Key: "services:all", Label: "All services", Icon: lucide.Icon("boxes"), Leaf: true, ResourceKind: kindService,
 	})
 	for _, tag := range tags {
 		nodes = append(nodes, plugin.TreeNode{
-			Key: "services:tag:" + tag, Label: tag, Icon: icon("tag"), Leaf: true,
+			Key: "services:tag:" + tag, Label: tag, Icon: lucide.Icon("tag"), Leaf: true,
 			ResourceKind: kindService, ListParams: map[string]string{"tag": tag},
 			Data: map[string]any{"tag": tag},
 		})
@@ -395,7 +397,7 @@ func checksTree(rc *plugin.RequestContext) (any, error) {
 	nodes := make([]plugin.TreeNode, 0, len(states))
 	for _, entry := range states {
 		nodes = append(nodes, plugin.TreeNode{
-			Key: "checks:" + entry.state, Label: entry.label, Icon: icon(entry.icon), Leaf: true,
+			Key: "checks:" + entry.state, Label: entry.label, Icon: lucide.Icon(entry.icon), Leaf: true,
 			ResourceKind: kindCheck, ListParams: map[string]string{"state": entry.state},
 			Data: map[string]any{"state": entry.state},
 		})
@@ -408,9 +410,9 @@ func meshTree(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	return treePage([]plugin.TreeNode{
-		{Key: "mesh:intentions", Label: "Intentions", Icon: icon("shield-check"), Leaf: true, ResourceKind: kindIntention},
-		{Key: "mesh:sessions", Label: "Sessions", Icon: icon("lock"), Leaf: true, ResourceKind: kindSession},
-		{Key: "mesh:queries", Label: "Prepared queries", Icon: icon("search"), Leaf: true, ResourceKind: kindPreparedQuery},
+		{Key: "mesh:intentions", Label: "Intentions", Icon: lucide.Icon("shield-check"), Leaf: true, ResourceKind: kindIntention},
+		{Key: "mesh:sessions", Label: "Sessions", Icon: lucide.Icon("lock"), Leaf: true, ResourceKind: kindSession},
+		{Key: "mesh:queries", Label: "Prepared queries", Icon: lucide.Icon("search"), Leaf: true, ResourceKind: kindPreparedQuery},
 	}), nil
 }
 
@@ -419,9 +421,9 @@ func aclTree(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	return treePage([]plugin.TreeNode{
-		{Key: "acl:tokens", Label: "Tokens", Icon: icon("key-square"), Leaf: true, ResourceKind: kindACLToken},
-		{Key: "acl:policies", Label: "Policies", Icon: icon("scroll-text"), Leaf: true, ResourceKind: kindACLPolicy},
-		{Key: "acl:roles", Label: "Roles", Icon: icon("user-cog"), Leaf: true, ResourceKind: kindACLRole},
+		{Key: "acl:tokens", Label: "Tokens", Icon: lucide.Icon("key-square"), Leaf: true, ResourceKind: kindACLToken},
+		{Key: "acl:policies", Label: "Policies", Icon: lucide.Icon("scroll-text"), Leaf: true, ResourceKind: kindACLPolicy},
+		{Key: "acl:roles", Label: "Roles", Icon: lucide.Icon("user-cog"), Leaf: true, ResourceKind: kindACLRole},
 	}), nil
 }
 

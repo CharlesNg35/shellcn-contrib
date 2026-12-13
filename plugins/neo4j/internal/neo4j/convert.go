@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charlesng35/shellcn-contrib/shared/lucide"
+
 	driver "github.com/neo4j/neo4j-go-driver/v6/neo4j"
 
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
@@ -235,7 +237,7 @@ func cursorOffset(cursor string) int {
 
 func schemaIcon(kind string) plugin.Icon {
 	if kind == "constraint" {
-		return icon("shield-check")
+		return lucide.Icon("shield-check")
 	}
-	return icon("list-tree")
+	return lucide.Icon("list-tree")
 }

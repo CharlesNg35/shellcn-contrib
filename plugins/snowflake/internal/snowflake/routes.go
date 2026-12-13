@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/charlesng35/shellcn-contrib/shared/lucide"
+
 	"github.com/google/uuid"
 	sf "github.com/snowflakedb/gosnowflake/v2"
 
@@ -289,7 +291,7 @@ func treeDatabases(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return sqltree.NamedBranches(page, "database", "database:", icon("database"), "snowflake.schemas.tree", "database"), nil
+	return sqltree.NamedBranches(page, "database", "database:", lucide.Icon("database"), "snowflake.schemas.tree", "database"), nil
 }
 
 func treeSchemas(rc *plugin.RequestContext) (any, error) {
@@ -300,7 +302,7 @@ func treeSchemas(rc *plugin.RequestContext) (any, error) {
 	return sqltree.Nodes(page, func(r row) (plugin.TreeNode, bool) {
 		ref, ok := sqltree.Ref(r)
 		database, name := sqlrows.Text(r["database"]), sqlrows.Text(r["name"])
-		return sqltree.Branch("schema:"+ref.UID, name, icon("folder-tree"), ref, "snowflake.relations.tree", map[string]string{"database": database, "schema": name}), ok
+		return sqltree.Branch("schema:"+ref.UID, name, lucide.Icon("folder-tree"), ref, "snowflake.relations.tree", map[string]string{"database": database, "schema": name}), ok
 	}), nil
 }
 
@@ -311,7 +313,7 @@ func treeRelations(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return sqltree.RelationLeaves(page, icon("table-2"), icon("panel-top")), nil
+	return sqltree.RelationLeaves(page, lucide.Icon("table-2"), lucide.Icon("panel-top")), nil
 }
 
 // ------------------------------------------------------------------ catalog

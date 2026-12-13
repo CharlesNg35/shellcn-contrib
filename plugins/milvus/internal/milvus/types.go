@@ -14,8 +14,6 @@ import (
 // authority for large collections.
 const treeNodeLimit = 200
 
-func icon(name string) plugin.Icon { return plugin.Icon{Type: plugin.IconLucide, Value: name} }
-
 type graphField struct {
 	Name string `json:"name"`
 	Type string `json:"type,omitempty"`

@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charlesng35/shellcn-contrib/shared/lucide"
+
 	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn/sdk/plugin"
@@ -184,7 +186,7 @@ func treeReplications(rc *plugin.RequestContext) (any, error) {
 		name := stringOf(item["name"])
 		ref := replicationRef(name)
 		nodes = append(nodes, plugin.TreeNode{
-			Key: "replication:" + name, Label: name, Icon: icon("refresh-cw"), Ref: &ref, Leaf: true,
+			Key: "replication:" + name, Label: name, Icon: lucide.Icon("refresh-cw"), Ref: &ref, Leaf: true,
 			Data: map[string]any{"state": item["state"]},
 		})
 	}

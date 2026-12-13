@@ -1,14 +1,10 @@
 package sqlplugin
 
 import (
+	"github.com/charlesng35/shellcn-contrib/shared/lucide"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
-
-// Icon is the Lucide icon called name.
-func Icon(name string) plugin.Icon {
-	return plugin.Icon{Type: plugin.IconLucide, Value: name}
-}
 
 // NameField is a required identifier field.
 func NameField(label string) plugin.Field {
@@ -62,7 +58,7 @@ func (o ObjectResource) Resource() plugin.ResourceType {
 
 // OverviewPanel is the object-detail tab of a resource.
 func OverviewPanel(routeID string, params map[string]string) plugin.Panel {
-	return plugin.Panel{Key: "overview", Label: "Overview", Icon: Icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: routeID, Params: params}, Config: plugin.ObjectDetailConfig{RawToggle: true}}
+	return plugin.Panel{Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: routeID, Params: params}, Config: plugin.ObjectDetailConfig{RawToggle: true}}
 }
 
 // ConstraintHelp is the help text of the add-constraint form's fields.

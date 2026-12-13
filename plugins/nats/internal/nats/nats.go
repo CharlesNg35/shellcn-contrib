@@ -4,6 +4,8 @@ package nats
 import (
 	"context"
 
+	"github.com/charlesng35/shellcn-contrib/shared/lucide"
+
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -38,17 +40,13 @@ func (p *Plugin) Connect(ctx context.Context, cfg plugin.ConnectConfig) (plugin.
 	return connect(ctx, cfg)
 }
 
-func icon(name string) plugin.Icon {
-	return plugin.Icon{Type: plugin.IconLucide, Value: name}
-}
-
 func objectDetailConfig() plugin.ObjectDetailConfig {
 	return plugin.ObjectDetailConfig{RawToggle: true}
 }
 
 func tree() []plugin.TreeGroup {
 	return []plugin.TreeGroup{
-		{Key: "streams", Label: "Streams", Icon: icon("waves"), Source: plugin.DataSource{RouteID: "nats.streams.tree"}, ResourceKind: "stream"},
+		{Key: "streams", Label: "Streams", Icon: lucide.Icon("waves"), Source: plugin.DataSource{RouteID: "nats.streams.tree"}, ResourceKind: "stream"},
 	}
 }
 
@@ -63,9 +61,9 @@ func resources() []plugin.ResourceType {
 				Detail:  []string{"nats.message.publish", "nats.stream.update", "nats.stream.purge", "nats.stream.delete"},
 			},
 			Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}"}, Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "nats.stream.overview", Params: map[string]string{"stream": "${resource.name}"}}, Config: objectDetailConfig()},
-				{Key: "messages", Label: "Messages", Icon: icon("mail"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "nats.messages.list", Params: map[string]string{"stream": "${resource.name}"}}, Config: plugin.TableConfig{Columns: messageColumns(), ActionIDs: []string{"nats.message.publish"}, RowActionIDs: []string{"nats.message.delete"}, Exportable: true}},
-				{Key: "consumers", Label: "Consumers", Icon: icon("users"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "nats.consumers.list", Params: map[string]string{"stream": "${resource.name}"}}, Config: plugin.TableConfig{Columns: consumerColumns(), ActionIDs: []string{"nats.consumer.create"}, RowActionIDs: []string{"nats.consumer.delete"}, Exportable: true}},
+				{Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "nats.stream.overview", Params: map[string]string{"stream": "${resource.name}"}}, Config: objectDetailConfig()},
+				{Key: "messages", Label: "Messages", Icon: lucide.Icon("mail"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "nats.messages.list", Params: map[string]string{"stream": "${resource.name}"}}, Config: plugin.TableConfig{Columns: messageColumns(), ActionIDs: []string{"nats.message.publish"}, RowActionIDs: []string{"nats.message.delete"}, Exportable: true}},
+				{Key: "consumers", Label: "Consumers", Icon: lucide.Icon("users"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "nats.consumers.list", Params: map[string]string{"stream": "${resource.name}"}}, Config: plugin.TableConfig{Columns: consumerColumns(), ActionIDs: []string{"nats.consumer.create"}, RowActionIDs: []string{"nats.consumer.delete"}, Exportable: true}},
 			}},
 		},
 		{
@@ -76,7 +74,7 @@ func resources() []plugin.ResourceType {
 				Detail: []string{"nats.consumer.delete"},
 			},
 			Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.namespace}/${resource.name}"}, Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "nats.consumer.overview", Params: map[string]string{"stream": "${resource.namespace}", "consumer": "${resource.name}"}}, Config: objectDetailConfig()},
+				{Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "nats.consumer.overview", Params: map[string]string{"stream": "${resource.namespace}", "consumer": "${resource.name}"}}, Config: objectDetailConfig()},
 			}},
 		},
 	}
@@ -84,14 +82,14 @@ func resources() []plugin.ResourceType {
 
 func actions() []plugin.Action {
 	return []plugin.Action{
-		{ID: "nats.stream.create", Label: "Create stream", Icon: icon("plus"), RouteID: "nats.stream.create"},
-		{ID: "nats.stream.update", Label: "Edit", Icon: icon("pencil"), RouteID: "nats.stream.update", Params: map[string]string{"stream": "${resource.name}"}},
-		{ID: "nats.stream.purge", Label: "Purge", Icon: icon("eraser"), RouteID: "nats.stream.purge", Params: map[string]string{"stream": "${resource.name}"}, Target: "stream ${resource.name}", Confirm: true, ConfirmText: "Purge every message in this stream?", Bulk: true},
-		{ID: "nats.stream.delete", Label: "Delete", Icon: icon("trash-2"), RouteID: "nats.stream.delete", Params: map[string]string{"stream": "${resource.name}"}, Target: "stream ${resource.name}", Confirm: true, ConfirmText: "Delete this stream, its messages and consumers?", Bulk: true},
-		{ID: "nats.consumer.create", Label: "Create consumer", Icon: icon("plus"), RouteID: "nats.consumer.create", Params: map[string]string{"stream": "${resource.name}"}},
-		{ID: "nats.consumer.delete", Label: "Delete", Icon: icon("trash-2"), RouteID: "nats.consumer.delete", Params: map[string]string{"stream": "${resource.namespace}", "consumer": "${resource.name}"}, Target: "consumer ${resource.name} on ${resource.namespace}", Confirm: true, ConfirmText: "Delete this consumer?", Bulk: true},
-		{ID: "nats.message.publish", Label: "Publish", Icon: icon("send"), RouteID: "nats.message.publish", Confirm: true, ConfirmText: "Publish this message?"},
-		{ID: "nats.message.delete", Label: "Delete", Icon: icon("trash"), RouteID: "nats.message.delete", Params: map[string]string{"stream": "${record.stream}", "sequence": "${record.sequence}"}, Target: "message ${record.sequence} in ${record.stream}", Confirm: true, ConfirmText: "Delete this message?", Bulk: true},
+		{ID: "nats.stream.create", Label: "Create stream", Icon: lucide.Icon("plus"), RouteID: "nats.stream.create"},
+		{ID: "nats.stream.update", Label: "Edit", Icon: lucide.Icon("pencil"), RouteID: "nats.stream.update", Params: map[string]string{"stream": "${resource.name}"}},
+		{ID: "nats.stream.purge", Label: "Purge", Icon: lucide.Icon("eraser"), RouteID: "nats.stream.purge", Params: map[string]string{"stream": "${resource.name}"}, Target: "stream ${resource.name}", Confirm: true, ConfirmText: "Purge every message in this stream?", Bulk: true},
+		{ID: "nats.stream.delete", Label: "Delete", Icon: lucide.Icon("trash-2"), RouteID: "nats.stream.delete", Params: map[string]string{"stream": "${resource.name}"}, Target: "stream ${resource.name}", Confirm: true, ConfirmText: "Delete this stream, its messages and consumers?", Bulk: true},
+		{ID: "nats.consumer.create", Label: "Create consumer", Icon: lucide.Icon("plus"), RouteID: "nats.consumer.create", Params: map[string]string{"stream": "${resource.name}"}},
+		{ID: "nats.consumer.delete", Label: "Delete", Icon: lucide.Icon("trash-2"), RouteID: "nats.consumer.delete", Params: map[string]string{"stream": "${resource.namespace}", "consumer": "${resource.name}"}, Target: "consumer ${resource.name} on ${resource.namespace}", Confirm: true, ConfirmText: "Delete this consumer?", Bulk: true},
+		{ID: "nats.message.publish", Label: "Publish", Icon: lucide.Icon("send"), RouteID: "nats.message.publish", Confirm: true, ConfirmText: "Publish this message?"},
+		{ID: "nats.message.delete", Label: "Delete", Icon: lucide.Icon("trash"), RouteID: "nats.message.delete", Params: map[string]string{"stream": "${record.stream}", "sequence": "${record.sequence}"}, Target: "message ${record.sequence} in ${record.stream}", Confirm: true, ConfirmText: "Delete this message?", Bulk: true},
 	}
 }
 

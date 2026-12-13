@@ -6,6 +6,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/charlesng35/shellcn-contrib/shared/lucide"
+
 	"github.com/hashicorp/nomad/api"
 
 	"github.com/charlesng35/shellcn-contrib/shared/configval"
@@ -447,7 +449,7 @@ func treeNamespaces(rc *plugin.RequestContext) (any, error) {
 		nodes = append(nodes, plugin.TreeNode{
 			Key:            "namespace:" + name,
 			Label:          name,
-			Icon:           icon("folder"),
+			Icon:           lucide.Icon("folder"),
 			ChildrenSource: &plugin.DataSource{RouteID: "nomad.tree.jobs", Params: map[string]string{"ns": name}},
 		})
 	}
@@ -466,7 +468,7 @@ func treeJobs(rc *plugin.RequestContext) (any, error) {
 		nodes = append(nodes, plugin.TreeNode{
 			Key:            "job:" + ref.UID,
 			Label:          fmt.Sprint(item["name"]),
-			Icon:           icon("briefcase"),
+			Icon:           lucide.Icon("briefcase"),
 			Ref:            &ref,
 			ChildrenSource: &plugin.DataSource{RouteID: "nomad.tree.groups", Params: map[string]string{"ns": ns, "job": id}},
 			Data:           map[string]any{"status": item["status"], "type": item["type"]},
@@ -499,7 +501,7 @@ func treeGroups(rc *plugin.RequestContext) (any, error) {
 		nodes = append(nodes, plugin.TreeNode{
 			Key:          "group:" + ns + "/" + jobID + "/" + name,
 			Label:        name,
-			Icon:         icon("layers"),
+			Icon:         lucide.Icon("layers"),
 			Leaf:         true,
 			ResourceKind: "allocation",
 			ListParams:   map[string]string{"ns": ns, "job": jobID, "group": name},

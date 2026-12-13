@@ -14,6 +14,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/charlesng35/shellcn-contrib/shared/lucide"
+
 	"github.com/charlesng35/shellcn-contrib/shared/auditresult"
 	"github.com/charlesng35/shellcn-contrib/shared/listtree"
 	"github.com/charlesng35/shellcn-contrib/shared/nested"
@@ -27,24 +29,24 @@ import (
 func Routes() []plugin.Route {
 	return []plugin.Route{
 		{ID: rid("overview"), Method: plugin.MethodGet, Path: "/overview", Permission: "prometheus.read", Risk: plugin.RiskSafe, AuditEvent: rid("overview"), Handle: overview},
-		{ID: rid("status.tree"), Method: plugin.MethodGet, Path: "/tree/status", Permission: "prometheus.status.read", Risk: plugin.RiskSafe, AuditEvent: rid("status.tree"), Handle: listtree.Leaves(statusList, "status", "status:", icon("activity"))},
+		{ID: rid("status.tree"), Method: plugin.MethodGet, Path: "/tree/status", Permission: "prometheus.status.read", Risk: plugin.RiskSafe, AuditEvent: rid("status.tree"), Handle: listtree.Leaves(statusList, "status", "status:", lucide.Icon("activity"))},
 		{ID: rid("status.list"), Method: plugin.MethodGet, Path: "/status", Permission: "prometheus.status.read", Risk: plugin.RiskSafe, AuditEvent: rid("status.list"), Handle: statusList},
 		{ID: rid("status.read"), Method: plugin.MethodGet, Path: "/status/{status}", Permission: "prometheus.status.read", Risk: plugin.RiskSafe, AuditEvent: rid("status.read"), Handle: statusRead},
 		{ID: rid("targets.tree"), Method: plugin.MethodGet, Path: "/tree/targets", Permission: "prometheus.targets.read", Risk: plugin.RiskSafe, AuditEvent: rid("targets.tree"), Handle: targetTree},
 		{ID: rid("targets.list"), Method: plugin.MethodGet, Path: "/targets", Permission: "prometheus.targets.read", Risk: plugin.RiskSafe, AuditEvent: rid("targets.list"), Handle: targetList},
 		{ID: rid("target.read"), Method: plugin.MethodGet, Path: "/targets/{target}", Permission: "prometheus.targets.read", Risk: plugin.RiskSafe, AuditEvent: rid("target.read"), Handle: targetRead},
 		{ID: rid("target.metadata"), Method: plugin.MethodGet, Path: "/targets/{target}/metadata", Permission: "prometheus.targets.read", Risk: plugin.RiskSafe, AuditEvent: rid("target.metadata"), Handle: targetMetadata},
-		{ID: rid("alerts.tree"), Method: plugin.MethodGet, Path: "/tree/alerts", Permission: "prometheus.alerts.read", Risk: plugin.RiskSafe, AuditEvent: rid("alerts.tree"), Handle: listtree.Nodes(alertList, uidLeaf("alert", "alertname", icon("bell")))},
+		{ID: rid("alerts.tree"), Method: plugin.MethodGet, Path: "/tree/alerts", Permission: "prometheus.alerts.read", Risk: plugin.RiskSafe, AuditEvent: rid("alerts.tree"), Handle: listtree.Nodes(alertList, uidLeaf("alert", "alertname", lucide.Icon("bell")))},
 		{ID: rid("alerts.list"), Method: plugin.MethodGet, Path: "/alerts", Permission: "prometheus.alerts.read", Risk: plugin.RiskSafe, AuditEvent: rid("alerts.list"), Handle: alertList},
 		{ID: rid("alert.read"), Method: plugin.MethodGet, Path: "/alerts/{alert}", Permission: "prometheus.alerts.read", Risk: plugin.RiskSafe, AuditEvent: rid("alert.read"), Handle: alertRead},
-		{ID: rid("rules.tree"), Method: plugin.MethodGet, Path: "/tree/rules", Permission: "prometheus.rules.read", Risk: plugin.RiskSafe, AuditEvent: rid("rules.tree"), Handle: listtree.Nodes(ruleList, uidLeaf("rule", "name", icon("list-checks")))},
+		{ID: rid("rules.tree"), Method: plugin.MethodGet, Path: "/tree/rules", Permission: "prometheus.rules.read", Risk: plugin.RiskSafe, AuditEvent: rid("rules.tree"), Handle: listtree.Nodes(ruleList, uidLeaf("rule", "name", lucide.Icon("list-checks")))},
 		{ID: rid("rules.list"), Method: plugin.MethodGet, Path: "/rules", Permission: "prometheus.rules.read", Risk: plugin.RiskSafe, AuditEvent: rid("rules.list"), Handle: ruleList},
 		{ID: rid("rule.read"), Method: plugin.MethodGet, Path: "/rules/{rule}", Permission: "prometheus.rules.read", Risk: plugin.RiskSafe, AuditEvent: rid("rule.read"), Handle: ruleRead},
 		{ID: rid("metrics.tree"), Method: plugin.MethodGet, Path: "/tree/metrics", Permission: "prometheus.metrics.read", Risk: plugin.RiskSafe, AuditEvent: rid("metrics.tree"), Handle: metricTree},
 		{ID: rid("metrics.list"), Method: plugin.MethodGet, Path: "/metrics", Permission: "prometheus.metrics.read", Risk: plugin.RiskSafe, AuditEvent: rid("metrics.list"), Handle: metricList},
 		{ID: rid("metric.read"), Method: plugin.MethodGet, Path: "/metrics/{metric}", Permission: "prometheus.metrics.read", Risk: plugin.RiskSafe, AuditEvent: rid("metric.read"), Handle: metricRead},
 		{ID: rid("metric.series"), Method: plugin.MethodGet, Path: "/metrics/{metric}/series", Permission: "prometheus.metrics.read", Risk: plugin.RiskSafe, AuditEvent: rid("metric.series"), Handle: metricSeries},
-		{ID: rid("labels.tree"), Method: plugin.MethodGet, Path: "/tree/labels", Permission: "prometheus.labels.read", Risk: plugin.RiskSafe, AuditEvent: rid("labels.tree"), Handle: listtree.Leaves(labelList, "label", "label:", icon("tag"))},
+		{ID: rid("labels.tree"), Method: plugin.MethodGet, Path: "/tree/labels", Permission: "prometheus.labels.read", Risk: plugin.RiskSafe, AuditEvent: rid("labels.tree"), Handle: listtree.Leaves(labelList, "label", "label:", lucide.Icon("tag"))},
 		{ID: rid("labels.list"), Method: plugin.MethodGet, Path: "/labels", Permission: "prometheus.labels.read", Risk: plugin.RiskSafe, AuditEvent: rid("labels.list"), Handle: labelList},
 		{ID: rid("label.values"), Method: plugin.MethodGet, Path: "/labels/{label}/values", Permission: "prometheus.labels.read", Risk: plugin.RiskSafe, AuditEvent: rid("label.values"), Handle: labelValues},
 		{ID: rid("query"), Method: plugin.MethodWS, Path: "/query", Permission: "prometheus.query.execute", Risk: plugin.RiskSafe, AuditEvent: rid("query"), Stream: queryStream},
@@ -238,7 +240,7 @@ func metricTree(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return listtree.PageLeaves(page, "metric", "metric:", icon("chart-line")), nil
+	return listtree.PageLeaves(page, "metric", "metric:", lucide.Icon("chart-line")), nil
 }
 
 func metricsPage(rc *plugin.RequestContext) (plugin.Page[row], error) {
@@ -909,9 +911,9 @@ func limitFromRequest(rc *plugin.RequestContext, s *Session) int {
 
 func targetIcon(item row) plugin.Icon {
 	if fmt.Sprint(item["health"]) == "up" {
-		return icon("circle-check")
+		return lucide.Icon("circle-check")
 	}
-	return icon("circle-alert")
+	return lucide.Icon("circle-alert")
 }
 
 func labelsSelector(labels map[string]any) string {

@@ -50,10 +50,6 @@ func (p *Plugin) Connect(ctx context.Context, cfg plugin.ConnectConfig) (plugin.
 	return connect(ctx, cfg)
 }
 
-func icon(name string) plugin.Icon {
-	return plugin.Icon{Type: plugin.IconLucide, Value: name}
-}
-
 func credentialKinds() []plugin.CredentialKindInfo {
 	return []plugin.CredentialKindInfo{{
 		Kind:  credentialKindAppRole,

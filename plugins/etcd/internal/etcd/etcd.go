@@ -4,6 +4,8 @@ package etcd
 import (
 	"context"
 
+	"github.com/charlesng35/shellcn-contrib/shared/lucide"
+
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -36,24 +38,24 @@ func (p *Plugin) Manifest() plugin.Manifest {
 		Layout: plugin.LayoutTabs,
 		Scope:  []plugin.ScopeFilter{},
 		Tabs: []plugin.Panel{
-			{Key: "status", Label: "Status", Icon: icon("gauge"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "etcd.status"}, Config: plugin.ObjectDetailConfig{RawToggle: true}},
-			{Key: "keys", Label: "Keys", Icon: icon("key-round"), Type: plugin.PanelKV, Source: &plugin.DataSource{RouteID: "etcd.keys.list"}, Config: plugin.KVConfig{
+			{Key: "status", Label: "Status", Icon: lucide.Icon("gauge"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "etcd.status"}, Config: plugin.ObjectDetailConfig{RawToggle: true}},
+			{Key: "keys", Label: "Keys", Icon: lucide.Icon("key-round"), Type: plugin.PanelKV, Source: &plugin.DataSource{RouteID: "etcd.keys.list"}, Config: plugin.KVConfig{
 				CreateRouteID: "etcd.key.write", ReadRouteID: "etcd.key.read", WriteRouteID: "etcd.key.write", DeleteRouteID: "etcd.key.delete",
 				KeyParam: "key", Writable: true, Delimiter: "/",
 			}},
-			{Key: "leases", Label: "Leases", Icon: icon("clock"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "etcd.leases.list"}, Config: plugin.TableConfig{
+			{Key: "leases", Label: "Leases", Icon: lucide.Icon("clock"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "etcd.leases.list"}, Config: plugin.TableConfig{
 				Columns: leaseColumns(), ActionIDs: []string{"etcd.lease.grant"}, RowActionIDs: []string{"etcd.lease.revoke"}, Exportable: true,
 			}},
-			{Key: "members", Label: "Cluster", Icon: icon("server"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "etcd.members.list"}, Config: plugin.TableConfig{
+			{Key: "members", Label: "Cluster", Icon: lucide.Icon("server"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "etcd.members.list"}, Config: plugin.TableConfig{
 				Columns: memberColumns(), ActionIDs: []string{"etcd.maintenance.compact", "etcd.maintenance.defragment"}, Exportable: true,
 			}},
-			{Key: "users", Label: "Users", Icon: icon("users"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "etcd.users.list"}, Config: plugin.TableConfig{
+			{Key: "users", Label: "Users", Icon: lucide.Icon("users"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "etcd.users.list"}, Config: plugin.TableConfig{
 				Columns: userColumns(), ActionIDs: []string{"etcd.user.create"}, RowActionIDs: []string{"etcd.user.grant_role", "etcd.user.revoke_role", "etcd.user.delete"},
 			}},
-			{Key: "roles", Label: "Roles", Icon: icon("shield"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "etcd.roles.list"}, Config: plugin.TableConfig{
+			{Key: "roles", Label: "Roles", Icon: lucide.Icon("shield"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "etcd.roles.list"}, Config: plugin.TableConfig{
 				Columns: roleColumns(), ActionIDs: []string{"etcd.role.create"}, RowActionIDs: []string{"etcd.role.delete"},
 			}},
-			{Key: "watch", Label: "Watch", Icon: icon("activity"), Type: plugin.PanelLogStream, Source: &plugin.DataSource{RouteID: "etcd.watch", Method: plugin.MethodWS}},
+			{Key: "watch", Label: "Watch", Icon: lucide.Icon("activity"), Type: plugin.PanelLogStream, Source: &plugin.DataSource{RouteID: "etcd.watch", Method: plugin.MethodWS}},
 		},
 		Actions: actions(),
 		Streams: []plugin.Stream{
@@ -68,24 +70,20 @@ func (p *Plugin) Connect(ctx context.Context, cfg plugin.ConnectConfig) (plugin.
 	return connect(ctx, cfg)
 }
 
-func icon(name string) plugin.Icon {
-	return plugin.Icon{Type: plugin.IconLucide, Value: name}
-}
-
 const userTarget = "user ${record.username}"
 
 func actions() []plugin.Action {
 	return []plugin.Action{
-		{ID: "etcd.lease.grant", Label: "Grant lease", Icon: icon("plus"), RouteID: "etcd.lease.grant"},
-		{ID: "etcd.lease.revoke", Label: "Revoke", Icon: icon("trash-2"), RouteID: "etcd.lease.revoke", Params: map[string]string{"id": "${record.id}"}, Target: "lease ${record.id}", Confirm: true, ConfirmText: "Revoke this lease? Keys bound to it are deleted.", Bulk: true},
-		{ID: "etcd.user.create", Label: "Add user", Icon: icon("user-plus"), RouteID: "etcd.user.create"},
-		{ID: "etcd.user.grant_role", Label: "Grant role", Icon: icon("shield-plus"), RouteID: "etcd.user.grant_role", Params: map[string]string{"username": "${record.username}"}, Target: userTarget, ConfirmPhrase: "${record.username}", Confirm: true, ConfirmText: "Grant a role to this user?"},
-		{ID: "etcd.user.revoke_role", Label: "Revoke role", Icon: icon("shield-minus"), RouteID: "etcd.user.revoke_role", Params: map[string]string{"username": "${record.username}"}, Target: userTarget, ConfirmPhrase: "${record.username}", Confirm: true, ConfirmText: "Revoke a role from this user?"},
-		{ID: "etcd.user.delete", Label: "Delete", Icon: icon("trash-2"), RouteID: "etcd.user.delete", Params: map[string]string{"username": "${record.username}"}, Target: userTarget, Confirm: true, ConfirmText: "Delete this user?", Bulk: true},
-		{ID: "etcd.role.create", Label: "Add role", Icon: icon("plus"), RouteID: "etcd.role.create"},
-		{ID: "etcd.role.delete", Label: "Delete", Icon: icon("trash-2"), RouteID: "etcd.role.delete", Params: map[string]string{"name": "${record.name}"}, Target: "role ${record.name}", Confirm: true, ConfirmText: "Delete this role?", Bulk: true},
-		{ID: "etcd.maintenance.compact", Label: "Compact", Icon: icon("archive"), RouteID: "etcd.maintenance.compact", ConfirmPhrase: "compact", Confirm: true, ConfirmText: "Compact history up to a revision? Older revisions are permanently discarded."},
-		{ID: "etcd.maintenance.defragment", Label: "Defragment", Icon: icon("hard-drive"), RouteID: "etcd.maintenance.defragment", ConfirmPhrase: "defragment", Confirm: true, ConfirmText: "Defragment the backend database on the connected endpoint?"},
+		{ID: "etcd.lease.grant", Label: "Grant lease", Icon: lucide.Icon("plus"), RouteID: "etcd.lease.grant"},
+		{ID: "etcd.lease.revoke", Label: "Revoke", Icon: lucide.Icon("trash-2"), RouteID: "etcd.lease.revoke", Params: map[string]string{"id": "${record.id}"}, Target: "lease ${record.id}", Confirm: true, ConfirmText: "Revoke this lease? Keys bound to it are deleted.", Bulk: true},
+		{ID: "etcd.user.create", Label: "Add user", Icon: lucide.Icon("user-plus"), RouteID: "etcd.user.create"},
+		{ID: "etcd.user.grant_role", Label: "Grant role", Icon: lucide.Icon("shield-plus"), RouteID: "etcd.user.grant_role", Params: map[string]string{"username": "${record.username}"}, Target: userTarget, ConfirmPhrase: "${record.username}", Confirm: true, ConfirmText: "Grant a role to this user?"},
+		{ID: "etcd.user.revoke_role", Label: "Revoke role", Icon: lucide.Icon("shield-minus"), RouteID: "etcd.user.revoke_role", Params: map[string]string{"username": "${record.username}"}, Target: userTarget, ConfirmPhrase: "${record.username}", Confirm: true, ConfirmText: "Revoke a role from this user?"},
+		{ID: "etcd.user.delete", Label: "Delete", Icon: lucide.Icon("trash-2"), RouteID: "etcd.user.delete", Params: map[string]string{"username": "${record.username}"}, Target: userTarget, Confirm: true, ConfirmText: "Delete this user?", Bulk: true},
+		{ID: "etcd.role.create", Label: "Add role", Icon: lucide.Icon("plus"), RouteID: "etcd.role.create"},
+		{ID: "etcd.role.delete", Label: "Delete", Icon: lucide.Icon("trash-2"), RouteID: "etcd.role.delete", Params: map[string]string{"name": "${record.name}"}, Target: "role ${record.name}", Confirm: true, ConfirmText: "Delete this role?", Bulk: true},
+		{ID: "etcd.maintenance.compact", Label: "Compact", Icon: lucide.Icon("archive"), RouteID: "etcd.maintenance.compact", ConfirmPhrase: "compact", Confirm: true, ConfirmText: "Compact history up to a revision? Older revisions are permanently discarded."},
+		{ID: "etcd.maintenance.defragment", Label: "Defragment", Icon: lucide.Icon("hard-drive"), RouteID: "etcd.maintenance.defragment", ConfirmPhrase: "defragment", Confirm: true, ConfirmText: "Defragment the backend database on the connected endpoint?"},
 	}
 }
 

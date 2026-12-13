@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charlesng35/shellcn-contrib/shared/lucide"
+
 	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn/sdk/plugin"
@@ -256,7 +258,7 @@ func treeCollections(rc *plugin.RequestContext) (any, error) {
 		nodes = append(nodes, plugin.TreeNode{
 			Key:   "collection:" + class.Class,
 			Label: class.Class,
-			Icon:  icon("layers"),
+			Icon:  lucide.Icon("layers"),
 			Ref:   &ref,
 			Leaf:  true,
 			Data:  map[string]any{"multiTenancy": multiTenancyEnabled(class), "vectorizer": primaryVectorizer(class)},

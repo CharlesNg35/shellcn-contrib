@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charlesng35/shellcn-contrib/shared/lucide"
+
 	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/jsontext"
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
@@ -180,7 +182,7 @@ func treeCollections(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	page := res.(plugin.Page[row])
-	nodes := treenode.Leaves(page.Items, "collection", "collection:", icon("database"))
+	nodes := treenode.Leaves(page.Items, "collection", "collection:", lucide.Icon("database"))
 	return plugin.Page[plugin.TreeNode]{Items: nodes, Total: page.Total}, nil
 }
 
@@ -369,7 +371,7 @@ func treeAliases(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	page := res.(plugin.Page[row])
-	nodes := treenode.Leaves(page.Items, "alias", "alias:", icon("tag"))
+	nodes := treenode.Leaves(page.Items, "alias", "alias:", lucide.Icon("tag"))
 	return plugin.Page[plugin.TreeNode]{Items: nodes, Total: page.Total}, nil
 }
 
@@ -468,7 +470,7 @@ func treeKeys(rc *plugin.RequestContext) (any, error) {
 	for _, item := range page.Items {
 		name := fmt.Sprint(item["id"])
 		ref := plugin.ResourceIdentity{Kind: "key", Name: name, UID: name}
-		nodes = append(nodes, plugin.TreeNode{Key: "key:" + name, Label: name + " " + fmt.Sprint(item["description"]), Icon: icon("key-round"), Ref: &ref, Leaf: true})
+		nodes = append(nodes, plugin.TreeNode{Key: "key:" + name, Label: name + " " + fmt.Sprint(item["description"]), Icon: lucide.Icon("key-round"), Ref: &ref, Leaf: true})
 	}
 	return plugin.Page[plugin.TreeNode]{Items: nodes, Total: page.Total}, nil
 }

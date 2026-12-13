@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/charlesng35/shellcn-contrib/shared/lucide"
+
 	natsclient "github.com/nats-io/nats.go"
 
 	"github.com/charlesng35/shellcn-contrib/shared/configval"
@@ -127,7 +129,7 @@ func treeStreams(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	nodes := treenode.Leaves(page.Items, "stream", "stream:", icon("waves"))
+	nodes := treenode.Leaves(page.Items, "stream", "stream:", lucide.Icon("waves"))
 	return plugin.Page[plugin.TreeNode]{Items: nodes, NextCursor: page.NextCursor, Total: page.Total}, nil
 }
 

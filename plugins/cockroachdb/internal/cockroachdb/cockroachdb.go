@@ -4,6 +4,8 @@ package cockroachdb
 import (
 	"context"
 
+	"github.com/charlesng35/shellcn-contrib/shared/lucide"
+
 	"github.com/charlesng35/shellcn-contrib/shared/sqlplugin"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -34,23 +36,21 @@ func (p *Plugin) Connect(ctx context.Context, cfg plugin.ConnectConfig) (plugin.
 	return connect(ctx, cfg)
 }
 
-var icon = sqlplugin.Icon
-
 func boolPtr(v bool) *bool {
 	return &v
 }
 
 func tree() []plugin.TreeGroup {
 	return []plugin.TreeGroup{
-		{Key: "databases", Label: "Databases", Icon: icon("database"), Source: plugin.DataSource{RouteID: "cockroachdb.databases.tree"}, Ref: &plugin.ResourceIdentity{Kind: "server", Name: "Databases", UID: "server"}},
-		{Key: "nodes", Label: "Nodes", Icon: icon("server"), Source: plugin.DataSource{RouteID: "cockroachdb.nodes.tree"}, ResourceKind: "node"},
-		{Key: "ranges", Label: "Ranges", Icon: icon("blocks"), ResourceKind: "range"},
-		{Key: "jobs", Label: "Jobs", Icon: icon("briefcase-business"), ResourceKind: "job"},
-		{Key: "sessions", Label: "Sessions", Icon: icon("activity"), ResourceKind: "session"},
-		{Key: "queries", Label: "Queries", Icon: icon("search-code"), ResourceKind: "query"},
-		{Key: "users", Label: "Users", Icon: icon("users"), Source: plugin.DataSource{RouteID: "cockroachdb.users.tree"}, ResourceKind: "user"},
-		{Key: "schemas", Label: "Schemas", Icon: icon("folder-tree"), Source: plugin.DataSource{RouteID: "cockroachdb.schemas.tree"}, ResourceKind: "schema"},
-		{Key: "functions", Label: "Functions", Icon: icon("function-square"), Source: plugin.DataSource{RouteID: "cockroachdb.functions.tree"}, ResourceKind: "function"},
+		{Key: "databases", Label: "Databases", Icon: lucide.Icon("database"), Source: plugin.DataSource{RouteID: "cockroachdb.databases.tree"}, Ref: &plugin.ResourceIdentity{Kind: "server", Name: "Databases", UID: "server"}},
+		{Key: "nodes", Label: "Nodes", Icon: lucide.Icon("server"), Source: plugin.DataSource{RouteID: "cockroachdb.nodes.tree"}, ResourceKind: "node"},
+		{Key: "ranges", Label: "Ranges", Icon: lucide.Icon("blocks"), ResourceKind: "range"},
+		{Key: "jobs", Label: "Jobs", Icon: lucide.Icon("briefcase-business"), ResourceKind: "job"},
+		{Key: "sessions", Label: "Sessions", Icon: lucide.Icon("activity"), ResourceKind: "session"},
+		{Key: "queries", Label: "Queries", Icon: lucide.Icon("search-code"), ResourceKind: "query"},
+		{Key: "users", Label: "Users", Icon: lucide.Icon("users"), Source: plugin.DataSource{RouteID: "cockroachdb.users.tree"}, ResourceKind: "user"},
+		{Key: "schemas", Label: "Schemas", Icon: lucide.Icon("folder-tree"), Source: plugin.DataSource{RouteID: "cockroachdb.schemas.tree"}, ResourceKind: "schema"},
+		{Key: "functions", Label: "Functions", Icon: lucide.Icon("function-square"), Source: plugin.DataSource{RouteID: "cockroachdb.functions.tree"}, ResourceKind: "function"},
 	}
 }
 
@@ -81,8 +81,8 @@ func serverResource() plugin.ResourceType {
 		Detail: plugin.DetailView{
 			Header: plugin.HeaderSpec{Title: "Databases"},
 			Tabs: []plugin.Panel{
-				{Key: "databases", Label: "Databases", Icon: icon("database"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "cockroachdb.databases.list"}, Config: plugin.TableConfig{ActionIDs: []string{"cockroachdb.database.create"}}},
-				{Key: "users", Label: "Users", Icon: icon("users"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "cockroachdb.users.list"}, Config: plugin.TableConfig{Columns: userColumns(), ActionIDs: []string{"cockroachdb.user.create"}, RowActionIDs: []string{"cockroachdb.user.grant", "cockroachdb.user.drop"}}},
+				{Key: "databases", Label: "Databases", Icon: lucide.Icon("database"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "cockroachdb.databases.list"}, Config: plugin.TableConfig{ActionIDs: []string{"cockroachdb.database.create"}}},
+				{Key: "users", Label: "Users", Icon: lucide.Icon("users"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "cockroachdb.users.list"}, Config: plugin.TableConfig{Columns: userColumns(), ActionIDs: []string{"cockroachdb.user.create"}, RowActionIDs: []string{"cockroachdb.user.grant", "cockroachdb.user.drop"}}},
 				sqlplugin.QueryPanel("console", protocolName, nil, queryConfig("SELECT now();")),
 			},
 		},
@@ -109,11 +109,11 @@ func databaseResource() plugin.ResourceType {
 			Header: plugin.HeaderSpec{Title: "${resource.name}"},
 			Tabs: []plugin.Panel{
 				sqlplugin.OverviewPanel("cockroachdb.database.overview", map[string]string{"database": "${resource.uid}"}),
-				{Key: "schemas", Label: "Schemas", Icon: icon("folder-tree"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "cockroachdb.schemas.list"}, Config: plugin.TableConfig{Columns: schemaColumns(), ActionIDs: []string{"cockroachdb.schema.create"}, RowActionIDs: []string{"cockroachdb.schema.drop"}}},
-				{Key: "relations", Label: "Relationships", Icon: icon("workflow"), Type: plugin.PanelGraph, Source: &plugin.DataSource{RouteID: "cockroachdb.relations.graph"}, Config: plugin.GraphConfig{Layout: plugin.GraphLayoutGrid, FitView: true, Exportable: boolPtr(true)}},
-				{Key: "nodes", Label: "Nodes", Icon: icon("server"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "cockroachdb.nodes.list"}, Config: plugin.TableConfig{Columns: nodeColumns()}},
-				{Key: "jobs", Label: "Jobs", Icon: icon("briefcase-business"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "cockroachdb.jobs.list"}, Config: plugin.TableConfig{Columns: jobColumns()}},
-				{Key: "ranges", Label: "Ranges", Icon: icon("blocks"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "cockroachdb.ranges.list"}, Config: plugin.TableConfig{Columns: rangeColumns()}},
+				{Key: "schemas", Label: "Schemas", Icon: lucide.Icon("folder-tree"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "cockroachdb.schemas.list"}, Config: plugin.TableConfig{Columns: schemaColumns(), ActionIDs: []string{"cockroachdb.schema.create"}, RowActionIDs: []string{"cockroachdb.schema.drop"}}},
+				{Key: "relations", Label: "Relationships", Icon: lucide.Icon("workflow"), Type: plugin.PanelGraph, Source: &plugin.DataSource{RouteID: "cockroachdb.relations.graph"}, Config: plugin.GraphConfig{Layout: plugin.GraphLayoutGrid, FitView: true, Exportable: boolPtr(true)}},
+				{Key: "nodes", Label: "Nodes", Icon: lucide.Icon("server"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "cockroachdb.nodes.list"}, Config: plugin.TableConfig{Columns: nodeColumns()}},
+				{Key: "jobs", Label: "Jobs", Icon: lucide.Icon("briefcase-business"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "cockroachdb.jobs.list"}, Config: plugin.TableConfig{Columns: jobColumns()}},
+				{Key: "ranges", Label: "Ranges", Icon: lucide.Icon("blocks"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "cockroachdb.ranges.list"}, Config: plugin.TableConfig{Columns: rangeColumns()}},
 				queryTab("SELECT now();"),
 			},
 		},
@@ -187,10 +187,10 @@ func schemaResource() plugin.ResourceType {
 			Header: plugin.HeaderSpec{Title: "${resource.name}"},
 			Tabs: []plugin.Panel{
 				sqlplugin.OverviewPanel("cockroachdb.schema.overview", map[string]string{"schema": "${resource.uid}"}),
-				{Key: "tables", Label: "Tables", Icon: icon("table-2"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "cockroachdb.tables.list", Params: map[string]string{"schema": "${resource.uid}"}}, Config: plugin.TableConfig{Columns: tableColumns(), ActionIDs: []string{"cockroachdb.table.create"}, RowActionIDs: []string{"cockroachdb.table.truncate", "cockroachdb.table.drop"}}},
-				{Key: "views", Label: "Views", Icon: icon("panel-top"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "cockroachdb.views.list", Params: map[string]string{"schema": "${resource.uid}"}}, Config: plugin.TableConfig{Columns: viewColumns(), RowActionIDs: []string{"cockroachdb.view.drop"}}},
-				{Key: "functions", Label: "Functions", Icon: icon("function-square"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "cockroachdb.functions.list", Params: map[string]string{"schema": "${resource.uid}"}}, Config: plugin.TableConfig{Columns: functionColumns()}},
-				{Key: "sequences", Label: "Sequences", Icon: icon("list-ordered"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "cockroachdb.sequences.list", Params: map[string]string{"schema": "${resource.uid}"}}, Config: plugin.TableConfig{Columns: sequenceColumns()}},
+				{Key: "tables", Label: "Tables", Icon: lucide.Icon("table-2"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "cockroachdb.tables.list", Params: map[string]string{"schema": "${resource.uid}"}}, Config: plugin.TableConfig{Columns: tableColumns(), ActionIDs: []string{"cockroachdb.table.create"}, RowActionIDs: []string{"cockroachdb.table.truncate", "cockroachdb.table.drop"}}},
+				{Key: "views", Label: "Views", Icon: lucide.Icon("panel-top"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "cockroachdb.views.list", Params: map[string]string{"schema": "${resource.uid}"}}, Config: plugin.TableConfig{Columns: viewColumns(), RowActionIDs: []string{"cockroachdb.view.drop"}}},
+				{Key: "functions", Label: "Functions", Icon: lucide.Icon("function-square"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "cockroachdb.functions.list", Params: map[string]string{"schema": "${resource.uid}"}}, Config: plugin.TableConfig{Columns: functionColumns()}},
+				{Key: "sequences", Label: "Sequences", Icon: lucide.Icon("list-ordered"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "cockroachdb.sequences.list", Params: map[string]string{"schema": "${resource.uid}"}}, Config: plugin.TableConfig{Columns: sequenceColumns()}},
 			},
 		},
 	}
@@ -208,10 +208,10 @@ func tableResource() plugin.ResourceType {
 		Detail: plugin.DetailView{
 			Header: plugin.HeaderSpec{Title: "${resource.namespace}.${resource.name}"},
 			Tabs: []plugin.Panel{
-				{Key: "data", Label: "Data", Icon: icon("table"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "cockroachdb.table.rows", Params: tableParams()}, Config: dataGridConfig()},
-				{Key: "columns", Label: "Columns", Icon: icon("columns-3"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "cockroachdb.table.columns", Params: tableParams()}, Config: plugin.TableConfig{Columns: columnColumns(), ActionIDs: []string{"cockroachdb.column.add"}, RowActionIDs: []string{"cockroachdb.column.rename", "cockroachdb.column.alter", "cockroachdb.column.drop"}}},
-				{Key: "indexes", Label: "Indexes", Icon: icon("key-round"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "cockroachdb.table.indexes", Params: tableParams()}, Config: plugin.TableConfig{Columns: indexColumns(), ActionIDs: []string{"cockroachdb.index.create"}, RowActionIDs: []string{"cockroachdb.index.drop"}}},
-				{Key: "constraints", Label: "Constraints", Icon: icon("shield-check"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "cockroachdb.table.constraints", Params: tableParams()}, Config: plugin.TableConfig{Columns: constraintColumns(), ActionIDs: []string{"cockroachdb.constraint.add"}, RowActionIDs: []string{"cockroachdb.constraint.drop"}}},
+				{Key: "data", Label: "Data", Icon: lucide.Icon("table"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "cockroachdb.table.rows", Params: tableParams()}, Config: dataGridConfig()},
+				{Key: "columns", Label: "Columns", Icon: lucide.Icon("columns-3"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "cockroachdb.table.columns", Params: tableParams()}, Config: plugin.TableConfig{Columns: columnColumns(), ActionIDs: []string{"cockroachdb.column.add"}, RowActionIDs: []string{"cockroachdb.column.rename", "cockroachdb.column.alter", "cockroachdb.column.drop"}}},
+				{Key: "indexes", Label: "Indexes", Icon: lucide.Icon("key-round"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "cockroachdb.table.indexes", Params: tableParams()}, Config: plugin.TableConfig{Columns: indexColumns(), ActionIDs: []string{"cockroachdb.index.create"}, RowActionIDs: []string{"cockroachdb.index.drop"}}},
+				{Key: "constraints", Label: "Constraints", Icon: lucide.Icon("shield-check"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "cockroachdb.table.constraints", Params: tableParams()}, Config: plugin.TableConfig{Columns: constraintColumns(), ActionIDs: []string{"cockroachdb.constraint.add"}, RowActionIDs: []string{"cockroachdb.constraint.drop"}}},
 				sqlplugin.QueryPanel("query", protocolName, nil, queryConfig("SELECT * FROM ${resource.namespace}.${resource.name} LIMIT 100;")),
 			},
 		},
@@ -227,8 +227,8 @@ func viewResource() plugin.ResourceType {
 			Detail: []string{"cockroachdb.view.drop"},
 		},
 		Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.namespace}.${resource.name}"}, Tabs: []plugin.Panel{
-			{Key: "data", Label: "Data", Icon: icon("table-properties"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "cockroachdb.view.rows", Params: tableParams()}},
-			{Key: "definition", Label: "Definition", Icon: icon("code"), Type: plugin.PanelDocument, Source: &plugin.DataSource{RouteID: "cockroachdb.view.definition", Params: tableParams()}},
+			{Key: "data", Label: "Data", Icon: lucide.Icon("table-properties"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "cockroachdb.view.rows", Params: tableParams()}},
+			{Key: "definition", Label: "Definition", Icon: lucide.Icon("code"), Type: plugin.PanelDocument, Source: &plugin.DataSource{RouteID: "cockroachdb.view.definition", Params: tableParams()}},
 			sqlplugin.QueryPanel("query", protocolName, nil, queryConfig("SELECT * FROM ${resource.namespace}.${resource.name} LIMIT 100;")),
 		}},
 	}
@@ -239,7 +239,7 @@ func functionResource() plugin.ResourceType {
 		Kind: "function", Title: "Functions",
 		List: plugin.DataSource{RouteID: "cockroachdb.functions.list"}, Columns: functionColumns(),
 		Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.namespace}.${resource.name}"}, Tabs: []plugin.Panel{
-			{Key: "definition", Label: "Definition", Icon: icon("code"), Type: plugin.PanelDocument, Source: &plugin.DataSource{RouteID: "cockroachdb.function.definition", Params: map[string]string{"id": "${resource.uid}"}}},
+			{Key: "definition", Label: "Definition", Icon: lucide.Icon("code"), Type: plugin.PanelDocument, Source: &plugin.DataSource{RouteID: "cockroachdb.function.definition", Params: map[string]string{"id": "${resource.uid}"}}},
 		}},
 	}
 }
@@ -330,27 +330,27 @@ func constraintColumns() []plugin.Column {
 
 func actions() []plugin.Action {
 	return []plugin.Action{
-		{ID: "cockroachdb.database.create", Label: "Create database", Icon: icon("plus"), RouteID: "cockroachdb.database.create"},
-		{ID: "cockroachdb.database.drop", Label: "Drop database", Icon: icon("trash-2"), RouteID: "cockroachdb.database.drop", Params: map[string]string{"database": "${resource.uid}"}, Confirm: true, ConfirmText: "Drop this database? All of its schemas and data will be permanently deleted.", Bulk: true},
-		{ID: "cockroachdb.schema.create", Label: "Create schema", Icon: icon("folder-plus"), RouteID: "cockroachdb.schema.create"},
-		{ID: "cockroachdb.schema.drop", Label: "Drop schema", Icon: icon("trash-2"), RouteID: "cockroachdb.schema.drop", Params: map[string]string{"schema": "${resource.uid}"}, Confirm: true, ConfirmText: "Drop this schema? It must be empty.", Bulk: true},
-		{ID: "cockroachdb.table.create", Label: "Create table", Icon: icon("plus"), RouteID: "cockroachdb.table.create", Params: map[string]string{"schema": "${resource.uid}"}, OnSuccess: &plugin.ActionSuccess{SelectTab: "tables"}},
-		{ID: "cockroachdb.table.rename", Label: "Rename", Icon: icon("pencil"), RouteID: "cockroachdb.table.rename", Params: tableParams()},
-		{ID: "cockroachdb.column.add", Label: "Add column", Icon: icon("columns-3"), RouteID: "cockroachdb.column.add", Params: tableParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "columns"}},
-		{ID: "cockroachdb.column.rename", Label: "Rename column", Icon: icon("pencil"), RouteID: "cockroachdb.column.rename", Params: map[string]string{"schema": "${record.schema}", "table": "${record.table}", "name": "${record.name}"}, OnSuccess: &plugin.ActionSuccess{SelectTab: "columns"}},
-		{ID: "cockroachdb.column.alter", Label: "Change type", Icon: icon("wand-2"), RouteID: "cockroachdb.column.alter", Params: map[string]string{"schema": "${record.schema}", "table": "${record.table}", "name": "${record.name}"}, OnSuccess: &plugin.ActionSuccess{SelectTab: "columns"}},
-		{ID: "cockroachdb.column.drop", Label: "Drop column", Icon: icon("trash"), RouteID: "cockroachdb.column.drop", Params: map[string]string{"schema": "${record.schema}", "table": "${record.table}", "name": "${record.name}"}, Target: "${record.table}.${record.name}", Confirm: true, ConfirmText: "Drop this column? Its data is permanently removed.", OnSuccess: &plugin.ActionSuccess{SelectTab: "columns"}, Bulk: true},
-		{ID: "cockroachdb.constraint.add", Label: "Add constraint", Icon: icon("plus"), RouteID: "cockroachdb.constraint.add", Params: tableParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "constraints"}},
-		{ID: "cockroachdb.constraint.drop", Label: "Drop constraint", Icon: icon("trash"), RouteID: "cockroachdb.constraint.drop", Params: map[string]string{"schema": "${record.schema}", "table": "${record.table}", "name": "${record.name}"}, Target: "${record.table}.${record.name}", Confirm: true, ConfirmText: "Drop this constraint?", OnSuccess: &plugin.ActionSuccess{SelectTab: "constraints"}, Bulk: true},
-		{ID: "cockroachdb.index.create", Label: "Create index", Icon: icon("plus"), RouteID: "cockroachdb.index.create", Params: tableParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "indexes"}},
-		{ID: "cockroachdb.index.drop", Label: "Drop index", Icon: icon("trash"), RouteID: "cockroachdb.index.drop", Params: map[string]string{"schema": "${record.schema}", "table": "${record.table}", "name": "${record.name}"}, Target: "${record.table}.${record.name}", Confirm: true, ConfirmText: "Drop this index?", OnSuccess: &plugin.ActionSuccess{SelectTab: "indexes"}, Bulk: true},
-		{ID: "cockroachdb.table.truncate", Label: "Truncate", Icon: icon("trash"), RouteID: "cockroachdb.table.truncate", Params: tableParams(), Target: "${resource.namespace}.${resource.name}", Confirm: true, ConfirmText: "Truncate this table? Every row will be deleted.", Bulk: true},
-		{ID: "cockroachdb.table.drop", Label: "Drop", Icon: icon("trash-2"), RouteID: "cockroachdb.table.drop", Params: tableParams(), Target: "${resource.namespace}.${resource.name}", Confirm: true, ConfirmText: "Drop this table? The table definition and data will be permanently deleted.", Bulk: true},
-		{ID: "cockroachdb.view.drop", Label: "Drop", Icon: icon("trash-2"), RouteID: "cockroachdb.view.drop", Params: map[string]string{"schema": "${resource.namespace}", "view": "${resource.name}"}, Target: "${resource.namespace}.${resource.name}", Confirm: true, ConfirmText: "Drop this view?", Bulk: true},
-		{ID: "cockroachdb.session.cancel", Label: "Cancel session", Icon: icon("circle-stop"), RouteID: "cockroachdb.session.cancel", Params: map[string]string{"id": "${resource.uid}"}, Target: "session ${resource.name}", Confirm: true, ConfirmText: "Cancel this session? Its active query is stopped and the session ends.", Bulk: true},
-		{ID: "cockroachdb.query.cancel.id", Label: "Cancel query", Icon: icon("circle-stop"), RouteID: "cockroachdb.query.cancel.id", Params: map[string]string{"id": "${resource.uid}"}, Target: "query ${resource.name}", Confirm: true, ConfirmText: "Cancel this query? It will be stopped.", Bulk: true},
-		{ID: "cockroachdb.user.create", Label: "Create user", Icon: icon("user-plus"), RouteID: "cockroachdb.user.create"},
-		{ID: "cockroachdb.user.grant", Label: "Grant", Icon: icon("shield-plus"), RouteID: "cockroachdb.user.grant", Params: map[string]string{"user": "${resource.uid}"}, Target: "user ${resource.name}", Confirm: true, ConfirmText: "Grant privileges to this user?"},
-		{ID: "cockroachdb.user.drop", Label: "Drop user", Icon: icon("user-minus"), RouteID: "cockroachdb.user.drop", Params: map[string]string{"user": "${resource.uid}"}, Target: "user ${resource.name}", Confirm: true, ConfirmText: "Drop this user? They lose access to the cluster.", Bulk: true},
+		{ID: "cockroachdb.database.create", Label: "Create database", Icon: lucide.Icon("plus"), RouteID: "cockroachdb.database.create"},
+		{ID: "cockroachdb.database.drop", Label: "Drop database", Icon: lucide.Icon("trash-2"), RouteID: "cockroachdb.database.drop", Params: map[string]string{"database": "${resource.uid}"}, Confirm: true, ConfirmText: "Drop this database? All of its schemas and data will be permanently deleted.", Bulk: true},
+		{ID: "cockroachdb.schema.create", Label: "Create schema", Icon: lucide.Icon("folder-plus"), RouteID: "cockroachdb.schema.create"},
+		{ID: "cockroachdb.schema.drop", Label: "Drop schema", Icon: lucide.Icon("trash-2"), RouteID: "cockroachdb.schema.drop", Params: map[string]string{"schema": "${resource.uid}"}, Confirm: true, ConfirmText: "Drop this schema? It must be empty.", Bulk: true},
+		{ID: "cockroachdb.table.create", Label: "Create table", Icon: lucide.Icon("plus"), RouteID: "cockroachdb.table.create", Params: map[string]string{"schema": "${resource.uid}"}, OnSuccess: &plugin.ActionSuccess{SelectTab: "tables"}},
+		{ID: "cockroachdb.table.rename", Label: "Rename", Icon: lucide.Icon("pencil"), RouteID: "cockroachdb.table.rename", Params: tableParams()},
+		{ID: "cockroachdb.column.add", Label: "Add column", Icon: lucide.Icon("columns-3"), RouteID: "cockroachdb.column.add", Params: tableParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "columns"}},
+		{ID: "cockroachdb.column.rename", Label: "Rename column", Icon: lucide.Icon("pencil"), RouteID: "cockroachdb.column.rename", Params: map[string]string{"schema": "${record.schema}", "table": "${record.table}", "name": "${record.name}"}, OnSuccess: &plugin.ActionSuccess{SelectTab: "columns"}},
+		{ID: "cockroachdb.column.alter", Label: "Change type", Icon: lucide.Icon("wand-2"), RouteID: "cockroachdb.column.alter", Params: map[string]string{"schema": "${record.schema}", "table": "${record.table}", "name": "${record.name}"}, OnSuccess: &plugin.ActionSuccess{SelectTab: "columns"}},
+		{ID: "cockroachdb.column.drop", Label: "Drop column", Icon: lucide.Icon("trash"), RouteID: "cockroachdb.column.drop", Params: map[string]string{"schema": "${record.schema}", "table": "${record.table}", "name": "${record.name}"}, Target: "${record.table}.${record.name}", Confirm: true, ConfirmText: "Drop this column? Its data is permanently removed.", OnSuccess: &plugin.ActionSuccess{SelectTab: "columns"}, Bulk: true},
+		{ID: "cockroachdb.constraint.add", Label: "Add constraint", Icon: lucide.Icon("plus"), RouteID: "cockroachdb.constraint.add", Params: tableParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "constraints"}},
+		{ID: "cockroachdb.constraint.drop", Label: "Drop constraint", Icon: lucide.Icon("trash"), RouteID: "cockroachdb.constraint.drop", Params: map[string]string{"schema": "${record.schema}", "table": "${record.table}", "name": "${record.name}"}, Target: "${record.table}.${record.name}", Confirm: true, ConfirmText: "Drop this constraint?", OnSuccess: &plugin.ActionSuccess{SelectTab: "constraints"}, Bulk: true},
+		{ID: "cockroachdb.index.create", Label: "Create index", Icon: lucide.Icon("plus"), RouteID: "cockroachdb.index.create", Params: tableParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "indexes"}},
+		{ID: "cockroachdb.index.drop", Label: "Drop index", Icon: lucide.Icon("trash"), RouteID: "cockroachdb.index.drop", Params: map[string]string{"schema": "${record.schema}", "table": "${record.table}", "name": "${record.name}"}, Target: "${record.table}.${record.name}", Confirm: true, ConfirmText: "Drop this index?", OnSuccess: &plugin.ActionSuccess{SelectTab: "indexes"}, Bulk: true},
+		{ID: "cockroachdb.table.truncate", Label: "Truncate", Icon: lucide.Icon("trash"), RouteID: "cockroachdb.table.truncate", Params: tableParams(), Target: "${resource.namespace}.${resource.name}", Confirm: true, ConfirmText: "Truncate this table? Every row will be deleted.", Bulk: true},
+		{ID: "cockroachdb.table.drop", Label: "Drop", Icon: lucide.Icon("trash-2"), RouteID: "cockroachdb.table.drop", Params: tableParams(), Target: "${resource.namespace}.${resource.name}", Confirm: true, ConfirmText: "Drop this table? The table definition and data will be permanently deleted.", Bulk: true},
+		{ID: "cockroachdb.view.drop", Label: "Drop", Icon: lucide.Icon("trash-2"), RouteID: "cockroachdb.view.drop", Params: map[string]string{"schema": "${resource.namespace}", "view": "${resource.name}"}, Target: "${resource.namespace}.${resource.name}", Confirm: true, ConfirmText: "Drop this view?", Bulk: true},
+		{ID: "cockroachdb.session.cancel", Label: "Cancel session", Icon: lucide.Icon("circle-stop"), RouteID: "cockroachdb.session.cancel", Params: map[string]string{"id": "${resource.uid}"}, Target: "session ${resource.name}", Confirm: true, ConfirmText: "Cancel this session? Its active query is stopped and the session ends.", Bulk: true},
+		{ID: "cockroachdb.query.cancel.id", Label: "Cancel query", Icon: lucide.Icon("circle-stop"), RouteID: "cockroachdb.query.cancel.id", Params: map[string]string{"id": "${resource.uid}"}, Target: "query ${resource.name}", Confirm: true, ConfirmText: "Cancel this query? It will be stopped.", Bulk: true},
+		{ID: "cockroachdb.user.create", Label: "Create user", Icon: lucide.Icon("user-plus"), RouteID: "cockroachdb.user.create"},
+		{ID: "cockroachdb.user.grant", Label: "Grant", Icon: lucide.Icon("shield-plus"), RouteID: "cockroachdb.user.grant", Params: map[string]string{"user": "${resource.uid}"}, Target: "user ${resource.name}", Confirm: true, ConfirmText: "Grant privileges to this user?"},
+		{ID: "cockroachdb.user.drop", Label: "Drop user", Icon: lucide.Icon("user-minus"), RouteID: "cockroachdb.user.drop", Params: map[string]string{"user": "${resource.uid}"}, Target: "user ${resource.name}", Confirm: true, ConfirmText: "Drop this user? They lose access to the cluster.", Bulk: true},
 	}
 }

@@ -1,6 +1,9 @@
 package sqlplugin
 
-import "github.com/charlesng35/shellcn/sdk/plugin"
+import (
+	"github.com/charlesng35/shellcn-contrib/shared/lucide"
+	"github.com/charlesng35/shellcn/sdk/plugin"
+)
 
 // QueryEditor is the SQL editor of the plugin called name, opened on initial.
 func QueryEditor(name, initial string) plugin.QueryEditorConfig {
@@ -20,7 +23,7 @@ func QueryEditor(name, initial string) plugin.QueryEditorConfig {
 
 // QueryPanel is a detail tab holding the plugin's query editor stream.
 func QueryPanel(key, name string, params map[string]string, editor plugin.QueryEditorConfig) plugin.Panel {
-	return plugin.Panel{Key: key, Label: "SQL", Icon: Icon("square-terminal"), Type: plugin.PanelQueryEditor, Source: &plugin.DataSource{RouteID: name + ".query", Method: plugin.MethodWS, Params: params}, Config: editor}
+	return plugin.Panel{Key: key, Label: "SQL", Icon: lucide.Icon("square-terminal"), Type: plugin.PanelQueryEditor, Source: &plugin.DataSource{RouteID: name + ".query", Method: plugin.MethodWS, Params: params}, Config: editor}
 }
 
 // DataGrid is the editable data grid of a table addressed by params.

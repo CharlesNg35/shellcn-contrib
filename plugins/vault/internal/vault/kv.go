@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/charlesng35/shellcn-contrib/shared/lucide"
+
 	vaultapi "github.com/hashicorp/vault/api"
 
 	"github.com/charlesng35/shellcn-contrib/shared/configval"
@@ -126,7 +128,7 @@ func treePaths(rc *plugin.RequestContext) (any, error) {
 		nodes = append(nodes, plugin.TreeNode{
 			Key:            "path:" + m.Path + folder,
 			Label:          strings.TrimSuffix(strings.TrimPrefix(folder, prefix), "/"),
-			Icon:           icon("folder"),
+			Icon:           lucide.Icon("folder"),
 			ChildrenSource: &plugin.DataSource{RouteID: "vault.tree.paths", Params: map[string]string{"mount": m.Path, "path": folder}},
 			ResourceKind:   "secret",
 			ListParams:     map[string]string{"mount": m.Path, "path": folder},

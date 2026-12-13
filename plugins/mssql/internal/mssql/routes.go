@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/charlesng35/shellcn-contrib/shared/lucide"
+
 	"github.com/charlesng35/shellcn-contrib/shared/auditresult"
 	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
@@ -185,7 +187,7 @@ func treeDatabases(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return sqltree.NamedBranches(page, "database", "db:", icon("database"), "mssql.schemas.tree", "database"), nil
+	return sqltree.NamedBranches(page, "database", "db:", lucide.Icon("database"), "mssql.schemas.tree", "database"), nil
 }
 
 func treeSchemas(rc *plugin.RequestContext) (any, error) {
@@ -193,11 +195,11 @@ func treeSchemas(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return sqltree.ScopedBranches(page, "schema:", "name", "database", "schema", icon("folder-tree"), "mssql.relations.tree"), nil
+	return sqltree.ScopedBranches(page, "schema:", "name", "database", "schema", lucide.Icon("folder-tree"), "mssql.relations.tree"), nil
 }
 
 func treeRelations(rc *plugin.RequestContext) (any, error) {
-	return sqltree.RelationsOf(rc, listTables, listViews, icon("table-2"), icon("panel-top"))
+	return sqltree.RelationsOf(rc, listTables, listViews, lucide.Icon("table-2"), lucide.Icon("panel-top"))
 }
 
 func treeProcedures(rc *plugin.RequestContext) (any, error) {
@@ -1299,7 +1301,7 @@ func treeFromPage(rc *plugin.RequestContext, kind string, iconName string, label
 				label = database + "." + label
 			}
 		}
-		node := sqltree.Leaf(ref, label, icon(iconName))
+		node := sqltree.Leaf(ref, label, lucide.Icon(iconName))
 		node.Key = kind + ":" + ref.UID
 		return node, ok
 	}), nil

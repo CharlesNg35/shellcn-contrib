@@ -3,6 +3,8 @@ package surrealdb
 import (
 	"context"
 
+	"github.com/charlesng35/shellcn-contrib/shared/lucide"
+
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -10,8 +12,6 @@ import (
 type Plugin struct{}
 
 const surrealIconSvg = `<svg fill=none height=1728 viewBox="0 0 1486 1728"width=1486 xmlns=http://www.w3.org/2000/svg><path d="M743 454.616L1155.72 682.453V591.107L743 363.799C681.614 397.657 384.945 561.128 330.281 591.107C381.053 619.146 914.244 912.759 1238.33 1091.22V1182.21C1194.28 1206.55 743 1455.02 743 1455.02C619.52 1387.13 370.969 1250.28 247.667 1182.21V909.409L743 1182.21L825.615 1136.72L165.052 773.094V1227.89L743 1546.01C799.963 1514.62 1278.67 1250.99 1320.77 1227.71V1045.9L495.333 591.107L743 454.616ZM165.052 500.113V682.101L990.49 1136.89L742.823 1273.38L330.104 1045.55V1136.89L742.823 1364.2C804.209 1330.34 1100.88 1166.87 1155.54 1136.89C1104.77 1108.85 571.756 815.241 247.667 636.604V545.61C291.716 521.274 743 272.805 743 272.805C866.303 340.874 1114.85 477.717 1238.33 545.61V818.415L743 545.61L660.385 591.107L1320.77 954.906V500.113L743 181.811C685.86 213.377 207.332 477.012 165.052 500.113ZM743 0L0 409.296V1318.7L743 1728L1486 1318.88V409.296L743 0ZM1403.21 1273.21L743 1637.01L82.6145 1273.21V454.793L743 90.9938L1403.39 454.793L1403.21 1273.21Z"fill=white /><path d="M743 454.616L1155.72 682.453V591.107L743 363.799C681.614 397.657 384.945 561.128 330.281 591.107C381.053 619.146 914.244 912.759 1238.33 1091.22V1182.21C1194.28 1206.55 743 1455.02 743 1455.02C619.52 1387.13 370.969 1250.28 247.667 1182.21V909.409L743 1182.21L825.615 1136.72L165.052 773.094V1227.89L743 1546.01C799.963 1514.62 1278.67 1250.99 1320.77 1227.71V1045.9L495.333 591.107L743 454.616ZM165.052 500.113V682.101L990.49 1136.89L742.823 1273.38L330.104 1045.55V1136.89L742.823 1364.2C804.209 1330.34 1100.88 1166.87 1155.54 1136.89C1104.77 1108.85 571.756 815.241 247.667 636.604V545.61C291.716 521.274 743 272.805 743 272.805C866.303 340.874 1114.85 477.717 1238.33 545.61V818.415L743 545.61L660.385 591.107L1320.77 954.906V500.113L743 181.811C685.86 213.377 207.332 477.012 165.052 500.113ZM743 0L0 409.296V1318.7L743 1728L1486 1318.88V409.296L743 0ZM1403.21 1273.21L743 1637.01L82.6145 1273.21V454.793L743 90.9938L1403.39 454.793L1403.21 1273.21Z"fill=url(#paint0_linear_29402_5666) /><defs><linearGradient gradientUnits=userSpaceOnUse id=paint0_linear_29402_5666 x1=292.729 x2=1399.49 y1=-330.5 y2=1931.47><stop offset=0.274038 stop-color=#D254FE /><stop offset=1 stop-color=#3B0CA6 /></linearGradient></defs></svg>`
-
-func icon(name string) plugin.Icon { return plugin.Icon{Type: plugin.IconLucide, Value: name} }
 
 func objectDetailConfig() plugin.ObjectDetailConfig {
 	return plugin.ObjectDetailConfig{RawToggle: true}
@@ -45,8 +45,8 @@ func (p *Plugin) Manifest() plugin.Manifest {
 		},
 
 		Tree: []plugin.TreeGroup{
-			{Key: "database", Label: "Database", Icon: icon("database"), Ref: &plugin.ResourceIdentity{Kind: "database", Name: "Database", UID: "database"}},
-			{Key: "tables", Label: "Tables", Icon: icon("table-2"), Source: plugin.DataSource{RouteID: "surrealdb.tree.tables"}, Ref: &plugin.ResourceIdentity{Kind: "database", Name: "Tables", UID: "database"}},
+			{Key: "database", Label: "Database", Icon: lucide.Icon("database"), Ref: &plugin.ResourceIdentity{Kind: "database", Name: "Database", UID: "database"}},
+			{Key: "tables", Label: "Tables", Icon: lucide.Icon("table-2"), Source: plugin.DataSource{RouteID: "surrealdb.tree.tables"}, Ref: &plugin.ResourceIdentity{Kind: "database", Name: "Tables", UID: "database"}},
 		},
 		Resources: resources(),
 		Actions:   actions(),
@@ -116,14 +116,14 @@ func databaseResource() plugin.ResourceType {
 			Header:     plugin.HeaderSpec{Title: "Database"},
 			DefaultTab: "overview",
 			Tabs: append([]plugin.Panel{
-				{Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "surrealdb.db.overview"}, Config: objectDetailConfig()},
-				{Key: "tables", Label: "Tables", Icon: icon("table-2"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "surrealdb.tables.list"}, Config: plugin.TableConfig{
+				{Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "surrealdb.db.overview"}, Config: objectDetailConfig()},
+				{Key: "tables", Label: "Tables", Icon: lucide.Icon("table-2"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "surrealdb.tables.list"}, Config: plugin.TableConfig{
 					Columns: tableColumns(), ActionIDs: []string{"surrealdb.table.define"}, RowActionIDs: []string{"surrealdb.table.remove"},
 					EmptyText: "No tables yet. Define one to get started.",
 				}},
 			}, append(objectPanels(),
-				plugin.Panel{Key: "query", Label: "Query", Icon: icon("square-terminal"), Type: plugin.PanelQueryEditor, Source: &plugin.DataSource{RouteID: "surrealdb.query", Method: plugin.MethodWS}, Config: queryConfig("INFO FOR DB;")},
-				plugin.Panel{Key: "repl", Label: "REPL", Icon: icon("terminal"), Type: plugin.PanelTerminal, Source: &plugin.DataSource{RouteID: "surrealdb.repl"}, Config: plugin.TerminalConfig{Zoom: true, Search: true}},
+				plugin.Panel{Key: "query", Label: "Query", Icon: lucide.Icon("square-terminal"), Type: plugin.PanelQueryEditor, Source: &plugin.DataSource{RouteID: "surrealdb.query", Method: plugin.MethodWS}, Config: queryConfig("INFO FOR DB;")},
+				plugin.Panel{Key: "repl", Label: "REPL", Icon: lucide.Icon("terminal"), Type: plugin.PanelTerminal, Source: &plugin.DataSource{RouteID: "surrealdb.repl"}, Config: plugin.TerminalConfig{Zoom: true, Search: true}},
 			)...),
 		},
 	}
@@ -143,7 +143,7 @@ func tableResource() plugin.ResourceType {
 			Header:     plugin.HeaderSpec{Title: "${resource.name}"},
 			DefaultTab: "data",
 			Tabs: []plugin.Panel{
-				{Key: "data", Label: "Data", Icon: icon("rows-3"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "surrealdb.records.list", Params: tableParam()}, Config: plugin.TableConfig{
+				{Key: "data", Label: "Data", Icon: lucide.Icon("rows-3"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "surrealdb.records.list", Params: tableParam()}, Config: plugin.TableConfig{
 					ColumnsSource: &plugin.DataSource{RouteID: "surrealdb.table.columns", Params: tableParam()},
 					Editable:      true,
 					RowKey:        []string{"id"},
@@ -155,7 +155,7 @@ func tableResource() plugin.ResourceType {
 					Exportable:    true,
 					EmptyText:     "No records yet.",
 				}},
-				{Key: "fields", Label: "Fields", Icon: icon("list-tree"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "surrealdb.table.fields", Params: tableParam()}, Config: plugin.TableConfig{
+				{Key: "fields", Label: "Fields", Icon: lucide.Icon("list-tree"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "surrealdb.table.fields", Params: tableParam()}, Config: plugin.TableConfig{
 					Columns: []plugin.Column{
 						{Key: "name", Label: "Name", Sortable: true},
 						{Key: "type", Label: "Type"},
@@ -164,17 +164,17 @@ func tableResource() plugin.ResourceType {
 					ActionIDs: []string{"surrealdb.field.define"}, RowActionIDs: []string{"surrealdb.field.remove"},
 					EmptyText: "No field definitions (schemaless).",
 				}},
-				{Key: "indexes", Label: "Indexes", Icon: icon("key-round"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "surrealdb.table.indexes", Params: tableParam()}, Config: plugin.TableConfig{
+				{Key: "indexes", Label: "Indexes", Icon: lucide.Icon("key-round"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "surrealdb.table.indexes", Params: tableParam()}, Config: plugin.TableConfig{
 					Columns:   defColumns(),
 					ActionIDs: []string{"surrealdb.index.define"}, RowActionIDs: []string{"surrealdb.index.remove"},
 					EmptyText: "No indexes.",
 				}},
-				{Key: "events", Label: "Events", Icon: icon("zap"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "surrealdb.table.events", Params: tableParam()}, Config: plugin.TableConfig{
+				{Key: "events", Label: "Events", Icon: lucide.Icon("zap"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "surrealdb.table.events", Params: tableParam()}, Config: plugin.TableConfig{
 					Columns: defColumns(), EmptyText: "No events.",
 				}},
-				{Key: "definition", Label: "Definition", Icon: icon("file-code"), Type: plugin.PanelDocument, Source: &plugin.DataSource{RouteID: "surrealdb.table.definition", Params: tableParam()}},
-				{Key: "tail", Label: "Live tail", Icon: icon("activity"), Type: plugin.PanelLogStream, Source: &plugin.DataSource{RouteID: "surrealdb.table.tail", Params: tableParam()}},
-				{Key: "query", Label: "Query", Icon: icon("square-terminal"), Type: plugin.PanelQueryEditor, Source: &plugin.DataSource{RouteID: "surrealdb.query", Method: plugin.MethodWS}, Config: queryConfig("SELECT * FROM ${resource.name} LIMIT 100;")},
+				{Key: "definition", Label: "Definition", Icon: lucide.Icon("file-code"), Type: plugin.PanelDocument, Source: &plugin.DataSource{RouteID: "surrealdb.table.definition", Params: tableParam()}},
+				{Key: "tail", Label: "Live tail", Icon: lucide.Icon("activity"), Type: plugin.PanelLogStream, Source: &plugin.DataSource{RouteID: "surrealdb.table.tail", Params: tableParam()}},
+				{Key: "query", Label: "Query", Icon: lucide.Icon("square-terminal"), Type: plugin.PanelQueryEditor, Source: &plugin.DataSource{RouteID: "surrealdb.query", Method: plugin.MethodWS}, Config: queryConfig("SELECT * FROM ${resource.name} LIMIT 100;")},
 			},
 		},
 	}
@@ -189,7 +189,7 @@ func recordResource() plugin.ResourceType {
 		Detail: plugin.DetailView{
 			Header: plugin.HeaderSpec{Title: "${resource.name}"},
 			Tabs: []plugin.Panel{
-				{Key: "document", Label: "Document", Icon: icon("file-json"), Type: plugin.PanelDocument, Source: &plugin.DataSource{RouteID: "surrealdb.record.get", Params: map[string]string{"id": "${resource.uid}"}}},
+				{Key: "document", Label: "Document", Icon: lucide.Icon("file-json"), Type: plugin.PanelDocument, Source: &plugin.DataSource{RouteID: "surrealdb.record.get", Params: map[string]string{"id": "${resource.uid}"}}},
 			},
 		},
 	}
@@ -210,7 +210,7 @@ func objectPanels() []plugin.Panel {
 	panels := make([]plugin.Panel, 0, len(objectKindSpecs))
 	for _, k := range objectKindSpecs {
 		panels = append(panels, plugin.Panel{
-			Key: k.section, Label: k.title, Icon: icon(k.icon), Type: plugin.PanelTable,
+			Key: k.section, Label: k.title, Icon: lucide.Icon(k.icon), Type: plugin.PanelTable,
 			Source: &plugin.DataSource{RouteID: "surrealdb." + k.section + ".list"},
 			Config: plugin.TableConfig{
 				Columns:      defColumns(),
@@ -231,7 +231,7 @@ func objectResource(k struct{ kind, section, title, icon string }) plugin.Resour
 		Detail: plugin.DetailView{
 			Header: plugin.HeaderSpec{Title: "${resource.name}"},
 			Tabs: []plugin.Panel{
-				{Key: "definition", Label: "Definition", Icon: icon("file-code"), Type: plugin.PanelDocument, Source: &plugin.DataSource{RouteID: "surrealdb.object.definition", Params: map[string]string{"kind": k.kind, "name": "${resource.name}"}}},
+				{Key: "definition", Label: "Definition", Icon: lucide.Icon("file-code"), Type: plugin.PanelDocument, Source: &plugin.DataSource{RouteID: "surrealdb.object.definition", Params: map[string]string{"kind": k.kind, "name": "${resource.name}"}}},
 			},
 		},
 	}
@@ -239,58 +239,58 @@ func objectResource(k struct{ kind, section, title, icon string }) plugin.Resour
 
 func actions() []plugin.Action {
 	acts := []plugin.Action{
-		{ID: "surrealdb.table.define", Label: "Define table", Icon: icon("plus"), RouteID: "surrealdb.table.define"},
+		{ID: "surrealdb.table.define", Label: "Define table", Icon: lucide.Icon("plus"), RouteID: "surrealdb.table.define"},
 		{
-			ID: "surrealdb.table.remove", Label: "Remove", Icon: icon("trash-2"), RouteID: "surrealdb.table.remove",
+			ID: "surrealdb.table.remove", Label: "Remove", Icon: lucide.Icon("trash-2"), RouteID: "surrealdb.table.remove",
 			Params: map[string]string{"table": "${resource.uid}"}, Target: "table ${resource.name}", Confirm: true,
 			ConfirmText: "Remove table ${resource.name} and all its records?",
 			OnSuccess:   &plugin.ActionSuccess{Navigate: plugin.NavigateList},
 			Bulk:        true,
 		},
 		{
-			ID: "surrealdb.record.create", Label: "New record", Icon: icon("plus"), RouteID: "surrealdb.record.create",
+			ID: "surrealdb.record.create", Label: "New record", Icon: lucide.Icon("plus"), RouteID: "surrealdb.record.create",
 			Params: map[string]string{"table": "${resource.uid}"},
 		},
 		{
-			ID: "surrealdb.record.edit", Label: "Edit", Icon: icon("pencil"), RouteID: "surrealdb.record.edit",
+			ID: "surrealdb.record.edit", Label: "Edit", Icon: lucide.Icon("pencil"), RouteID: "surrealdb.record.edit",
 			Params: map[string]string{"id": "${resource.uid}"},
 		},
 		{
-			ID: "surrealdb.record.remove", Label: "Delete", Icon: icon("trash-2"), RouteID: "surrealdb.record.remove",
+			ID: "surrealdb.record.remove", Label: "Delete", Icon: lucide.Icon("trash-2"), RouteID: "surrealdb.record.remove",
 			Params: map[string]string{"id": "${resource.uid}"}, Target: "record ${resource.uid}", Confirm: true, ConfirmText: "Delete this record?",
 			OnSuccess: &plugin.ActionSuccess{Navigate: plugin.NavigateList},
 			Bulk:      true,
 		},
 		{
-			ID: "surrealdb.field.define", Label: "Define field", Icon: icon("plus"), RouteID: "surrealdb.field.define",
+			ID: "surrealdb.field.define", Label: "Define field", Icon: lucide.Icon("plus"), RouteID: "surrealdb.field.define",
 			Params: map[string]string{"table": "${resource.uid}"},
 		},
 		{
-			ID: "surrealdb.field.remove", Label: "Remove", Icon: icon("trash-2"), RouteID: "surrealdb.field.remove",
+			ID: "surrealdb.field.remove", Label: "Remove", Icon: lucide.Icon("trash-2"), RouteID: "surrealdb.field.remove",
 			Params: map[string]string{"table": "${record.table}", "name": "${record.name}"},
 			Target: "field ${record.table}.${record.name}", Confirm: true,
 			ConfirmText: "Remove this field definition?",
 			Bulk:        true,
 		},
 		{
-			ID: "surrealdb.index.define", Label: "Define index", Icon: icon("plus"), RouteID: "surrealdb.index.define",
+			ID: "surrealdb.index.define", Label: "Define index", Icon: lucide.Icon("plus"), RouteID: "surrealdb.index.define",
 			Params: map[string]string{"table": "${resource.uid}"},
 		},
 		{
-			ID: "surrealdb.index.remove", Label: "Remove", Icon: icon("trash-2"), RouteID: "surrealdb.index.remove",
+			ID: "surrealdb.index.remove", Label: "Remove", Icon: lucide.Icon("trash-2"), RouteID: "surrealdb.index.remove",
 			Params: map[string]string{"table": "${record.table}", "name": "${record.name}"},
 			Target: "index ${record.name} on ${record.table}", ConfirmPhrase: "${record.name}", Confirm: true,
 			ConfirmText: "Remove index ${record.name}? Queries relying on it lose the index.",
 			Bulk:        true,
 		},
 		{
-			ID: "surrealdb.open", Label: "Open in browser", Icon: icon("external-link"),
+			ID: "surrealdb.open", Label: "Open in browser", Icon: lucide.Icon("external-link"),
 			RouteID: "surrealdb.proxy.url", Open: plugin.OpenURL,
 		},
 	}
 	for _, k := range objectKindSpecs {
 		acts = append(acts, plugin.Action{
-			ID: "surrealdb." + k.kind + ".remove", Label: "Remove", Icon: icon("trash-2"), RouteID: "surrealdb.object.remove",
+			ID: "surrealdb." + k.kind + ".remove", Label: "Remove", Icon: lucide.Icon("trash-2"), RouteID: "surrealdb.object.remove",
 			Params: map[string]string{"kind": k.kind, "name": "${resource.name}"},
 			Target: k.kind + " ${resource.name}", Confirm: true,
 			ConfirmText: "Remove this " + k.kind + "?",
