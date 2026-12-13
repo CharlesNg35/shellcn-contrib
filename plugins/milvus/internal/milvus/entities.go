@@ -676,7 +676,7 @@ func saveQuery(rc *plugin.RequestContext) (any, error) {
 		return nil, fmt.Errorf("%w: name and query are required", plugin.ErrInvalidInput)
 	}
 	if len(req.Query) > 64*1024 {
-		return nil, fmt.Errorf("%w: query is too large", plugin.ErrInvalidInput)
+		return nil, fmt.Errorf("%w: query exceeds 64 KiB", plugin.ErrTooLarge)
 	}
 	payload, err := json.Marshal(req)
 	if err != nil {

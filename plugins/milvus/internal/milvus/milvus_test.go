@@ -89,8 +89,8 @@ func TestRouteNamingContract(t *testing.T) {
 				t.Fatalf("read route %q must be safe", route.ID)
 			}
 		case plugin.MethodDelete:
-			if route.Risk != plugin.RiskDestructive {
-				t.Fatalf("delete route %q must be destructive", route.ID)
+			if route.Risk != plugin.RiskDestructive && route.Risk != plugin.RiskPrivileged {
+				t.Fatalf("delete route %q must be destructive or privileged", route.ID)
 			}
 		}
 	}
@@ -883,3 +883,27 @@ func (s *recordStream) Read(p []byte) (int, error)  { return s.input.Read(p) }
 func (s *recordStream) Write(p []byte) (int, error) { return s.out.Write(p) }
 func (s *recordStream) Close() error                { return nil }
 func (s *recordStream) Context() context.Context    { return s.ctx }
+
+func TestTypedConfirmationContract(t *testing.T) {
+	routes := plugintest.RouteMap(New().Routes())
+	critical := map[string]bool{rid("database.drop"): true, rid("collection.drop"): true, rid("partition.drop"): true}
+	for id, rt := range routes {
+		if rt.Critical != critical[id] {
+			t.Errorf("%s critical = %v, want %v", id, rt.Critical, critical[id])
+		}
+	}
+	for _, id := range []string{rid("user.role.revoke"), rid("role.privilege.revoke"), rid("user.role.grant"), rid("role.privilege.grant")} {
+		if routes[id].Risk != plugin.RiskPrivileged {
+			t.Errorf("%s must be privileged", id)
+		}
+	}
+	for _, a := range New().Manifest().Actions {
+		risk := routes[a.RouteID].Risk
+		if (risk == plugin.RiskDestructive || risk == plugin.RiskPrivileged) && a.Target == "" {
+			t.Errorf("action %s must name its target", a.ID)
+		}
+		if a.ID == rid("user.role.revoke") && a.ConfirmPhrase != "${record.role}" {
+			t.Errorf("revoking a role must be confirmed by typing the role, got %q", a.ConfirmPhrase)
+		}
+	}
+}

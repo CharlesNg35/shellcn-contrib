@@ -39,7 +39,7 @@ func overview(rc *plugin.RequestContext) (any, error) {
 	if version, err := c.GetServerVersion(ctx, milvusclient.NewGetServerVersionOption()); err == nil {
 		out["version"] = version
 	}
-	stats := clusterStats(ctx, c)
+	stats, _ := clusterStats(ctx, c)
 	for key, value := range stats {
 		out[key] = value
 	}
@@ -50,8 +50,9 @@ func overview(rc *plugin.RequestContext) (any, error) {
 }
 
 // clusterStats collects the counters shared by the overview detail panel and
-// the overview metrics stream.
-func clusterStats(ctx context.Context, c *milvusclient.Client) row {
+// the overview metrics stream. The error reports that collections could not be
+// listed; the counters gathered before that are still returned.
+func clusterStats(ctx context.Context, c *milvusclient.Client) (row, error) {
 	out := row{}
 	if names, err := c.ListDatabase(ctx, milvusclient.NewListDatabaseOption()); err == nil {
 		out["databases"] = len(names)
@@ -64,7 +65,7 @@ func clusterStats(ctx context.Context, c *milvusclient.Client) row {
 	}
 	names, err := c.ListCollections(ctx, milvusclient.NewListCollectionOption())
 	if err != nil {
-		return out
+		return out, mapError(err)
 	}
 	out["collections"] = len(names)
 	if len(names) > overviewScanCap {
@@ -96,7 +97,7 @@ func clusterStats(ctx context.Context, c *milvusclient.Client) row {
 	} else {
 		out["loaded_pct"] = float64(0)
 	}
-	return out
+	return out, nil
 }
 
 func overviewMetrics(rc *plugin.RequestContext, client plugin.ClientStream) error {
@@ -104,10 +105,14 @@ func overviewMetrics(rc *plugin.RequestContext, client plugin.ClientStream) erro
 	if err != nil {
 		return err
 	}
-	return streamFrames(rc, client, clusterInterval, func(ctx context.Context) (any, bool) {
-		return clusterStats(ctx, c), true
-	}, s.opts.Timeout)
+	return plugin.ServeMetrics(rc, client, clusterInterval, func(ctx context.Context, _ time.Time) (map[string]any, error) {
+		ctx, cancel := context.WithTimeout(ctx, s.opts.Timeout)
+		defer cancel()
+		return clusterStats(ctx, c)
+	})
 }
+
+var collectionRates = []plugin.RatePair{{Counter: "entities", Rate: "entityRate"}}
 
 func collectionMetrics(rc *plugin.RequestContext, client plugin.ClientStream) error {
 	collection, err := collectionParam(rc)
@@ -118,17 +123,27 @@ func collectionMetrics(rc *plugin.RequestContext, client plugin.ClientStream) er
 	if err != nil {
 		return err
 	}
-	return streamFrames(rc, client, metricsInterval, func(ctx context.Context) (any, bool) {
-		return collectionFrame(ctx, c, collection), true
-	}, s.opts.Timeout)
+	var rates plugin.CounterRates
+	return plugin.ServeMetrics(rc, client, metricsInterval, func(ctx context.Context, at time.Time) (map[string]any, error) {
+		ctx, cancel := context.WithTimeout(ctx, s.opts.Timeout)
+		defer cancel()
+		frame, err := collectionFrame(ctx, c, collection)
+		if err != nil {
+			return nil, err
+		}
+		rates.Apply(frame, at, collectionRates...)
+		return frame, nil
+	})
 }
 
-func collectionFrame(ctx context.Context, c *milvusclient.Client, collection string) row {
-	frame := row{}
-	if state, err := c.GetLoadState(ctx, milvusclient.NewGetLoadStateOption(collection)); err == nil {
-		frame["loadProgress"] = state.Progress
-		frame["loadState"] = loadStateName(state.State)
+// collectionFrame samples one collection. Only an unreadable load state fails
+// the sample: it means the collection or the server is gone.
+func collectionFrame(ctx context.Context, c *milvusclient.Client, collection string) (row, error) {
+	state, err := c.GetLoadState(ctx, milvusclient.NewGetLoadStateOption(collection))
+	if err != nil {
+		return nil, mapError(err)
 	}
+	frame := row{"loadProgress": state.Progress, "loadState": loadStateName(state.State)}
 	if stats, err := c.GetCollectionStats(ctx, milvusclient.NewGetCollectionStatsOption(collection)); err == nil {
 		if count, err := strconv.ParseInt(stats["row_count"], 10, 64); err == nil {
 			frame["entities"] = count
@@ -175,7 +190,7 @@ func collectionFrame(ctx context.Context, c *milvusclient.Client, collection str
 	if names, err := c.ListPartitions(ctx, milvusclient.NewListPartitionOption(collection)); err == nil {
 		frame["partitions"] = len(names)
 	}
-	return frame
+	return frame, nil
 }
 
 func watchCollection(rc *plugin.RequestContext, client plugin.ClientStream) error {

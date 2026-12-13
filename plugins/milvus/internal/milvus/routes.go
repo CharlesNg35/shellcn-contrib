@@ -19,7 +19,7 @@ func Routes() []plugin.Route {
 		{ID: rid("databases.list"), Method: plugin.MethodGet, Path: "/databases", Permission: perm("databases.read"), Risk: plugin.RiskSafe, AuditEvent: rid("databases.list"), Handle: listDatabases},
 		{ID: rid("database.read"), Method: plugin.MethodGet, Path: "/databases/{name}", Permission: perm("databases.read"), Risk: plugin.RiskSafe, AuditEvent: rid("database.read"), Handle: readDatabase},
 		{ID: rid("database.create"), Method: plugin.MethodPost, Path: "/databases", Permission: perm("databases.write"), Risk: plugin.RiskWrite, AuditEvent: rid("database.create"), Input: databaseSchema(), Handle: createDatabase},
-		{ID: rid("database.drop"), Method: plugin.MethodDelete, Path: "/databases/{name}", Permission: perm("databases.delete"), Risk: plugin.RiskDestructive, AuditEvent: rid("database.drop"), Handle: dropDatabase},
+		{ID: rid("database.drop"), Method: plugin.MethodDelete, Path: "/databases/{name}", Permission: perm("databases.delete"), Risk: plugin.RiskDestructive, Critical: true, AuditEvent: rid("database.drop"), Handle: dropDatabase},
 
 		{ID: rid("tree.collections"), Method: plugin.MethodGet, Path: "/tree/collections", Permission: perm("collections.read"), Risk: plugin.RiskSafe, AuditEvent: rid("tree.collections"), Handle: treeCollections},
 		{ID: rid("tree.partitions"), Method: plugin.MethodGet, Path: "/tree/collections/{collection}/partitions", Permission: perm("collections.read"), Risk: plugin.RiskSafe, AuditEvent: rid("tree.partitions"), Handle: treePartitions},
@@ -38,14 +38,14 @@ func Routes() []plugin.Route {
 		{ID: rid("collection.release"), Method: plugin.MethodPost, Path: "/collections/{collection}/release", Permission: perm("collections.write"), Risk: plugin.RiskWrite, AuditEvent: rid("collection.release"), Handle: releaseCollection},
 		{ID: rid("collection.flush"), Method: plugin.MethodPost, Path: "/collections/{collection}/flush", Permission: perm("collections.write"), Risk: plugin.RiskWrite, AuditEvent: rid("collection.flush"), Handle: flushCollection},
 		{ID: rid("collection.compact"), Method: plugin.MethodPost, Path: "/collections/{collection}/compact", Permission: perm("collections.write"), Risk: plugin.RiskWrite, AuditEvent: rid("collection.compact"), Handle: compactCollection},
-		{ID: rid("collection.drop"), Method: plugin.MethodDelete, Path: "/collections/{collection}", Permission: perm("collections.delete"), Risk: plugin.RiskDestructive, AuditEvent: rid("collection.drop"), Handle: dropCollection},
+		{ID: rid("collection.drop"), Method: plugin.MethodDelete, Path: "/collections/{collection}", Permission: perm("collections.delete"), Risk: plugin.RiskDestructive, Critical: true, AuditEvent: rid("collection.drop"), Handle: dropCollection},
 
 		{ID: rid("partitions.list"), Method: plugin.MethodGet, Path: "/collections/{collection}/partitions", Permission: perm("partitions.read"), Risk: plugin.RiskSafe, AuditEvent: rid("partitions.list"), Handle: listPartitions},
 		{ID: rid("partition.read"), Method: plugin.MethodGet, Path: "/collections/{collection}/partitions/{partition}", Permission: perm("partitions.read"), Risk: plugin.RiskSafe, AuditEvent: rid("partition.read"), Handle: readPartition},
 		{ID: rid("partition.create"), Method: plugin.MethodPost, Path: "/collections/{collection}/partitions", Permission: perm("partitions.write"), Risk: plugin.RiskWrite, AuditEvent: rid("partition.create"), Input: partitionSchema(), Handle: createPartition},
 		{ID: rid("partition.load"), Method: plugin.MethodPost, Path: "/collections/{collection}/partitions/{partition}/load", Permission: perm("partitions.write"), Risk: plugin.RiskWrite, AuditEvent: rid("partition.load"), Handle: loadPartition},
 		{ID: rid("partition.release"), Method: plugin.MethodPost, Path: "/collections/{collection}/partitions/{partition}/release", Permission: perm("partitions.write"), Risk: plugin.RiskWrite, AuditEvent: rid("partition.release"), Handle: releasePartition},
-		{ID: rid("partition.drop"), Method: plugin.MethodDelete, Path: "/collections/{collection}/partitions/{partition}", Permission: perm("partitions.delete"), Risk: plugin.RiskDestructive, AuditEvent: rid("partition.drop"), Handle: dropPartition},
+		{ID: rid("partition.drop"), Method: plugin.MethodDelete, Path: "/collections/{collection}/partitions/{partition}", Permission: perm("partitions.delete"), Risk: plugin.RiskDestructive, Critical: true, AuditEvent: rid("partition.drop"), Handle: dropPartition},
 
 		{ID: rid("indexes.list"), Method: plugin.MethodGet, Path: "/collections/{collection}/indexes", Permission: perm("indexes.read"), Risk: plugin.RiskSafe, AuditEvent: rid("indexes.list"), Handle: listIndexes},
 		{ID: rid("index.read"), Method: plugin.MethodGet, Path: "/collections/{collection}/indexes/{index}", Permission: perm("indexes.read"), Risk: plugin.RiskSafe, AuditEvent: rid("index.read"), Handle: readIndex},
@@ -77,7 +77,7 @@ func Routes() []plugin.Route {
 		{ID: rid("user.create"), Method: plugin.MethodPost, Path: "/users", Permission: perm("users.write"), Risk: plugin.RiskWrite, AuditEvent: rid("user.create"), Input: userSchema(), Handle: createUser},
 		{ID: rid("user.password"), Method: plugin.MethodPost, Path: "/users/{user}/password", Permission: perm("users.write"), Risk: plugin.RiskWrite, AuditEvent: rid("user.password"), Input: passwordSchema(), Handle: updateUserPassword},
 		{ID: rid("user.role.grant"), Method: plugin.MethodPost, Path: "/users/{user}/roles", Permission: perm("users.write"), Risk: plugin.RiskPrivileged, AuditEvent: rid("user.role.grant"), Input: roleRefSchema(), Handle: grantUserRole},
-		{ID: rid("user.role.revoke"), Method: plugin.MethodDelete, Path: "/users/{user}/roles/{role}", Permission: perm("users.write"), Risk: plugin.RiskDestructive, AuditEvent: rid("user.role.revoke"), Handle: revokeUserRole},
+		{ID: rid("user.role.revoke"), Method: plugin.MethodDelete, Path: "/users/{user}/roles/{role}", Permission: perm("users.write"), Risk: plugin.RiskPrivileged, AuditEvent: rid("user.role.revoke"), Handle: revokeUserRole},
 		{ID: rid("user.delete"), Method: plugin.MethodDelete, Path: "/users/{user}", Permission: perm("users.delete"), Risk: plugin.RiskDestructive, AuditEvent: rid("user.delete"), Handle: deleteUser},
 
 		{ID: rid("roles.list"), Method: plugin.MethodGet, Path: "/roles", Permission: perm("roles.read"), Risk: plugin.RiskSafe, AuditEvent: rid("roles.list"), Handle: listRoles},
@@ -85,7 +85,7 @@ func Routes() []plugin.Route {
 		{ID: rid("role.privileges"), Method: plugin.MethodGet, Path: "/roles/{role}/privileges", Permission: perm("roles.read"), Risk: plugin.RiskSafe, AuditEvent: rid("role.privileges"), Handle: listRolePrivileges},
 		{ID: rid("role.create"), Method: plugin.MethodPost, Path: "/roles", Permission: perm("roles.write"), Risk: plugin.RiskWrite, AuditEvent: rid("role.create"), Input: roleSchema(), Handle: createRole},
 		{ID: rid("role.privilege.grant"), Method: plugin.MethodPost, Path: "/roles/{role}/privileges", Permission: perm("roles.write"), Risk: plugin.RiskPrivileged, AuditEvent: rid("role.privilege.grant"), Input: privilegeSchema(), Handle: grantRolePrivilege},
-		{ID: rid("role.privilege.revoke"), Method: plugin.MethodPost, Path: "/roles/{role}/privileges/revoke", Permission: perm("roles.write"), Risk: plugin.RiskDestructive, AuditEvent: rid("role.privilege.revoke"), Input: privilegeSchema(), Handle: revokeRolePrivilege},
+		{ID: rid("role.privilege.revoke"), Method: plugin.MethodPost, Path: "/roles/{role}/privileges/revoke", Permission: perm("roles.write"), Risk: plugin.RiskPrivileged, AuditEvent: rid("role.privilege.revoke"), Input: privilegeSchema(), Handle: revokeRolePrivilege},
 		{ID: rid("role.delete"), Method: plugin.MethodDelete, Path: "/roles/{role}", Permission: perm("roles.delete"), Risk: plugin.RiskDestructive, AuditEvent: rid("role.delete"), Handle: deleteRole},
 
 		{ID: rid("resourcegroups.list"), Method: plugin.MethodGet, Path: "/resource-groups", Permission: perm("cluster.read"), Risk: plugin.RiskSafe, AuditEvent: rid("resourcegroups.list"), Handle: listResourceGroups},
