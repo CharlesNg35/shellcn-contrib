@@ -1,3 +1,4 @@
+// Command shellcn-plugin-clickhouse runs the ClickHouse plugin.
 package main
 
 import (

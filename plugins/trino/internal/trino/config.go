@@ -14,6 +14,7 @@ import (
 	"github.com/charlesng35/shellcn-contrib/shared/configschema"
 	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/dbcred"
+	"github.com/charlesng35/shellcn-contrib/shared/sqlconfig"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -56,13 +57,10 @@ type options struct {
 	Source            string
 	ClientTags        []string
 	SessionProperties map[string]string
-	ReadOnly          bool
-	RequireConfirm    bool
-	QueryTimeout      time.Duration
-	RowLimit          int
-	MaxConns          int
-	RedactPatterns    []string
+	sqlconfig.Behavior
 }
+
+var limits = sqlconfig.Limits{Timeout: defaultTimeout, RowLimit: defaultRowLimit, MaxConns: defaultMaxConns}
 
 func (o options) scheme() string {
 	if o.TLSMode == "" || o.TLSMode == "disable" {
@@ -126,28 +124,18 @@ func configSchema() plugin.Schema {
 			{Key: "client_tags", Label: "Client tags", Type: plugin.FieldText, Help: "Comma separated tags reported to the coordinator for resource group selection."},
 			{Key: "session_properties", Label: "Session properties", Type: plugin.FieldTextarea, Help: "One name=value per line, e.g. query_max_run_time=10m."},
 		}},
-		{Name: "Safety", Fields: []plugin.Field{
-			configschema.ReadOnlyField("Blocks INSERT, UPDATE, DELETE, MERGE, DDL, CALL, GRANT, SET SESSION, and EXPLAIN ANALYZE."),
-			{Key: "require_destructive_confirmation", Label: "Confirm destructive statements", Type: plugin.FieldToggle, Default: true, Help: "Requires explicit confirmation before writes, DDL, procedure calls, and privilege changes execute."},
-			{Key: "query_timeout", Label: "Query timeout", Type: plugin.FieldDuration, Default: defaultTimeout.String()},
-			{Key: "row_limit", Label: "Row limit", Type: plugin.FieldNumber, Default: defaultRowLimit, Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 1}, {Type: plugin.ValidatorMax, Value: plugin.MaxPageLimit}}},
-			{Key: "max_connections", Label: "Pool size", Type: plugin.FieldNumber, Default: defaultMaxConns, Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 1}, {Type: plugin.ValidatorMax, Value: 20}}},
-			{Key: "redact_columns", Label: "Redacted columns", Type: plugin.FieldTextarea, Help: "Comma or newline separated regular expressions for result columns that must be masked."},
-		}},
+		sqlconfig.Safety{
+			ReadOnlyHelp: "Blocks INSERT, UPDATE, DELETE, MERGE, DDL, CALL, GRANT, SET SESSION, and EXPLAIN ANALYZE.",
+			ConfirmHelp:  "Requires explicit confirmation before writes, DDL, procedure calls, and privilege changes execute.",
+			Limits:       limits,
+		}.Group(),
 	}}
 }
 
 func parseOptions(cfg plugin.ConnectConfig) (options, error) {
-	host := strings.TrimSpace(cfg.String("host"))
-	if host == "" {
-		return options{}, fmt.Errorf("%w: host is required", plugin.ErrInvalidInput)
-	}
-	port, ok := cfg.Int("port")
-	if !ok || port == 0 {
-		port = defaultPort
-	}
-	if port < 1 || port > 65535 {
-		return options{}, fmt.Errorf("%w: port must be between 1 and 65535", plugin.ErrInvalidInput)
+	host, port, err := sqlconfig.Endpoint(cfg, defaultPort)
+	if err != nil {
+		return options{}, err
 	}
 	catalog, err := optionalIdentifier(cfg.String("catalog"))
 	if err != nil {
@@ -204,20 +192,6 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 			return options{}, fmt.Errorf("%w: access token authentication requires TLS; choose a TLS mode other than disable", plugin.ErrInvalidInput)
 		}
 	}
-	rowLimit, ok := cfg.Int("row_limit")
-	if !ok || rowLimit <= 0 {
-		rowLimit = defaultRowLimit
-	}
-	if rowLimit > plugin.MaxPageLimit {
-		rowLimit = plugin.MaxPageLimit
-	}
-	maxConns, ok := cfg.Int("max_connections")
-	if !ok || maxConns <= 0 {
-		maxConns = defaultMaxConns
-	}
-	if maxConns > 20 {
-		maxConns = 20
-	}
 	properties, err := parseSessionProperties(cfg.String("session_properties"))
 	if err != nil {
 		return options{}, err
@@ -236,12 +210,7 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 		Source:            configval.String(cfg.String("source"), plugin.DefaultClientName),
 		ClientTags:        splitList(cfg.String("client_tags")),
 		SessionProperties: properties,
-		ReadOnly:          configval.Bool(cfg.Config["read_only"], true),
-		RequireConfirm:    configval.Bool(cfg.Config["require_destructive_confirmation"], true),
-		QueryTimeout:      configval.Duration(cfg.Config["query_timeout"], defaultTimeout),
-		RowLimit:          rowLimit,
-		MaxConns:          maxConns,
-		RedactPatterns:    sqldb.ParsePatterns(cfg.String("redact_columns"), sqldb.DefaultRedactColumnPatterns()),
+		Behavior:          sqlconfig.ParseBehavior(cfg, limits),
 	}, nil
 }
 
@@ -322,17 +291,11 @@ func splitList(raw string) []string {
 	return out
 }
 
-func safeIdentifier(raw string) (string, error) {
-	trimmed := strings.TrimSpace(raw)
-	if !identifierRE.MatchString(trimmed) {
-		return "", fmt.Errorf("%w: %q is not a valid Trino identifier", plugin.ErrInvalidInput, raw)
-	}
-	return trimmed, nil
-}
+var identifierRule = sqldb.IdentRule{Pattern: identifierRE, Invalid: func(raw string) error {
+	return fmt.Errorf("%w: %q is not a valid Trino identifier", plugin.ErrInvalidInput, raw)
+}}
 
-func optionalIdentifier(raw string) (string, error) {
-	if strings.TrimSpace(raw) == "" {
-		return "", nil
-	}
-	return safeIdentifier(raw)
-}
+var (
+	safeIdentifier     = identifierRule.Safe
+	optionalIdentifier = identifierRule.Optional
+)

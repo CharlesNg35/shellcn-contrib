@@ -4,6 +4,7 @@ package clickhouse
 import (
 	"context"
 
+	"github.com/charlesng35/shellcn-contrib/shared/sqlplugin"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -14,25 +15,17 @@ func New() *Plugin { return &Plugin{} }
 const clickHouseIconSVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 150 150"><rect y="0" width="150" height="150" rx="18" fill="#ffcc01"/><path fill="#161616" d="M30,28.3c0-.6.5-1.1,1.1-1.1h8.4c.6,0,1.1.5,1.1,1.1v93.3c0,.6-.5,1.1-1.1,1.1h-8.4c-.6,0-1.1-.5-1.1-1.1V28.3Z"/><path fill="#161616" d="M51.2,28.3c0-.6.5-1.1,1.1-1.1h8.4c.6,0,1.1.5,1.1,1.1v93.3c0,.6-.5,1.1-1.1,1.1h-8.4c-.6,0-1.1-.5-1.1-1.1V28.3Z"/><path fill="#161616" d="M72.4,28.3c0-.6.5-1.1,1.1-1.1h8.4c.6,0,1.1.5,1.1,1.1v93.3c0,.6-.5,1.1-1.1,1.1h-8.4c-.6,0-1.1-.5-1.1-1.1V28.3Z"/><path fill="#161616" d="M93.7,28.3c0-.6.5-1.1,1.1-1.1h8.4c.6,0,1.1.5,1.1,1.1v93.3c0,.6-.5,1.1-1.1,1.1h-8.4c-.6,0-1.1-.5-1.1-1.1V28.3Z"/><path fill="#161616" d="M114.9,65.5c0-.6.5-1.1,1.1-1.1h8.4c.6,0,1.1.5,1.1,1.1v19c0,.6-.5,1.1-1.1,1.1h-8.4c-.6,0-1.1-.5-1.1-1.1v-19Z"/></svg>`
 
 func (p *Plugin) Manifest() plugin.Manifest {
-	return plugin.Manifest{
-		APIVersion:          plugin.CurrentAPIVersion,
-		Name:                protocolName,
-		Version:             "0.1.0",
-		Title:               "ClickHouse",
-		Description:         "ClickHouse cockpit with databases, tables, views, dictionaries, mutations, merges, processes, users, SQL editor, DDL helpers, and safety controls.",
-		Icon:                plugin.Icon{Type: plugin.IconSVG, Value: clickHouseIconSVG},
-		Category:            plugin.CategoryDatabases,
-		Config:              configSchema(),
-		Capabilities:        []plugin.Capability{"sql", "schema", "tables", "query_editor", "analytics", "cluster"},
-		SupportedTransports: []plugin.Transport{plugin.TransportDirect},
-		Layout:              plugin.LayoutSidebarTree,
-		Tree:                tree(),
-		Resources:           resources(),
-		Actions:             actions(),
-		Streams: []plugin.Stream{
-			{ID: "clickhouse.query", Kind: plugin.StreamQuery, RouteID: "clickhouse.query"},
-		},
-	}
+	return sqlplugin.Database{
+		Name:         protocolName,
+		Title:        "ClickHouse",
+		Description:  "ClickHouse cockpit with databases, tables, views, dictionaries, mutations, merges, processes, users, SQL editor, DDL helpers, and safety controls.",
+		Icon:         plugin.Icon{Type: plugin.IconSVG, Value: clickHouseIconSVG},
+		Config:       configSchema(),
+		Capabilities: []plugin.Capability{"sql", "schema", "tables", "query_editor", "analytics", "cluster"},
+		Tree:         tree(),
+		Resources:    resources(),
+		Actions:      actions(),
+	}.Manifest()
 }
 
 func (p *Plugin) Routes() []plugin.Route { return routes() }
@@ -41,13 +34,7 @@ func (p *Plugin) Connect(ctx context.Context, cfg plugin.ConnectConfig) (plugin.
 	return connect(ctx, cfg)
 }
 
-func icon(name string) plugin.Icon {
-	return plugin.Icon{Type: plugin.IconLucide, Value: name}
-}
-
-func objectDetailConfig() plugin.ObjectDetailConfig {
-	return plugin.ObjectDetailConfig{RawToggle: true}
-}
+var icon = sqlplugin.Icon
 
 func tree() []plugin.TreeGroup {
 	return []plugin.TreeGroup{
@@ -84,7 +71,7 @@ func serverResource() plugin.ResourceType {
 			Header: plugin.HeaderSpec{Title: "Databases"},
 			Tabs: []plugin.Panel{
 				{Key: "databases", Label: "Databases", Icon: icon("database"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "clickhouse.databases.list"}, Config: plugin.TableConfig{ActionIDs: []string{"clickhouse.database.create"}, RowActionIDs: []string{"clickhouse.database.drop"}}},
-				{Key: "console", Label: "SQL", Icon: icon("square-terminal"), Type: plugin.PanelQueryEditor, Source: &plugin.DataSource{RouteID: "clickhouse.query", Method: plugin.MethodWS}, Config: queryConfig("SELECT version();")},
+				sqlplugin.QueryPanel("console", protocolName, nil, sqlplugin.QueryEditor(protocolName, "SELECT version();")),
 			},
 		},
 	}
@@ -110,12 +97,12 @@ func databaseResource() plugin.ResourceType {
 		Detail: plugin.DetailView{
 			Header: plugin.HeaderSpec{Title: "${resource.name}"},
 			Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "clickhouse.database.overview", Params: map[string]string{"database": "${resource.uid}"}}, Config: objectDetailConfig()},
+				sqlplugin.OverviewPanel("clickhouse.database.overview", map[string]string{"database": "${resource.uid}"}),
 				{Key: "tables", Label: "Tables", Icon: icon("table-2"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "clickhouse.tables.list", Params: map[string]string{"database": "${resource.uid}"}}, Config: plugin.TableConfig{Columns: tableColumns(), ActionIDs: []string{"clickhouse.table.create"}, RowActionIDs: []string{"clickhouse.table.truncate", "clickhouse.table.drop"}}},
 				{Key: "views", Label: "Views", Icon: icon("panel-top"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "clickhouse.views.list", Params: map[string]string{"database": "${resource.uid}"}}, Config: plugin.TableConfig{Columns: viewColumns(), RowActionIDs: []string{"clickhouse.view.drop"}}},
 				{Key: "dictionaries", Label: "Dictionaries", Icon: icon("book-open"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "clickhouse.dictionaries.list", Params: map[string]string{"database": "${resource.uid}"}}, Config: plugin.TableConfig{Columns: dictionaryColumns()}},
 				{Key: "mutations", Label: "Mutations", Icon: icon("git-compare-arrows"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "clickhouse.mutations.list", Params: map[string]string{"database": "${resource.uid}"}}, Config: plugin.TableConfig{Columns: mutationColumns()}},
-				{Key: "query", Label: "SQL", Icon: icon("square-terminal"), Type: plugin.PanelQueryEditor, Source: &plugin.DataSource{RouteID: "clickhouse.query", Method: plugin.MethodWS}, Config: queryConfig("SELECT version();")},
+				sqlplugin.QueryPanel("query", protocolName, nil, sqlplugin.QueryEditor(protocolName, "SELECT version();")),
 			},
 		},
 	}
@@ -139,7 +126,7 @@ func tableResource() plugin.ResourceType {
 				{Key: "constraints", Label: "Constraints", Icon: icon("shield-check"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "clickhouse.table.constraints", Params: tableParams()}, Config: plugin.TableConfig{Columns: constraintColumns(), ActionIDs: []string{"clickhouse.constraint.add"}, RowActionIDs: []string{"clickhouse.constraint.drop"}}},
 				{Key: "mutations", Label: "Mutations", Icon: icon("git-compare-arrows"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "clickhouse.mutations.list", Params: tableParams()}, Config: plugin.TableConfig{Columns: mutationColumns()}},
 				{Key: "definition", Label: "Definition", Icon: icon("code"), Type: plugin.PanelDocument, Source: &plugin.DataSource{RouteID: "clickhouse.table.definition", Params: tableParams()}},
-				{Key: "query", Label: "SQL", Icon: icon("square-terminal"), Type: plugin.PanelQueryEditor, Source: &plugin.DataSource{RouteID: "clickhouse.query", Method: plugin.MethodWS}, Config: queryConfig("SELECT * FROM `${resource.namespace}`.`${resource.name}` LIMIT 100;")},
+				sqlplugin.QueryPanel("query", protocolName, nil, sqlplugin.QueryEditor(protocolName, "SELECT * FROM `${resource.namespace}`.`${resource.name}` LIMIT 100;")),
 			},
 		},
 	}
@@ -156,84 +143,52 @@ func viewResource() plugin.ResourceType {
 		Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.namespace}.${resource.name}"}, Tabs: []plugin.Panel{
 			{Key: "data", Label: "Data", Icon: icon("table-properties"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "clickhouse.view.rows", Params: tableParams()}, Config: plugin.TableConfig{Exportable: true}},
 			{Key: "definition", Label: "Definition", Icon: icon("code"), Type: plugin.PanelDocument, Source: &plugin.DataSource{RouteID: "clickhouse.view.definition", Params: tableParams()}},
-			{Key: "query", Label: "SQL", Icon: icon("square-terminal"), Type: plugin.PanelQueryEditor, Source: &plugin.DataSource{RouteID: "clickhouse.query", Method: plugin.MethodWS}, Config: queryConfig("SELECT * FROM `${resource.namespace}`.`${resource.name}` LIMIT 100;")},
+			sqlplugin.QueryPanel("query", protocolName, nil, sqlplugin.QueryEditor(protocolName, "SELECT * FROM `${resource.namespace}`.`${resource.name}` LIMIT 100;")),
 		}},
 	}
 }
 
 func dictionaryResource() plugin.ResourceType {
-	return plugin.ResourceType{
-		Kind: "dictionary", Title: "Dictionaries",
-		List:    plugin.DataSource{RouteID: "clickhouse.dictionaries.list"},
-		Columns: dictionaryColumns(),
-		Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.namespace}.${resource.name}"}, Tabs: []plugin.Panel{
-			{Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "clickhouse.dictionary.overview", Params: tableParams()}, Config: objectDetailConfig()},
-		}},
-	}
+	return sqlplugin.ObjectResource{
+		Kind: "dictionary", Title: "Dictionaries", List: "clickhouse.dictionaries.list", Overview: "clickhouse.dictionary.overview",
+		Columns: dictionaryColumns(), Header: "${resource.namespace}.${resource.name}", Params: tableParams(),
+	}.Resource()
 }
 
 func mutationResource() plugin.ResourceType {
-	return plugin.ResourceType{
-		Kind: "mutation", Title: "Mutations",
-		List:    plugin.DataSource{RouteID: "clickhouse.mutations.list"},
-		Columns: mutationColumns(),
-		Actions: plugin.ResourceActions{
-			Row:    []string{"clickhouse.mutation.kill"},
-			Detail: []string{"clickhouse.mutation.kill"},
-		},
-		Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}"}, Tabs: []plugin.Panel{
-			{Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "clickhouse.mutation.overview", Params: map[string]string{"id": "${resource.uid}"}}, Config: objectDetailConfig()},
-		}},
-	}
+	return sqlplugin.ObjectResource{
+		Kind: "mutation", Title: "Mutations", List: "clickhouse.mutations.list", Overview: "clickhouse.mutation.overview",
+		Columns: mutationColumns(), Row: []string{"clickhouse.mutation.kill"}, Detail: []string{"clickhouse.mutation.kill"},
+	}.Resource()
 }
 
 func mergeResource() plugin.ResourceType {
-	return plugin.ResourceType{
-		Kind: "merge", Title: "Merges",
-		List:    plugin.DataSource{RouteID: "clickhouse.merges.list"},
-		Columns: mergeColumns(),
-		Actions: plugin.ResourceActions{
-			Detail: []string{"clickhouse.merge.stop", "clickhouse.merge.start"},
-		},
-		Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}"}, Tabs: []plugin.Panel{
-			{Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "clickhouse.merge.overview", Params: map[string]string{"id": "${resource.uid}"}}, Config: objectDetailConfig()},
-		}},
-	}
+	return sqlplugin.ObjectResource{
+		Kind: "merge", Title: "Merges", List: "clickhouse.merges.list", Overview: "clickhouse.merge.overview",
+		Columns: mergeColumns(), Detail: []string{"clickhouse.merge.stop", "clickhouse.merge.start"},
+	}.Resource()
 }
 
 func processResource() plugin.ResourceType {
-	return plugin.ResourceType{
-		Kind: "process", Title: "Processes",
-		List:    plugin.DataSource{RouteID: "clickhouse.processes.list"},
-		Columns: processColumns(),
-		Actions: plugin.ResourceActions{
-			Row:    []string{"clickhouse.process.kill"},
-			Detail: []string{"clickhouse.process.kill"},
-		},
-		Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}"}, Tabs: []plugin.Panel{
-			{Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "clickhouse.process.overview", Params: map[string]string{"id": "${resource.uid}"}}, Config: objectDetailConfig()},
-		}},
-	}
+	return sqlplugin.ObjectResource{
+		Kind: "process", Title: "Processes", List: "clickhouse.processes.list", Overview: "clickhouse.process.overview",
+		Columns: processColumns(), Row: []string{"clickhouse.process.kill"}, Detail: []string{"clickhouse.process.kill"},
+	}.Resource()
 }
 
 func userResource() plugin.ResourceType {
-	return plugin.ResourceType{
-		Kind: "user", Title: "Users",
-		List: plugin.DataSource{RouteID: "clickhouse.users.list"},
+	return sqlplugin.ObjectResource{
+		Kind: "user", Title: "Users", List: "clickhouse.users.list", Overview: "clickhouse.user.overview",
 		Columns: []plugin.Column{
 			{Key: "user", Label: "User", Sortable: true},
 			{Key: "auth_type", Label: "Auth"},
 			{Key: "storage", Label: "Storage"},
 		},
-		Actions: plugin.ResourceActions{
-			Toolbar: []string{"clickhouse.user.create"},
-			Row:     []string{"clickhouse.user.drop"},
-			Detail:  []string{"clickhouse.user.grant", "clickhouse.user.drop"},
-		},
-		Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}"}, Tabs: []plugin.Panel{
-			{Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "clickhouse.user.overview", Params: map[string]string{"user": "${resource.name}"}}, Config: objectDetailConfig()},
-		}},
-	}
+		Toolbar: []string{"clickhouse.user.create"},
+		Row:     []string{"clickhouse.user.drop"},
+		Detail:  []string{"clickhouse.user.grant", "clickhouse.user.drop"},
+		Params:  map[string]string{"user": "${resource.name}"},
+	}.Resource()
 }
 
 func tableParams() map[string]string {
@@ -246,31 +201,7 @@ func tableParams() map[string]string {
 // by the table's sorting key, which the rows handler attaches as _key; tables
 // without a sorting key (ORDER BY tuple()) ship no key and stay read-only.
 func dataGridConfig() plugin.TableConfig {
-	return plugin.TableConfig{
-		Editable:      true,
-		StagedEdits:   true,
-		Exportable:    true,
-		EmptyText:     "No rows.",
-		Insert:        &plugin.DataSource{RouteID: "clickhouse.table.row.insert", Method: plugin.MethodPost, Params: tableParams()},
-		Update:        &plugin.DataSource{RouteID: "clickhouse.table.row.update", Method: plugin.MethodPatch, Params: tableParams()},
-		Delete:        &plugin.DataSource{RouteID: "clickhouse.table.row.delete", Method: plugin.MethodDelete, Params: tableParams()},
-		ColumnsSource: &plugin.DataSource{RouteID: "clickhouse.table.columns", Params: tableParams()},
-	}
-}
-
-func queryConfig(initial string) plugin.QueryEditorConfig {
-	return plugin.QueryEditorConfig{
-		Language:          "sql",
-		Label:             "SQL",
-		ExecuteLabel:      "Run query",
-		CancelLabel:       "Cancel query",
-		RunningLabel:      "Running...",
-		EmptyText:         "Run a query to see results.",
-		InitialQuery:      initial,
-		CancelRouteID:     "clickhouse.query.cancel",
-		CompletionRouteID: "clickhouse.completion",
-		Exportable:        true,
-	}
+	return sqlplugin.DataGrid(protocolName, tableParams())
 }
 
 func tableColumns() []plugin.Column {

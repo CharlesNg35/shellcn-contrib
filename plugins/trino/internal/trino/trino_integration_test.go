@@ -143,8 +143,8 @@ func TestTrinoPluginIntegration(t *testing.T) {
 	t.Cleanup(func() {
 		cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cleanupCancel()
-		_, _ = s.db.ExecContext(cleanupCtx, `DROP TABLE IF EXISTS "memory".`+quoteIdent(schema)+`."events"`)
-		_, _ = s.db.ExecContext(cleanupCtx, `DROP SCHEMA IF EXISTS "memory".`+quoteIdent(schema))
+		_, _ = s.db.ExecContext(cleanupCtx, `DROP TABLE IF EXISTS "memory".`+sqldb.QuoteIdent(schema)+`."events"`)
+		_, _ = s.db.ExecContext(cleanupCtx, `DROP SCHEMA IF EXISTS "memory".`+sqldb.QuoteIdent(schema))
 	})
 	h.Call(ctx, "trino.schema.create", s, map[string]string{"catalog": "memory"}, nil, mustJSON(map[string]any{"name": schema, "if_not_exists": true}))
 	h.Call(ctx, "trino.table.create", s, memory, nil, mustJSON(map[string]any{
@@ -161,7 +161,7 @@ func TestTrinoPluginIntegration(t *testing.T) {
 	}))
 	// Seeded outside the route so the grid has a sensitive value to mask; the
 	// route itself refuses to write a redacted column.
-	if _, err := s.db.ExecContext(ctx, `INSERT INTO "memory".`+quoteIdent(schema)+`."events" VALUES (2, 'bob', 'secret-token')`); err != nil {
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO "memory".`+sqldb.QuoteIdent(schema)+`."events" VALUES (2, 'bob', 'secret-token')`); err != nil {
 		t.Fatalf("seed sensitive row: %v", err)
 	}
 	if _, err := insertRow(plugin.NewRequestContext(ctx, plugin.User{}, s, events, nil,
@@ -235,7 +235,7 @@ func TestTrinoPluginIntegration(t *testing.T) {
 // does not, so a failure here is not fatal to the run.
 func seedView(ctx context.Context, t *testing.T, s *Session, schema string) {
 	t.Helper()
-	stmt := `CREATE VIEW "memory".` + quoteIdent(schema) + `."events_view" AS SELECT 1 AS x`
+	stmt := `CREATE VIEW "memory".` + sqldb.QuoteIdent(schema) + `."events_view" AS SELECT 1 AS x`
 	if _, err := s.db.ExecContext(ctx, stmt); err != nil {
 		t.Logf("memory connector does not support views: %v", err)
 	}

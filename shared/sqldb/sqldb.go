@@ -43,6 +43,22 @@ type QueryResult struct {
 	Statements []StatementResult `json:"statements,omitempty"`
 }
 
+// AuditSummary reports what the audit trail records about a query.
+func (r QueryResult) AuditSummary() (rowCount, elapsedMS int64, commandTag string) {
+	return r.RowCount, r.ElapsedMS, r.CommandTag
+}
+
+// Summarize presents the last statement's result as the query's result.
+func Summarize(results []StatementResult) QueryResult {
+	out := QueryResult{Statements: results}
+	if len(results) > 0 {
+		last := results[len(results)-1]
+		out.Columns, out.Rows, out.RowCount = last.Columns, last.Rows, last.RowCount
+		out.ElapsedMS, out.Statement, out.CommandTag = last.ElapsedMS, last.Statement, last.CommandTag
+	}
+	return out
+}
+
 type StatementResult struct {
 	Columns    []string `json:"columns"`
 	Rows       [][]any  `json:"rows"`
@@ -196,6 +212,12 @@ func Qualified(schema, name string) string {
 }
 
 func ParseDDLColumns(value any) ([]string, error) {
+	return ParseColumnSpecs(value, DDLColumn)
+}
+
+// ParseColumnSpecs decodes a non-empty JSON array of column specs and renders
+// each one with render.
+func ParseColumnSpecs(value any, render func(ColumnSpec) (string, error)) ([]string, error) {
 	raw, err := NormalizeJSONValue(value)
 	if err != nil {
 		return nil, err
@@ -206,7 +228,7 @@ func ParseDDLColumns(value any) ([]string, error) {
 	}
 	out := make([]string, 0, len(specs))
 	for _, spec := range specs {
-		col, err := DDLColumn(spec)
+		col, err := render(spec)
 		if err != nil {
 			return nil, err
 		}
@@ -320,7 +342,13 @@ func printableUTF8(raw []byte) bool {
 }
 
 func DDLColumn(spec ColumnSpec) (string, error) {
-	name, err := SafeIdentifier(spec.Name)
+	return RenderColumn(spec, SafeIdentifier, QuoteIdent, false)
+}
+
+// RenderColumn renders a column definition: ident validates the name and
+// quote quotes it, and explicitNull spells out NULL on a nullable column.
+func RenderColumn(spec ColumnSpec, ident func(string) (string, error), quote func(string) string, explicitNull bool) (string, error) {
+	name, err := ident(spec.Name)
 	if err != nil {
 		return "", err
 	}
@@ -328,9 +356,11 @@ func DDLColumn(spec ColumnSpec) (string, error) {
 	if !SafeType(dataType) {
 		return "", fmt.Errorf("%w: unsafe column type", plugin.ErrInvalidInput)
 	}
-	parts := []string{QuoteIdent(name), dataType}
+	parts := []string{quote(name), dataType}
 	if !spec.Nullable || spec.Primary {
 		parts = append(parts, "NOT NULL")
+	} else if explicitNull {
+		parts = append(parts, "NULL")
 	}
 	if strings.TrimSpace(spec.Default) != "" {
 		if !SafeDefault(spec.Default) {

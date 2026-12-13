@@ -3,15 +3,15 @@ package trino
 import (
 	"context"
 	"database/sql"
-	"encoding/base64"
 	"errors"
 	"io"
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/charlesng35/shellcn-contrib/shared/sqlconfig"
+	"github.com/charlesng35/shellcn-contrib/shared/sqlconsole"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 	"github.com/charlesng35/shellcn/sdk/plugintest"
@@ -156,7 +156,7 @@ func TestBuildDSNCarriesSessionButNoSecrets(t *testing.T) {
 		CACertificate: "-----BEGIN CERTIFICATE-----", ClientCertificate: "-----BEGIN CERTIFICATE-----",
 		Source: "shellcn", ClientTags: []string{"a", "b"},
 		SessionProperties: map[string]string{"query_priority": "1"},
-		QueryTimeout:      defaultTimeout,
+		Behavior:          sqlconfig.Behavior{QueryTimeout: defaultTimeout},
 	}
 	dsn, err := buildDSN(opts, "client-1", "")
 	if err != nil {
@@ -189,7 +189,7 @@ func TestBuildDSNCarriesSessionButNoSecrets(t *testing.T) {
 
 // The secrets the DSN no longer carries must still reach the coordinator.
 func TestAuthTransportAttachesTheConfiguredCredential(t *testing.T) {
-	if got := withAuth(http.DefaultTransport, options{Username: "u"}); got != http.RoundTripper(http.DefaultTransport) {
+	if got := withAuth(http.DefaultTransport, options{Username: "u"}); got != http.DefaultTransport {
 		t.Fatal("a credential-free connection must not be wrapped")
 	}
 	basic := captureAuth(t, options{Username: "analyst", Password: "p@ss"})
@@ -212,9 +212,11 @@ func captureAuth(t *testing.T, opts options) *http.Request {
 	if err != nil {
 		t.Fatalf("build request: %v", err)
 	}
-	if _, err := withAuth(recorder, opts).RoundTrip(req); err != nil {
+	resp, err := withAuth(recorder, opts).RoundTrip(req)
+	if err != nil {
 		t.Fatalf("round trip: %v", err)
 	}
+	_ = resp.Body.Close()
 	if req.Header.Get("Authorization") != "" {
 		t.Fatal("a RoundTripper must not mutate the request it was given")
 	}
@@ -229,7 +231,7 @@ func (r *recordingTransport) RoundTrip(req *http.Request) (*http.Response, error
 }
 
 func TestBuildDSNPrefersTheGatewayUpstream(t *testing.T) {
-	dsn, err := buildDSN(options{Host: "ignored", Port: 1, Username: "u", QueryTimeout: defaultTimeout}, "c", "http://127.0.0.1:9999/tunnel")
+	dsn, err := buildDSN(options{Host: "ignored", Port: 1, Username: "u", Behavior: sqlconfig.Behavior{QueryTimeout: defaultTimeout}}, "c", "http://127.0.0.1:9999/tunnel")
 	if err != nil {
 		t.Fatalf("build DSN: %v", err)
 	}
@@ -237,13 +239,13 @@ func TestBuildDSNPrefersTheGatewayUpstream(t *testing.T) {
 	if u.Host != "127.0.0.1:9999" {
 		t.Fatalf("an agent-supplied upstream must win: %q", dsn)
 	}
-	if _, err := buildDSN(options{Host: "h", Port: 1, Username: "u", QueryTimeout: defaultTimeout}, "c", "not a url"); !errors.Is(err, plugin.ErrUnavailable) {
+	if _, err := buildDSN(options{Host: "h", Port: 1, Username: "u", Behavior: sqlconfig.Behavior{QueryTimeout: defaultTimeout}}, "c", "not a url"); !errors.Is(err, plugin.ErrUnavailable) {
 		t.Fatalf("a malformed upstream must be rejected, got %v", err)
 	}
 }
 
 func TestBuildDSNOmitsIdentityForTokenOnlyAuth(t *testing.T) {
-	dsn, err := buildDSN(options{Host: "h", Port: 8080, AccessToken: "jwt", QueryTimeout: defaultTimeout}, "c", "")
+	dsn, err := buildDSN(options{Host: "h", Port: 8080, AccessToken: "jwt", Behavior: sqlconfig.Behavior{QueryTimeout: defaultTimeout}}, "c", "")
 	if err != nil {
 		t.Fatalf("build DSN: %v", err)
 	}
@@ -273,7 +275,7 @@ func TestParseSessionPropertiesRejectsSeparators(t *testing.T) {
 }
 
 func TestIdentifierQuoting(t *testing.T) {
-	if got := quoteIdent(`we"ird`); got != `"we""ird"` {
+	if got := sqldb.QuoteIdent(`we"ird`); got != `"we""ird"` {
 		t.Fatalf("quoteIdent escaped wrongly: %q", got)
 	}
 	if got := qualified("tpch", "tiny", "nation"); got != `"tpch"."tiny"."nation"` {
@@ -304,78 +306,8 @@ func TestBuildKillQueryEscapesID(t *testing.T) {
 	}
 }
 
-func TestCursorRoundTripsAndAcceptsNumericFallback(t *testing.T) {
-	token := encodeCursor(150)
-	if _, err := strconv.Atoi(token); err == nil {
-		t.Fatalf("cursor must be opaque, got a bare number: %q", token)
-	}
-	offset, err := cursorOffset(token)
-	if err != nil || offset != 150 {
-		t.Fatalf("cursor round-trip failed: %d %v", offset, err)
-	}
-	// The grid falls back to a plain numeric offset; it must keep working.
-	if offset, err = cursorOffset("42"); err != nil || offset != 42 {
-		t.Fatalf("numeric cursor fallback failed: %d %v", offset, err)
-	}
-	if offset, err = cursorOffset(""); err != nil || offset != 0 {
-		t.Fatalf("empty cursor should start at 0: %d %v", offset, err)
-	}
-	for _, bad := range []string{"-1", "not-a-cursor", base64.RawURLEncoding.EncodeToString([]byte("x9"))} {
-		if _, err := cursorOffset(bad); !errors.Is(err, plugin.ErrInvalidInput) {
-			t.Fatalf("cursor %q must be rejected, got %v", bad, err)
-		}
-	}
-}
-
-func TestPageScannedFiltersAndSortsAcrossTheWholeSet(t *testing.T) {
-	rows := []row{
-		{"name": "gamma", "value": int64(3)},
-		{"name": "alpha", "value": int64(1)},
-		{"name": "beta", "value": int64(2)},
-	}
-	page, err := pageScanned(listRC(t, url.Values{"limit": {"2"}, "sort": {"name"}}), clone(rows), false)
-	if err != nil {
-		t.Fatalf("page: %v", err)
-	}
-	if len(page.Items) != 2 || page.Items[0]["name"] != "alpha" || page.Items[1]["name"] != "beta" {
-		t.Fatalf("sort must span the dataset, got %#v", page.Items)
-	}
-	if page.NextCursor == "" || page.Total == nil || *page.Total != 3 {
-		t.Fatalf("unexpected page envelope: next=%q total=%v", page.NextCursor, page.Total)
-	}
-	// The continuation must return the remaining row and stop cleanly.
-	next, err := pageScanned(listRC(t, url.Values{"limit": {"2"}, "sort": {"name"}, "cursor": {page.NextCursor}}), clone(rows), false)
-	if err != nil {
-		t.Fatalf("page 2: %v", err)
-	}
-	if len(next.Items) != 1 || next.Items[0]["name"] != "gamma" {
-		t.Fatalf("unexpected second page: %#v", next.Items)
-	}
-	if next.NextCursor != "" {
-		t.Fatalf("last page must not advertise more rows: %q", next.NextCursor)
-	}
-	filtered, err := pageScanned(listRC(t, url.Values{"filter": {"bet"}}), clone(rows), false)
-	if err != nil {
-		t.Fatalf("filtered page: %v", err)
-	}
-	if len(filtered.Items) != 1 || filtered.Items[0]["name"] != "beta" {
-		t.Fatalf("filter must span the dataset, got %#v", filtered.Items)
-	}
-}
-
-// A truncated scan cannot report an authoritative count, so Total stays unset.
-func TestPageScannedDropsTotalWhenTruncated(t *testing.T) {
-	page, err := pageScanned(listRC(t, nil), []row{{"name": "a"}}, true)
-	if err != nil {
-		t.Fatalf("page: %v", err)
-	}
-	if page.Total != nil {
-		t.Fatalf("truncated scan must not report a total, got %d", *page.Total)
-	}
-}
-
 func TestQuerySafetyStopsBeforeTheCluster(t *testing.T) {
-	readOnly := &Session{opts: options{ReadOnly: true}}
+	readOnly := &Session{opts: options{Behavior: sqlconfig.Behavior{ReadOnly: true}}}
 	if _, err := executeQueryRequest(context.Background(), readOnly, queryScope{}, sqldb.QueryRequest{Query: "insert into t values (1)"}); !errors.Is(err, plugin.ErrForbidden) {
 		t.Fatal("read-only mode must block INSERT")
 	}
@@ -386,16 +318,16 @@ func TestQuerySafetyStopsBeforeTheCluster(t *testing.T) {
 	if _, err := executeQueryRequest(context.Background(), readOnly, queryScope{}, sqldb.QueryRequest{Query: ""}); !errors.Is(err, plugin.ErrInvalidInput) {
 		t.Fatal("an empty query must be rejected")
 	}
-	confirming := &Session{opts: options{RequireConfirm: true}}
+	confirming := &Session{opts: options{Behavior: sqlconfig.Behavior{RequireConfirm: true}}}
 	_, err := executeQueryRequest(context.Background(), confirming, queryScope{}, sqldb.QueryRequest{Query: "call system.runtime.kill_query(query_id => 'x')"})
-	var confirmErr confirmationError
+	var confirmErr sqlconsole.ConfirmationError
 	if !errors.As(err, &confirmErr) {
 		t.Fatalf("expected a confirmation challenge, got %v", err)
 	}
-	if got := queryAuditResult(err); got != plugin.AuditDenied {
+	if got := sqlconsole.AuditResult(err); got != plugin.AuditDenied {
 		t.Fatalf("confirmation should audit as denied, got %s", got)
 	}
-	if got := queryAuditResult(nil); got != plugin.AuditAllowed {
+	if got := sqlconsole.AuditResult(nil); got != plugin.AuditAllowed {
 		t.Fatalf("success should audit as allowed, got %s", got)
 	}
 }
@@ -463,10 +395,10 @@ func TestDDLColumnRendering(t *testing.T) {
 	if _, err := ddlColumn(sqldb.ColumnSpec{Name: "x", Type: "bigint); DROP TABLE t --"}); !errors.Is(err, plugin.ErrInvalidInput) {
 		t.Fatal("unsafe type accepted")
 	}
-	if _, err := parseDDLColumns("[]"); !errors.Is(err, plugin.ErrInvalidInput) {
+	if _, err := sqldb.ParseColumnSpecs("[]", ddlColumn); !errors.Is(err, plugin.ErrInvalidInput) {
 		t.Fatal("an empty column list must be rejected")
 	}
-	cols, err := parseDDLColumns(`[{"name":"id","type":"bigint"},{"name":"n","type":"varchar","nullable":true}]`)
+	cols, err := sqldb.ParseColumnSpecs(`[{"name":"id","type":"bigint"},{"name":"n","type":"varchar","nullable":true}]`, ddlColumn)
 	if err != nil {
 		t.Fatalf("valid column array rejected: %v", err)
 	}
@@ -489,19 +421,8 @@ func TestInsertStatementBuild(t *testing.T) {
 	}
 }
 
-func TestWritableColumnGuards(t *testing.T) {
-	columns := []columnMeta{{Name: "id", DataType: "bigint"}, {Name: "access_token", DataType: "varchar"}}
-	patterns := sqldb.DefaultRedactColumnPatterns()
-	if err := ensureWritableColumns(columns, map[string]any{"id": 1}, patterns); err != nil {
-		t.Fatalf("known column rejected: %v", err)
-	}
-	if err := ensureWritableColumns(columns, map[string]any{"nope": 1}, patterns); !errors.Is(err, plugin.ErrInvalidInput) {
-		t.Fatalf("unknown column must be rejected, got %v", err)
-	}
-	if err := ensureWritableColumns(columns, map[string]any{"access_token": "x"}, patterns); !errors.Is(err, plugin.ErrForbidden) {
-		t.Fatalf("redacted column must not be writable, got %v", err)
-	}
-	if err := ensureWritable(&Session{opts: options{ReadOnly: true}}); !errors.Is(err, plugin.ErrForbidden) {
+func TestReadOnlyBlocksWrites(t *testing.T) {
+	if err := ensureWritable(&Session{opts: options{Behavior: sqlconfig.Behavior{ReadOnly: true}}}); !errors.Is(err, plugin.ErrForbidden) {
 		t.Fatalf("read-only mode must block writes, got %v", err)
 	}
 }
@@ -575,14 +496,6 @@ func TestSortColumnMustExistAndStayUnmasked(t *testing.T) {
 	}
 }
 
-func TestRedactRowsMasksConfiguredColumns(t *testing.T) {
-	rows := []row{{"id": int64(1), "access_token": "plain", "name": "alice"}}
-	redactRows(rows, sqldb.DefaultRedactColumnPatterns())
-	if rows[0]["access_token"] != sqldb.RedactedValue || rows[0]["name"] != "alice" {
-		t.Fatalf("unexpected redaction: %#v", rows)
-	}
-}
-
 func TestScopeResolutionPrefersParamsThenDefaults(t *testing.T) {
 	s := &Session{opts: options{Catalog: "tpch", Schema: "tiny"}}
 	rc := plugin.NewRequestContext(context.Background(), plugin.User{}, s, map[string]string{"catalog": "memory"}, nil, nil)
@@ -605,18 +518,6 @@ func TestScopeResolutionPrefersParamsThenDefaults(t *testing.T) {
 	}
 }
 
-func TestAndClauseComposition(t *testing.T) {
-	if got := andClause("", "b"); got != "b" {
-		t.Fatalf("unexpected clause: %q", got)
-	}
-	if got := andClause("a", ""); got != "a" {
-		t.Fatalf("unexpected clause: %q", got)
-	}
-	if got := andClause("a OR b", "c"); got != "(a OR b) AND c" {
-		t.Fatalf("a disjunction must stay parenthesised: %q", got)
-	}
-}
-
 func TestProgressCollectorIsEmptyUntilTheDriverReports(t *testing.T) {
 	p := &progressCollector{}
 	if id, stats := p.snapshot(); id != "" || stats != nil {
@@ -626,29 +527,4 @@ func TestProgressCollectorIsEmptyUntilTheDriverReports(t *testing.T) {
 	if id, stats := nilCollector.snapshot(); id != "" || stats != nil {
 		t.Fatalf("a nil collector must report nothing: %q %#v", id, stats)
 	}
-}
-
-func TestTruthyReadsBothInformationSchemaShapes(t *testing.T) {
-	for value, want := range map[any]bool{"YES": true, "yes": true, "NO": false, true: true, false: false, nil: false} {
-		if got := truthy(value); got != want {
-			t.Fatalf("truthy(%#v) = %v, want %v", value, got, want)
-		}
-	}
-}
-
-func listRC(t *testing.T, query url.Values) *plugin.RequestContext {
-	t.Helper()
-	return plugin.NewRequestContext(context.Background(), plugin.User{}, &Session{opts: options{RowLimit: defaultRowLimit}}, nil, query, nil)
-}
-
-func clone(rows []row) []row {
-	out := make([]row, 0, len(rows))
-	for _, r := range rows {
-		copied := row{}
-		for k, v := range r {
-			copied[k] = v
-		}
-		out = append(out, copied)
-	}
-	return out
 }

@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/charlesng35/shellcn-contrib/shared/sqlrows"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -39,14 +40,14 @@ WHERE START_TIME >= `+lastHour, nil); err != nil {
 			failure = err
 		} else if len(rows) > 0 {
 			r := rows[0]
-			frame["queries"] = number(r["queries"])
-			frame["failed"] = number(r["failed"])
-			frame["running"] = number(r["running"])
-			frame["bytesScanned"] = number(r["bytes_scanned"])
-			frame["rowsProduced"] = number(r["rows_produced"])
-			frame["avgElapsedMs"] = round2(number(r["avg_elapsed_ms"]))
-			frame["cloudCredits"] = round2(number(r["cloud_credits"]))
-			frame["cachePct"] = round2(number(r["cache_pct"]))
+			frame["queries"] = sqlrows.Float(r["queries"])
+			frame["failed"] = sqlrows.Float(r["failed"])
+			frame["running"] = sqlrows.Float(r["running"])
+			frame["bytesScanned"] = sqlrows.Float(r["bytes_scanned"])
+			frame["rowsProduced"] = sqlrows.Float(r["rows_produced"])
+			frame["avgElapsedMs"] = round2(sqlrows.Float(r["avg_elapsed_ms"]))
+			frame["cloudCredits"] = round2(sqlrows.Float(r["cloud_credits"]))
+			frame["cachePct"] = round2(sqlrows.Float(r["cache_pct"]))
 		}
 		if rows, err := queryRows(ctx, s, `
 SELECT COALESCE(SUM(CREDITS_USED), 0) AS "credits",
@@ -54,8 +55,8 @@ SELECT COALESCE(SUM(CREDITS_USED), 0) AS "credits",
 FROM TABLE(`+informationSchema(s.opts.Database)+`.WAREHOUSE_METERING_HISTORY(DATE_RANGE_START => `+lastHour+`))`, nil); err != nil {
 			failure = cmp.Or(failure, err)
 		} else if len(rows) > 0 {
-			frame["credits"] = round2(number(rows[0]["credits"]))
-			frame["computeCredits"] = round2(number(rows[0]["compute_credits"]))
+			frame["credits"] = round2(sqlrows.Float(rows[0]["credits"]))
+			frame["computeCredits"] = round2(sqlrows.Float(rows[0]["compute_credits"]))
 		}
 		if started, err := startedWarehouses(ctx, s); err != nil {
 			failure = cmp.Or(failure, err)
@@ -87,9 +88,9 @@ func warehouseMetrics(rc *plugin.RequestContext, client plugin.ClientStream) err
 		if detail, err := showOne(ctx, s, "SHOW WAREHOUSES LIKE "+literal, warehouseSpec(), `"name"`, name); err != nil {
 			failure = err
 		} else {
-			started, maximum := number(detail["started_clusters"]), number(detail["max_clusters"])
-			frame["running"] = number(detail["running"])
-			frame["queued"] = number(detail["queued"])
+			started, maximum := sqlrows.Float(detail["started_clusters"]), sqlrows.Float(detail["max_clusters"])
+			frame["running"] = sqlrows.Float(detail["running"])
+			frame["queued"] = sqlrows.Float(detail["queued"])
 			frame["startedClusters"] = started
 			frame["maxClusters"] = maximum
 			frame["clusterPct"] = percent(started, maximum)
@@ -103,17 +104,17 @@ FROM TABLE(`+informationSchema(s.opts.Database)+`.WAREHOUSE_LOAD_HISTORY(DATE_RA
 			failure = cmp.Or(failure, err)
 		} else if len(rows) > 0 {
 			r := rows[0]
-			frame["avgRunning"] = round2(number(r["avg_running"]))
-			frame["avgQueuedLoad"] = round2(number(r["avg_queued_load"]))
-			frame["avgQueuedProvisioning"] = round2(number(r["avg_queued_provisioning"]))
-			frame["avgBlocked"] = round2(number(r["avg_blocked"]))
+			frame["avgRunning"] = round2(sqlrows.Float(r["avg_running"]))
+			frame["avgQueuedLoad"] = round2(sqlrows.Float(r["avg_queued_load"]))
+			frame["avgQueuedProvisioning"] = round2(sqlrows.Float(r["avg_queued_provisioning"]))
+			frame["avgBlocked"] = round2(sqlrows.Float(r["avg_blocked"]))
 		}
 		if rows, err := queryRows(ctx, s, `
 SELECT COALESCE(SUM(CREDITS_USED), 0) AS "credits"
 FROM TABLE(`+informationSchema(s.opts.Database)+`.WAREHOUSE_METERING_HISTORY(DATE_RANGE_START => `+lastHour+`, WAREHOUSE_NAME => `+literal+`))`, nil); err != nil {
 			failure = cmp.Or(failure, err)
 		} else if len(rows) > 0 {
-			frame["credits"] = round2(number(rows[0]["credits"]))
+			frame["credits"] = round2(sqlrows.Float(rows[0]["credits"]))
 		}
 		if err := emptyFrameErr(frame, failure); err != nil {
 			return nil, err
@@ -150,7 +151,7 @@ func startedWarehouses(ctx context.Context, s *Session) (float64, error) {
 	if len(rows) == 0 {
 		return 0, plugin.ErrNotFound
 	}
-	return number(rows[0]["started"]), nil
+	return sqlrows.Float(rows[0]["started"]), nil
 }
 
 // clientBound returns a context a browser disconnect cancels, so a poll already

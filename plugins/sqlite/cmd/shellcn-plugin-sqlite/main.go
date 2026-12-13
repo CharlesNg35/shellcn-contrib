@@ -1,3 +1,4 @@
+// Command shellcn-plugin-sqlite runs the SQLite plugin.
 package main
 
 import (

@@ -7,7 +7,6 @@ replace github.com/charlesng35/shellcn-contrib/shared => ../../shared
 require (
 	github.com/charlesng35/shellcn-contrib/shared v0.0.0-00010101000000-000000000000
 	github.com/charlesng35/shellcn/sdk v0.1.27-0.20261213054854-0a73e5627bff
-	github.com/google/uuid v1.6.0
 	github.com/microsoft/go-mssqldb v1.10.0
 )
 
@@ -20,6 +19,7 @@ require (
 	github.com/golang-sql/civil v0.0.0-20220223132316-b832511892a9 // indirect
 	github.com/golang-sql/sqlexp v0.1.0 // indirect
 	github.com/golang/protobuf v1.5.4 // indirect
+	github.com/google/uuid v1.6.0 // indirect
 	github.com/hashicorp/go-hclog v1.6.3 // indirect
 	github.com/hashicorp/go-plugin v1.8.0 // indirect
 	github.com/hashicorp/yamux v0.1.2 // indirect

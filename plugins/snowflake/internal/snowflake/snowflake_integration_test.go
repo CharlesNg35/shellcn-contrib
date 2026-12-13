@@ -12,6 +12,7 @@ import (
 
 	contribtest "github.com/charlesng35/shellcn-contrib/shared/plugintest"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
+	"github.com/charlesng35/shellcn-contrib/shared/sqlrows"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 	"github.com/charlesng35/shellcn/sdk/plugintest"
 )
@@ -41,7 +42,7 @@ func TestSnowflakePluginIntegration(t *testing.T) {
 	}
 
 	account, ok := call("snowflake.account.overview", nil, nil, nil).(row)
-	if !ok || text(account["account"]) == "" {
+	if !ok || sqlrows.Text(account["account"]) == "" {
 		t.Fatalf("account overview did not report a session: %#v", account)
 	}
 	t.Logf("connected to account %s (%s), version %s", account["account"], account["region"], account["version"])
@@ -51,7 +52,7 @@ func TestSnowflakePluginIntegration(t *testing.T) {
 	t.Cleanup(func() {
 		cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), 60*time.Second)
 		defer cleanupCancel()
-		if _, err := s.db.ExecContext(cleanupCtx, "DROP DATABASE IF EXISTS "+quoteIdent(database)); err != nil {
+		if _, err := s.db.ExecContext(cleanupCtx, "DROP DATABASE IF EXISTS "+sqldb.QuoteIdent(database)); err != nil {
 			t.Errorf("cleanup database %s: %v", database, err)
 		}
 	})
@@ -92,7 +93,7 @@ func TestSnowflakePluginIntegration(t *testing.T) {
 		t.Fatalf("expected three columns, got %d", len(columns.Items))
 	}
 	for _, column := range columns.Items {
-		if text(column["name"]) == "ID" && column["primary_key"] != true {
+		if sqlrows.Text(column["name"]) == "ID" && column["primary_key"] != true {
 			t.Fatalf("declared primary key was not reported: %#v", column)
 		}
 	}
@@ -133,7 +134,7 @@ func TestSnowflakePluginIntegration(t *testing.T) {
 		t.Fatalf("server-side filter should match one row, got %d", len(filtered.Items))
 	}
 	sorted := call("snowflake.table.rows", object, url.Values{"sort": {"-NAME"}, "limit": {"1"}}, nil).(plugin.Page[row])
-	if len(sorted.Items) != 1 || text(sorted.Items[0]["NAME"]) != "erin" {
+	if len(sorted.Items) != 1 || sqlrows.Text(sorted.Items[0]["NAME"]) != "erin" {
 		t.Fatalf("descending sort should start at erin: %#v", sorted.Items)
 	}
 
@@ -147,11 +148,11 @@ func TestSnowflakePluginIntegration(t *testing.T) {
 	}
 
 	ddl := call("snowflake.table.ddl", object, nil, nil).(row)
-	if !strings.Contains(strings.ToUpper(text(ddl["definition"])), "PEOPLE") {
+	if !strings.Contains(strings.ToUpper(sqlrows.Text(ddl["definition"])), "PEOPLE") {
 		t.Fatalf("unexpected DDL: %#v", ddl)
 	}
 	overview := call("snowflake.table.overview", object, nil, nil).(row)
-	if text(overview["primary_key"]) != "ID" {
+	if sqlrows.Text(overview["primary_key"]) != "ID" {
 		t.Fatalf("table overview lost the primary key: %#v", overview)
 	}
 
@@ -159,19 +160,19 @@ func TestSnowflakePluginIntegration(t *testing.T) {
 	if len(warehouses.Items) == 0 {
 		t.Skip("the connected role sees no warehouses; skipping the warehouse, role and history assertions")
 	}
-	warehouse := text(warehouses.Items[0]["name"])
+	warehouse := sqlrows.Text(warehouses.Items[0]["name"])
 	detail := call("snowflake.warehouse.overview", map[string]string{"warehouse": warehouse}, nil, nil).(row)
-	if text(detail["name"]) != warehouse {
+	if sqlrows.Text(detail["name"]) != warehouse {
 		t.Fatalf("warehouse overview returned %#v", detail)
 	}
 
 	if roles := call("snowflake.roles.list", nil, nil, nil).(plugin.Page[row]); len(roles.Items) > 0 {
-		name := text(roles.Items[0]["name"])
+		name := sqlrows.Text(roles.Items[0]["name"])
 		call("snowflake.role.grants", map[string]string{"role": name}, nil, nil)
 		call("snowflake.role.overview", map[string]string{"role": name}, nil, nil)
 	}
 	if users := call("snowflake.users.list", nil, nil, nil).(plugin.Page[row]); len(users.Items) > 0 {
-		name := text(users.Items[0]["name"])
+		name := sqlrows.Text(users.Items[0]["name"])
 		call("snowflake.user.overview", map[string]string{"user": name}, nil, nil)
 		call("snowflake.user.grants", map[string]string{"user": name}, nil, nil)
 	}
@@ -180,7 +181,7 @@ func TestSnowflakePluginIntegration(t *testing.T) {
 	if len(history.Items) == 0 {
 		t.Fatal("query history should contain the statements this test just ran")
 	}
-	queryUID := text(history.Items[0]["query_id"])
+	queryUID := sqlrows.Text(history.Items[0]["query_id"])
 	if _, err := queryID(queryUID); err != nil {
 		t.Fatalf("query history returned an unusable id %q: %v", queryUID, err)
 	}
@@ -232,7 +233,7 @@ func integrationConnectConfig(t *testing.T) plugin.ConnectConfig {
 				Field: keyPairField,
 				Credential: plugin.ResolvedCredential{
 					Kind:   credentialKindKeyPair,
-					Values: map[string]string{"username": text(cfg["username"]), "private_key": key},
+					Values: map[string]string{"username": sqlrows.Text(cfg["username"]), "private_key": key},
 				},
 			}),
 		}
@@ -265,7 +266,7 @@ func pageHasName(t *testing.T, out any, name string) bool {
 		t.Fatalf("expected a page, got %T", out)
 	}
 	for _, item := range page.Items {
-		if text(item["name"]) == name {
+		if sqlrows.Text(item["name"]) == name {
 			return true
 		}
 	}

@@ -7,7 +7,6 @@ import (
 	"crypto/x509"
 	"database/sql"
 	"database/sql/driver"
-	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
@@ -23,7 +22,10 @@ import (
 	sf "github.com/snowflakedb/gosnowflake/v2"
 
 	contribtest "github.com/charlesng35/shellcn-contrib/shared/plugintest"
+	"github.com/charlesng35/shellcn-contrib/shared/sqlconfig"
+	"github.com/charlesng35/shellcn-contrib/shared/sqlconsole"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
+	"github.com/charlesng35/shellcn-contrib/shared/sqlrows"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 	"github.com/charlesng35/shellcn/sdk/plugintest"
 )
@@ -340,7 +342,7 @@ func (stubTransport) HTTP() (string, http.RoundTripper, bool) { return "", nil, 
 // ---------------------------------------------------------------- dialect
 
 func TestQuoteIdentAndLiteralEscape(t *testing.T) {
-	if got := quoteIdent(`we"ird`); got != `"we""ird"` {
+	if got := sqldb.QuoteIdent(`we"ird`); got != `"we""ird"` {
 		t.Fatalf("quoteIdent = %q", got)
 	}
 	cases := map[string]string{
@@ -425,34 +427,6 @@ func TestSelectSpecRejectsUnknownSortField(t *testing.T) {
 	if _, _, err := spec.build(plugin.PageRequest{Sort: []plugin.SortKey{{Field: "nope"}}}, 10, 0); !errors.Is(err, plugin.ErrInvalidInput) {
 		t.Fatalf("unknown sort field must be rejected, got %v", err)
 	}
-}
-
-// ---------------------------------------------------------------- cursors
-
-func TestCursorRoundTripIsOpaqueAndTolerant(t *testing.T) {
-	cursor := encodeCursor(120)
-	if cursor == "120" {
-		t.Fatal("cursor must be opaque, not a bare offset")
-	}
-	if got, err := cursorOffset(cursor); err != nil || got != 120 {
-		t.Fatalf("cursorOffset(%q) = %d, %v", cursor, got, err)
-	}
-	// The grid falls back to numeric offsets when it resumes without a cursor.
-	if got, err := cursorOffset("40"); err != nil || got != 40 {
-		t.Fatalf("numeric fallback failed: %d %v", got, err)
-	}
-	if got, err := cursorOffset(""); err != nil || got != 0 {
-		t.Fatalf("empty cursor must start at zero: %d %v", got, err)
-	}
-	for _, bad := range []string{"-1", "not-a-cursor", encodeCursorRaw("v0:5"), encodeCursorRaw("sf1:-3")} {
-		if _, err := cursorOffset(bad); !errors.Is(err, plugin.ErrInvalidInput) {
-			t.Fatalf("cursor %q must be rejected, got %v", bad, err)
-		}
-	}
-}
-
-func encodeCursorRaw(text string) string {
-	return base64.RawURLEncoding.EncodeToString([]byte(text))
 }
 
 // ---------------------------------------------------------------- statements
@@ -596,17 +570,17 @@ func TestColumnTypeRendersDeclaredPrecision(t *testing.T) {
 
 func TestPrimaryKeyGatesTheEditableGrid(t *testing.T) {
 	rows := []row{{"ID": int64(1), "NAME": "alice"}}
-	attachRowKeys(rows, nil, nil)
+	sqlrows.AttachKeys(rows, nil, nil)
 	if _, ok := rows[0]["_key"]; ok {
 		t.Fatal("a table without a primary key must stay read-only")
 	}
 	rows = []row{{"TOKEN": "abc"}}
-	attachRowKeys(rows, []string{"TOKEN"}, sqldb.DefaultRedactColumnPatterns())
+	sqlrows.AttachKeys(rows, []string{"TOKEN"}, sqldb.DefaultRedactColumnPatterns())
 	if _, ok := rows[0]["_key"]; ok {
 		t.Fatal("a sensitive key column must keep the grid read-only")
 	}
 	rows = []row{{"ID": int64(9), "NAME": "alice"}}
-	attachRowKeys(rows, []string{"ID"}, sqldb.DefaultRedactColumnPatterns())
+	sqlrows.AttachKeys(rows, []string{"ID"}, sqldb.DefaultRedactColumnPatterns())
 	key, ok := rows[0]["_key"].(map[string]any)
 	if !ok || key["ID"] != int64(9) {
 		t.Fatalf("expected _key with primary key value, got %#v", rows[0]["_key"])
@@ -619,25 +593,17 @@ func TestPrimaryKeyGatesTheEditableGrid(t *testing.T) {
 	}
 }
 
-func TestRedactRowsMasksConfiguredColumns(t *testing.T) {
-	rows := []row{{"ID": int64(1), "ACCESS_TOKEN": "plain", "NAME": "alice"}}
-	redactRows(rows, sqldb.DefaultRedactColumnPatterns())
-	if rows[0]["ACCESS_TOKEN"] != sqldb.RedactedValue || rows[0]["NAME"] != "alice" {
-		t.Fatalf("unexpected redaction: %#v", rows)
-	}
-}
-
 func TestQuerySafetyStopsBeforeSnowflake(t *testing.T) {
-	_, err := executeQueryRequest(context.Background(), &Session{opts: options{ReadOnly: true}}, sqldb.QueryRequest{Query: "insert into t values (1)"})
+	_, err := executeQueryRequest(context.Background(), &Session{opts: options{Behavior: sqlconfig.Behavior{ReadOnly: true}}}, sqldb.QueryRequest{Query: "insert into t values (1)"})
 	if !errors.Is(err, plugin.ErrForbidden) {
 		t.Fatalf("expected read-only forbidden error, got %v", err)
 	}
-	_, err = executeQueryRequest(context.Background(), &Session{opts: options{RequireConfirm: true}}, sqldb.QueryRequest{Query: "alter warehouse compute_wh suspend"})
-	var confirmErr confirmationError
+	_, err = executeQueryRequest(context.Background(), &Session{opts: options{Behavior: sqlconfig.Behavior{RequireConfirm: true}}}, sqldb.QueryRequest{Query: "alter warehouse compute_wh suspend"})
+	var confirmErr sqlconsole.ConfirmationError
 	if !errors.As(err, &confirmErr) {
 		t.Fatalf("expected confirmation error, got %v", err)
 	}
-	if got := queryAuditResult(err); got != plugin.AuditDenied {
+	if got := sqlconsole.AuditResult(err); got != plugin.AuditDenied {
 		t.Fatalf("confirmation should audit as denied, got %s", got)
 	}
 	if _, err := executeQueryRequest(context.Background(), &Session{opts: options{}}, sqldb.QueryRequest{Query: "  "}); !errors.Is(err, plugin.ErrInvalidInput) {
@@ -700,7 +666,7 @@ func TestSnowflakeErrMapsServerErrorsToSentinels(t *testing.T) {
 }
 
 func TestEnsureWritableBlocksReadOnlySessions(t *testing.T) {
-	if err := ensureWritable(&Session{opts: options{ReadOnly: true}}); !errors.Is(err, plugin.ErrForbidden) {
+	if err := ensureWritable(&Session{opts: options{Behavior: sqlconfig.Behavior{ReadOnly: true}}}); !errors.Is(err, plugin.ErrForbidden) {
 		t.Fatalf("read-only mode must block writes, got %v", err)
 	}
 	if err := ensureWritable(&Session{opts: options{}}); err != nil {
@@ -1316,10 +1282,18 @@ func TestGrantRevokeRowActionsResolveFromTheRow(t *testing.T) {
 		grantee string
 		want    map[string]string
 	}{
-		{"snowflake.role.grants", map[string]string{"role": "REPORTER"}, "snowflake.role.revoke", "role",
-			map[string]string{"role": "REPORTER", "privilege": "USAGE", "granted_on": "DATABASE", "object": "TESTDB"}},
-		{"snowflake.user.grants", map[string]string{"user": "SVC"}, "snowflake.user.role.revoke", "user",
-			map[string]string{"user": "SVC", "role": "REPORTER"}},
+		{
+			"snowflake.role.grants",
+			map[string]string{"role": "REPORTER"},
+			"snowflake.role.revoke", "role",
+			map[string]string{"role": "REPORTER", "privilege": "USAGE", "granted_on": "DATABASE", "object": "TESTDB"},
+		},
+		{
+			"snowflake.user.grants",
+			map[string]string{"user": "SVC"},
+			"snowflake.user.role.revoke", "user",
+			map[string]string{"user": "SVC", "role": "REPORTER"},
+		},
 	}
 	for _, tc := range cases {
 		out := h.Call(context.Background(), tc.source, plugin.Session(s), tc.params, nil, nil)

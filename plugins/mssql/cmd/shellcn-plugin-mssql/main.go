@@ -1,3 +1,4 @@
+// Command shellcn-plugin-mssql runs the Microsoft SQL Server plugin.
 package main
 
 import (

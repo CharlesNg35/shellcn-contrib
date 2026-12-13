@@ -5,7 +5,10 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/charlesng35/shellcn-contrib/shared/sqlconfig"
+	"github.com/charlesng35/shellcn-contrib/shared/sqlconsole"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
+	"github.com/charlesng35/shellcn-contrib/shared/sqlrows"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 	"github.com/charlesng35/shellcn/sdk/plugintest"
 )
@@ -29,16 +32,16 @@ func TestManifestRegistersAndStaysDirectOnly(t *testing.T) {
 }
 
 func TestQuerySafetyStopsBeforeDatabase(t *testing.T) {
-	_, err := executeQueryRequest(context.Background(), &Session{opts: options{ReadOnly: true}}, sqldb.QueryRequest{Query: "insert into events values (1)"})
+	_, err := executeQueryRequest(context.Background(), &Session{opts: options{Behavior: sqlconfig.Behavior{ReadOnly: true}}}, sqldb.QueryRequest{Query: "insert into events values (1)"})
 	if !errors.Is(err, plugin.ErrForbidden) {
 		t.Fatalf("expected read-only forbidden error, got %v", err)
 	}
-	_, err = executeQueryRequest(context.Background(), &Session{opts: options{RequireConfirm: true}}, sqldb.QueryRequest{Query: "system reload dictionaries"})
-	var confirmErr confirmationError
+	_, err = executeQueryRequest(context.Background(), &Session{opts: options{Behavior: sqlconfig.Behavior{RequireConfirm: true}}}, sqldb.QueryRequest{Query: "system reload dictionaries"})
+	var confirmErr sqlconsole.ConfirmationError
 	if !errors.As(err, &confirmErr) {
 		t.Fatalf("expected confirmation error, got %v", err)
 	}
-	if got := queryAuditResult(err); got != plugin.AuditDenied {
+	if got := sqlconsole.AuditResult(err); got != plugin.AuditDenied {
 		t.Fatalf("confirmation should audit as denied, got %s", got)
 	}
 }
@@ -68,7 +71,7 @@ func TestClickHouseDDLColumnValidation(t *testing.T) {
 
 func TestRedactRowsMasksConfiguredColumns(t *testing.T) {
 	rows := []row{{"id": uint64(1), "access_token": "plain", "name": "alice"}}
-	redactRows(rows, sqldb.DefaultRedactColumnPatterns())
+	sqlrows.Redact(rows, sqldb.DefaultRedactColumnPatterns())
 	if rows[0]["access_token"] != sqldb.RedactedValue || rows[0]["name"] != "alice" {
 		t.Fatalf("unexpected row redaction: %#v", rows)
 	}
@@ -327,26 +330,26 @@ func TestBuildGrantRejectsUnsafeInput(t *testing.T) {
 }
 
 func TestReadOnlyBlocksRowMutation(t *testing.T) {
-	if err := ensureWritable(&Session{opts: options{ReadOnly: true}}); !errors.Is(err, plugin.ErrForbidden) {
+	if err := ensureWritable(&Session{opts: options{Behavior: sqlconfig.Behavior{ReadOnly: true}}}); !errors.Is(err, plugin.ErrForbidden) {
 		t.Fatalf("read-only mode must block row mutations, got %v", err)
 	}
 }
 
 func TestNoSortingKeyKeepsGridReadOnly(t *testing.T) {
 	rows := []row{{"name": "click", "value": int64(1)}}
-	attachRowKeys(rows, nil, nil) // no sorting key -> no _key attached
+	sqlrows.AttachKeys(rows, nil, nil) // no sorting key -> no _key attached
 	if _, ok := rows[0]["_key"]; ok {
 		t.Fatal("rows without a sorting key must not carry _key")
 	}
 	// A key column that is itself sensitive also keeps the grid read-only.
 	rows = []row{{"token": "abc", "value": int64(1)}}
-	attachRowKeys(rows, []string{"token"}, sqldb.DefaultRedactColumnPatterns())
+	sqlrows.AttachKeys(rows, []string{"token"}, sqldb.DefaultRedactColumnPatterns())
 	if _, ok := rows[0]["_key"]; ok {
 		t.Fatal("rows with a sensitive key column must not carry _key")
 	}
 	// A real sorting key produces a _key map mutations can echo back.
 	rows = []row{{"id": int64(9), "value": int64(1)}}
-	attachRowKeys(rows, []string{"id"}, sqldb.DefaultRedactColumnPatterns())
+	sqlrows.AttachKeys(rows, []string{"id"}, sqldb.DefaultRedactColumnPatterns())
 	key, ok := rows[0]["_key"].(map[string]any)
 	if !ok || key["id"] != int64(9) {
 		t.Fatalf("expected _key with sorting key value, got %#v", rows[0]["_key"])

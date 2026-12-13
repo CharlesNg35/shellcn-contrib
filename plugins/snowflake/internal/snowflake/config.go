@@ -12,10 +12,9 @@ import (
 
 	sf "github.com/snowflakedb/gosnowflake/v2"
 
-	"github.com/charlesng35/shellcn-contrib/shared/configschema"
 	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/dbcred"
-	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
+	"github.com/charlesng35/shellcn-contrib/shared/sqlconfig"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -52,16 +51,13 @@ type options struct {
 	Username        string
 	Password        string
 	PrivateKey      *rsa.PrivateKey
-	ReadOnly        bool
-	RequireConfirm  bool
-	QueryTimeout    time.Duration
-	RowLimit        int
-	MaxConns        int
 	HistoryWindow   int
 	MetricsInterval time.Duration
 	ApplicationName string
-	RedactPatterns  []string
+	sqlconfig.Behavior
 }
+
+var limits = sqlconfig.Limits{Timeout: defaultTimeout, RowLimit: defaultRowLimit, MaxConns: defaultMaxConns}
 
 func credentialKinds() []plugin.CredentialKindInfo {
 	return []plugin.CredentialKindInfo{{
@@ -120,16 +116,16 @@ func configSchema() plugin.Schema {
 				Kind: credentialKindKeyPair, Protocols: []string{protocolName},
 			}, VisibleWhen: &keyPairAuth, Help: "Unencrypted PKCS#8 or PKCS#1 RSA private key whose public key is set on the Snowflake user with ALTER USER ... SET RSA_PUBLIC_KEY."},
 		}},
-		{Name: "Safety", Fields: []plugin.Field{
-			configschema.ReadOnlyField("Blocks INSERT, UPDATE, DELETE, MERGE, COPY, DDL, GRANT, and other write statements."),
-			{Key: "require_destructive_confirmation", Label: "Confirm destructive statements", Type: plugin.FieldToggle, Default: true, Help: "Requires explicit confirmation before writes, DDL, grants, and session-state statements execute."},
-			{Key: "query_timeout", Label: "Query timeout", Type: plugin.FieldDuration, Default: defaultTimeout.String(), Help: "Also applied as the session STATEMENT_TIMEOUT_IN_SECONDS."},
-			{Key: "row_limit", Label: "Row limit", Type: plugin.FieldNumber, Default: defaultRowLimit, Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 1}, {Type: plugin.ValidatorMax, Value: plugin.MaxPageLimit}}},
-			{Key: "max_connections", Label: "Pool size", Type: plugin.FieldNumber, Default: defaultMaxConns, Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 1}, {Type: plugin.ValidatorMax, Value: 20}}},
-			{Key: "history_window", Label: "Query history window", Type: plugin.FieldNumber, Default: defaultHistoryWindow, Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 1}, {Type: plugin.ValidatorMax, Value: maxHistoryWindow}}, Help: "How many recent queries INFORMATION_SCHEMA.QUERY_HISTORY returns before filtering, sorting, and paging."},
-			{Key: "metrics_interval", Label: "Metrics interval", Type: plugin.FieldDuration, Default: defaultMetricsInterval.String(), Help: "Poll cadence for the live credit and warehouse-load panels."},
-			{Key: "redact_columns", Label: "Redacted columns", Type: plugin.FieldTextarea, Help: "Comma or newline separated regular expressions for result columns that must be masked."},
-		}},
+		sqlconfig.Safety{
+			ReadOnlyHelp: "Blocks INSERT, UPDATE, DELETE, MERGE, COPY, DDL, GRANT, and other write statements.",
+			ConfirmHelp:  "Requires explicit confirmation before writes, DDL, grants, and session-state statements execute.",
+			TimeoutHelp:  "Also applied as the session STATEMENT_TIMEOUT_IN_SECONDS.",
+			Limits:       limits,
+			Extra: []plugin.Field{
+				{Key: "history_window", Label: "Query history window", Type: plugin.FieldNumber, Default: defaultHistoryWindow, Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 1}, {Type: plugin.ValidatorMax, Value: maxHistoryWindow}}, Help: "How many recent queries INFORMATION_SCHEMA.QUERY_HISTORY returns before filtering, sorting, and paging."},
+				{Key: "metrics_interval", Label: "Metrics interval", Type: plugin.FieldDuration, Default: defaultMetricsInterval.String(), Help: "Poll cadence for the live credit and warehouse-load panels."},
+			},
+		}.Group(),
 	}}
 }
 
@@ -145,12 +141,9 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 	if strings.Contains(host, "://") {
 		return options{}, fmt.Errorf("%w: account hostname must not include a scheme", plugin.ErrInvalidInput)
 	}
-	port, ok := cfg.Int("port")
-	if !ok || port == 0 {
-		port = defaultPort
-	}
-	if port < 1 || port > 65535 {
-		return options{}, fmt.Errorf("%w: port must be between 1 and 65535", plugin.ErrInvalidInput)
+	port, err := sqlconfig.Port(cfg, defaultPort)
+	if err != nil {
+		return options{}, err
 	}
 	database, err := safeIdentifier(cfg.String("database"))
 	if err != nil {
@@ -177,15 +170,10 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 		Role:            role,
 		Database:        database,
 		Schema:          schema,
-		ReadOnly:        configval.Bool(cfg.Config["read_only"], true),
-		RequireConfirm:  configval.Bool(cfg.Config["require_destructive_confirmation"], true),
-		QueryTimeout:    configval.Duration(cfg.Config["query_timeout"], defaultTimeout),
-		RowLimit:        boundedInt(cfg, "row_limit", defaultRowLimit, 1, plugin.MaxPageLimit),
-		MaxConns:        boundedInt(cfg, "max_connections", defaultMaxConns, 1, 20),
-		HistoryWindow:   boundedInt(cfg, "history_window", defaultHistoryWindow, 1, maxHistoryWindow),
+		HistoryWindow:   sqlconfig.Bounded(cfg, "history_window", defaultHistoryWindow, 1, maxHistoryWindow),
 		MetricsInterval: configval.Duration(cfg.Config["metrics_interval"], defaultMetricsInterval),
 		ApplicationName: plugin.DefaultClientName + "_snowflake",
-		RedactPatterns:  sqldb.ParsePatterns(cfg.String("redact_columns"), sqldb.DefaultRedactColumnPatterns()),
+		Behavior:        sqlconfig.ParseBehavior(cfg, limits),
 	}
 	if opts.MetricsInterval < minMetricsInterval {
 		opts.MetricsInterval = minMetricsInterval
@@ -309,18 +297,4 @@ func driverConfig(opts options, netTransport plugin.NetTransport) (sf.Config, er
 		cfg.Password = opts.Password
 	}
 	return cfg, nil
-}
-
-func boundedInt(cfg plugin.ConnectConfig, key string, fallback, low, high int) int {
-	value, ok := cfg.Int(key)
-	if !ok || value <= 0 {
-		value = fallback
-	}
-	if value < low {
-		value = low
-	}
-	if value > high {
-		value = high
-	}
-	return value
 }

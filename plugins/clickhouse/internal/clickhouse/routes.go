@@ -2,39 +2,29 @@ package clickhouse
 
 import (
 	"context"
-	"database/sql"
-	"encoding/json"
-	"errors"
 	"fmt"
-	"io"
 	"maps"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
-	"time"
 
-	"github.com/google/uuid"
-
-	"github.com/charlesng35/shellcn-contrib/shared/auditresult"
+	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn-contrib/shared/readonly"
+	"github.com/charlesng35/shellcn-contrib/shared/sessions"
+	"github.com/charlesng35/shellcn-contrib/shared/sqlaction"
+	"github.com/charlesng35/shellcn-contrib/shared/sqlconsole"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
+	"github.com/charlesng35/shellcn-contrib/shared/sqlexec"
+	"github.com/charlesng35/shellcn-contrib/shared/sqlplugin"
+	"github.com/charlesng35/shellcn-contrib/shared/sqlrows"
+	"github.com/charlesng35/shellcn-contrib/shared/sqltree"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
 type row = plugin.TableRow
 
-type actionResult struct {
-	OK      bool   `json:"ok"`
-	Message string `json:"message,omitempty"`
-}
-
-type confirmationError struct {
-	message string
-}
-
-func (e confirmationError) Error() string { return e.message }
+type actionResult = sqlaction.Result
 
 var dialect = sqldb.Dialect{QuoteIdent: quoteIdent, Placeholder: sqldb.QuestionPlaceholder}
 
@@ -81,7 +71,7 @@ func routes() []plugin.Route {
 		{ID: "clickhouse.table.create", Method: plugin.MethodPost, Path: "/databases/{database}/tables", Permission: "clickhouse.tables.write", Risk: plugin.RiskWrite, AuditEvent: "clickhouse.table.create", Input: tableCreateSchema(), Handle: createTable},
 		{ID: "clickhouse.table.rename", Method: plugin.MethodPost, Path: "/tables/{database}/{table}/rename", Permission: "clickhouse.tables.write", Risk: plugin.RiskWrite, AuditEvent: "clickhouse.table.rename", Input: tableRenameSchema(), Handle: renameTable},
 		{ID: "clickhouse.column.add", Method: plugin.MethodPost, Path: "/tables/{database}/{table}/columns", Permission: "clickhouse.tables.write", Risk: plugin.RiskWrite, AuditEvent: "clickhouse.column.add", Input: columnAddSchema(), Handle: addColumn},
-		{ID: "clickhouse.column.alter", Method: plugin.MethodPost, Path: "/tables/{database}/{table}/columns/alter", Permission: "clickhouse.tables.write", Risk: plugin.RiskDestructive, AuditEvent: "clickhouse.column.alter", Input: columnAlterSchema(), Handle: alterColumn},
+		{ID: "clickhouse.column.alter", Method: plugin.MethodPost, Path: "/tables/{database}/{table}/columns/alter", Permission: "clickhouse.tables.write", Risk: plugin.RiskDestructive, AuditEvent: "clickhouse.column.alter", Input: columnAddSchema(), Handle: alterColumn},
 		{ID: "clickhouse.column.drop", Method: plugin.MethodPost, Path: "/tables/{database}/{table}/columns/drop", Permission: "clickhouse.tables.write", Risk: plugin.RiskDestructive, AuditEvent: "clickhouse.column.drop", Handle: dropColumn},
 		{ID: "clickhouse.index.create", Method: plugin.MethodPost, Path: "/tables/{database}/{table}/indexes", Permission: "clickhouse.tables.write", Risk: plugin.RiskWrite, AuditEvent: "clickhouse.index.create", Input: indexCreateSchema(), Handle: createIndex},
 		{ID: "clickhouse.index.drop", Method: plugin.MethodPost, Path: "/tables/{database}/{table}/indexes/drop", Permission: "clickhouse.tables.write", Risk: plugin.RiskDestructive, AuditEvent: "clickhouse.index.drop", Handle: dropIndex},
@@ -105,16 +95,20 @@ func clickhouseSession(rc *plugin.RequestContext) (*Session, error) {
 	return unwrap(rc.Session)
 }
 
+func writableSession(rc *plugin.RequestContext) (*Session, error) {
+	return sessions.As[*Session](rc.Session, errNoSession, ensureWritable)
+}
+
 func databaseCreateSchema() *plugin.Schema {
 	return &plugin.Schema{Groups: []plugin.Group{{Name: "Database", Fields: []plugin.Field{
-		{Key: "name", Label: "Database name", Type: plugin.FieldText, Required: true, Validators: []plugin.Validator{{Type: plugin.ValidatorRegex, Value: sqldb.IdentifierPattern}}},
+		sqlplugin.NameField("Database name"),
 		{Key: "if_not_exists", Label: "If not exists", Type: plugin.FieldToggle, Default: true},
 	}}}}
 }
 
 func tableCreateSchema() *plugin.Schema {
 	return &plugin.Schema{Groups: []plugin.Group{{Name: "Table", Fields: []plugin.Field{
-		{Key: "name", Label: "Table name", Type: plugin.FieldText, Required: true, Validators: []plugin.Validator{{Type: plugin.ValidatorRegex, Value: sqldb.IdentifierPattern}}},
+		sqlplugin.NameField("Table name"),
 		sqldb.ColumnsArrayField(sqldb.ColumnsField{TypePlaceholder: "DateTime", TypeSuggestions: []string{"UInt64", "UInt32", "UInt8", "Int64", "Int32", "Int8", "Float64", "Float32", "Decimal(10,2)", "String", "FixedString(16)", "Date", "DateTime", "DateTime64(3)", "Bool", "UUID", "Nullable(String)", "Array(String)", "LowCardinality(String)", "JSON"}, Default: true}),
 		{Key: "engine", Label: "Engine", Type: plugin.FieldText, Required: true, Default: "MergeTree"},
 		{Key: "order_by", Label: "ORDER BY", Type: plugin.FieldText, Required: true, Default: "tuple()"},
@@ -123,26 +117,12 @@ func tableCreateSchema() *plugin.Schema {
 }
 
 func columnAddSchema() *plugin.Schema {
-	return &plugin.Schema{Groups: []plugin.Group{{Name: "Column", Fields: []plugin.Field{
-		{Key: "name", Label: "Column name", Type: plugin.FieldText, Required: true, Validators: []plugin.Validator{{Type: plugin.ValidatorRegex, Value: sqldb.IdentifierPattern}}},
-		{Key: "type", Label: "Type", Type: plugin.FieldText, Required: true, Default: "String"},
-		{Key: "nullable", Label: "Nullable", Type: plugin.FieldToggle, Default: false},
-		{Key: "default", Label: "Default expression", Type: plugin.FieldText},
-	}}}}
-}
-
-func columnAlterSchema() *plugin.Schema {
-	return &plugin.Schema{Groups: []plugin.Group{{Name: "Column", Fields: []plugin.Field{
-		{Key: "name", Label: "Column name", Type: plugin.FieldText, Required: true, Validators: []plugin.Validator{{Type: plugin.ValidatorRegex, Value: sqldb.IdentifierPattern}}},
-		{Key: "type", Label: "Type", Type: plugin.FieldText, Required: true, Default: "String"},
-		{Key: "nullable", Label: "Nullable", Type: plugin.FieldToggle, Default: false},
-		{Key: "default", Label: "Default expression", Type: plugin.FieldText},
-	}}}}
+	return sqlplugin.ColumnSchema("String", false)
 }
 
 func indexCreateSchema() *plugin.Schema {
 	return &plugin.Schema{Groups: []plugin.Group{{Name: "Data-skipping index", Fields: []plugin.Field{
-		{Key: "name", Label: "Index name", Type: plugin.FieldText, Required: true, Validators: []plugin.Validator{{Type: plugin.ValidatorRegex, Value: sqldb.IdentifierPattern}}},
+		sqlplugin.NameField("Index name"),
 		{Key: "expression", Label: "Expression", Type: plugin.FieldText, Required: true, Help: "Column or expression to index, e.g. `value` or `lower(name)`."},
 		{Key: "type", Label: "Type", Type: plugin.FieldText, Required: true, Default: "minmax", Help: "Index type, e.g. minmax, set(0), bloom_filter(0.01), ngrambf_v1(...)."},
 		{Key: "granularity", Label: "Granularity", Type: plugin.FieldNumber, Default: 1},
@@ -152,20 +132,20 @@ func indexCreateSchema() *plugin.Schema {
 func tableRenameSchema() *plugin.Schema {
 	return &plugin.Schema{Groups: []plugin.Group{{Name: "Rename table", Fields: []plugin.Field{
 		{Key: "database", Label: "Target database", Type: plugin.FieldText, Help: "Leave blank to keep the current database.", Validators: []plugin.Validator{{Type: plugin.ValidatorRegex, Value: sqldb.IdentifierPattern}}},
-		{Key: "name", Label: "New name", Type: plugin.FieldText, Required: true, Validators: []plugin.Validator{{Type: plugin.ValidatorRegex, Value: sqldb.IdentifierPattern}}},
+		sqlplugin.NameField("New name"),
 	}}}}
 }
 
 func constraintAddSchema() *plugin.Schema {
 	return &plugin.Schema{Groups: []plugin.Group{{Name: "Constraint", Fields: []plugin.Field{
-		{Key: "name", Label: "Constraint name", Type: plugin.FieldText, Required: true, Validators: []plugin.Validator{{Type: plugin.ValidatorRegex, Value: sqldb.IdentifierPattern}}},
+		sqlplugin.NameField("Constraint name"),
 		{Key: "expression", Label: "CHECK expression", Type: plugin.FieldText, Required: true, Help: "Boolean expression every row must satisfy, e.g. `age >= 0`."},
 	}}}}
 }
 
 func userCreateSchema() *plugin.Schema {
 	return &plugin.Schema{Groups: []plugin.Group{{Name: "User", Fields: []plugin.Field{
-		{Key: "name", Label: "User name", Type: plugin.FieldText, Required: true, Validators: []plugin.Validator{{Type: plugin.ValidatorRegex, Value: sqldb.IdentifierPattern}}},
+		sqlplugin.NameField("User name"),
 		{Key: "auth_type", Label: "Authentication", Type: plugin.FieldSelect, Default: "sha256_password", Options: []plugin.Option{
 			{Label: "Password (sha256)", Value: "sha256_password"},
 			{Label: "Password (double sha1)", Value: "double_sha1_password"},
@@ -190,50 +170,21 @@ func userGrantSchema() *plugin.Schema {
 // treeDatabases lists databases as expandable branches that drill into their
 // tables/views (hierarchical, TablePlus-style).
 func treeDatabases(rc *plugin.RequestContext) (any, error) {
-	res, err := listDatabases(rc)
+	page, err := sqltree.PageOf(listDatabases(rc))
 	if err != nil {
 		return nil, err
 	}
-	page := res.(plugin.Page[row])
-	nodes := make([]plugin.TreeNode, 0, len(page.Items))
-	for _, r := range page.Items {
+	return sqltree.Nodes(page, func(r row) (plugin.TreeNode, bool) {
 		name := fmt.Sprint(r["name"])
-		nodes = append(nodes, plugin.TreeNode{
-			Key:            "db:" + name,
-			Label:          name,
-			Icon:           icon("database"),
-			Ref:            &plugin.ResourceIdentity{Kind: "database", Name: name, UID: name},
-			ChildrenSource: &plugin.DataSource{RouteID: "clickhouse.relations.tree", Params: map[string]string{"database": name}},
-		})
-	}
-	return plugin.Page[plugin.TreeNode]{Items: nodes, NextCursor: page.NextCursor, Total: page.Total}, nil
+		ref := plugin.ResourceIdentity{Kind: "database", Name: name, UID: name}
+		return sqltree.Branch("db:"+name, name, icon("database"), ref, "clickhouse.relations.tree", map[string]string{"database": name}), true
+	}), nil
 }
 
 // treeRelations lists a database's tables and views as leaves (scoped by the
 // p.database param the parent node supplies).
 func treeRelations(rc *plugin.RequestContext) (any, error) {
-	tables, err := listTables(rc)
-	if err != nil {
-		return nil, err
-	}
-	views, err := listViews(rc)
-	if err != nil {
-		return nil, err
-	}
-	nodes := []plugin.TreeNode{}
-	add := func(res any, iconName string) {
-		for _, r := range res.(plugin.Page[row]).Items {
-			ref, ok := r["ref"].(plugin.ResourceIdentity)
-			if !ok || ref.Kind == "" {
-				continue
-			}
-			nodes = append(nodes, plugin.TreeNode{Key: ref.Kind + ":" + ref.UID, Label: fmt.Sprint(r["name"]), Icon: icon(iconName), Ref: &ref, Leaf: true})
-		}
-	}
-	add(tables, "table-2")
-	add(views, "panel-top")
-	total := len(nodes)
-	return plugin.Page[plugin.TreeNode]{Items: nodes, Total: &total}, nil
+	return sqltree.RelationsOf(rc, listTables, listViews, icon("table-2"), icon("panel-top"))
 }
 
 func treeDictionaries(rc *plugin.RequestContext) (any, error) {
@@ -347,7 +298,7 @@ LIMIT ?`, []any{database, database, table, table, scanCap}, scanCap)
 		name, db := fmt.Sprint(r["name"]), fmt.Sprint(r["database"])
 		r["ref"] = plugin.ResourceIdentity{Kind: refKind, Namespace: db, Name: name, UID: db + "." + name}
 	}
-	return pageScannedRows(rc, rows, truncated || len(rows) >= scanCap)
+	return sqlrows.Page(rc, rows, truncated || len(rows) >= scanCap)
 }
 
 func listDictionaries(rc *plugin.RequestContext) (any, error) {
@@ -541,8 +492,7 @@ func tableRows(rc *plugin.RequestContext) (any, error) {
 			return nil, err
 		}
 	}
-	searchDialect := sqldb.Dialect{QuoteIdent: quoteIdent, Placeholder: sqldb.QuestionPlaceholder}
-	searchClause, searchArgs := searchDialect.SearchClause("String", cols, filter, 1)
+	searchClause, searchArgs := dialect.SearchClause("String", cols, filter, 1)
 	where := ""
 	if searchClause != "" {
 		where = " WHERE " + searchClause
@@ -585,8 +535,8 @@ func tableRows(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	attachRowKeys(rows, key, s.opts.RedactPatterns)
-	redactRows(rows, s.opts.RedactPatterns)
+	sqlrows.AttachKeys(rows, key, s.opts.RedactPatterns)
+	sqlrows.Redact(rows, s.opts.RedactPatterns)
 	return plugin.Page[row]{Items: rows, NextCursor: next, Total: total}, nil
 }
 
@@ -611,13 +561,7 @@ ORDER BY position`, []any{database, table})
 	if err != nil {
 		return nil, err
 	}
-	for i := range rows {
-		rows[i]["database"] = database
-		rows[i]["table"] = table
-		name := fmt.Sprint(rows[i]["name"])
-		readOnly := slices.Contains(key, name) || sqldb.RedactColumn(name, s.opts.RedactPatterns)
-		sqldb.AnnotateTableColumn(rows[i], fmt.Sprint(rows[i]["type"]), readOnly)
-	}
+	sqlrows.AnnotateColumns(rows, map[string]any{"database": database, "table": table}, key, s.opts.RedactPatterns, nil)
 	return pageRows(rc, rows)
 }
 
@@ -725,32 +669,27 @@ LIMIT 2500`, nil)
 }
 
 func createDatabase(rc *plugin.RequestContext) (any, error) {
-	s, err := clickhouseSession(rc)
-	if err != nil {
-		return nil, err
+	return runDDL(rc, "", func() (string, error) {
+		var req struct {
+			Name        string `json:"name" validate:"required"`
+			IfNotExists bool   `json:"if_not_exists"`
+		}
+		if err := rc.Bind(&req); err != nil {
+			return "", err
+		}
+		name, err := sqldb.SafeIdentifier(req.Name)
+		if err != nil {
+			return "", err
+		}
+		return "CREATE DATABASE " + ifNotExists(req.IfNotExists) + quoteIdent(name), nil
+	})
+}
+
+func ifNotExists(on bool) string {
+	if on {
+		return "IF NOT EXISTS "
 	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	var req struct {
-		Name        string `json:"name" validate:"required"`
-		IfNotExists bool   `json:"if_not_exists"`
-	}
-	if err := rc.Bind(&req); err != nil {
-		return nil, err
-	}
-	name, err := sqldb.SafeIdentifier(req.Name)
-	if err != nil {
-		return nil, err
-	}
-	prefix := "CREATE DATABASE "
-	if req.IfNotExists {
-		prefix += "IF NOT EXISTS "
-	}
-	if _, err := s.db.ExecContext(rc.Ctx, prefix+quoteIdent(name)); err != nil {
-		return nil, clickhouseErr(err)
-	}
-	return actionResult{OK: true}, nil
+	return ""
 }
 
 func dropDatabase(rc *plugin.RequestContext) (any, error) {
@@ -762,298 +701,171 @@ func dropDatabase(rc *plugin.RequestContext) (any, error) {
 }
 
 func createTable(rc *plugin.RequestContext) (any, error) {
-	s, err := clickhouseSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	database, err := sqldb.SafeIdentifier(rc.Param("database"))
-	if err != nil {
-		return nil, err
-	}
-	var req struct {
-		Name        string `json:"name" validate:"required"`
-		Columns     any    `json:"columns" validate:"required"`
-		Engine      string `json:"engine" validate:"required"`
-		OrderBy     string `json:"order_by" validate:"required"`
-		IfNotExists bool   `json:"if_not_exists"`
-	}
-	if err := rc.Bind(&req); err != nil {
-		return nil, err
-	}
-	table, err := sqldb.SafeIdentifier(req.Name)
-	if err != nil {
-		return nil, err
-	}
-	columns, err := parseDDLColumns(req.Columns)
-	if err != nil {
-		return nil, err
-	}
-	engine := strings.TrimSpace(req.Engine)
-	if engine == "" {
-		engine = "MergeTree"
-	}
-	if !sqldb.SafeType(engine) {
-		return nil, fmt.Errorf("%w: unsafe table engine", plugin.ErrInvalidInput)
-	}
-	orderBy := strings.TrimSpace(req.OrderBy)
-	if orderBy == "" {
-		orderBy = "tuple()"
-	}
-	if !sqldb.SafeDefault(orderBy) {
-		return nil, fmt.Errorf("%w: unsafe ORDER BY expression", plugin.ErrInvalidInput)
-	}
-	prefix := "CREATE TABLE "
-	if req.IfNotExists {
-		prefix += "IF NOT EXISTS "
-	}
-	sqlText := prefix + qualified(database, table) + " (" + strings.Join(columns, ", ") + ") ENGINE = " + engine + " ORDER BY " + orderBy
-	if _, err := s.db.ExecContext(rc.Ctx, sqlText); err != nil {
-		return nil, clickhouseErr(err)
-	}
-	return actionResult{OK: true}, nil
+	return runDDL(rc, "", func() (string, error) {
+		database, err := sqldb.SafeIdentifier(rc.Param("database"))
+		if err != nil {
+			return "", err
+		}
+		var req struct {
+			Name        string `json:"name" validate:"required"`
+			Columns     any    `json:"columns" validate:"required"`
+			Engine      string `json:"engine" validate:"required"`
+			OrderBy     string `json:"order_by" validate:"required"`
+			IfNotExists bool   `json:"if_not_exists"`
+		}
+		if err := rc.Bind(&req); err != nil {
+			return "", err
+		}
+		table, err := sqldb.SafeIdentifier(req.Name)
+		if err != nil {
+			return "", err
+		}
+		columns, err := sqldb.ParseColumnSpecs(req.Columns, ddlColumn)
+		if err != nil {
+			return "", err
+		}
+		engine := configval.String(req.Engine, "MergeTree")
+		if !sqldb.SafeType(engine) {
+			return "", fmt.Errorf("%w: unsafe table engine", plugin.ErrInvalidInput)
+		}
+		orderBy := configval.String(req.OrderBy, "tuple()")
+		if !sqldb.SafeDefault(orderBy) {
+			return "", fmt.Errorf("%w: unsafe ORDER BY expression", plugin.ErrInvalidInput)
+		}
+		return "CREATE TABLE " + ifNotExists(req.IfNotExists) + qualified(database, table) + " (" + strings.Join(columns, ", ") + ") ENGINE = " + engine + " ORDER BY " + orderBy, nil
+	})
 }
 
 func renameTable(rc *plugin.RequestContext) (any, error) {
-	s, err := clickhouseSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	database, table, err := tableIdent(rc)
-	if err != nil {
-		return nil, err
-	}
-	var req struct {
-		Database string `json:"database"`
-		Name     string `json:"name" validate:"required"`
-	}
-	if err := rc.Bind(&req); err != nil {
-		return nil, err
-	}
-	targetDB := database
-	if strings.TrimSpace(req.Database) != "" {
-		if targetDB, err = sqldb.SafeIdentifier(req.Database); err != nil {
-			return nil, err
+	return runDDL(rc, "", func() (string, error) {
+		database, table, err := tableIdent(rc)
+		if err != nil {
+			return "", err
 		}
+		var req struct {
+			Database string `json:"database"`
+			Name     string `json:"name" validate:"required"`
+		}
+		if err := rc.Bind(&req); err != nil {
+			return "", err
+		}
+		targetDB, err := sqldb.SafeIdentifier(configval.String(req.Database, database))
+		if err != nil {
+			return "", err
+		}
+		target, err := sqldb.SafeIdentifier(req.Name)
+		if err != nil {
+			return "", err
+		}
+		return "RENAME TABLE " + qualified(database, table) + " TO " + qualified(targetDB, target), nil
+	})
+}
+
+// alterTable runs ALTER TABLE on the route's table with the clause build returns.
+func alterTable(rc *plugin.RequestContext, build func() (string, error)) (any, error) {
+	return runDDL(rc, "", func() (string, error) {
+		database, table, err := tableIdent(rc)
+		if err != nil {
+			return "", err
+		}
+		clause, err := build()
+		if err != nil {
+			return "", err
+		}
+		return "ALTER TABLE " + qualified(database, table) + " " + clause, nil
+	})
+}
+
+// namedClause renders keyword followed by the quoted "name" route param.
+func namedClause(rc *plugin.RequestContext, keyword string) func() (string, error) {
+	return func() (string, error) {
+		name, err := sqldb.SafeIdentifier(rc.Param("name"))
+		if err != nil {
+			return "", err
+		}
+		return keyword + " " + quoteIdent(name), nil
 	}
-	target, err := sqldb.SafeIdentifier(req.Name)
-	if err != nil {
-		return nil, err
+}
+
+// columnClause renders keyword followed by the column definition in the body.
+func columnClause(rc *plugin.RequestContext, keyword string) func() (string, error) {
+	return func() (string, error) {
+		var req sqldb.NewColumn
+		if err := rc.Bind(&req); err != nil {
+			return "", err
+		}
+		column, err := ddlColumn(req.Spec())
+		if err != nil {
+			return "", err
+		}
+		return keyword + " " + column, nil
 	}
-	if _, err := s.db.ExecContext(rc.Ctx, "RENAME TABLE "+qualified(database, table)+" TO "+qualified(targetDB, target)); err != nil {
-		return nil, clickhouseErr(err)
-	}
-	return actionResult{OK: true}, nil
 }
 
 func addColumn(rc *plugin.RequestContext) (any, error) {
-	s, err := clickhouseSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	database, table, err := tableIdent(rc)
-	if err != nil {
-		return nil, err
-	}
-	var req struct {
-		Name     string `json:"name" validate:"required"`
-		Type     string `json:"type" validate:"required"`
-		Nullable bool   `json:"nullable"`
-		Default  string `json:"default"`
-	}
-	if err := rc.Bind(&req); err != nil {
-		return nil, err
-	}
-	column, err := ddlColumn(sqldb.ColumnSpec{Name: req.Name, Type: req.Type, Nullable: req.Nullable, Default: req.Default})
-	if err != nil {
-		return nil, err
-	}
-	if _, err := s.db.ExecContext(rc.Ctx, "ALTER TABLE "+qualified(database, table)+" ADD COLUMN "+column); err != nil {
-		return nil, clickhouseErr(err)
-	}
-	return actionResult{OK: true}, nil
+	return alterTable(rc, columnClause(rc, "ADD COLUMN"))
 }
 
 func alterColumn(rc *plugin.RequestContext) (any, error) {
-	s, err := clickhouseSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	database, table, err := tableIdent(rc)
-	if err != nil {
-		return nil, err
-	}
-	var req struct {
-		Name     string `json:"name" validate:"required"`
-		Type     string `json:"type" validate:"required"`
-		Nullable bool   `json:"nullable"`
-		Default  string `json:"default"`
-	}
-	if err := rc.Bind(&req); err != nil {
-		return nil, err
-	}
-	column, err := ddlColumn(sqldb.ColumnSpec{Name: req.Name, Type: req.Type, Nullable: req.Nullable, Default: req.Default})
-	if err != nil {
-		return nil, err
-	}
-	if _, err := s.db.ExecContext(rc.Ctx, "ALTER TABLE "+qualified(database, table)+" MODIFY COLUMN "+column); err != nil {
-		return nil, clickhouseErr(err)
-	}
-	return actionResult{OK: true}, nil
+	return alterTable(rc, columnClause(rc, "MODIFY COLUMN"))
 }
 
 func dropColumn(rc *plugin.RequestContext) (any, error) {
-	s, err := clickhouseSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	database, table, err := tableIdent(rc)
-	if err != nil {
-		return nil, err
-	}
-	column, err := sqldb.SafeIdentifier(rc.Param("name"))
-	if err != nil {
-		return nil, err
-	}
-	if _, err := s.db.ExecContext(rc.Ctx, "ALTER TABLE "+qualified(database, table)+" DROP COLUMN "+quoteIdent(column)); err != nil {
-		return nil, clickhouseErr(err)
-	}
-	return actionResult{OK: true}, nil
+	return alterTable(rc, namedClause(rc, "DROP COLUMN"))
 }
 
 func createIndex(rc *plugin.RequestContext) (any, error) {
-	s, err := clickhouseSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	database, table, err := tableIdent(rc)
-	if err != nil {
-		return nil, err
-	}
-	var req struct {
-		Name        string `json:"name" validate:"required"`
-		Expression  string `json:"expression" validate:"required"`
-		Type        string `json:"type" validate:"required"`
-		Granularity int    `json:"granularity"`
-	}
-	if err := rc.Bind(&req); err != nil {
-		return nil, err
-	}
-	clause, err := buildAddIndex(req.Name, req.Expression, req.Type, req.Granularity)
-	if err != nil {
-		return nil, err
-	}
-	if _, err := s.db.ExecContext(rc.Ctx, "ALTER TABLE "+qualified(database, table)+" "+clause); err != nil {
-		return nil, clickhouseErr(err)
-	}
-	return actionResult{OK: true}, nil
+	return alterTable(rc, func() (string, error) {
+		var req struct {
+			Name        string `json:"name" validate:"required"`
+			Expression  string `json:"expression" validate:"required"`
+			Type        string `json:"type" validate:"required"`
+			Granularity int    `json:"granularity"`
+		}
+		if err := rc.Bind(&req); err != nil {
+			return "", err
+		}
+		return buildAddIndex(req.Name, req.Expression, req.Type, req.Granularity)
+	})
 }
 
+// dropIndex drops a data-skipping index, which ClickHouse does through ALTER TABLE.
 func dropIndex(rc *plugin.RequestContext) (any, error) {
-	s, err := clickhouseSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	database, table, err := tableIdent(rc)
-	if err != nil {
-		return nil, err
-	}
-	name, err := sqldb.SafeIdentifier(rc.Param("name"))
-	if err != nil {
-		return nil, err
-	}
-	// ClickHouse data-skipping indexes are dropped via ALTER TABLE ... DROP INDEX.
-	if _, err := s.db.ExecContext(rc.Ctx, "ALTER TABLE "+qualified(database, table)+" DROP INDEX "+quoteIdent(name)); err != nil {
-		return nil, clickhouseErr(err)
-	}
-	return actionResult{OK: true}, nil
+	return alterTable(rc, namedClause(rc, "DROP INDEX"))
 }
 
 func addConstraint(rc *plugin.RequestContext) (any, error) {
-	s, err := clickhouseSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	database, table, err := tableIdent(rc)
-	if err != nil {
-		return nil, err
-	}
-	var req struct {
-		Name       string `json:"name" validate:"required"`
-		Expression string `json:"expression" validate:"required"`
-	}
-	if err := rc.Bind(&req); err != nil {
-		return nil, err
-	}
-	clause, err := buildAddConstraint(req.Name, req.Expression)
-	if err != nil {
-		return nil, err
-	}
-	if _, err := s.db.ExecContext(rc.Ctx, "ALTER TABLE "+qualified(database, table)+" "+clause); err != nil {
-		return nil, clickhouseErr(err)
-	}
-	return actionResult{OK: true}, nil
+	return alterTable(rc, func() (string, error) {
+		var req struct {
+			Name       string `json:"name" validate:"required"`
+			Expression string `json:"expression" validate:"required"`
+		}
+		if err := rc.Bind(&req); err != nil {
+			return "", err
+		}
+		return buildAddConstraint(req.Name, req.Expression)
+	})
 }
 
 func dropConstraint(rc *plugin.RequestContext) (any, error) {
-	s, err := clickhouseSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	database, table, err := tableIdent(rc)
-	if err != nil {
-		return nil, err
-	}
-	name, err := sqldb.SafeIdentifier(rc.Param("name"))
-	if err != nil {
-		return nil, err
-	}
-	if _, err := s.db.ExecContext(rc.Ctx, "ALTER TABLE "+qualified(database, table)+" DROP CONSTRAINT "+quoteIdent(name)); err != nil {
-		return nil, clickhouseErr(err)
-	}
-	return actionResult{OK: true}, nil
+	return alterTable(rc, namedClause(rc, "DROP CONSTRAINT"))
 }
 
 func truncateTable(rc *plugin.RequestContext) (any, error) {
-	database, table, err := tableIdent(rc)
-	if err != nil {
-		return nil, err
-	}
-	return execDDL(rc, "TRUNCATE TABLE "+qualified(database, table))
+	return tableDDL(rc, "TRUNCATE TABLE ")
 }
 
 func dropTable(rc *plugin.RequestContext) (any, error) {
+	return tableDDL(rc, "DROP TABLE ")
+}
+
+// tableDDL runs prefix followed by the route's qualified table.
+func tableDDL(rc *plugin.RequestContext, prefix string) (any, error) {
 	database, table, err := tableIdent(rc)
 	if err != nil {
 		return nil, err
 	}
-	return execDDL(rc, "DROP TABLE "+qualified(database, table))
+	return execDDL(rc, prefix+qualified(database, table))
 }
 
 func dropView(rc *plugin.RequestContext) (any, error) {
@@ -1069,17 +881,16 @@ func dropView(rc *plugin.RequestContext) (any, error) {
 }
 
 func execDDL(rc *plugin.RequestContext, sqlText string) (any, error) {
-	s, err := clickhouseSession(rc)
+	return runDDL(rc, "", sqlaction.Statement(sqlText))
+}
+
+// runDDL runs the statement build returns on a writable connection.
+func runDDL(rc *plugin.RequestContext, message string, build func() (string, error)) (any, error) {
+	s, err := writableSession(rc)
 	if err != nil {
 		return nil, err
 	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	if _, err := s.db.ExecContext(rc.Ctx, sqlText); err != nil {
-		return nil, clickhouseErr(err)
-	}
-	return actionResult{OK: true}, nil
+	return sqlaction.Run(rc.Ctx, s.exec, message, build)
 }
 
 // killProcess terminates a running query identified by its query_id. The id comes
@@ -1110,46 +921,26 @@ func killMutation(rc *plugin.RequestContext) (any, error) {
 }
 
 func stopMerges(rc *plugin.RequestContext) (any, error) {
-	database, table, err := tableIdent(rc)
-	if err != nil {
-		return nil, err
-	}
-	return execDDL(rc, "SYSTEM STOP MERGES "+qualified(database, table))
+	return tableDDL(rc, "SYSTEM STOP MERGES ")
 }
 
 func startMerges(rc *plugin.RequestContext) (any, error) {
-	database, table, err := tableIdent(rc)
-	if err != nil {
-		return nil, err
-	}
-	return execDDL(rc, "SYSTEM START MERGES "+qualified(database, table))
+	return tableDDL(rc, "SYSTEM START MERGES ")
 }
 
 func createUser(rc *plugin.RequestContext) (any, error) {
-	s, err := clickhouseSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	var req struct {
-		Name        string `json:"name" validate:"required"`
-		AuthType    string `json:"auth_type"`
-		Password    string `json:"password"`
-		IfNotExists bool   `json:"if_not_exists"`
-	}
-	if err := rc.Bind(&req); err != nil {
-		return nil, err
-	}
-	stmt, err := buildCreateUser(req.Name, req.AuthType, req.Password, req.IfNotExists)
-	if err != nil {
-		return nil, err
-	}
-	if _, err := s.db.ExecContext(rc.Ctx, stmt); err != nil {
-		return nil, clickhouseErr(err)
-	}
-	return actionResult{OK: true, Message: "User created."}, nil
+	return runDDL(rc, "User created.", func() (string, error) {
+		var req struct {
+			Name        string `json:"name" validate:"required"`
+			AuthType    string `json:"auth_type"`
+			Password    string `json:"password"`
+			IfNotExists bool   `json:"if_not_exists"`
+		}
+		if err := rc.Bind(&req); err != nil {
+			return "", err
+		}
+		return buildCreateUser(req.Name, req.AuthType, req.Password, req.IfNotExists)
+	})
 }
 
 func dropUser(rc *plugin.RequestContext) (any, error) {
@@ -1161,29 +952,17 @@ func dropUser(rc *plugin.RequestContext) (any, error) {
 }
 
 func grantUser(rc *plugin.RequestContext) (any, error) {
-	s, err := clickhouseSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	var req struct {
-		Privilege       string `json:"privilege" validate:"required"`
-		On              string `json:"on" validate:"required"`
-		WithGrantOption bool   `json:"with_grant_option"`
-	}
-	if err := rc.Bind(&req); err != nil {
-		return nil, err
-	}
-	stmt, err := buildGrant(rc.Param("user"), req.Privilege, req.On, req.WithGrantOption)
-	if err != nil {
-		return nil, err
-	}
-	if _, err := s.db.ExecContext(rc.Ctx, stmt); err != nil {
-		return nil, clickhouseErr(err)
-	}
-	return actionResult{OK: true, Message: "Privilege granted."}, nil
+	return runDDL(rc, "Privilege granted.", func() (string, error) {
+		var req struct {
+			Privilege       string `json:"privilege" validate:"required"`
+			On              string `json:"on" validate:"required"`
+			WithGrantOption bool   `json:"with_grant_option"`
+		}
+		if err := rc.Bind(&req); err != nil {
+			return "", err
+		}
+		return buildGrant(rc.Param("user"), req.Privilege, req.On, req.WithGrantOption)
+	})
 }
 
 // quoteLiteral renders a value as a single-quoted ClickHouse string literal,
@@ -1326,11 +1105,8 @@ func deleteRow(rc *plugin.RequestContext) (any, error) {
 // mutation body, applying the read-only and destructive-confirmation gates that
 // govern every ClickHouse write.
 func rowMutationInput(rc *plugin.RequestContext) (*Session, string, string, sqldb.RowMutation, error) {
-	s, err := clickhouseSession(rc)
+	s, err := writableSession(rc)
 	if err != nil {
-		return nil, "", "", sqldb.RowMutation{}, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, "", "", sqldb.RowMutation{}, err
 	}
 	database, table, err := tableIdent(rc)
@@ -1435,29 +1211,12 @@ ORDER BY position`, []any{database, table})
 	return out, nil
 }
 
-// attachRowKeys tags each row with the sorting-key/value map the editable grid
-// echoes back for UPDATE/DELETE. The grid stays read-only when the table has no
-// sorting key, or when a key column is itself sensitive (so a redacted value is
-// never shipped raw inside _key).
-func attachRowKeys(rows []row, key, patterns []string) {
-	if len(key) == 0 || sqldb.AnyColumnRedacted(key, patterns) {
-		return
-	}
-	for _, r := range rows {
-		k := map[string]any{}
-		for _, col := range key {
-			k[col] = r[col]
-		}
-		r["_key"] = k
-	}
-}
-
 func cancelQuery(rc *plugin.RequestContext) (any, error) {
 	s, err := clickhouseSession(rc)
 	if err != nil {
 		return nil, err
 	}
-	return actionResult{OK: s.cancelAll()}, nil
+	return actionResult{OK: len(s.running.CancelAll()) > 0}, nil
 }
 
 func queryStream(rc *plugin.RequestContext, client plugin.ClientStream) error {
@@ -1465,171 +1224,30 @@ func queryStream(rc *plugin.RequestContext, client plugin.ClientStream) error {
 	if err != nil {
 		return err
 	}
-	dec := json.NewDecoder(client)
-	enc := json.NewEncoder(client)
-	for {
-		var req sqldb.QueryRequest
-		if err := dec.Decode(&req); err != nil {
-			if client.Context().Err() != nil {
-				return nil
-			}
-			if errors.Is(err, io.EOF) {
-				return nil
-			}
-			if err := enc.Encode(map[string]any{"error": "Invalid query request."}); err != nil {
-				return err
-			}
-			continue
-		}
-		statements := sqldb.SplitStatements(req.Query)
-		result, err := executeQueryRequest(client.Context(), s, req)
-		rc.Audit(queryAuditResult(err), sqldb.AuditParams(sqldb.QueryAudit{
-			Query:          req.Query,
-			Statements:     statements,
-			Confirmed:      req.Confirm,
-			ReadOnlyMode:   s.opts.ReadOnly,
-			RequiresReview: statementsRequireReview(statements),
-			RowCount:       result.RowCount,
-			ElapsedMS:      result.ElapsedMS,
-			CommandTag:     result.CommandTag,
-		}), err)
-		if err != nil {
-			payload := map[string]any{"error": err.Error()}
-			var confirmErr confirmationError
-			if errors.As(err, &confirmErr) {
-				payload["requiresConfirmation"] = true
-				payload["confirmMessage"] = "This ClickHouse statement can change data, schema, privileges, or server state. Review it before running."
-			}
-			if err := enc.Encode(payload); err != nil {
-				return err
-			}
-			continue
-		}
-		if err := enc.Encode(result); err != nil {
-			return err
-		}
-	}
+	return sqlconsole.Stream[sqldb.QueryResult]{
+		Policy:         s.policy(),
+		ConfirmMessage: "This ClickHouse statement can change data, schema, privileges, or server state. Review it before running.",
+		Execute: func(ctx context.Context, req sqldb.QueryRequest) (sqldb.QueryResult, error) {
+			return executeQueryRequest(ctx, s, req)
+		},
+	}.Serve(rc, client)
+}
+
+func (s *Session) policy() sqlconsole.Policy {
+	return sqlconsole.Policy{ReadOnly: s.opts.ReadOnly, RequireConfirm: s.opts.RequireConfirm, IsReadOnly: isReadOnlyStatement, IsDestructive: isDestructiveStatement}
 }
 
 func executeQueryRequest(parent context.Context, s *Session, req sqldb.QueryRequest) (sqldb.QueryResult, error) {
-	statements := sqldb.SplitStatements(req.Query)
-	if len(statements) == 0 {
-		return sqldb.QueryResult{}, fmt.Errorf("%w: query is empty", plugin.ErrInvalidInput)
-	}
-	if s.opts.ReadOnly {
-		for _, st := range statements {
-			if !isReadOnlyStatement(st) {
-				return sqldb.QueryResult{}, fmt.Errorf("%w: read-only mode blocks write statements", plugin.ErrForbidden)
-			}
-		}
-	}
-	if s.opts.RequireConfirm && !req.Confirm {
-		for _, st := range statements {
-			if isDestructiveStatement(st) {
-				return sqldb.QueryResult{}, confirmationError{message: "statement requires confirmation"}
-			}
-		}
-	}
-	ctx, cancel := context.WithTimeout(parent, s.opts.QueryTimeout)
-	id := req.RequestID
-	if id == "" {
-		id = uuid.NewString()
-	}
-	s.track(id, cancel)
-	defer func() {
-		cancel()
-		s.untrack(id)
-	}()
-	results := make([]sqldb.StatementResult, 0, len(statements))
-	for _, st := range statements {
-		res, err := executeStatement(ctx, s, st)
-		if err != nil {
-			return sqldb.QueryResult{}, err
-		}
-		results = append(results, res)
-	}
-	out := sqldb.QueryResult{Statements: results}
-	if len(results) > 0 {
-		last := results[len(results)-1]
-		out.Columns = last.Columns
-		out.Rows = last.Rows
-		out.RowCount = last.RowCount
-		out.ElapsedMS = last.ElapsedMS
-		out.Statement = last.Statement
-		out.CommandTag = last.CommandTag
-	}
-	return out, nil
-}
-
-func executeStatement(ctx context.Context, s *Session, statement string) (sqldb.StatementResult, error) {
-	start := time.Now()
-	if !statementReturnsRows(statement) {
-		res, err := s.db.ExecContext(ctx, statement)
-		if err != nil {
-			return sqldb.StatementResult{}, clickhouseErr(err)
-		}
-		affected, _ := res.RowsAffected()
-		out := sqldb.StatementResult{Statement: statement, RowCount: affected, ElapsedMS: time.Since(start).Milliseconds()}
-		out.CommandTag = sqldb.FirstKeyword(statement)
-		if affected >= 0 {
-			out.CommandTag += " " + strconv.FormatInt(affected, 10)
-		}
-		return out, nil
-	}
-	rows, err := s.db.QueryContext(ctx, statement)
+	statements, err := s.policy().Statements(req.Query, req.Confirm)
 	if err != nil {
-		return sqldb.StatementResult{}, clickhouseErr(err)
+		return sqldb.QueryResult{}, err
 	}
-	columns, err := rows.Columns()
-	if err != nil {
-		_ = rows.Close()
-		return sqldb.StatementResult{}, clickhouseErr(err)
-	}
-	out := sqldb.StatementResult{Statement: statement, Columns: columns}
-	for rows.Next() {
-		values, err := scanValues(rows, columns)
-		if err != nil {
-			_ = rows.Close()
-			return sqldb.StatementResult{}, clickhouseErr(err)
-		}
-		out.Rows = append(out.Rows, values)
-		if len(out.Rows) >= s.opts.RowLimit {
-			break
-		}
-	}
-	if err := rows.Close(); err != nil {
-		return sqldb.StatementResult{}, clickhouseErr(err)
-	}
-	if err := rows.Err(); err != nil {
-		return sqldb.StatementResult{}, clickhouseErr(err)
-	}
-	out.RowCount = int64(len(out.Rows))
-	out.CommandTag = sqldb.FirstKeyword(statement)
-	out.Rows = sqldb.RedactRows(out.Columns, out.Rows, s.opts.RedactPatterns)
-	out.ElapsedMS = time.Since(start).Milliseconds()
-	return out, nil
-}
-
-func statementReturnsRows(statement string) bool {
-	switch sqldb.FirstKeyword(statement) {
-	case "SELECT", "SHOW", "EXPLAIN", "WITH", "DESCRIBE", "DESC", "CHECK":
-		return true
-	default:
-		return false
-	}
-}
-
-func queryAuditResult(err error) plugin.AuditResult {
-	return auditresult.For(err, auditresult.As[confirmationError])
-}
-
-func statementsRequireReview(statements []string) bool {
-	for _, st := range statements {
-		if isDestructiveStatement(st) {
-			return true
-		}
-	}
-	return false
+	ctx, release := s.running.Begin(parent, s.opts.QueryTimeout)
+	defer release()
+	result, err := sqlexec.Script(ctx, s.db, statements, func(statement string) sqlexec.Statement {
+		return sqlexec.Statement{ReturnsRows: isReadOnlyStatement(statement), RowLimit: s.opts.RowLimit, RedactPatterns: s.opts.RedactPatterns}
+	})
+	return result, clickhouseErr(err)
 }
 
 func isReadOnlyStatement(statement string) bool {
@@ -1655,131 +1273,32 @@ func queryRows(ctx context.Context, s *Session, sqlText string, args []any) ([]r
 	return rows, err
 }
 
-// queryRowsCapped stops materializing at max and reports whether the result set
-// still had rows.
-func queryRowsCapped(ctx context.Context, s *Session, sqlText string, args []any, max int) ([]row, bool, error) {
-	ctx, cancel := context.WithTimeout(ctx, s.opts.QueryTimeout)
-	defer cancel()
-	rows, err := s.db.QueryContext(ctx, sqlText, args...)
-	if err != nil {
-		return nil, false, clickhouseErr(err)
-	}
-	defer func() { _ = rows.Close() }()
-	columns, err := rows.Columns()
-	if err != nil {
-		return nil, false, clickhouseErr(err)
-	}
-	out := []row{}
-	truncated := false
-	for rows.Next() {
-		if len(out) >= max {
-			truncated = true
-			break
-		}
-		values, err := scanValues(rows, columns)
-		if err != nil {
-			return nil, false, clickhouseErr(err)
-		}
-		r := row{}
-		for i, name := range columns {
-			if i < len(values) {
-				r[name] = values[i]
-			}
-		}
-		out = append(out, r)
-	}
-	if !truncated {
-		if err := rows.Err(); err != nil {
-			return nil, false, clickhouseErr(err)
-		}
-	}
-	return out, truncated, nil
-}
-
-func scanValues(rows *sql.Rows, columns []string) ([]any, error) {
-	values := make([]any, len(columns))
-	ptrs := make([]any, len(columns))
-	for i := range values {
-		ptrs[i] = &values[i]
-	}
-	if err := rows.Scan(ptrs...); err != nil {
-		return nil, err
-	}
-	values = sqldb.DisplayValues(columns, values)
-	return values, nil
-}
-
-func redactRows(rows []row, patterns []string) {
-	for _, r := range rows {
-		for key, value := range r {
-			if value != nil && sqldb.RedactColumn(key, patterns) {
-				r[key] = sqldb.RedactedValue
-			}
-		}
-	}
+// queryRowsCapped stops materializing at limit and reports whether the result
+// set still had rows.
+func queryRowsCapped(ctx context.Context, s *Session, sqlText string, args []any, limit int) ([]row, bool, error) {
+	rows, truncated, err := sqlexec.Query(ctx, s.db, s.opts.QueryTimeout, limit, sqlText, args...)
+	return rows, truncated, clickhouseErr(err)
 }
 
 func pageRows(rc *plugin.RequestContext, rows []row) (plugin.Page[row], error) {
-	return pageScannedRows(rc, rows, false)
-}
-
-// pageScannedRows slices an in-memory listing. A truncated scan omits Total so
-// the grid never shows a count it knows is short.
-func pageScannedRows(rc *plugin.RequestContext, rows []row, truncated bool) (plugin.Page[row], error) {
-	req, err := rc.Page()
-	if err != nil {
-		return plugin.Page[row]{}, err
-	}
-	rows = filterRows(rows, req.Search())
-	sortRows(rows, req.Sort)
-	start, err := paging.Offset(req.Cursor)
-	if err != nil {
-		return plugin.Page[row]{}, err
-	}
-	if start > len(rows) {
-		start = len(rows)
-	}
-	end := min(start+req.Limit, len(rows))
-	next := ""
-	if end < len(rows) {
-		next = strconv.Itoa(end)
-	}
-	page := plugin.Page[row]{Items: rows[start:end], NextCursor: next}
-	if !truncated {
-		total := len(rows)
-		page.Total = &total
-	}
-	return page, nil
+	return sqlrows.Page(rc, rows, false)
 }
 
 func treeFromPage(rc *plugin.RequestContext, kind string, iconName string, labelKey string, load func(*plugin.RequestContext) (any, error)) (any, error) {
-	res, err := load(rc)
+	page, err := sqltree.PageOf(load(rc))
 	if err != nil {
 		return nil, err
 	}
-	page, ok := res.(plugin.Page[row])
-	if !ok {
-		return nil, fmt.Errorf("%w: tree source returned invalid page", plugin.ErrUnavailable)
-	}
-	nodes := make([]plugin.TreeNode, 0, len(page.Items))
-	for _, r := range page.Items {
-		ref, _ := r["ref"].(plugin.ResourceIdentity)
-		if ref.Kind == "" {
-			continue
-		}
+	return sqltree.Nodes(page, func(r row) (plugin.TreeNode, bool) {
+		ref, ok := sqltree.Ref(r)
 		label := fmt.Sprint(r[labelKey])
 		if database := fmt.Sprint(r["database"]); database != "" && database != "<nil>" && kind != "database" {
 			label = database + "." + label
 		}
-		nodes = append(nodes, plugin.TreeNode{
-			Key:   kind + ":" + ref.UID,
-			Label: label,
-			Icon:  icon(iconName),
-			Ref:   &ref,
-			Leaf:  true,
-		})
-	}
-	return plugin.Page[plugin.TreeNode]{Items: nodes, NextCursor: page.NextCursor, Total: page.Total}, nil
+		node := sqltree.Leaf(ref, label, icon(iconName))
+		node.Key = kind + ":" + ref.UID
+		return node, ok
+	}), nil
 }
 
 func tableScopedOverview(rc *plugin.RequestContext, kind string, key string, load func(*plugin.RequestContext) (any, error)) (any, error) {
@@ -1827,36 +1346,17 @@ func overviewByUID(rc *plugin.RequestContext, param string, load func(*plugin.Re
 	return nil, plugin.ErrNotFound
 }
 
-func filterRows(rows []row, q string) []row {
-	return plugin.FilterRows(rows, q)
-}
-
-func sortRows(rows []row, keys []plugin.SortKey) {
-	if len(keys) == 0 {
-		return
-	}
-	key := keys[0]
-	sort.SliceStable(rows, func(i, j int) bool {
-		a, b := fmt.Sprint(rows[i][key.Field]), fmt.Sprint(rows[j][key.Field])
-		if key.Desc {
-			return a > b
-		}
-		return a < b
-	})
-}
-
 func ensureWritable(s *Session) error {
 	return readonly.Check(s.opts.ReadOnly)
 }
 
 func clickhouseErr(err error) error {
-	if err == nil {
-		return nil
-	}
-	if errors.Is(err, sql.ErrNoRows) {
-		return plugin.ErrNotFound
-	}
-	return fmt.Errorf("%w: %v", plugin.ErrUnavailable, err)
+	return sqlexec.Unavailable(err)
+}
+
+func (s *Session) exec(ctx context.Context, statement string) error {
+	_, err := s.db.ExecContext(ctx, statement)
+	return clickhouseErr(err)
 }
 
 func tableIdent(rc *plugin.RequestContext) (string, string, error) {
@@ -1902,26 +1402,6 @@ func quoteIdent(s string) string {
 
 func mutationUID(r row) string {
 	return fmt.Sprintf("%s.%s:%s", r["database"], r["table"], r["mutation_id"])
-}
-
-func parseDDLColumns(value any) ([]string, error) {
-	raw, err := sqldb.NormalizeJSONValue(value)
-	if err != nil {
-		return nil, err
-	}
-	var specs []sqldb.ColumnSpec
-	if err := json.Unmarshal(raw, &specs); err != nil || len(specs) == 0 {
-		return nil, fmt.Errorf("%w: columns must be a non-empty JSON array", plugin.ErrInvalidInput)
-	}
-	out := make([]string, 0, len(specs))
-	for _, spec := range specs {
-		col, err := ddlColumn(spec)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, col)
-	}
-	return out, nil
 }
 
 func ddlColumn(spec sqldb.ColumnSpec) (string, error) {

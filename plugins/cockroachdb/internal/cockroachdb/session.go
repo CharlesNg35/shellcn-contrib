@@ -3,11 +3,11 @@ package cockroachdb
 import (
 	"context"
 	"fmt"
-	"sync"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/charlesng35/shellcn-contrib/shared/sessions"
+	"github.com/charlesng35/shellcn-contrib/shared/sqlconsole"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -15,8 +15,7 @@ type Session struct {
 	pool *pgxpool.Pool
 	opts options
 
-	mu      sync.Mutex
-	running map[string]context.CancelFunc
+	running sqlconsole.Running[struct{}]
 }
 
 func connect(ctx context.Context, cfg plugin.ConnectConfig) (plugin.Session, error) {
@@ -32,7 +31,7 @@ func connect(ctx context.Context, cfg plugin.ConnectConfig) (plugin.Session, err
 	if err != nil {
 		return nil, fmt.Errorf("%w: open CockroachDB pool: %v", plugin.ErrUnavailable, err)
 	}
-	s := &Session{pool: pool, opts: opts, running: map[string]context.CancelFunc{}}
+	s := &Session{pool: pool, opts: opts}
 	if err := s.HealthCheck(ctx); err != nil {
 		_ = s.Close()
 		return nil, err
@@ -54,40 +53,11 @@ func (s *Session) HealthCheck(ctx context.Context) error {
 }
 
 func (s *Session) Close() error {
-	s.mu.Lock()
-	for id, cancel := range s.running {
-		cancel()
-		delete(s.running, id)
-	}
-	s.mu.Unlock()
+	s.running.CancelAll()
 	s.pool.Close()
 	return nil
 }
 
 func (s *Session) OpenChannel(context.Context, plugin.ChannelRequest) (plugin.Channel, error) {
 	return nil, plugin.ErrNotSupported
-}
-
-func (s *Session) track(id string, cancel context.CancelFunc) {
-	s.mu.Lock()
-	s.running[id] = cancel
-	s.mu.Unlock()
-}
-
-func (s *Session) untrack(id string) {
-	s.mu.Lock()
-	delete(s.running, id)
-	s.mu.Unlock()
-}
-
-func (s *Session) cancelAll() bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	cancelled := false
-	for id, cancel := range s.running {
-		cancel()
-		delete(s.running, id)
-		cancelled = true
-	}
-	return cancelled
 }

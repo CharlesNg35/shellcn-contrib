@@ -3,9 +3,13 @@ package cockroachdb
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
+	"github.com/charlesng35/shellcn-contrib/shared/sqlconfig"
+	"github.com/charlesng35/shellcn-contrib/shared/sqlconsole"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
+	"github.com/charlesng35/shellcn-contrib/shared/sqlrows"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 	"github.com/charlesng35/shellcn/sdk/plugintest"
 )
@@ -29,23 +33,23 @@ func TestManifestRegistersAndStaysDirectOnly(t *testing.T) {
 }
 
 func TestQuerySafetyStopsBeforeDatabase(t *testing.T) {
-	_, err := executeQueryRequest(context.Background(), &Session{opts: options{ReadOnly: true}}, sqldb.QueryRequest{Query: "delete from accounts"})
+	_, err := executeQueryRequest(context.Background(), &Session{opts: options{Behavior: sqlconfig.Behavior{ReadOnly: true}}}, sqldb.QueryRequest{Query: "delete from accounts"})
 	if !errors.Is(err, plugin.ErrForbidden) {
 		t.Fatalf("expected read-only forbidden error, got %v", err)
 	}
-	_, err = executeQueryRequest(context.Background(), &Session{opts: options{RequireConfirm: true}}, sqldb.QueryRequest{Query: "drop table accounts"})
-	var confirmErr confirmationError
+	_, err = executeQueryRequest(context.Background(), &Session{opts: options{Behavior: sqlconfig.Behavior{RequireConfirm: true}}}, sqldb.QueryRequest{Query: "drop table accounts"})
+	var confirmErr sqlconsole.ConfirmationError
 	if !errors.As(err, &confirmErr) {
 		t.Fatalf("expected confirmation error, got %v", err)
 	}
-	if got := queryAuditResult(err); got != plugin.AuditDenied {
+	if got := sqlconsole.AuditResult(err); got != plugin.AuditDenied {
 		t.Fatalf("confirmation should audit as denied, got %s", got)
 	}
 }
 
 func TestRedactRowsMasksConfiguredColumns(t *testing.T) {
 	rows := []row{{"id": int64(1), "password": "plain", "name": "alice"}}
-	redactRows(rows, sqldb.DefaultRedactColumnPatterns())
+	sqlrows.Redact(rows, sqldb.DefaultRedactColumnPatterns())
 	if rows[0]["password"] != sqldb.RedactedValue || rows[0]["name"] != "alice" {
 		t.Fatalf("unexpected row redaction: %#v", rows)
 	}
@@ -289,44 +293,26 @@ func TestTableCreateColumnsIsStructuredArray(t *testing.T) {
 
 func assertColumnsArray(t *testing.T, p plugin.Plugin, routeID string, wantKeys []string) {
 	t.Helper()
-	var schema *plugin.Schema
-	for _, r := range p.Routes() {
-		if r.ID == routeID {
-			schema = r.Input
-			break
-		}
-	}
-	if schema == nil {
+	routes := p.Routes()
+	at := slices.IndexFunc(routes, func(r plugin.Route) bool { return r.ID == routeID })
+	if at < 0 || routes[at].Input == nil {
 		t.Fatalf("route %q has no input schema", routeID)
 	}
-	var columns *plugin.Field
-	for _, g := range schema.Groups {
-		for i := range g.Fields {
-			if g.Fields[i].Key == "columns" {
-				columns = &g.Fields[i]
-			}
+	var columns plugin.Field
+	for _, g := range routes[at].Input.Groups {
+		if k := slices.IndexFunc(g.Fields, func(f plugin.Field) bool { return f.Key == "columns" }); k >= 0 {
+			columns = g.Fields[k]
 		}
 	}
-	if columns == nil {
-		t.Fatalf("%s: no columns field", routeID)
-	}
-	if columns.Type != plugin.FieldArray {
-		t.Fatalf("%s: columns is %q, want array", routeID, columns.Type)
-	}
-	if columns.Item == nil || columns.Item.Type != plugin.FieldObject {
-		t.Fatalf("%s: columns item is not an object", routeID)
+	if columns.Type != plugin.FieldArray || columns.Item == nil || columns.Item.Type != plugin.FieldObject {
+		t.Fatalf("%s: columns must be an array of objects, got %#v", routeID, columns)
 	}
 	got := make([]string, 0, len(columns.Item.Fields))
 	for _, f := range columns.Item.Fields {
 		got = append(got, f.Key)
 	}
-	if len(got) != len(wantKeys) {
+	if !slices.Equal(got, wantKeys) {
 		t.Fatalf("%s: columns item keys = %v, want %v", routeID, got, wantKeys)
-	}
-	for i, k := range wantKeys {
-		if got[i] != k {
-			t.Fatalf("%s: columns item keys = %v, want %v", routeID, got, wantKeys)
-		}
 	}
 }
 

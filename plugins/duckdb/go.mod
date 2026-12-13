@@ -5,6 +5,7 @@ go 1.26.12
 require github.com/charlesng35/shellcn/sdk v0.1.27-0.20261213054854-0a73e5627bff
 
 require (
+	github.com/charlesng35/shellcn-contrib/shared v0.0.0
 	github.com/fatih/color v1.13.0 // indirect
 	github.com/gabriel-vasile/mimetype v1.4.13 // indirect
 	github.com/go-playground/locales v0.14.1 // indirect
@@ -26,3 +27,5 @@ require (
 	google.golang.org/grpc v1.83.2 // indirect
 	google.golang.org/protobuf v1.36.12-0.20260120151049-f2248ac996af // indirect
 )
+
+replace github.com/charlesng35/shellcn-contrib/shared => ../../shared

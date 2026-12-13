@@ -3,44 +3,37 @@ package snowflake
 import (
 	"context"
 	"database/sql"
-	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"regexp"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/google/uuid"
 	sf "github.com/snowflakedb/gosnowflake/v2"
 
-	"github.com/charlesng35/shellcn-contrib/shared/auditresult"
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn-contrib/shared/readonly"
+	"github.com/charlesng35/shellcn-contrib/shared/sessions"
+	"github.com/charlesng35/shellcn-contrib/shared/sqlaction"
+	"github.com/charlesng35/shellcn-contrib/shared/sqlconsole"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
+	"github.com/charlesng35/shellcn-contrib/shared/sqlexec"
+	"github.com/charlesng35/shellcn-contrib/shared/sqlpage"
+	"github.com/charlesng35/shellcn-contrib/shared/sqlrows"
+	"github.com/charlesng35/shellcn-contrib/shared/sqltree"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
 type row = plugin.TableRow
 
-type actionResult struct {
-	OK      bool   `json:"ok"`
-	Message string `json:"message,omitempty"`
-}
-
-type confirmationError struct {
-	message string
-}
-
-func (e confirmationError) Error() string { return e.message }
+type actionResult = sqlaction.Result
 
 // Snowflake binds positional parameters with "?" and quotes identifiers with
 // double quotes, doubling any embedded quote.
-var dialect = sqldb.Dialect{QuoteIdent: quoteIdent, Placeholder: sqldb.QuestionPlaceholder}
+var dialect = sqldb.Dialect{QuoteIdent: sqldb.QuoteIdent, Placeholder: sqldb.QuestionPlaceholder}
 
 // identifierPattern is Snowflake's unquoted identifier grammar (letters, digits,
 // underscore and dollar, up to 255 characters). Names are always emitted quoted,
@@ -48,6 +41,19 @@ var dialect = sqldb.Dialect{QuoteIdent: quoteIdent, Placeholder: sqldb.QuestionP
 const identifierPattern = `^[A-Za-z_][A-Za-z0-9_$]{0,254}$`
 
 var identifierRE = regexp.MustCompile(identifierPattern)
+
+var identifierRule = sqldb.IdentRule{Pattern: identifierRE, Invalid: func(raw string) error {
+	return fmt.Errorf("%w: invalid Snowflake identifier %q", plugin.ErrInvalidInput, strings.TrimSpace(raw))
+}}
+
+var (
+	safeIdentifier     = identifierRule.Safe
+	optionalIdentifier = identifierRule.Optional
+)
+
+// cursor versions the opaque page cursor so a stale cursor from an older
+// encoding is rejected instead of silently decoding to the wrong offset.
+var cursor = sqlpage.Cursor("sf1:")
 
 // grantWordRE matches the privilege and object-type words SHOW GRANTS reports
 // (SELECT, ALL PRIVILEGES, MATERIALIZED_VIEW, ...).
@@ -159,6 +165,10 @@ func routes() []plugin.Route {
 
 func snowflakeSession(rc *plugin.RequestContext) (*Session, error) {
 	return unwrap(rc.Session)
+}
+
+func writableSession(rc *plugin.RequestContext) (*Session, error) {
+	return sessions.As[*Session](rc.Session, errNoSession, ensureWritable)
 }
 
 // ---------------------------------------------------------------- input schemas
@@ -279,18 +289,7 @@ func treeDatabases(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	nodes := make([]plugin.TreeNode, 0, len(page.Items))
-	for _, r := range page.Items {
-		name := text(r["name"])
-		nodes = append(nodes, plugin.TreeNode{
-			Key:            "database:" + name,
-			Label:          name,
-			Icon:           icon("database"),
-			Ref:            &plugin.ResourceIdentity{Kind: "database", Name: name, UID: name},
-			ChildrenSource: &plugin.DataSource{RouteID: "snowflake.schemas.tree", Params: map[string]string{"database": name}},
-		})
-	}
-	return plugin.Page[plugin.TreeNode]{Items: nodes, NextCursor: page.NextCursor, Total: page.Total}, nil
+	return sqltree.NamedBranches(page, "database", "database:", icon("database"), "snowflake.schemas.tree", "database"), nil
 }
 
 func treeSchemas(rc *plugin.RequestContext) (any, error) {
@@ -298,18 +297,11 @@ func treeSchemas(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	nodes := make([]plugin.TreeNode, 0, len(page.Items))
-	for _, r := range page.Items {
-		database, name := text(r["database"]), text(r["name"])
-		nodes = append(nodes, plugin.TreeNode{
-			Key:            "schema:" + database + "." + name,
-			Label:          name,
-			Icon:           icon("folder-tree"),
-			Ref:            &plugin.ResourceIdentity{Kind: "schema", Namespace: database, Name: name, UID: database + "." + name},
-			ChildrenSource: &plugin.DataSource{RouteID: "snowflake.relations.tree", Params: map[string]string{"database": database, "schema": name}},
-		})
-	}
-	return plugin.Page[plugin.TreeNode]{Items: nodes, NextCursor: page.NextCursor, Total: page.Total}, nil
+	return sqltree.Nodes(page, func(r row) (plugin.TreeNode, bool) {
+		ref, ok := sqltree.Ref(r)
+		database, name := sqlrows.Text(r["database"]), sqlrows.Text(r["name"])
+		return sqltree.Branch("schema:"+ref.UID, name, icon("folder-tree"), ref, "snowflake.relations.tree", map[string]string{"database": database, "schema": name}), ok
+	}), nil
 }
 
 // treeRelations lists a schema's tables and views as one paged set, so a single
@@ -319,25 +311,13 @@ func treeRelations(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	nodes := make([]plugin.TreeNode, 0, len(page.Items))
-	for _, r := range page.Items {
-		ref, ok := r["ref"].(plugin.ResourceIdentity)
-		if !ok {
-			continue
-		}
-		name := icon("table-2")
-		if ref.Kind == "view" {
-			name = icon("panel-top")
-		}
-		nodes = append(nodes, plugin.TreeNode{Key: ref.Kind + ":" + ref.UID, Label: ref.Name, Icon: name, Ref: &ref, Leaf: true})
-	}
-	return plugin.Page[plugin.TreeNode]{Items: nodes, NextCursor: page.NextCursor, Total: page.Total}, nil
+	return sqltree.RelationLeaves(page, icon("table-2"), icon("panel-top")), nil
 }
 
 // ------------------------------------------------------------------ catalog
 
 func informationSchema(database string) string {
-	return quoteIdent(database) + ".INFORMATION_SCHEMA"
+	return sqldb.QuoteIdent(database) + ".INFORMATION_SCHEMA"
 }
 
 func databaseSpec(database string) selectSpec {
@@ -366,7 +346,7 @@ func databasePage(rc *plugin.RequestContext) (plugin.Page[row], error) {
 		return plugin.Page[row]{}, err
 	}
 	for _, r := range page.Items {
-		name := text(r["name"])
+		name := sqlrows.Text(r["name"])
 		r["ref"] = plugin.ResourceIdentity{Kind: "database", Name: name, UID: name}
 	}
 	return page, nil
@@ -425,7 +405,7 @@ func schemaPage(rc *plugin.RequestContext) (plugin.Page[row], error) {
 		return plugin.Page[row]{}, err
 	}
 	for _, r := range page.Items {
-		name := text(r["name"])
+		name := sqlrows.Text(r["name"])
 		r["database"] = database
 		r["ref"] = plugin.ResourceIdentity{Kind: "schema", Namespace: database, Name: name, UID: database + "." + name}
 	}
@@ -520,9 +500,9 @@ func relationPage(rc *plugin.RequestContext, filter relationFilter) (plugin.Page
 }
 
 func relationRef(r row) plugin.ResourceIdentity {
-	database, schema, name := text(r["database"]), text(r["schema"]), text(r["name"])
+	database, schema, name := sqlrows.Text(r["database"]), sqlrows.Text(r["schema"]), sqlrows.Text(r["name"])
 	kind := "table"
-	if strings.Contains(strings.ToLower(text(r["kind"])), "view") {
+	if strings.Contains(strings.ToLower(sqlrows.Text(r["kind"])), "view") {
 		kind = "view"
 	}
 	return plugin.ResourceIdentity{Kind: kind, Namespace: database, Scope: schema, Name: name, UID: database + "." + schema + "." + name}
@@ -581,11 +561,11 @@ func tableColumnsRoute(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	for _, r := range rows {
-		column := text(r["name"])
+		column := sqlrows.Text(r["name"])
 		r["database"], r["schema"], r["table"] = database, schema, name
 		r["primary_key"] = slices.Contains(key, column)
 		readOnly := slices.Contains(key, column) || sqldb.RedactColumn(column, s.opts.RedactPatterns)
-		sqldb.AnnotateTableColumn(r, text(r["type"]), readOnly)
+		sqldb.AnnotateTableColumn(r, sqlrows.Text(r["type"]), readOnly)
 	}
 	return paging.Rows(rc, rows)
 }
@@ -614,14 +594,14 @@ ORDER BY ORDINAL_POSITION`, []any{schema, name})
 }
 
 func columnType(r row) string {
-	base := strings.ToUpper(text(r["data_type"]))
+	base := strings.ToUpper(sqlrows.Text(r["data_type"]))
 	switch base {
 	case "TEXT", "VARCHAR", "CHAR", "BINARY", "VARBINARY":
-		if length := text(r["length"]); length != "" {
+		if length := sqlrows.Text(r["length"]); length != "" {
 			return base + "(" + length + ")"
 		}
 	case "NUMBER", "DECIMAL", "NUMERIC":
-		precision, scale := text(r["precision"]), text(r["scale"])
+		precision, scale := sqlrows.Text(r["precision"]), sqlrows.Text(r["scale"])
 		if precision != "" && scale != "" {
 			return base + "(" + precision + "," + scale + ")"
 		}
@@ -691,7 +671,7 @@ func relationRows(rc *plugin.RequestContext, table bool) (any, error) {
 	if limit > s.opts.RowLimit {
 		limit = s.opts.RowLimit
 	}
-	offset, err := cursorOffset(req.Cursor)
+	offset, err := cursor.Offset(req.Cursor)
 	if err != nil {
 		return nil, err
 	}
@@ -707,10 +687,10 @@ func relationRows(rc *plugin.RequestContext, table bool) (any, error) {
 	names := make([]string, 0, len(columns))
 	searchable := make([]string, 0, len(columns))
 	for _, c := range columns {
-		column := text(c["name"])
+		column := sqlrows.Text(c["name"])
 		names = append(names, column)
 		if !sqldb.RedactColumn(column, s.opts.RedactPatterns) {
-			searchable = append(searchable, quoteIdent(column))
+			searchable = append(searchable, sqldb.QuoteIdent(column))
 		}
 	}
 
@@ -735,7 +715,7 @@ func relationRows(rc *plugin.RequestContext, table bool) (any, error) {
 	if len(key) > 0 {
 		quotedKey := make([]string, len(key))
 		for i, column := range key {
-			quotedKey[i] = quoteIdent(column)
+			quotedKey[i] = sqldb.QuoteIdent(column)
 		}
 		tiebreak = strings.Join(quotedKey, ", ")
 	}
@@ -745,7 +725,7 @@ func relationRows(rc *plugin.RequestContext, table bool) (any, error) {
 		if !slices.Contains(names, field) {
 			return nil, fmt.Errorf("%w: cannot sort by %q", plugin.ErrInvalidInput, field)
 		}
-		orderBy = " ORDER BY " + quoteIdent(field) + direction(req.Sort[0].Desc) + " NULLS LAST"
+		orderBy = " ORDER BY " + sqldb.QuoteIdent(field) + direction(req.Sort[0].Desc) + " NULLS LAST"
 		if tiebreak != "" {
 			orderBy += ", " + tiebreak
 		}
@@ -770,14 +750,11 @@ func relationRows(rc *plugin.RequestContext, table bool) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	next := ""
-	if len(rows) > limit {
-		rows = rows[:limit]
-		next = encodeCursor(offset + limit)
-	}
-	attachRowKeys(rows, key, s.opts.RedactPatterns)
-	redactRows(rows, s.opts.RedactPatterns)
-	return plugin.Page[row]{Items: rows, NextCursor: next, Total: total}, nil
+	page := cursor.Page(rows, offset, limit)
+	page.Total = total
+	sqlrows.AttachKeys(page.Items, key, s.opts.RedactPatterns)
+	sqlrows.Redact(page.Items, s.opts.RedactPatterns)
+	return page, nil
 }
 
 func insertRow(rc *plugin.RequestContext) (any, error) {
@@ -843,11 +820,8 @@ func mutationResult(res sql.Result, message string) actionResult {
 // rowMutationInput resolves the target table, its declared primary key, and the
 // uniform mutation body, applying the read-only gate that governs every write.
 func rowMutationInput(rc *plugin.RequestContext) (*Session, string, []string, sqldb.RowMutation, error) {
-	s, err := snowflakeSession(rc)
+	s, err := writableSession(rc)
 	if err != nil {
-		return nil, "", nil, sqldb.RowMutation{}, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, "", nil, sqldb.RowMutation{}, err
 	}
 	database, schema, name, err := objectIdent(rc)
@@ -858,7 +832,7 @@ func rowMutationInput(rc *plugin.RequestContext) (*Session, string, []string, sq
 	if err := rc.Bind(&m); err != nil {
 		return nil, "", nil, sqldb.RowMutation{}, err
 	}
-	if err := ensureWritableColumns(m.Values, s.opts.RedactPatterns); err != nil {
+	if err := sqlrows.Writable(m.Values, s.opts.RedactPatterns, nil); err != nil {
 		return nil, "", nil, sqldb.RowMutation{}, err
 	}
 	key, err := primaryKeyColumns(rc.Ctx, s, database, schema, name)
@@ -883,31 +857,15 @@ func primaryKeyColumns(ctx context.Context, s *Session, database, schema, name s
 		return nil, nil
 	}
 	sort.SliceStable(rows, func(i, j int) bool {
-		return number(rows[i]["key_sequence"]) < number(rows[j]["key_sequence"])
+		return sqlrows.Float(rows[i]["key_sequence"]) < sqlrows.Float(rows[j]["key_sequence"])
 	})
 	out := make([]string, 0, len(rows))
 	for _, r := range rows {
-		if column := text(r["column_name"]); column != "" {
+		if column := sqlrows.Text(r["column_name"]); column != "" {
 			out = append(out, column)
 		}
 	}
 	return out, nil
-}
-
-// attachRowKeys tags each row with the primary-key values the editable grid
-// echoes back for UPDATE/DELETE. Tables without a primary key, or whose key is
-// itself sensitive, stay read-only.
-func attachRowKeys(rows []row, key, patterns []string) {
-	if len(key) == 0 || sqldb.AnyColumnRedacted(key, patterns) {
-		return
-	}
-	for _, r := range rows {
-		k := map[string]any{}
-		for _, column := range key {
-			k[column] = r[column]
-		}
-		r["_key"] = k
-	}
 }
 
 // ------------------------------------------------------------------ warehouses
@@ -940,35 +898,45 @@ func warehouseSpec() selectSpec {
 }
 
 func listWarehouses(rc *plugin.RequestContext) (any, error) {
+	return showList(rc, "SHOW WAREHOUSES", warehouseSpec(), "warehouse")
+}
+
+// showList pages an account-level SHOW listing whose rows are named objects.
+func showList(rc *plugin.RequestContext, show string, spec selectSpec, kind string) (any, error) {
 	s, err := snowflakeSession(rc)
 	if err != nil {
 		return nil, err
 	}
-	page, err := showPage(rc, s, "SHOW WAREHOUSES", warehouseSpec())
+	page, err := showPage(rc, s, show, spec)
 	if err != nil {
 		return nil, err
 	}
 	for _, r := range page.Items {
-		name := text(r["name"])
-		r["ref"] = plugin.ResourceIdentity{Kind: "warehouse", Name: name, UID: name}
+		name := sqlrows.Text(r["name"])
+		r["ref"] = plugin.ResourceIdentity{Kind: kind, Name: name, UID: name}
 	}
 	return page, nil
 }
 
-func warehouseOverview(rc *plugin.RequestContext) (any, error) {
+// showDetail reads one named object back from SHOW <objects> LIKE.
+func showDetail(rc *plugin.RequestContext, param, objects string, spec selectSpec) (row, error) {
 	s, err := snowflakeSession(rc)
 	if err != nil {
 		return nil, err
 	}
-	name, err := safeIdentifier(rc.Param("warehouse"))
+	name, err := safeIdentifier(rc.Param(param))
 	if err != nil {
 		return nil, err
 	}
-	detail, err := showOne(rc.Ctx, s, "SHOW WAREHOUSES LIKE "+quoteLiteral(name), warehouseSpec(), `"name"`, name)
+	return showOne(rc.Ctx, s, "SHOW "+objects+" LIKE "+quoteLiteral(name), spec, `"name"`, name)
+}
+
+func warehouseOverview(rc *plugin.RequestContext) (any, error) {
+	detail, err := showDetail(rc, "warehouse", "WAREHOUSES", warehouseSpec())
 	if err != nil {
 		return nil, err
 	}
-	started, maximum := number(detail["started_clusters"]), number(detail["max_clusters"])
+	started, maximum := sqlrows.Float(detail["started_clusters"]), sqlrows.Float(detail["max_clusters"])
 	detail["cluster_pct"] = percent(started, maximum)
 	return detail, nil
 }
@@ -978,7 +946,7 @@ func resumeWarehouse(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return execStatement(rc, "ALTER WAREHOUSE "+quoteIdent(name)+" RESUME IF SUSPENDED", "Warehouse resumed.")
+	return execStatement(rc, "ALTER WAREHOUSE "+sqldb.QuoteIdent(name)+" RESUME IF SUSPENDED", "Warehouse resumed.")
 }
 
 func suspendWarehouse(rc *plugin.RequestContext) (any, error) {
@@ -986,7 +954,7 @@ func suspendWarehouse(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return execStatement(rc, "ALTER WAREHOUSE "+quoteIdent(name)+" SUSPEND", "Warehouse suspended.")
+	return execStatement(rc, "ALTER WAREHOUSE "+sqldb.QuoteIdent(name)+" SUSPEND", "Warehouse suspended.")
 }
 
 func resizeWarehouse(rc *plugin.RequestContext) (any, error) {
@@ -1017,7 +985,7 @@ func buildWarehouseResize(name, size string, wait bool) (string, error) {
 	if !slices.Contains(warehouseSizes, normalized) {
 		return "", fmt.Errorf("%w: unsupported warehouse size %q", plugin.ErrInvalidInput, size)
 	}
-	stmt := "ALTER WAREHOUSE " + quoteIdent(name) + " SET WAREHOUSE_SIZE = " + quoteLiteral(normalized)
+	stmt := "ALTER WAREHOUSE " + sqldb.QuoteIdent(name) + " SET WAREHOUSE_SIZE = " + quoteLiteral(normalized)
 	if wait {
 		stmt += " WAIT_FOR_COMPLETION = TRUE"
 	}
@@ -1043,31 +1011,11 @@ func roleSpec() selectSpec {
 }
 
 func listRoles(rc *plugin.RequestContext) (any, error) {
-	s, err := snowflakeSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	page, err := showPage(rc, s, "SHOW ROLES", roleSpec())
-	if err != nil {
-		return nil, err
-	}
-	for _, r := range page.Items {
-		name := text(r["name"])
-		r["ref"] = plugin.ResourceIdentity{Kind: "role", Name: name, UID: name}
-	}
-	return page, nil
+	return showList(rc, "SHOW ROLES", roleSpec(), "role")
 }
 
 func roleOverview(rc *plugin.RequestContext) (any, error) {
-	s, err := snowflakeSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	name, err := safeIdentifier(rc.Param("role"))
-	if err != nil {
-		return nil, err
-	}
-	return showOne(rc.Ctx, s, "SHOW ROLES LIKE "+quoteLiteral(name), roleSpec(), `"name"`, name)
+	return showDetail(rc, "role", "ROLES", roleSpec())
 }
 
 func listRoleGrants(rc *plugin.RequestContext) (any, error) {
@@ -1092,7 +1040,7 @@ func listRoleGrants(rc *plugin.RequestContext) (any, error) {
 		},
 		Order: `"granted_on", "name", "privilege"`,
 	}
-	return showPage(rc, s, "SHOW GRANTS TO ROLE "+quoteIdent(name), spec)
+	return showPage(rc, s, "SHOW GRANTS TO ROLE "+sqldb.QuoteIdent(name), spec)
 }
 
 func createRole(rc *plugin.RequestContext) (any, error) {
@@ -1112,7 +1060,7 @@ func createRole(rc *plugin.RequestContext) (any, error) {
 	if req.IfNotExists {
 		stmt += "IF NOT EXISTS "
 	}
-	stmt += quoteIdent(name) + comment(req.Comment)
+	stmt += sqldb.QuoteIdent(name) + comment(req.Comment)
 	return execStatement(rc, stmt, "Role created.")
 }
 
@@ -1121,7 +1069,7 @@ func dropRole(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return execStatement(rc, "DROP ROLE IF EXISTS "+quoteIdent(name), "Role dropped.")
+	return execStatement(rc, "DROP ROLE IF EXISTS "+sqldb.QuoteIdent(name), "Role dropped.")
 }
 
 func grantRolePrivilege(rc *plugin.RequestContext) (any, error) {
@@ -1186,9 +1134,9 @@ func buildRoleGrant(revoke bool, role, privilege, grantedOn, object string, with
 		return "", fmt.Errorf("%w: an ACCOUNT grant takes no object name", plugin.ErrInvalidInput)
 	}
 	if revoke {
-		return "REVOKE " + priv + on + " FROM ROLE " + quoteIdent(ident), nil
+		return "REVOKE " + priv + on + " FROM ROLE " + sqldb.QuoteIdent(ident), nil
 	}
-	stmt := "GRANT " + priv + on + " TO ROLE " + quoteIdent(ident)
+	stmt := "GRANT " + priv + on + " TO ROLE " + sqldb.QuoteIdent(ident)
 	if withGrantOption {
 		stmt += " WITH GRANT OPTION"
 	}
@@ -1217,7 +1165,7 @@ func qualifiedObject(raw string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		out[i] = quoteIdent(ident)
+		out[i] = sqldb.QuoteIdent(ident)
 	}
 	return strings.Join(out, "."), nil
 }
@@ -1248,31 +1196,11 @@ func userSpec() selectSpec {
 }
 
 func listUsers(rc *plugin.RequestContext) (any, error) {
-	s, err := snowflakeSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	page, err := showPage(rc, s, "SHOW USERS", userSpec())
-	if err != nil {
-		return nil, err
-	}
-	for _, r := range page.Items {
-		name := text(r["name"])
-		r["ref"] = plugin.ResourceIdentity{Kind: "user", Name: name, UID: name}
-	}
-	return page, nil
+	return showList(rc, "SHOW USERS", userSpec(), "user")
 }
 
 func userOverview(rc *plugin.RequestContext) (any, error) {
-	s, err := snowflakeSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	name, err := safeIdentifier(rc.Param("user"))
-	if err != nil {
-		return nil, err
-	}
-	return showOne(rc.Ctx, s, "SHOW USERS LIKE "+quoteLiteral(name), userSpec(), `"name"`, name)
+	return showDetail(rc, "user", "USERS", userSpec())
 }
 
 func listUserGrants(rc *plugin.RequestContext) (any, error) {
@@ -1294,7 +1222,7 @@ func listUserGrants(rc *plugin.RequestContext) (any, error) {
 		},
 		Order: `"role"`,
 	}
-	return showPage(rc, s, "SHOW GRANTS TO USER "+quoteIdent(name), spec)
+	return showPage(rc, s, "SHOW GRANTS TO USER "+sqldb.QuoteIdent(name), spec)
 }
 
 func grantUserRole(rc *plugin.RequestContext) (any, error) {
@@ -1312,7 +1240,7 @@ func grantUserRole(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return execStatement(rc, "GRANT ROLE "+quoteIdent(role)+" TO USER "+quoteIdent(user), "Role granted.")
+	return execStatement(rc, "GRANT ROLE "+sqldb.QuoteIdent(role)+" TO USER "+sqldb.QuoteIdent(user), "Role granted.")
 }
 
 func revokeUserRole(rc *plugin.RequestContext) (any, error) {
@@ -1324,7 +1252,7 @@ func revokeUserRole(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return execStatement(rc, "REVOKE ROLE "+quoteIdent(role)+" FROM USER "+quoteIdent(user), "Role revoked.")
+	return execStatement(rc, "REVOKE ROLE "+sqldb.QuoteIdent(role)+" FROM USER "+sqldb.QuoteIdent(user), "Role revoked.")
 }
 
 // ------------------------------------------------------------------ stages
@@ -1462,34 +1390,11 @@ func taskSpec() selectSpec {
 }
 
 func listTasks(rc *plugin.RequestContext) (any, error) {
-	s, err := snowflakeSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	scope, err := showScope(rc, s, "TASKS")
-	if err != nil {
-		return nil, err
-	}
-	page, err := showPage(rc, s, scope, taskSpec())
-	if err != nil {
-		return nil, err
-	}
-	for _, r := range page.Items {
-		r["ref"] = objectRef("task", r)
-	}
-	return page, nil
+	return scopedShowList(rc, "TASKS", taskSpec(), "task")
 }
 
 func taskOverview(rc *plugin.RequestContext) (any, error) {
-	s, err := snowflakeSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	database, schema, name, err := objectIdent(rc)
-	if err != nil {
-		return nil, err
-	}
-	return showOne(rc.Ctx, s, "SHOW TASKS LIKE "+quoteLiteral(name)+" IN SCHEMA "+quoteIdent(database)+"."+quoteIdent(schema), taskSpec(), `"name"`, name)
+	return scopedShowDetail(rc, "TASKS", taskSpec())
 }
 
 func listTaskHistory(rc *plugin.RequestContext) (any, error) {
@@ -1523,12 +1428,12 @@ func listTaskHistory(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	for _, r := range page.Items {
-		state := strings.ToUpper(text(r["state"]))
-		r["title"] = text(r["name"]) + " " + strings.ToLower(state)
-		r["detail"] = text(r["error_message"])
+		state := strings.ToUpper(sqlrows.Text(r["state"]))
+		r["title"] = sqlrows.Text(r["name"]) + " " + strings.ToLower(state)
+		r["detail"] = sqlrows.Text(r["error_message"])
 		r["severity"] = taskRunSeverity(state)
 		r["icon"] = "calendar-clock"
-		r["target"] = text(r["database"]) + "." + text(r["schema"]) + "." + text(r["name"])
+		r["target"] = sqlrows.Text(r["database"]) + "." + sqlrows.Text(r["schema"]) + "." + sqlrows.Text(r["name"])
 	}
 	return page, nil
 }
@@ -1593,25 +1498,35 @@ func streamSpec() selectSpec {
 }
 
 func listStreams(rc *plugin.RequestContext) (any, error) {
+	return scopedShowList(rc, "STREAMS", streamSpec(), "stream")
+}
+
+func streamOverview(rc *plugin.RequestContext) (any, error) {
+	return scopedShowDetail(rc, "STREAMS", streamSpec())
+}
+
+// scopedShowList pages a schema-scoped SHOW listing within the requested
+// database, or one schema of it.
+func scopedShowList(rc *plugin.RequestContext, objects string, spec selectSpec, kind string) (any, error) {
 	s, err := snowflakeSession(rc)
 	if err != nil {
 		return nil, err
 	}
-	scope, err := showScope(rc, s, "STREAMS")
+	scope, err := showScope(rc, s, objects)
 	if err != nil {
 		return nil, err
 	}
-	page, err := showPage(rc, s, scope, streamSpec())
+	page, err := showPage(rc, s, scope, spec)
 	if err != nil {
 		return nil, err
 	}
 	for _, r := range page.Items {
-		r["ref"] = objectRef("stream", r)
+		r["ref"] = objectRef(kind, r)
 	}
 	return page, nil
 }
 
-func streamOverview(rc *plugin.RequestContext) (any, error) {
+func scopedShowDetail(rc *plugin.RequestContext, objects string, spec selectSpec) (any, error) {
 	s, err := snowflakeSession(rc)
 	if err != nil {
 		return nil, err
@@ -1620,7 +1535,7 @@ func streamOverview(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return showOne(rc.Ctx, s, "SHOW STREAMS LIKE "+quoteLiteral(name)+" IN SCHEMA "+quoteIdent(database)+"."+quoteIdent(schema), streamSpec(), `"name"`, name)
+	return showOne(rc.Ctx, s, "SHOW "+objects+" LIKE "+quoteLiteral(name)+" IN SCHEMA "+sqldb.Qualified(database, schema), spec, `"name"`, name)
 }
 
 // ------------------------------------------------------------------ query history
@@ -1667,13 +1582,13 @@ func listQueries(rc *plugin.RequestContext) (any, error) {
 	if warehouse, err := optionalIdentifier(rc.Param("warehouse")); err != nil {
 		return nil, err
 	} else if warehouse != "" {
-		spec.Where = appendPredicate(spec.Where, "WAREHOUSE_NAME = ?")
+		spec.Where = sqlpage.And(spec.Where, "WAREHOUSE_NAME = ?")
 		spec.Args = append(spec.Args, warehouse)
 	}
 	if user, err := optionalIdentifier(rc.Param("user")); err != nil {
 		return nil, err
 	} else if user != "" {
-		spec.Where = appendPredicate(spec.Where, "USER_NAME = ?")
+		spec.Where = sqlpage.And(spec.Where, "USER_NAME = ?")
 		spec.Args = append(spec.Args, user)
 	}
 	page, err := selectPage(rc, s, s.db, spec)
@@ -1681,7 +1596,7 @@ func listQueries(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	for _, r := range page.Items {
-		id := text(r["query_id"])
+		id := sqlrows.Text(r["query_id"])
 		r["ref"] = plugin.ResourceIdentity{Kind: "query", Name: id, UID: id}
 	}
 	return page, nil
@@ -1703,11 +1618,8 @@ func queryOverview(rc *plugin.RequestContext) (any, error) {
 }
 
 func abortQuery(rc *plugin.RequestContext) (any, error) {
-	s, err := snowflakeSession(rc)
+	s, err := writableSession(rc)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	id, err := queryID(rc.Param("id"))
@@ -1720,7 +1632,7 @@ func abortQuery(rc *plugin.RequestContext) (any, error) {
 	}
 	message := "Query abort requested."
 	if len(rows) > 0 {
-		if reported := text(rows[0]["message"]); reported != "" {
+		if reported := sqlrows.Text(rows[0]["message"]); reported != "" {
 			message = reported
 		}
 	}
@@ -1765,21 +1677,10 @@ func completionRoute(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	items := []sqldb.CompletionItem{
-		{Label: "SELECT", Type: "keyword"},
-		{Label: "FROM", Type: "keyword"},
-		{Label: "WHERE", Type: "keyword"},
-		{Label: "GROUP BY", Type: "keyword"},
-		{Label: "ORDER BY", Type: "keyword"},
-		{Label: "QUALIFY", Type: "keyword"},
-		{Label: "LIMIT", Type: "keyword"},
-		{Label: "MERGE INTO", Type: "keyword"},
-		{Label: "COPY INTO", Type: "keyword"},
-		{Label: "CREATE OR REPLACE TABLE", Type: "keyword"},
-		{Label: "SHOW WAREHOUSES", Type: "keyword"},
-		{Label: "RESULT_SCAN", Type: "function"},
-		{Label: "GET_DDL", Type: "function"},
-		{Label: "SYSTEM$CANCEL_QUERY", Type: "function"},
+	completions := sqldb.NewCompletions("SELECT", "FROM", "WHERE", "GROUP BY", "ORDER BY", "QUALIFY", "LIMIT",
+		"MERGE INTO", "COPY INTO", "CREATE OR REPLACE TABLE", "SHOW WAREHOUSES")
+	for _, fn := range []string{"RESULT_SCAN", "GET_DDL", "SYSTEM$CANCEL_QUERY"} {
+		completions.Add(sqldb.CompletionItem{Label: fn, Type: "function"})
 	}
 	rows, err := queryRows(rc.Ctx, s, `
 SELECT c.TABLE_SCHEMA AS "schema", c.TABLE_NAME AS "table", t.TABLE_TYPE AS "kind", c.COLUMN_NAME AS "column"
@@ -1792,28 +1693,20 @@ LIMIT `+strconv.Itoa(completionCap), nil)
 	if err != nil {
 		return nil, err
 	}
-	seen := map[string]bool{}
-	add := func(item sqldb.CompletionItem) {
-		key := item.Type + ":" + item.Label + ":" + item.Detail
-		if seen[key] {
-			return
-		}
-		seen[key] = true
-		items = append(items, item)
-	}
+	add := completions.Add
 	for _, r := range rows {
-		schema, relation := text(r["schema"]), text(r["table"])
+		schema, relation := sqlrows.Text(r["schema"]), sqlrows.Text(r["table"])
 		kind := "table"
-		if strings.Contains(strings.ToLower(text(r["kind"])), "view") {
+		if strings.Contains(strings.ToLower(sqlrows.Text(r["kind"])), "view") {
 			kind = "view"
 		}
 		add(sqldb.CompletionItem{Label: schema, Type: "namespace", Detail: database})
 		add(sqldb.CompletionItem{Label: relation, Type: kind, Detail: database + "." + schema, Apply: qualifiedQuoted(database, schema, relation)})
-		if column := text(r["column"]); column != "" {
+		if column := sqlrows.Text(r["column"]); column != "" {
 			add(sqldb.CompletionItem{Label: column, Type: "property", Detail: schema + "." + relation})
 		}
 	}
-	return items, nil
+	return completions.Items(), nil
 }
 
 // ------------------------------------------------------------------ DDL writes
@@ -1840,7 +1733,7 @@ func createDatabase(rc *plugin.RequestContext) (any, error) {
 	if req.IfNotExists {
 		stmt += "IF NOT EXISTS "
 	}
-	stmt += quoteIdent(name) + comment(req.Comment)
+	stmt += sqldb.QuoteIdent(name) + comment(req.Comment)
 	return execStatement(rc, stmt, "Database created.")
 }
 
@@ -1849,7 +1742,7 @@ func dropDatabase(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return execStatement(rc, "DROP DATABASE IF EXISTS "+quoteIdent(name), "Database dropped.")
+	return execStatement(rc, "DROP DATABASE IF EXISTS "+sqldb.QuoteIdent(name), "Database dropped.")
 }
 
 func createSchema(rc *plugin.RequestContext) (any, error) {
@@ -1879,7 +1772,7 @@ func createSchema(rc *plugin.RequestContext) (any, error) {
 	if req.IfNotExists {
 		stmt += "IF NOT EXISTS "
 	}
-	stmt += quoteIdent(database) + "." + quoteIdent(name)
+	stmt += sqldb.QuoteIdent(database) + "." + sqldb.QuoteIdent(name)
 	if req.ManagedAccess {
 		stmt += " WITH MANAGED ACCESS"
 	}
@@ -1892,7 +1785,7 @@ func dropSchema(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return execStatement(rc, "DROP SCHEMA IF EXISTS "+quoteIdent(database)+"."+quoteIdent(schema), "Schema dropped.")
+	return execStatement(rc, "DROP SCHEMA IF EXISTS "+sqldb.QuoteIdent(database)+"."+sqldb.QuoteIdent(schema), "Schema dropped.")
 }
 
 func createTable(rc *plugin.RequestContext) (any, error) {
@@ -1929,7 +1822,7 @@ func createTable(rc *plugin.RequestContext) (any, error) {
 	}
 	stmt += qualifiedQuoted(database, schema, name) + " (" + strings.Join(columns, ", ") + ")"
 	if strings.TrimSpace(req.ClusterBy) != "" {
-		keys, err := sqldb.IdentifierList(req.ClusterBy, quoteIdent)
+		keys, err := sqldb.IdentifierList(req.ClusterBy, sqldb.QuoteIdent)
 		if err != nil {
 			return nil, err
 		}
@@ -2001,16 +1894,13 @@ func addColumn(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	var req struct {
-		Name     string `json:"name" validate:"required"`
-		Type     string `json:"type" validate:"required"`
-		Nullable bool   `json:"nullable"`
-		Default  string `json:"default"`
-		Comment  string `json:"comment"`
+		sqldb.NewColumn
+		Comment string `json:"comment"`
 	}
 	if err := rc.Bind(&req); err != nil {
 		return nil, err
 	}
-	column, err := sqldb.DDLColumn(sqldb.ColumnSpec{Name: req.Name, Type: req.Type, Nullable: req.Nullable, Default: req.Default})
+	column, err := sqldb.DDLColumn(req.Spec())
 	if err != nil {
 		return nil, err
 	}
@@ -2026,23 +1916,22 @@ func dropColumn(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return execStatement(rc, "ALTER TABLE "+target+" DROP COLUMN "+quoteIdent(column), "Column dropped.")
+	return execStatement(rc, "ALTER TABLE "+target+" DROP COLUMN "+sqldb.QuoteIdent(column), "Column dropped.")
 }
 
 func execStatement(rc *plugin.RequestContext, statement, message string) (any, error) {
-	s, err := snowflakeSession(rc)
+	s, err := writableSession(rc)
 	if err != nil {
 		return nil, err
 	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	ctx, cancel := context.WithTimeout(rc.Ctx, s.opts.QueryTimeout)
+	return sqlaction.Run(rc.Ctx, s.exec, message, sqlaction.Statement(statement))
+}
+
+func (s *Session) exec(ctx context.Context, statement string) error {
+	ctx, cancel := context.WithTimeout(ctx, s.opts.QueryTimeout)
 	defer cancel()
-	if _, err := s.db.ExecContext(ctx, statement); err != nil {
-		return nil, snowflakeErr(err)
-	}
-	return actionResult{OK: true, Message: message}, nil
+	_, err := s.db.ExecContext(ctx, statement)
+	return snowflakeErr(err)
 }
 
 // ------------------------------------------------------------------ SQL editor
@@ -2071,163 +1960,63 @@ type queryResult struct {
 	Statements []statementResult `json:"statements,omitempty"`
 }
 
+// AuditSummary reports the last statement's outcome for the audit trail.
+func (r queryResult) AuditSummary() (rowCount, elapsedMS int64, commandTag string) {
+	return r.RowCount, r.ElapsedMS, r.CommandTag
+}
+
 func queryStream(rc *plugin.RequestContext, client plugin.ClientStream) error {
 	s, err := snowflakeSession(rc)
 	if err != nil {
 		return err
 	}
-	dec := json.NewDecoder(client)
-	enc := json.NewEncoder(client)
-	for {
-		var req sqldb.QueryRequest
-		if err := dec.Decode(&req); err != nil {
-			if client.Context().Err() != nil {
-				return nil
-			}
-			if errors.Is(err, io.EOF) {
-				return nil
-			}
-			if err := enc.Encode(map[string]any{"error": "Invalid query request."}); err != nil {
-				return err
-			}
-			continue
-		}
-		statements := sqldb.SplitStatements(req.Query)
-		result, err := executeQueryRequest(client.Context(), s, req)
-		rc.Audit(queryAuditResult(err), sqldb.AuditParams(sqldb.QueryAudit{
-			Query:          req.Query,
-			Statements:     statements,
-			Confirmed:      req.Confirm,
-			ReadOnlyMode:   s.opts.ReadOnly,
-			RequiresReview: statementsRequireReview(statements),
-			RowCount:       result.RowCount,
-			ElapsedMS:      result.ElapsedMS,
-			CommandTag:     result.CommandTag,
-		}), err)
-		if err != nil {
-			payload := map[string]any{"error": err.Error()}
-			var confirmErr confirmationError
-			if errors.As(err, &confirmErr) {
-				payload["requiresConfirmation"] = true
-				payload["confirmMessage"] = "This Snowflake statement can change data, schema, grants, or session state. Review it before running."
-			}
-			if err := enc.Encode(payload); err != nil {
-				return err
-			}
-			continue
-		}
-		if err := enc.Encode(result); err != nil {
-			return err
-		}
-	}
+	return sqlconsole.Stream[queryResult]{
+		Policy:         s.policy(),
+		ConfirmMessage: "This Snowflake statement can change data, schema, grants, or session state. Review it before running.",
+		Execute: func(ctx context.Context, req sqldb.QueryRequest) (queryResult, error) {
+			return executeQueryRequest(ctx, s, req)
+		},
+	}.Serve(rc, client)
+}
+
+func (s *Session) policy() sqlconsole.Policy {
+	return sqlconsole.Policy{ReadOnly: s.opts.ReadOnly, RequireConfirm: s.opts.RequireConfirm, IsReadOnly: isReadOnlyStatement, IsDestructive: isDestructiveStatement}
 }
 
 func executeQueryRequest(parent context.Context, s *Session, req sqldb.QueryRequest) (queryResult, error) {
-	statements := sqldb.SplitStatements(req.Query)
-	if len(statements) == 0 {
-		return queryResult{}, fmt.Errorf("%w: query is empty", plugin.ErrInvalidInput)
+	statements, err := s.policy().Statements(req.Query, req.Confirm)
+	if err != nil {
+		return queryResult{}, err
 	}
-	if s.opts.ReadOnly {
-		for _, st := range statements {
-			if !isReadOnlyStatement(st) {
-				return queryResult{}, fmt.Errorf("%w: read-only mode blocks write statements", plugin.ErrForbidden)
-			}
-		}
-	}
-	if s.opts.RequireConfirm && !req.Confirm {
-		for _, st := range statements {
-			if isDestructiveStatement(st) {
-				return queryResult{}, confirmationError{message: "statement requires confirmation"}
-			}
-		}
-	}
-	ctx, cancel := context.WithTimeout(parent, s.opts.QueryTimeout)
-	id := req.RequestID
-	if id == "" {
-		id = uuid.NewString()
-	}
-	s.track(id, cancel)
-	defer func() {
-		cancel()
-		s.untrack(id)
-	}()
-	results := make([]statementResult, 0, len(statements))
-	for _, st := range statements {
-		res, err := executeStatement(ctx, s, st)
-		if err != nil {
-			return queryResult{}, err
-		}
-		results = append(results, res)
+	ctx, release := s.running.Begin(parent, s.opts.QueryTimeout)
+	defer release()
+	results, err := sqlconsole.Each(ctx, statements, func(ctx context.Context, st string) (statementResult, error) {
+		return executeStatement(ctx, s, st)
+	})
+	if err != nil {
+		return queryResult{}, err
 	}
 	out := queryResult{Statements: results}
 	if len(results) > 0 {
 		last := results[len(results)-1]
-		out.Columns = last.Columns
-		out.Rows = last.Rows
-		out.RowCount = last.RowCount
-		out.ElapsedMS = last.ElapsedMS
-		out.Statement = last.Statement
-		out.CommandTag = last.CommandTag
-		out.QueryID = last.QueryID
+		out.Columns, out.Rows, out.RowCount = last.Columns, last.Rows, last.RowCount
+		out.ElapsedMS, out.Statement, out.CommandTag, out.QueryID = last.ElapsedMS, last.Statement, last.CommandTag, last.QueryID
 	}
 	return out, nil
 }
 
 func executeStatement(ctx context.Context, s *Session, statement string) (statementResult, error) {
-	start := time.Now()
 	ids := make(chan string, 1)
-	ctx = withQueryID(ctx, ids)
-	if !statementReturnsRows(statement) {
-		res, err := s.db.ExecContext(ctx, statement)
-		if err != nil {
-			return statementResult{}, snowflakeErr(err)
-		}
-		affected, _ := res.RowsAffected()
-		out := statementResult{QueryID: takeQueryID(ids)}
-		out.Statement = statement
-		out.RowCount = affected
-		out.ElapsedMS = time.Since(start).Milliseconds()
-		out.CommandTag = sqldb.FirstKeyword(statement)
-		if affected >= 0 {
-			out.CommandTag += " " + strconv.FormatInt(affected, 10)
-		}
-		return out, nil
-	}
-	rows, err := s.db.QueryContext(ctx, statement)
+	res, err := sqlexec.Run(withQueryID(ctx, ids), s.db, sqlexec.Statement{
+		SQL:            statement,
+		ReturnsRows:    statementReturnsRows(statement),
+		RowLimit:       s.opts.RowLimit,
+		RedactPatterns: s.opts.RedactPatterns,
+	})
 	if err != nil {
 		return statementResult{}, snowflakeErr(err)
 	}
-	columns, err := rows.Columns()
-	if err != nil {
-		_ = rows.Close()
-		return statementResult{}, snowflakeErr(err)
-	}
-	out := statementResult{}
-	out.Statement = statement
-	out.Columns = columns
-	for rows.Next() {
-		values, err := scanValues(rows, columns)
-		if err != nil {
-			_ = rows.Close()
-			return statementResult{}, snowflakeErr(err)
-		}
-		out.Rows = append(out.Rows, values)
-		if len(out.Rows) >= s.opts.RowLimit {
-			break
-		}
-	}
-	if err := rows.Close(); err != nil {
-		return statementResult{}, snowflakeErr(err)
-	}
-	if err := rows.Err(); err != nil {
-		return statementResult{}, snowflakeErr(err)
-	}
-	out.RowCount = int64(len(out.Rows))
-	out.CommandTag = sqldb.FirstKeyword(statement)
-	out.Rows = sqldb.RedactRows(out.Columns, out.Rows, s.opts.RedactPatterns)
-	out.ElapsedMS = time.Since(start).Milliseconds()
-	out.QueryID = takeQueryID(ids)
-	return out, nil
+	return statementResult{StatementResult: res, QueryID: takeQueryID(ids)}, nil
 }
 
 // takeQueryID reads the server-assigned query id the driver publishes for the
@@ -2249,19 +2038,6 @@ func statementReturnsRows(statement string) bool {
 	default:
 		return false
 	}
-}
-
-func queryAuditResult(err error) plugin.AuditResult {
-	return auditresult.For(err, auditresult.As[confirmationError])
-}
-
-func statementsRequireReview(statements []string) bool {
-	for _, st := range statements {
-		if isDestructiveStatement(st) {
-			return true
-		}
-	}
-	return false
 }
 
 func isReadOnlyStatement(statement string) bool {
@@ -2299,7 +2075,7 @@ func (c outColumn) expr() string {
 	if c.Expr != "" {
 		return c.Expr
 	}
-	return quoteIdent(c.Alias)
+	return sqldb.QuoteIdent(c.Alias)
 }
 
 type selectSpec struct {
@@ -2335,12 +2111,12 @@ func (spec selectSpec) build(req plugin.PageRequest, limit, offset int) (string,
 	}
 	projection := make([]string, len(spec.Columns))
 	for i, c := range spec.Columns {
-		projection[i] = c.expr() + " AS " + quoteIdent(c.Alias)
+		projection[i] = c.expr() + " AS " + sqldb.QuoteIdent(c.Alias)
 	}
 	args := append([]any{}, spec.Args...)
 	where := spec.Where
 	if clause, searchArgs := searchClause(spec.searchExprs(), req.Search()); clause != "" {
-		where = appendPredicate(where, clause)
+		where = sqlpage.And(where, clause)
 		args = append(args, searchArgs...)
 	}
 	order := spec.Order
@@ -2373,16 +2149,6 @@ func pageClause(limit, offset int) string {
 	return " LIMIT " + strconv.Itoa(limit) + " OFFSET " + strconv.Itoa(offset)
 }
 
-func appendPredicate(where, clause string) string {
-	if clause == "" {
-		return where
-	}
-	if where == "" {
-		return clause
-	}
-	return "(" + where + ") AND " + clause
-}
-
 func direction(desc bool) string {
 	if desc {
 		return " DESC"
@@ -2390,12 +2156,9 @@ func direction(desc bool) string {
 	return " ASC"
 }
 
-// querier is the subset of database/sql both *sql.DB and a pinned *sql.Conn
-// satisfy, so a paged read can run either on the pool or on the one session that
-// produced a RESULT_SCAN source.
-type querier interface {
-	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
-}
+// querier runs a paged read either on the pool or on the one pinned session
+// that produced a RESULT_SCAN source.
+type querier = sqlexec.Querier
 
 // selectPage renders spec into a bounded SELECT whose search, ordering, and
 // offset are all applied by Snowflake, then reads one page plus a sentinel row
@@ -2409,7 +2172,7 @@ func selectPage(rc *plugin.RequestContext, s *Session, q querier, spec selectSpe
 	if limit > s.opts.RowLimit {
 		limit = s.opts.RowLimit
 	}
-	offset, err := cursorOffset(req.Cursor)
+	offset, err := cursor.Offset(req.Cursor)
 	if err != nil {
 		return plugin.Page[row]{}, err
 	}
@@ -2421,12 +2184,7 @@ func selectPage(rc *plugin.RequestContext, s *Session, q querier, spec selectSpe
 	if err != nil {
 		return plugin.Page[row]{}, err
 	}
-	next := ""
-	if len(rows) > limit {
-		rows = rows[:limit]
-		next = encodeCursor(offset + limit)
-	}
-	return plugin.Page[row]{Items: rows, NextCursor: next}, nil
+	return cursor.Page(rows, offset, limit), nil
 }
 
 // showPage runs a SHOW or LIST command and pages its output through RESULT_SCAN
@@ -2456,7 +2214,7 @@ func showOne(ctx context.Context, s *Session, show string, spec selectSpec, keyE
 		return nil, err
 	}
 	spec.From = resultScanFrom
-	spec.Where = appendPredicate(spec.Where, keyExpr+" = ?")
+	spec.Where = sqlpage.And(spec.Where, keyExpr+" = ?")
 	spec.Args = append(append([]any{}, spec.Args...), want)
 	return firstRow(ctx, s, conn, spec)
 }
@@ -2497,60 +2255,8 @@ func queryRows(ctx context.Context, s *Session, statement string, args []any) ([
 }
 
 func queryRowsOn(ctx context.Context, s *Session, q querier, statement string, args []any) ([]row, error) {
-	ctx, cancel := context.WithTimeout(ctx, s.opts.QueryTimeout)
-	defer cancel()
-	rows, err := q.QueryContext(ctx, statement, args...)
-	if err != nil {
-		return nil, snowflakeErr(err)
-	}
-	defer func() { _ = rows.Close() }()
-	columns, err := rows.Columns()
-	if err != nil {
-		return nil, snowflakeErr(err)
-	}
-	out := []row{}
-	for rows.Next() {
-		if len(out) >= scanCap {
-			break
-		}
-		values, err := scanValues(rows, columns)
-		if err != nil {
-			return nil, snowflakeErr(err)
-		}
-		r := row{}
-		for i, name := range columns {
-			if i < len(values) {
-				r[name] = values[i]
-			}
-		}
-		out = append(out, r)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, snowflakeErr(err)
-	}
-	return out, nil
-}
-
-func scanValues(rows *sql.Rows, columns []string) ([]any, error) {
-	values := make([]any, len(columns))
-	ptrs := make([]any, len(columns))
-	for i := range values {
-		ptrs[i] = &values[i]
-	}
-	if err := rows.Scan(ptrs...); err != nil {
-		return nil, err
-	}
-	return sqldb.DisplayValues(columns, values), nil
-}
-
-func redactRows(rows []row, patterns []string) {
-	for _, r := range rows {
-		for key, value := range r {
-			if value != nil && sqldb.RedactColumn(key, patterns) {
-				r[key] = sqldb.RedactedValue
-			}
-		}
-	}
+	rows, _, err := sqlexec.Query(ctx, q, s.opts.QueryTimeout, scanCap, statement, args...)
+	return rows, snowflakeErr(err)
 }
 
 // searchClause renders the grid's free-text term as a case-insensitive contains
@@ -2576,68 +2282,7 @@ func escapeLike(term string) string {
 	return replacer.Replace(term)
 }
 
-// ------------------------------------------------------------------ cursors
-
-// cursorPrefix versions the opaque cursor so a stale cursor from an older
-// encoding is rejected instead of silently decoding to the wrong offset.
-const cursorPrefix = "sf1:"
-
-func encodeCursor(offset int) string {
-	return base64.RawURLEncoding.EncodeToString([]byte(cursorPrefix + strconv.Itoa(offset)))
-}
-
-// cursorOffset decodes an opaque cursor. A bare integer is accepted too, because
-// the grid falls back to numeric offsets when it resumes a list without one.
-func cursorOffset(raw string) (int, error) {
-	raw = strings.TrimSpace(raw)
-	if raw == "" {
-		return 0, nil
-	}
-	if n, err := strconv.Atoi(raw); err == nil {
-		if n < 0 {
-			return 0, invalidCursor()
-		}
-		return n, nil
-	}
-	decoded, err := base64.RawURLEncoding.DecodeString(raw)
-	if err != nil {
-		return 0, invalidCursor()
-	}
-	text, ok := strings.CutPrefix(string(decoded), cursorPrefix)
-	if !ok {
-		return 0, invalidCursor()
-	}
-	n, err := strconv.Atoi(text)
-	if err != nil || n < 0 {
-		return 0, invalidCursor()
-	}
-	return n, nil
-}
-
-func invalidCursor() error {
-	return fmt.Errorf("%w: cursor is not a valid page cursor", plugin.ErrInvalidInput)
-}
-
 // ------------------------------------------------------------------ identifiers
-
-func safeIdentifier(raw string) (string, error) {
-	raw = strings.TrimSpace(raw)
-	if !identifierRE.MatchString(raw) {
-		return "", fmt.Errorf("%w: invalid Snowflake identifier %q", plugin.ErrInvalidInput, raw)
-	}
-	return raw, nil
-}
-
-func optionalIdentifier(raw string) (string, error) {
-	if strings.TrimSpace(raw) == "" {
-		return "", nil
-	}
-	return safeIdentifier(raw)
-}
-
-func quoteIdent(s string) string {
-	return `"` + strings.ReplaceAll(s, `"`, `""`) + `"`
-}
 
 // quoteLiteral renders a value as a single-quoted Snowflake string literal,
 // escaping backslashes and single quotes so it stays safe in statements such as
@@ -2653,7 +2298,7 @@ func qualified(database, schema, name string) string {
 }
 
 func qualifiedQuoted(database, schema, name string) string {
-	return quoteIdent(database) + "." + quoteIdent(schema) + "." + quoteIdent(name)
+	return sqldb.QuoteIdent(database) + "." + sqldb.Qualified(schema, name)
 }
 
 // comment renders an object-level COMMENT property, which Snowflake spells with
@@ -2717,7 +2362,7 @@ func objectTarget(rc *plugin.RequestContext) (string, error) {
 }
 
 func objectRef(kind string, r row) plugin.ResourceIdentity {
-	database, schema, name := text(r["database"]), text(r["schema"]), text(r["name"])
+	database, schema, name := sqlrows.Text(r["database"]), sqlrows.Text(r["schema"]), sqlrows.Text(r["name"])
 	return plugin.ResourceIdentity{Kind: kind, Namespace: database, Scope: schema, Name: name, UID: qualified(database, schema, name)}
 }
 
@@ -2733,9 +2378,9 @@ func showScope(rc *plugin.RequestContext, s *Session, objects string) (string, e
 		return "", err
 	}
 	if schema != "" {
-		return "SHOW " + objects + " IN SCHEMA " + quoteIdent(database) + "." + quoteIdent(schema), nil
+		return "SHOW " + objects + " IN SCHEMA " + sqldb.QuoteIdent(database) + "." + sqldb.QuoteIdent(schema), nil
 	}
-	return "SHOW " + objects + " IN DATABASE " + quoteIdent(database), nil
+	return "SHOW " + objects + " IN DATABASE " + sqldb.QuoteIdent(database), nil
 }
 
 // schemaScopedList pages an INFORMATION_SCHEMA listing of schema-scoped objects,
@@ -2755,7 +2400,7 @@ func schemaScopedList(rc *plugin.RequestContext, kind string, spec func(string) 
 		return nil, err
 	}
 	if schema != "" {
-		built.Where = appendPredicate(built.Where, schemaColumn+" = ?")
+		built.Where = sqlpage.And(built.Where, schemaColumn+" = ?")
 		built.Args = append(built.Args, schema)
 	}
 	page, err := selectPage(rc, s, s.db, built)
@@ -2778,7 +2423,7 @@ func schemaScopedOverview(rc *plugin.RequestContext, spec func(string) selectSpe
 		return nil, err
 	}
 	built := spec(database)
-	built.Where = appendPredicate(built.Where, schemaColumn+" = ? AND "+nameColumn+" = ?")
+	built.Where = sqlpage.And(built.Where, schemaColumn+" = ? AND "+nameColumn+" = ?")
 	built.Args = append(built.Args, schema, name)
 	return firstRow(rc.Ctx, s, s.db, built)
 }
@@ -2789,18 +2434,6 @@ func ensureWritable(s *Session) error {
 	return readonly.Check(s.opts.ReadOnly)
 }
 
-// ensureWritableColumns refuses a row mutation that targets a redacted column.
-// The grid only ever showed that column's mask, so writing it back would store
-// the mask over the real value.
-func ensureWritableColumns(values map[string]any, patterns []string) error {
-	for column := range values {
-		if sqldb.RedactColumn(column, patterns) {
-			return fmt.Errorf("%w: column %q is redacted and cannot be written", plugin.ErrForbidden, column)
-		}
-	}
-	return nil
-}
-
 // objectNotFoundCode is Snowflake's "object does not exist, or operation cannot
 // be performed" server error.
 const objectNotFoundCode = 390201
@@ -2809,12 +2442,6 @@ const objectNotFoundCode = 390201
 // an HTTP status, so an expired login or a missing object does not surface as a
 // generic upstream outage.
 func snowflakeErr(err error) error {
-	if err == nil {
-		return nil
-	}
-	if errors.Is(err, sql.ErrNoRows) {
-		return plugin.ErrNotFound
-	}
 	var sfErr *sf.SnowflakeError
 	if errors.As(err, &sfErr) {
 		switch {
@@ -2826,36 +2453,7 @@ func snowflakeErr(err error) error {
 			return fmt.Errorf("%w: %v", plugin.ErrNotFound, err)
 		}
 	}
-	return fmt.Errorf("%w: %v", plugin.ErrUnavailable, err)
-}
-
-func text(v any) string {
-	if v == nil {
-		return ""
-	}
-	return fmt.Sprint(v)
-}
-
-func number(v any) float64 {
-	switch n := v.(type) {
-	case nil:
-		return 0
-	case float64:
-		return n
-	case float32:
-		return float64(n)
-	case int:
-		return float64(n)
-	case int32:
-		return float64(n)
-	case int64:
-		return float64(n)
-	}
-	parsed, err := strconv.ParseFloat(strings.TrimSpace(fmt.Sprint(v)), 64)
-	if err != nil {
-		return 0
-	}
-	return parsed
+	return sqlexec.Unavailable(err)
 }
 
 func percent(used, total float64) float64 {

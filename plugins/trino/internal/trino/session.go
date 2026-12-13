@@ -14,6 +14,7 @@ import (
 	trinodriver "github.com/trinodb/trino-go-client/trino"
 
 	"github.com/charlesng35/shellcn-contrib/shared/sessions"
+	"github.com/charlesng35/shellcn-contrib/shared/sqlconsole"
 	"github.com/charlesng35/shellcn-contrib/shared/tlsconf"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -25,13 +26,7 @@ type Session struct {
 	opts       options
 	clientName string
 
-	mu      sync.Mutex
-	running map[string]runningQuery
-}
-
-type runningQuery struct {
-	cancel   context.CancelFunc
-	progress *progressCollector
+	running sqlconsole.Running[*progressCollector]
 }
 
 func connect(ctx context.Context, cfg plugin.ConnectConfig) (plugin.Session, error) {
@@ -61,7 +56,7 @@ func connect(ctx context.Context, cfg plugin.ConnectConfig) (plugin.Session, err
 	db.SetMaxIdleConns(opts.MaxConns)
 	db.SetConnMaxIdleTime(5 * time.Minute)
 	db.SetConnMaxLifetime(30 * time.Minute)
-	s := &Session{db: db, opts: opts, clientName: clientName, running: map[string]runningQuery{}}
+	s := &Session{db: db, opts: opts, clientName: clientName}
 	if err := s.HealthCheck(ctx); err != nil {
 		_ = s.Close()
 		return nil, err
@@ -142,12 +137,7 @@ func (s *Session) HealthCheck(ctx context.Context) error {
 }
 
 func (s *Session) Close() error {
-	s.mu.Lock()
-	for id, q := range s.running {
-		q.cancel()
-		delete(s.running, id)
-	}
-	s.mu.Unlock()
+	s.running.CancelAll()
 	// The pool closes first: a connection still opening would fail to find its
 	// client in the driver registry.
 	err := s.db.Close()
@@ -159,31 +149,16 @@ func (s *Session) OpenChannel(context.Context, plugin.ChannelRequest) (plugin.Ch
 	return nil, plugin.ErrNotSupported
 }
 
-func (s *Session) track(id string, q runningQuery) {
-	s.mu.Lock()
-	s.running[id] = q
-	s.mu.Unlock()
-}
-
-func (s *Session) untrack(id string) {
-	s.mu.Lock()
-	delete(s.running, id)
-	s.mu.Unlock()
-}
-
 // cancelAll aborts every in-flight editor query. The driver issues the
 // coordinator DELETE for each cancelled context, so the server-side query is
 // torn down too; the collected query ids are returned for the audit trail.
 func (s *Session) cancelAll() []string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	ids := make([]string, 0, len(s.running))
-	for id, q := range s.running {
-		if queryID, _ := q.progress.snapshot(); queryID != "" {
+	cancelled := s.running.CancelAll()
+	ids := make([]string, 0, len(cancelled))
+	for _, progress := range cancelled {
+		if queryID, _ := progress.snapshot(); queryID != "" {
 			ids = append(ids, queryID)
 		}
-		q.cancel()
-		delete(s.running, id)
 	}
 	return ids
 }

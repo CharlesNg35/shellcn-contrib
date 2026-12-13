@@ -1,3 +1,4 @@
+// Command shellcn-plugin-duckdb runs the DuckDB plugin.
 package main
 
 import (
