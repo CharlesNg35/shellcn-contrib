@@ -4,15 +4,14 @@ package sqldb
 
 import (
 	"crypto/sha256"
-	"crypto/tls"
-	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math"
 	"reflect"
 	"regexp"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -152,13 +151,6 @@ func ColumnsArrayField(opts ColumnsField) plugin.Field {
 		ItemLabel: "Column",
 		Item:      &plugin.Field{Type: plugin.FieldObject, Fields: sub},
 	}
-}
-
-type TLSOptions struct {
-	Mode              string
-	Host              string
-	CACertificate     string
-	ClientCertificate string
 }
 
 type CompletionItem struct {
@@ -438,63 +430,6 @@ func IsDestructiveStatement(statement string) bool {
 	}
 }
 
-func BoolValue(v any, def bool) bool {
-	if b, ok := v.(bool); ok {
-		return b
-	}
-	return def
-}
-
-func DurationValue(v any, def time.Duration) time.Duration {
-	switch t := v.(type) {
-	case string:
-		if d, err := time.ParseDuration(strings.TrimSpace(t)); err == nil && d > 0 {
-			return d
-		}
-	case float64:
-		if t > 0 {
-			return time.Duration(t) * time.Second
-		}
-	case int:
-		if t > 0 {
-			return time.Duration(t) * time.Second
-		}
-	}
-	return def
-}
-
-func TLSConfig(opts TLSOptions) (*tls.Config, error) {
-	switch opts.Mode {
-	case "", "disable":
-		return nil, nil
-	case "require", "verify-ca", "verify-full":
-	default:
-		return nil, fmt.Errorf("%w: unsupported TLS mode %q", plugin.ErrInvalidInput, opts.Mode)
-	}
-	cfg := &tls.Config{MinVersion: tls.VersionTLS12}
-	if opts.Mode == "require" {
-		cfg.InsecureSkipVerify = true //nolint:gosec // matches common SQL sslmode=require semantics.
-	}
-	if opts.Mode == "verify-full" {
-		cfg.ServerName = opts.Host
-	}
-	if opts.CACertificate != "" {
-		pool := x509.NewCertPool()
-		if !pool.AppendCertsFromPEM([]byte(opts.CACertificate)) {
-			return nil, fmt.Errorf("%w: CA certificate is not valid PEM", plugin.ErrInvalidInput)
-		}
-		cfg.RootCAs = pool
-	}
-	if opts.ClientCertificate != "" {
-		cert, err := tls.X509KeyPair([]byte(opts.ClientCertificate), []byte(opts.ClientCertificate))
-		if err != nil {
-			return nil, fmt.Errorf("%w: client certificate credential must contain certificate and private key PEM", plugin.ErrInvalidInput)
-		}
-		cfg.Certificates = []tls.Certificate{cert}
-	}
-	return cfg, nil
-}
-
 func DefaultRedactColumnPatterns() []string {
 	return []string{
 		`(?i)password`,
@@ -710,7 +645,7 @@ func (d Dialect) Insert(table string, values map[string]any) (string, []any, err
 	if len(values) == 0 {
 		return "", nil, fmt.Errorf("%w: no values to insert", plugin.ErrInvalidInput)
 	}
-	cols := sortedKeys(values)
+	cols := slices.Sorted(maps.Keys(values))
 	quoted := make([]string, len(cols))
 	placeholders := make([]string, len(cols))
 	args := make([]any, len(cols))
@@ -736,7 +671,7 @@ func (d Dialect) Update(table string, key, values map[string]any) (string, []any
 	if len(key) == 0 {
 		return "", nil, fmt.Errorf("%w: row key is required to update a row", plugin.ErrInvalidInput)
 	}
-	setCols := sortedKeys(values)
+	setCols := slices.Sorted(maps.Keys(values))
 	args := make([]any, 0, len(setCols)+len(key))
 	set := make([]string, len(setCols))
 	n := 0
@@ -773,7 +708,7 @@ func (d Dialect) Delete(table string, key map[string]any) (string, []any, error)
 }
 
 func (d Dialect) matchClause(key map[string]any, n *int) (string, []any, error) {
-	cols := sortedKeys(key)
+	cols := slices.Sorted(maps.Keys(key))
 	parts := make([]string, len(cols))
 	args := make([]any, len(cols))
 	for i, c := range cols {
@@ -836,15 +771,6 @@ func (d Dialect) quote(col string) string {
 		return d.QuoteIdent(col)
 	}
 	return QuoteIdent(col)
-}
-
-func sortedKeys(m map[string]any) []string {
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
 }
 
 // normalizeArg coerces integral JSON numbers (always float64 after decoding)

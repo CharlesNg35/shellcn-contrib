@@ -15,6 +15,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 	smithy "github.com/aws/smithy-go"
 
+	"github.com/charlesng35/shellcn-contrib/shared/sessions"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -403,18 +404,15 @@ func presignResult(url, method string, expiry time.Duration) map[string]any {
 	}
 }
 
-// adminClient unwraps the request's session to the bucket-scoped client. Mirrors
-// the borrowed-handle unwrap used across the shared plugins.
+var errNoSession = fmt.Errorf("%w: object store session unavailable", plugin.ErrUnavailable)
+
+// adminClient unwraps the request's session to the bucket-scoped client.
 func adminClient(rc *plugin.RequestContext) (*Client, error) {
-	if s, ok := rc.Session.(*Session); ok {
-		return s.fs, nil
+	s, err := sessions.As[*Session](rc.Session, errNoSession)
+	if err != nil {
+		return nil, err
 	}
-	if h, ok := rc.Session.(interface{ Session() plugin.Session }); ok {
-		if s, ok := h.Session().(*Session); ok {
-			return s.fs, nil
-		}
-	}
-	return nil, fmt.Errorf("%w: object store session unavailable", plugin.ErrUnavailable)
+	return s.fs, nil
 }
 
 func validateBucketName(raw string) (string, error) {

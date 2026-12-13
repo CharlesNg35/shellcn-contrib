@@ -14,7 +14,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/auditresult"
+	"github.com/charlesng35/shellcn-contrib/shared/jsontext"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
+	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -185,12 +188,9 @@ func scanIndexes(rc *plugin.RequestContext, s *Session, columns string) (catPage
 	if err != nil {
 		return catPage{}, err
 	}
-	from := 0
-	if req.Cursor != "" {
-		from, err = strconv.Atoi(req.Cursor)
-		if err != nil || from < 0 {
-			return catPage{}, fmt.Errorf("%w: invalid cursor", plugin.ErrInvalidInput)
-		}
+	from, err := paging.Offset(req.Cursor)
+	if err != nil {
+		return catPage{}, err
 	}
 	q := url.Values{
 		"format":           []string{"json"},
@@ -557,7 +557,7 @@ func listAliases(rc *plugin.RequestContext) (any, error) {
 		}
 	}
 	sort.Slice(rows, func(i, j int) bool { return fmt.Sprint(rows[i]["alias"]) < fmt.Sprint(rows[j]["alias"]) })
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 type aliasDefinition struct {
@@ -655,7 +655,7 @@ func listShards(rc *plugin.RequestContext) (any, error) {
 		r["docs"] = numericString(r["docs"])
 		r["store"] = numericString(r["store"])
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func listDocuments(rc *plugin.RequestContext) (any, error) {
@@ -667,12 +667,9 @@ func listDocuments(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	from := 0
-	if req.Cursor != "" {
-		from, err = strconv.Atoi(req.Cursor)
-		if err != nil || from < 0 {
-			return nil, fmt.Errorf("%w: invalid cursor", plugin.ErrInvalidInput)
-		}
+	from, err := paging.Offset(req.Cursor)
+	if err != nil {
+		return nil, err
 	}
 	limit := req.Limit
 	if limit > s.opts.PageLimit {
@@ -700,7 +697,7 @@ func readDocument(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	var out map[string]any
-	err = s.client.Do(rc.Ctx, http.MethodGet, pathDoc(indexParam(rc), docIDParam(rc)), nil, nil, &out)
+	err = s.client.Do(rc.Ctx, http.MethodGet, pathDoc(indexParam(rc), reqparam.Value(rc, "id")), nil, nil, &out)
 	return out, err
 }
 
@@ -766,24 +763,14 @@ func updateDocument(rc *plugin.RequestContext) (any, error) {
 		return nil, fmt.Errorf("%w: document body is required", plugin.ErrInvalidInput)
 	}
 	var out map[string]any
-	if err := s.client.Do(rc.Ctx, http.MethodPut, pathDoc(index, docIDParam(rc)), nil, doc, &out); err != nil {
+	if err := s.client.Do(rc.Ctx, http.MethodPut, pathDoc(index, reqparam.Value(rc, "id")), nil, doc, &out); err != nil {
 		return nil, err
 	}
 	var fresh map[string]any
-	if err := s.client.Do(rc.Ctx, http.MethodGet, pathDoc(index, docIDParam(rc)), nil, nil, &fresh); err != nil {
+	if err := s.client.Do(rc.Ctx, http.MethodGet, pathDoc(index, reqparam.Value(rc, "id")), nil, nil, &fresh); err != nil {
 		return nil, err
 	}
-	return editorContent(fresh)
-}
-
-// editorContent wraps a canonical document as the save-response body a code editor
-// resets its baseline to (CodeEditorConfig.RefreshField = "content").
-func editorContent(v any) (any, error) {
-	b, err := json.MarshalIndent(v, "", "  ")
-	if err != nil {
-		return nil, err
-	}
-	return map[string]any{"content": string(b)}, nil
+	return jsontext.Editor(fresh)
 }
 
 func deleteDocument(rc *plugin.RequestContext) (any, error) {
@@ -798,7 +785,7 @@ func deleteDocument(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	err = s.client.Do(rc.Ctx, http.MethodDelete, pathDoc(index, docIDParam(rc)), nil, nil, nil)
+	err = s.client.Do(rc.Ctx, http.MethodDelete, pathDoc(index, reqparam.Value(rc, "id")), nil, nil, nil)
 	return actionResult{OK: err == nil}, err
 }
 
@@ -913,7 +900,7 @@ func searchStream(rc *plugin.RequestContext, client plugin.ClientStream) error {
 			continue
 		}
 		result, err := ExecuteSearchRequest(client.Context(), s, indexParam(rc), req)
-		rc.Audit(queryAuditResult(err), map[string]string{"query": req.Query}, err)
+		rc.Audit(auditresult.For(err), map[string]string{"query": req.Query}, err)
 		if err != nil {
 			if err := enc.Encode(map[string]any{"error": err.Error()}); err != nil {
 				return err
@@ -953,13 +940,6 @@ func indexParam(rc *plugin.RequestContext) string {
 	return strings.TrimSpace(rc.Query().Get("p.source"))
 }
 
-func docIDParam(rc *plugin.RequestContext) string {
-	if v := strings.TrimSpace(rc.Param("id")); v != "" {
-		return v
-	}
-	return strings.TrimSpace(rc.Query().Get("p.id"))
-}
-
 func totalHits(v any) int64 {
 	switch t := v.(type) {
 	case map[string]any:
@@ -972,10 +952,3 @@ func totalHits(v any) int64 {
 }
 
 func ptr(v int) *int { return &v }
-
-func queryAuditResult(err error) plugin.AuditResult {
-	if err != nil {
-		return plugin.AuditError
-	}
-	return plugin.AuditAllowed
-}

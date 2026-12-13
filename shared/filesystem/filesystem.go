@@ -17,6 +17,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/charlesng35/shellcn-contrib/shared/sessions"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -170,18 +171,12 @@ func nameSchema(label string) *plugin.Schema {
 	return &plugin.Schema{Groups: []plugin.Group{{Name: label, Fields: []plugin.Field{{Key: "name", Label: label, Type: plugin.FieldText, Required: true}}}}}
 }
 
+var errNoSession = fmt.Errorf("%w: filesystem session unavailable", plugin.ErrUnavailable)
+
 func fsSession(rc *plugin.RequestContext) (Client, error) {
-	s, ok := rc.Session.(Session)
-	if !ok {
-		type sessionGetter interface {
-			Session() plugin.Session
-		}
-		if h, wrapped := rc.Session.(sessionGetter); wrapped {
-			s, ok = h.Session().(Session)
-		}
-	}
-	if !ok {
-		return nil, fmt.Errorf("%w: filesystem session unavailable", plugin.ErrUnavailable)
+	s, err := sessions.As[Session](rc.Session, errNoSession)
+	if err != nil {
+		return nil, err
 	}
 	return s.Filesystem()
 }
