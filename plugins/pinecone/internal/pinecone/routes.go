@@ -28,23 +28,24 @@ func Routes() []plugin.Route {
 		{ID: rid("index.metrics"), Method: plugin.MethodWS, Path: "/indexes/{index}/metrics", Permission: "pinecone.indexes.read", Risk: plugin.RiskSafe, AuditEvent: rid("index.metrics"), Stream: indexMetrics},
 		{ID: rid("index.create"), Method: plugin.MethodPost, Path: "/indexes", Permission: "pinecone.indexes.write", Risk: plugin.RiskWrite, AuditEvent: rid("index.create"), Input: indexCreateSchema(), Handle: indexCreate},
 		{ID: rid("index.configure"), Method: plugin.MethodPatch, Path: "/indexes/{index}", Permission: "pinecone.indexes.write", Risk: plugin.RiskWrite, AuditEvent: rid("index.configure"), Input: indexConfigureSchema(), Handle: indexConfigure},
-		{ID: rid("index.delete"), Method: plugin.MethodDelete, Path: "/indexes/{index}", Permission: "pinecone.indexes.delete", Risk: plugin.RiskDestructive, AuditEvent: rid("index.delete"), Handle: indexDelete},
+		{ID: rid("index.delete"), Method: plugin.MethodDelete, Path: "/indexes/{index}", Permission: "pinecone.indexes.delete", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: rid("index.delete"), Handle: indexDelete},
 
 		{ID: rid("collections.tree"), Method: plugin.MethodGet, Path: "/tree/collections", Permission: "pinecone.collections.read", Risk: plugin.RiskSafe, AuditEvent: rid("collections.tree"), Handle: collectionsTree},
 		{ID: rid("collections.list"), Method: plugin.MethodGet, Path: "/collections", Permission: "pinecone.collections.read", Risk: plugin.RiskSafe, AuditEvent: rid("collections.list"), Handle: collectionsList},
 		{ID: rid("collection.read"), Method: plugin.MethodGet, Path: "/collections/{collection}", Permission: "pinecone.collections.read", Risk: plugin.RiskSafe, AuditEvent: rid("collection.read"), Handle: collectionRead},
 		{ID: rid("collection.create"), Method: plugin.MethodPost, Path: "/collections", Permission: "pinecone.collections.write", Risk: plugin.RiskWrite, AuditEvent: rid("collection.create"), Input: collectionCreateSchema(), Handle: collectionCreate},
-		{ID: rid("collection.delete"), Method: plugin.MethodDelete, Path: "/collections/{collection}", Permission: "pinecone.collections.delete", Risk: plugin.RiskDestructive, AuditEvent: rid("collection.delete"), Handle: collectionDelete},
+		{ID: rid("collection.delete"), Method: plugin.MethodDelete, Path: "/collections/{collection}", Permission: "pinecone.collections.delete", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: rid("collection.delete"), Handle: collectionDelete},
 
 		{ID: rid("namespaces.list"), Method: plugin.MethodGet, Path: "/indexes/{index}/namespaces", Permission: "pinecone.namespaces.read", Risk: plugin.RiskSafe, AuditEvent: rid("namespaces.list"), Handle: namespacesList},
 		{ID: rid("namespace.read"), Method: plugin.MethodGet, Path: "/indexes/{index}/namespaces/{namespace}", Permission: "pinecone.namespaces.read", Risk: plugin.RiskSafe, AuditEvent: rid("namespace.read"), Handle: namespaceRead},
-		{ID: rid("namespace.delete"), Method: plugin.MethodDelete, Path: "/indexes/{index}/namespaces/{namespace}", Permission: "pinecone.namespaces.delete", Risk: plugin.RiskDestructive, AuditEvent: rid("namespace.delete"), Handle: namespaceDelete},
+		{ID: rid("namespace.delete"), Method: plugin.MethodDelete, Path: "/indexes/{index}/namespaces/{namespace}", Permission: "pinecone.namespaces.delete", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: rid("namespace.delete"), Handle: namespaceDelete},
 
 		{ID: rid("vectors.list"), Method: plugin.MethodGet, Path: "/indexes/{index}/vectors", Permission: "pinecone.vectors.read", Risk: plugin.RiskSafe, AuditEvent: rid("vectors.list"), Handle: vectorsList},
 		{ID: rid("vector.read"), Method: plugin.MethodGet, Path: "/indexes/{index}/vectors/{vector}", Permission: "pinecone.vectors.read", Risk: plugin.RiskSafe, AuditEvent: rid("vector.read"), Handle: vectorRead},
 		{ID: rid("vector.neighbors"), Method: plugin.MethodGet, Path: "/indexes/{index}/vectors/{vector}/neighbors", Permission: "pinecone.vectors.read", Risk: plugin.RiskSafe, AuditEvent: rid("vector.neighbors"), Handle: vectorNeighbors},
 		{ID: rid("vectors.upsert"), Method: plugin.MethodPost, Path: "/indexes/{index}/vectors", Permission: "pinecone.vectors.write", Risk: plugin.RiskWrite, AuditEvent: rid("vectors.upsert"), Handle: vectorsUpsert},
 		{ID: rid("vectors.delete"), Method: plugin.MethodDelete, Path: "/indexes/{index}/vectors", Permission: "pinecone.vectors.delete", Risk: plugin.RiskDestructive, AuditEvent: rid("vectors.delete"), Handle: vectorsDelete},
+		{ID: rid("vectors.purge"), Method: plugin.MethodPost, Path: "/indexes/{index}/vectors/purge", Permission: "pinecone.vectors.delete", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: rid("vectors.purge"), Handle: vectorsPurge},
 
 		{ID: rid("query"), Method: plugin.MethodWS, Path: "/indexes/{index}/query", Permission: "pinecone.query.execute", Risk: plugin.RiskSafe, AuditEvent: rid("query"), Stream: queryStream},
 		{ID: rid("query.complete"), Method: plugin.MethodGet, Path: "/indexes/{index}/completions", Permission: "pinecone.query.execute", Risk: plugin.RiskSafe, AuditEvent: rid("query.complete"), Handle: queryComplete},
@@ -910,10 +911,8 @@ func vectorsDelete(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	var req struct {
-		ID        string         `json:"id"`
-		IDs       []string       `json:"ids"`
-		Filter    map[string]any `json:"filter"`
-		DeleteAll bool           `json:"deleteAll"`
+		ID  string   `json:"id"`
+		IDs []string `json:"ids"`
 	}
 	if len(rc.Body()) > 0 {
 		if err := rc.Bind(&req); err != nil {
@@ -929,18 +928,39 @@ func vectorsDelete(rc *plugin.RequestContext) (any, error) {
 			ids = append(ids, id)
 		}
 	}
+	if len(ids) == 0 {
+		return nil, fmt.Errorf("%w: ids are required; delete by filter or the whole namespace through the purge route", plugin.ErrInvalidInput)
+	}
+	deleted := 0
+	for batch := range chunks(ids, writeBatchSize) {
+		body := row{"namespace": ns, "ids": batch}
+		if err := client.do(rc.Ctx, http.MethodPost, "/vectors/delete", nil, body, nil); err != nil {
+			return nil, fmt.Errorf("%w (%d record(s) were already deleted)", err, deleted)
+		}
+		deleted += len(batch)
+	}
+	return row{"ok": true, "index": name, "namespace": ns, "deleted": deleted}, nil
+}
+
+func vectorsPurge(rc *plugin.RequestContext) (any, error) {
+	s, name, ns, client, err := indexTarget(rc)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.ensureWritable(); err != nil {
+		return nil, err
+	}
+	var req struct {
+		Filter    map[string]any `json:"filter"`
+		DeleteAll bool           `json:"deleteAll"`
+	}
+	if len(rc.Body()) > 0 {
+		if err := rc.Bind(&req); err != nil {
+			return nil, err
+		}
+	}
 	out := row{"ok": true, "index": name, "namespace": ns}
 	switch {
-	case len(ids) > 0:
-		deleted := 0
-		for batch := range chunks(ids, writeBatchSize) {
-			body := row{"namespace": ns, "ids": batch}
-			if err := client.do(rc.Ctx, http.MethodPost, "/vectors/delete", nil, body, nil); err != nil {
-				return nil, fmt.Errorf("%w (%d record(s) were already deleted)", err, deleted)
-			}
-			deleted += len(batch)
-		}
-		out["deleted"] = deleted
 	case len(req.Filter) > 0:
 		if err := client.do(rc.Ctx, http.MethodPost, "/vectors/delete", nil, row{"namespace": ns, "filter": req.Filter}, nil); err != nil {
 			return nil, err
@@ -952,7 +972,7 @@ func vectorsDelete(rc *plugin.RequestContext) (any, error) {
 		}
 		out["target"] = "namespace"
 	default:
-		return nil, fmt.Errorf("%w: ids, filter, or deleteAll is required", plugin.ErrInvalidInput)
+		return nil, fmt.Errorf("%w: filter or deleteAll is required", plugin.ErrInvalidInput)
 	}
 	return out, nil
 }

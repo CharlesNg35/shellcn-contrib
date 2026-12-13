@@ -321,37 +321,26 @@ func indexMetrics(rc *plugin.RequestContext, client plugin.ClientStream) error {
 	if err != nil {
 		return err
 	}
-	enc := json.NewEncoder(client)
-	ticker := time.NewTicker(metricsInterval)
-	defer ticker.Stop()
-	for {
-		if err := enc.Encode(s.metricsFrame(rc.Ctx, name)); err != nil {
-			return nil
-		}
-		select {
-		case <-client.Context().Done():
-			return nil
-		case <-rc.Ctx.Done():
-			return nil
-		case <-ticker.C:
-		}
-	}
+	return plugin.ServeMetrics(rc, client, metricsInterval, func(ctx context.Context, _ time.Time) (map[string]any, error) {
+		return s.metricsFrame(ctx, name)
+	})
 }
 
-func (s *Session) metricsFrame(ctx context.Context, name string) row {
-	frame := row{}
+func (s *Session) metricsFrame(ctx context.Context, name string) (row, error) {
 	start := time.Now()
 	stats, err := s.stats(ctx, name)
 	if err != nil {
-		return frame
+		return nil, err
 	}
-	frame["latencyMs"] = round(float64(time.Since(start).Microseconds())/1000, 3)
-	frame["vectors"] = stats.TotalVectorCount
-	frame["namespaces"] = len(stats.Namespaces)
-	frame["fullnessPct"] = percent(stats.IndexFullness)
+	frame := row{
+		"latencyMs":   round(float64(time.Since(start).Microseconds())/1000, 3),
+		"vectors":     stats.TotalVectorCount,
+		"namespaces":  len(stats.Namespaces),
+		"fullnessPct": percent(stats.IndexFullness),
+	}
 	if stats.Dimension > 0 {
 		frame["dimension"] = stats.Dimension
 		frame["vectorBytes"] = stats.TotalVectorCount * int64(stats.Dimension) * 4
 	}
-	return frame
+	return frame, nil
 }

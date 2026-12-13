@@ -147,6 +147,7 @@ func TestEveryRouteIsCoveredAgainstTheMockAPI(t *testing.T) {
 		"vectors": []any{map[string]any{"id": "v999", "values": []float64{0.1, 0.2, 0.3}}},
 	}))
 	h.Call(ctx, rid("vectors.delete"), sess, scoped, nil, mustJSON(t, map[string]any{"ids": []string{"v999"}}))
+	h.Call(ctx, rid("vectors.purge"), sess, map[string]string{"index": testIndex, "namespace": "scratch"}, nil, mustJSON(t, map[string]any{"deleteAll": true}))
 	h.Call(ctx, rid("query.complete"), sess, scoped, nil, nil)
 	h.Call(ctx, rid("index.delete"), sess, map[string]string{"index": "new-index"}, nil, nil)
 
@@ -209,10 +210,10 @@ func TestReadOnlyBlocksMutations(t *testing.T) {
 	p, sess := connect(t, srv.URL, true)
 	defer func() { _ = sess.Close() }()
 	routes := plugintest.RouteMap(p.Routes())
-	for _, id := range []string{rid("index.delete"), rid("index.create"), rid("collection.delete"), rid("namespace.delete"), rid("vectors.upsert"), rid("vectors.delete")} {
+	for _, id := range []string{rid("index.delete"), rid("index.create"), rid("collection.delete"), rid("namespace.delete"), rid("vectors.upsert"), rid("vectors.delete"), rid("vectors.purge")} {
 		rc := plugin.NewRequestContext(context.Background(), plugin.User{}, sess,
 			map[string]string{"index": testIndex, "namespace": testNamespace, "collection": "docs-backup"}, nil,
-			[]byte(`{"ids":["v001"],"name":"x","deployment":"serverless","vectors":[]}`))
+			[]byte(`{"ids":["v001"],"deleteAll":true,"name":"x","deployment":"serverless","vectors":[]}`))
 		if _, err := routes[id].Handle(rc); !errors.Is(err, plugin.ErrForbidden) {
 			t.Fatalf("%s: want ErrForbidden, got %v", id, err)
 		}
@@ -890,9 +891,9 @@ func TestVectorsDeleteByFilterDoesNotClaimACount(t *testing.T) {
 	rc := plugin.NewRequestContext(context.Background(), plugin.User{}, sess,
 		map[string]string{"index": testIndex, "namespace": testNamespace}, nil,
 		[]byte(`{"filter":{"genre":{"$eq":"drama"}}}`))
-	out, err := routes[rid("vectors.delete")].Handle(rc)
+	out, err := routes[rid("vectors.purge")].Handle(rc)
 	if err != nil {
-		t.Fatalf("vectors.delete: %v", err)
+		t.Fatalf("vectors.purge: %v", err)
 	}
 	item := out.(row)
 	if _, ok := item["deleted"]; ok {
@@ -1007,6 +1008,55 @@ func TestIndexStatsReadExposesOnlyReportedFields(t *testing.T) {
 	counts, ok := item["namespace_counts"].([]row)
 	if !ok || len(counts) != len(mockNamespaces) || fmt.Sprint(counts[0]["namespace"]) != "alpha" {
 		t.Fatalf("per-namespace counts must be listed in name order: %#v", item["namespace_counts"])
+	}
+}
+
+func TestVectorPurgeIsCriticalAndSeparateFromRecordDeletes(t *testing.T) {
+	routes := plugintest.RouteMap(Routes())
+	for _, id := range []string{rid("index.delete"), rid("collection.delete"), rid("namespace.delete"), rid("vectors.purge")} {
+		if !routes[id].Critical {
+			t.Errorf("%s must be critical", id)
+		}
+	}
+	if routes[rid("vectors.delete")].Critical {
+		t.Error("deleting chosen records must not be critical")
+	}
+	for _, a := range actions() {
+		if a.ID == rid("vectors.purge") && (a.RouteID != rid("vectors.purge") || a.Target != "index ${resource.name}") {
+			t.Errorf("purge action must use the critical route and name the index: %+v", a)
+		}
+	}
+
+	srv, _ := newMockAPI(t)
+	defer srv.Close()
+	p, sess := connect(t, srv.URL, false)
+	defer func() { _ = sess.Close() }()
+	rc := plugin.NewRequestContext(context.Background(), plugin.User{}, sess,
+		map[string]string{"index": testIndex}, nil, []byte(`{"deleteAll":true}`))
+	if _, err := plugintest.RouteMap(p.Routes())[rid("vectors.delete")].Handle(rc); !errors.Is(err, plugin.ErrInvalidInput) {
+		t.Fatalf("record delete must refuse deleteAll, got %v", err)
+	}
+}
+
+func TestIndexMetricsReportsUnavailableInsteadOfEnding(t *testing.T) {
+	srv, mock := newMockAPI(t)
+	defer srv.Close()
+	p, sess := connect(t, srv.URL, false)
+	defer func() { _ = sess.Close() }()
+	route := plugintest.RouteMap(p.Routes())[rid("index.metrics")]
+
+	rc := plugin.NewRequestContext(context.Background(), plugin.User{}, sess, map[string]string{"index": testIndex}, nil, nil)
+	frame := plugintest.OpenStream(t, rc, route.Stream).Next()
+	if frame["vectors"] == nil || frame["ts"] == nil {
+		t.Fatalf("metrics frame must carry stats and a timestamp: %v", frame)
+	}
+
+	mock.mu.Lock()
+	mock.failStats = true
+	mock.mu.Unlock()
+	frame = plugintest.OpenStream(t, rc, route.Stream).Next()
+	if frame["metricsAvailable"] != false {
+		t.Fatalf("a failed sample must be an unavailable frame: %v", frame)
 	}
 }
 
@@ -1207,6 +1257,7 @@ type mockAPI struct {
 
 	vectorIDs          []string
 	statsCalls         int
+	failStats          bool
 	upserted           int
 	upsertCalls        []int
 	deleteCalls        []int
@@ -1296,6 +1347,13 @@ func (m *mockAPI) serve(w http.ResponseWriter, r *http.Request) {
 		name := strings.TrimPrefix(path, "/collections/")
 		_, _ = fmt.Fprintf(w, `{"name":%q,"size":1048576,"status":"Ready","dimension":3,"vector_count":250,"environment":"us-east-1-aws"}`, name)
 	case path == "/describe_index_stats":
+		m.mu.Lock()
+		fail := m.failStats
+		m.mu.Unlock()
+		if fail {
+			http.Error(w, `{"error":{"code":"UNAVAILABLE","message":"stats unavailable"}}`, http.StatusServiceUnavailable)
+			return
+		}
 		m.writeStats(w, index)
 	case path == "/namespaces" && r.Method == http.MethodGet:
 		m.writeNamespaces(w, r, index)
