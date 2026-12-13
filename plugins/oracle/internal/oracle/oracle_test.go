@@ -247,8 +247,8 @@ func TestUserAndSessionActionsAreWired(t *testing.T) {
 	for _, r := range p.Routes() {
 		risk[r.ID] = r.Risk
 	}
-	if risk["oracle.session.kill"] != plugin.RiskDestructive {
-		t.Fatalf("session.kill must be destructive, got %q", risk["oracle.session.kill"])
+	if risk["oracle.session.kill"] != plugin.RiskPrivileged {
+		t.Fatalf("session.kill must be privileged, got %q", risk["oracle.session.kill"])
 	}
 	if risk["oracle.user.drop"] != plugin.RiskDestructive {
 		t.Fatalf("user.drop must be destructive, got %q", risk["oracle.user.drop"])
@@ -274,6 +274,40 @@ func TestUserAndSessionActionsAreWired(t *testing.T) {
 	}
 	if !contains(surfaces["user"].Detail, "oracle.user.grant") {
 		t.Fatalf("user resource missing grant detail action: %#v", surfaces["user"])
+	}
+}
+
+func TestWideBlastRadiusRoutesAreCritical(t *testing.T) {
+	critical := map[string]bool{}
+	for _, r := range New().Routes() {
+		critical[r.ID] = r.Critical
+	}
+	for _, id := range []string{"oracle.schema.drop", "oracle.user.drop", "oracle.table.truncate", "oracle.table.drop"} {
+		if !critical[id] {
+			t.Errorf("route %q must be critical", id)
+		}
+	}
+	for _, id := range []string{"oracle.view.drop", "oracle.column.drop", "oracle.index.drop", "oracle.table.row.delete"} {
+		if critical[id] {
+			t.Errorf("route %q must not be critical", id)
+		}
+	}
+}
+
+func TestDangerousActionsNameTheirTarget(t *testing.T) {
+	want := map[string]string{
+		"oracle.session.kill":    "session ${resource.name}",
+		"oracle.user.grant":      "user ${resource.name}",
+		"oracle.user.drop":       "user ${resource.name}",
+		"oracle.schema.drop":     "schema ${resource.name}",
+		"oracle.column.drop":     "${record.name}",
+		"oracle.index.drop":      "${record.name}",
+		"oracle.constraint.drop": "${record.name}",
+	}
+	for _, a := range New().Manifest().Actions {
+		if target, ok := want[a.ID]; ok && a.Target != target {
+			t.Errorf("action %q target = %q, want %q", a.ID, a.Target, target)
+		}
 	}
 }
 
