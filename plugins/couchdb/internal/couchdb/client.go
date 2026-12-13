@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/charlesng35/shellcn-contrib/shared/httperr"
 	"github.com/charlesng35/shellcn-contrib/shared/searchrest"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -247,6 +248,12 @@ func drain(resp *http.Response) {
 	_ = resp.Body.Close()
 }
 
+var couchErrors = httperr.Mapper{Service: "CouchDB", Codes: map[int]error{
+	http.StatusPreconditionFailed: plugin.ErrConflict,
+	http.StatusNotAcceptable:      plugin.ErrInvalidInput,
+	http.StatusNotImplemented:     plugin.ErrNotSupported,
+}}
+
 // httpError turns a CouchDB {"error","reason"} body into an SDK sentinel. Bodies
 // that are not CouchDB-shaped fall back to the shared REST mapping.
 func httpError(status int, data []byte) error {
@@ -261,22 +268,7 @@ func httpError(status int, data []byte) error {
 	if body.Reason != "" {
 		message += ": " + body.Reason
 	}
-	switch status {
-	case http.StatusNotFound:
-		return fmt.Errorf("%w: %s", plugin.ErrNotFound, message)
-	case http.StatusConflict, http.StatusPreconditionFailed:
-		return fmt.Errorf("%w: %s", plugin.ErrConflict, message)
-	case http.StatusUnauthorized:
-		return fmt.Errorf("%w: %s", plugin.ErrUnauthorized, message)
-	case http.StatusForbidden:
-		return fmt.Errorf("%w: %s", plugin.ErrForbidden, message)
-	case http.StatusBadRequest, http.StatusUnprocessableEntity, http.StatusNotAcceptable:
-		return fmt.Errorf("%w: %s", plugin.ErrInvalidInput, message)
-	case http.StatusNotImplemented:
-		return fmt.Errorf("%w: %s", plugin.ErrNotSupported, message)
-	default:
-		return fmt.Errorf("%w: CouchDB returned %d: %s", plugin.ErrUnavailable, status, message)
-	}
+	return couchErrors.Error(status, message)
 }
 
 // dbPath escapes a database name for use as a URL path segment. CouchDB allows

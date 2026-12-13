@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -189,7 +189,7 @@ func clusterList(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return broker.PageRows(rc, []row{item})
+	return paging.Rows(rc, []row{item})
 }
 
 func clusterOverview(rc *plugin.RequestContext) (any, error) {
@@ -289,7 +289,7 @@ func nodesList(rc *plugin.RequestContext) (any, error) {
 			"uptime":             uptime,
 		})
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 type logEntry struct {
@@ -394,7 +394,7 @@ func eventsList(rc *plugin.RequestContext) (any, error) {
 	for _, entry := range entries {
 		rows = append(rows, entry.row())
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func eventsWatch(rc *plugin.RequestContext, client plugin.ClientStream) error {

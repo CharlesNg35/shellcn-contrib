@@ -3,10 +3,14 @@ package couchbase
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 
+	"github.com/charlesng35/shellcn-contrib/shared/configval"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -75,7 +79,7 @@ func (s *Session) documentRows(rc *plugin.RequestContext, k keyspace, limit, off
 			"expiration": item["__expiration"],
 			"flags":      item["__flags"],
 		}
-		for _, key := range sortedKeys(item) {
+		for _, key := range slices.Sorted(maps.Keys(item)) {
 			if strings.HasPrefix(key, "__") {
 				continue
 			}
@@ -107,13 +111,9 @@ func documentsList(rc *plugin.RequestContext) (any, error) {
 	if limit <= 0 || limit > s.opts.PageLimit {
 		limit = s.opts.PageLimit
 	}
-	offset := 0
-	if req.Cursor != "" {
-		parsed, err := strconv.Atoi(req.Cursor)
-		if err != nil || parsed < 0 {
-			return nil, fmt.Errorf("%w: invalid cursor", plugin.ErrInvalidInput)
-		}
-		offset = parsed
+	offset, err := paging.Offset(req.Cursor)
+	if err != nil {
+		return nil, err
 	}
 	// One extra row tells us whether another page exists without a COUNT scan.
 	rows, err := s.documentRows(rc, k, limit+1, offset, strings.TrimSpace(req.Search()))
@@ -344,7 +344,7 @@ func documentPayload(rc *plugin.RequestContext) (string, map[string]any, error) 
 	if err := json.Unmarshal(body, &envelope); err != nil {
 		return "", nil, fmt.Errorf("%w: request body must be JSON", plugin.ErrInvalidInput)
 	}
-	key := stringDefault(envelope.Key, stringDefault(envelope.ID, strings.TrimSpace(rc.Param("id"))))
+	key := configval.String(envelope.Key, configval.String(envelope.ID, strings.TrimSpace(rc.Param("id"))))
 
 	var raw []byte
 	switch {

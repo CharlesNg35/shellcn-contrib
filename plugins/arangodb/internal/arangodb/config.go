@@ -7,9 +7,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/configschema"
+	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/dbcred"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
+	"github.com/charlesng35/shellcn-contrib/shared/tlsconf"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -54,15 +56,18 @@ func configSchema() plugin.Schema {
 	storedPassword := &plugin.Condition{AllOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: authCredential}}}
 	inlineJWT := &plugin.Condition{AllOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: authJWT}}}
 	storedJWT := &plugin.Condition{AllOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: authStoredJWT}}}
-	verifiedTLS := &plugin.Condition{AllOf: []plugin.Rule{{Field: "tls_mode", Op: plugin.OpIn, Value: []any{"verify-ca", "verify-full"}}}}
 
 	return plugin.Schema{Groups: []plugin.Group{
 		{Name: "Server", Fields: []plugin.Field{
-			{Key: "endpoint", Label: "Coordinator endpoint", Type: plugin.FieldURL, Required: true, Default: defaultEndpoint,
+			{
+				Key: "endpoint", Label: "Coordinator endpoint", Type: plugin.FieldURL, Required: true, Default: defaultEndpoint,
 				Placeholder: "https://arangodb.example.internal:8529",
-				Help:        "Base URL of a single server or cluster coordinator."},
-			{Key: "database", Label: "Default database", Type: plugin.FieldText, Required: true, Default: defaultDatabase,
-				Validators: []plugin.Validator{{Type: plugin.ValidatorRegex, Value: databasePattern, Message: "most characters are allowed; not / : % ? # + or control characters"}}},
+				Help:        "Base URL of a single server or cluster coordinator.",
+			},
+			{
+				Key: "database", Label: "Default database", Type: plugin.FieldText, Required: true, Default: defaultDatabase,
+				Validators: []plugin.Validator{{Type: plugin.ValidatorRegex, Value: databasePattern, Message: "most characters are allowed; not / : % ? # + or control characters"}},
+			},
 		}},
 		{Name: "Authentication", Fields: []plugin.Field{
 			{Key: "auth", Label: "Authentication", Type: plugin.FieldSelect, Required: true, Default: authPassword, Options: []plugin.Option{
@@ -74,36 +79,38 @@ func configSchema() plugin.Schema {
 			}},
 			{Key: "username", Label: "Username", Type: plugin.FieldText, Required: true, Default: "root", VisibleWhen: inlinePassword},
 			{Key: "password", Label: "Password", Type: plugin.FieldPassword, Secret: true, VisibleWhen: inlinePassword},
-			{Key: credentialIDField, Label: "Stored password", Type: plugin.FieldCredentialRef, Required: true, VisibleWhen: storedPassword,
+			{
+				Key: credentialIDField, Label: "Stored password", Type: plugin.FieldCredentialRef, Required: true, VisibleWhen: storedPassword,
 				Credential: &plugin.CredentialSelector{Kind: plugin.CredentialKindDBPassword, Protocols: []string{protocolName}},
-				Help:       "Reusable database credential. Its username field is used when present."},
+				Help:       "Reusable database credential. Its username field is used when present.",
+			},
 			{Key: "jwt_token", Label: "JWT token", Type: plugin.FieldPassword, Secret: true, Required: true, VisibleWhen: inlineJWT},
-			{Key: jwtCredentialID, Label: "Stored JWT token", Type: plugin.FieldCredentialRef, Required: true, VisibleWhen: storedJWT,
-				Credential: &plugin.CredentialSelector{Kind: plugin.CredentialKindBearerToken, Protocols: []string{protocolName}}},
+			{
+				Key: jwtCredentialID, Label: "Stored JWT token", Type: plugin.FieldCredentialRef, Required: true, VisibleWhen: storedJWT,
+				Credential: &plugin.CredentialSelector{Kind: plugin.CredentialKindBearerToken, Protocols: []string{protocolName}},
+			},
 		}},
-		{Name: "TLS", Fields: []plugin.Field{
-			{Key: "tls_mode", Label: "TLS mode", Type: plugin.FieldSelect, Required: true, Default: "disable", Options: []plugin.Option{
-				{Label: "Disable", Value: "disable"},
-				{Label: "Require (no verification)", Value: "require"},
-				{Label: "Verify CA", Value: "verify-ca"},
-				{Label: "Verify full", Value: "verify-full"},
-			}, Help: "Applies to https:// endpoints."},
-			{Key: "ca_certificate", Label: "CA certificate", Type: plugin.FieldTextarea, Secret: true, VisibleWhen: verifiedTLS,
-				Placeholder: "-----BEGIN CERTIFICATE-----"},
-		}},
+		configschema.TLSGroup(
+			configschema.TLSModeField(configschema.TLSMode{RequireLabel: "Require (no verification)", Help: "Applies to https:// endpoints."}),
+			configschema.CACertificateField(configschema.CACertificate{Placeholder: true}),
+		),
 		{Name: "Safety", Fields: []plugin.Field{
-			{Key: "read_only", Label: "Read-only mode", Type: plugin.FieldToggle, Default: true,
-				Help: "Blocks every mutating route and any AQL containing INSERT, UPDATE, REPLACE, UPSERT or REMOVE."},
-			{Key: "require_write_confirmation", Label: "Confirm writing AQL", Type: plugin.FieldToggle, Default: true,
-				Help: "Requires an explicit confirmation before data-modifying AQL executes."},
-			{Key: "timeout", Label: "Request timeout", Type: plugin.FieldDuration, Default: defaultTimeout.String()},
-			{Key: "page_limit", Label: "Page limit", Type: plugin.FieldNumber, Default: defaultPageLimit,
-				Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 1}, {Type: plugin.ValidatorMax, Value: plugin.MaxPageLimit}}},
-			{Key: "traversal_depth", Label: "Graph expand depth", Type: plugin.FieldStepper, Default: defaultDepth, Step: 1,
+			configschema.ReadOnlyField("Blocks every mutating route and any AQL containing INSERT, UPDATE, REPLACE, UPSERT or REMOVE."),
+			{
+				Key: "require_write_confirmation", Label: "Confirm writing AQL", Type: plugin.FieldToggle, Default: true,
+				Help: "Requires an explicit confirmation before data-modifying AQL executes.",
+			},
+			configschema.TimeoutField(defaultTimeout.String()),
+			configschema.PageLimitField(defaultPageLimit),
+			{
+				Key: "traversal_depth", Label: "Graph expand depth", Type: plugin.FieldStepper, Default: defaultDepth, Step: 1,
 				Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 1}, {Type: plugin.ValidatorMax, Value: maxDepth}},
-				Help:       "Hops fetched when seeding or expanding the graph explorer."},
-			{Key: "redact_attributes", Label: "Redacted attributes", Type: plugin.FieldTextarea,
-				Help: "Comma or newline separated regular expressions for document attributes and result columns that must be masked."},
+				Help:       "Hops fetched when seeding or expanding the graph explorer.",
+			},
+			{
+				Key: "redact_attributes", Label: "Redacted attributes", Type: plugin.FieldTextarea,
+				Help: "Comma or newline separated regular expressions for document attributes and result columns that must be masked.",
+			},
 		}},
 	}}
 }
@@ -123,7 +130,7 @@ func parseOptions(cfg plugin.ConnectConfig) (Options, error) {
 		return Options{}, fmt.Errorf("%w: endpoint scheme %q is not supported", plugin.ErrInvalidInput, endpoint.Scheme)
 	}
 
-	database, err := safeDatabaseName(broker.StringValue(cfg.Config, "database", defaultDatabase))
+	database, err := safeDatabaseName(configval.String(cfg.Config["database"], defaultDatabase))
 	if err != nil {
 		return Options{}, err
 	}
@@ -132,12 +139,12 @@ func parseOptions(cfg plugin.ConnectConfig) (Options, error) {
 		Endpoint:       strings.TrimRight(endpoint.String(), "/"),
 		Host:           endpoint.Hostname(),
 		Database:       database,
-		Auth:           broker.StringValue(cfg.Config, "auth", authPassword),
-		ReadOnly:       broker.BoolValue(cfg.Config, "read_only", true),
-		RequireConfirm: broker.BoolValue(cfg.Config, "require_write_confirmation", true),
-		Timeout:        broker.DurationValue(cfg.Config, "timeout", defaultTimeout),
-		PageLimit:      broker.IntValue(cfg.Config, "page_limit", defaultPageLimit, 1, plugin.MaxPageLimit),
-		Depth:          broker.IntValue(cfg.Config, "traversal_depth", defaultDepth, 1, maxDepth),
+		Auth:           configval.String(cfg.Config["auth"], authPassword),
+		ReadOnly:       configval.Bool(cfg.Config["read_only"], true),
+		RequireConfirm: configval.Bool(cfg.Config["require_write_confirmation"], true),
+		Timeout:        configval.Duration(cfg.Config["timeout"], defaultTimeout),
+		PageLimit:      configval.Int(cfg.Config["page_limit"], defaultPageLimit, 1, plugin.MaxPageLimit),
+		Depth:          configval.Int(cfg.Config["traversal_depth"], defaultDepth, 1, maxDepth),
 		RedactPatterns: sqldb.ParsePatterns(cfg.String("redact_attributes"), sqldb.DefaultRedactColumnPatterns()),
 	}
 
@@ -170,11 +177,11 @@ func parseOptions(cfg plugin.ConnectConfig) (Options, error) {
 		return Options{}, fmt.Errorf("%w: unsupported authentication method %q", plugin.ErrInvalidInput, opts.Auth)
 	}
 
-	tlsMode := broker.StringValue(cfg.Config, "tls_mode", "disable")
+	tlsMode := configval.String(cfg.Config["tls_mode"], "disable")
 	if endpoint.Scheme == "http" {
 		tlsMode = "disable"
 	}
-	opts.TLSConfig, err = sqldb.TLSConfig(sqldb.TLSOptions{Mode: tlsMode, Host: opts.Host, CACertificate: cfg.String("ca_certificate")})
+	opts.TLSConfig, err = tlsconf.Config(tlsconf.Options{Mode: tlsMode, Host: opts.Host, CACertificate: cfg.String("ca_certificate")})
 	if err != nil {
 		return Options{}, err
 	}

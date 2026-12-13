@@ -9,7 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/configval"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -102,7 +103,7 @@ func (s *Session) replicationRows(rc *plugin.RequestContext) ([]row, error) {
 			"continuous":    doc["continuous"] == true,
 			"create_target": doc["create_target"] == true,
 			"owner":         stringOf(doc["owner"]),
-			"state":         defaultString(stringOf(doc["_replication_state"]), "pending"),
+			"state":         configval.String(stringOf(doc["_replication_state"]), "pending"),
 			"error_count":   0,
 			"ref":           replicationRef(entry.ID),
 		}
@@ -115,7 +116,7 @@ func (s *Session) replicationRows(rc *plugin.RequestContext) ([]row, error) {
 }
 
 func (s *Session) mergeSchedulerState(rc *plugin.RequestContext, item row, doc schedulerDoc) {
-	item["state"] = defaultString(doc.State, stringOf(item["state"]))
+	item["state"] = configval.String(doc.State, stringOf(item["state"]))
 	item["error_count"] = doc.ErrorCount
 	item["node"] = doc.Node
 	item["job_id"] = doc.ID
@@ -166,7 +167,7 @@ func listReplications(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func treeReplications(rc *plugin.RequestContext) (any, error) {
@@ -272,13 +273,13 @@ func replicationEvents(rc *plugin.RequestContext) (any, error) {
 	if len(items) == 0 {
 		if doc, err := s.replicationDoc(rc, id); err == nil {
 			when, _ := unixTime(doc["_replication_state_time"])
-			state := defaultString(stringOf(doc["_replication_state"]), "pending")
+			state := configval.String(stringOf(doc["_replication_state"]), "pending")
 			items = append(items, timelineRow(when, state, "Recorded on the _replicator document; the scheduler has no live job for it.",
 				historySeverity(state), replicationRef(id)))
 		}
 	}
 	sort.SliceStable(items, func(i, j int) bool { return stringOf(items[i]["time"]) > stringOf(items[j]["time"]) })
-	return broker.PageRows(rc, items)
+	return paging.Rows(rc, items)
 }
 
 func historyMessage(event row, node string) string {
@@ -440,7 +441,7 @@ func schedulerJobs(rc *plugin.RequestContext) (any, error) {
 	rows := make([]row, 0, len(out.Jobs))
 	for _, job := range out.Jobs {
 		item := row{
-			"id":       defaultString(job.DocID, job.ID),
+			"id":       configval.String(job.DocID, job.ID),
 			"database": job.Database,
 			"source":   s.shortenEndpoint(rc, endpointLabel(job.Source)),
 			"target":   s.shortenEndpoint(rc, endpointLabel(job.Target)),
@@ -452,14 +453,14 @@ func schedulerJobs(rc *plugin.RequestContext) (any, error) {
 		}
 		rows = append(rows, item)
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func latestHistoryState(history []row) string {
 	if len(history) == 0 {
 		return "running"
 	}
-	return defaultString(stringOf(history[0]["type"]), "running")
+	return configval.String(stringOf(history[0]["type"]), "running")
 }
 
 // shortenEndpoint collapses a URL that points back at this connection into the

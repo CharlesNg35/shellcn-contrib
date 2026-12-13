@@ -2,6 +2,8 @@ package surrealdb
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/charlesng35/shellcn/sdk/plugin"
@@ -40,7 +42,7 @@ func objectLister(sectionKey string) plugin.Handler {
 		term := strings.ToLower(page.Search())
 		defs := section(info, sectionKey)
 		rows := make([]objectRow, 0, len(defs))
-		for _, name := range sortedKeys(defs) {
+		for _, name := range slices.Sorted(maps.Keys(defs)) {
 			if term != "" && !strings.Contains(strings.ToLower(name), term) {
 				continue
 			}

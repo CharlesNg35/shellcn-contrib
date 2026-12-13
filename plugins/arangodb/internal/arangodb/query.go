@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -13,6 +15,8 @@ import (
 	driver "github.com/arangodb/go-driver/v2/arangodb"
 	"github.com/arangodb/go-driver/v2/arangodb/shared"
 
+	"github.com/charlesng35/shellcn-contrib/shared/auditresult"
+	"github.com/charlesng35/shellcn-contrib/shared/readonly"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -98,7 +102,7 @@ func (s *Session) queryInt(ctx context.Context, database, aql string, bind map[s
 // execute runs a data-modifying AQL statement and returns the write counters.
 func (s *Session) execute(ctx context.Context, database, aql string, bind map[string]any) (driver.CursorStats, error) {
 	if s.opts.ReadOnly {
-		return driver.CursorStats{}, fmt.Errorf("%w: connection is read-only", plugin.ErrForbidden)
+		return driver.CursorStats{}, readonly.ErrReadOnly
 	}
 	_, stats, err := s.query(ctx, database, aql, bind, s.opts.PageLimit)
 	return stats, err
@@ -225,7 +229,7 @@ func tabulate(values []any) ([]string, [][]any) {
 			objects = false
 			break
 		}
-		for _, key := range sortedKeys(fields) {
+		for _, key := range slices.Sorted(maps.Keys(fields)) {
 			if !seen[key] {
 				seen[key] = true
 				columns = append(columns, key)
@@ -283,14 +287,7 @@ func commandTag(writes bool, stats driver.CursorStats) string {
 }
 
 func auditResult(err error) plugin.AuditResult {
-	if err == nil {
-		return plugin.AuditAllowed
-	}
-	var confirm confirmationError
-	if errors.As(err, &confirm) || errors.Is(err, plugin.ErrForbidden) || errors.Is(err, plugin.ErrUnauthorized) {
-		return plugin.AuditDenied
-	}
-	return plugin.AuditError
+	return auditresult.For(err, auditresult.As[confirmationError], auditresult.Is(plugin.ErrForbidden, plugin.ErrUnauthorized))
 }
 
 func queryCancel(rc *plugin.RequestContext) (any, error) {

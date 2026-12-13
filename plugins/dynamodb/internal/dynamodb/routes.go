@@ -18,8 +18,13 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
 	smithy "github.com/aws/smithy-go"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/auditresult"
+	"github.com/charlesng35/shellcn-contrib/shared/jsontext"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
+	"github.com/charlesng35/shellcn-contrib/shared/readonly"
+	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
+	"github.com/charlesng35/shellcn-contrib/shared/treenode"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -127,12 +132,7 @@ func tablesTree(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	nodes := make([]plugin.TreeNode, 0, len(page.Items))
-	for _, item := range page.Items {
-		name := fmt.Sprint(item["name"])
-		ref := plugin.ResourceIdentity{Kind: "table", Name: name, UID: name}
-		nodes = append(nodes, plugin.TreeNode{Key: "table:" + name, Label: name, Icon: icon("table-2"), Ref: &ref, Leaf: true})
-	}
+	nodes := treenode.Leaves(page.Items, "table", "table:", icon("table-2"))
 	return plugin.Page[plugin.TreeNode]{Items: nodes, NextCursor: page.NextCursor, Total: page.Total}, nil
 }
 
@@ -302,7 +302,7 @@ func tableRead(rc *plugin.RequestContext) (any, error) {
 	}
 	ctx, cancel := requestContext(rc.Ctx, s)
 	defer cancel()
-	desc, err := describeTable(ctx, s, tableName(rc))
+	desc, err := describeTable(ctx, s, reqparam.Value(rc, "table"))
 	if err != nil {
 		return nil, err
 	}
@@ -332,11 +332,11 @@ func indexesList(rc *plugin.RequestContext) (any, error) {
 	}
 	ctx, cancel := requestContext(rc.Ctx, s)
 	defer cancel()
-	desc, err := describeTable(ctx, s, tableName(rc))
+	desc, err := describeTable(ctx, s, reqparam.Value(rc, "table"))
 	if err != nil {
 		return nil, err
 	}
-	return broker.PageRows(rc, indexRows(desc))
+	return paging.Rows(rc, indexRows(desc))
 }
 
 func indexRead(rc *plugin.RequestContext) (any, error) {
@@ -346,7 +346,7 @@ func indexRead(rc *plugin.RequestContext) (any, error) {
 	}
 	ctx, cancel := requestContext(rc.Ctx, s)
 	defer cancel()
-	desc, err := describeTable(ctx, s, tableName(rc))
+	desc, err := describeTable(ctx, s, reqparam.Value(rc, "table"))
 	if err != nil {
 		return nil, err
 	}
@@ -364,7 +364,7 @@ func itemsList(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	table := tableName(rc)
+	table := reqparam.Value(rc, "table")
 	ctx, cancel := requestContext(rc.Ctx, s)
 	defer cancel()
 	desc, err := describeTable(ctx, s, table)
@@ -433,7 +433,7 @@ func tagsList(rc *plugin.RequestContext) (any, error) {
 	}
 	ctx, cancel := requestContext(rc.Ctx, s)
 	defer cancel()
-	desc, err := describeTable(ctx, s, tableName(rc))
+	desc, err := describeTable(ctx, s, reqparam.Value(rc, "table"))
 	if err != nil {
 		return nil, err
 	}
@@ -446,9 +446,9 @@ func tagsList(rc *plugin.RequestContext) (any, error) {
 	}
 	rows := make([]row, 0, len(out.Tags))
 	for _, tag := range out.Tags {
-		rows = append(rows, row{"key": awsString(tag.Key), "value": awsString(tag.Value)})
+		rows = append(rows, row{"key": aws.ToString(tag.Key), "value": aws.ToString(tag.Value)})
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func ttlRead(rc *plugin.RequestContext) (any, error) {
@@ -458,7 +458,7 @@ func ttlRead(rc *plugin.RequestContext) (any, error) {
 	}
 	ctx, cancel := requestContext(rc.Ctx, s)
 	defer cancel()
-	out, err := s.client.DescribeTimeToLive(ctx, &awsdynamodb.DescribeTimeToLiveInput{TableName: aws.String(tableName(rc))})
+	out, err := s.client.DescribeTimeToLive(ctx, &awsdynamodb.DescribeTimeToLiveInput{TableName: aws.String(reqparam.Value(rc, "table"))})
 	if err != nil {
 		return nil, ddbErr(err)
 	}
@@ -466,7 +466,7 @@ func ttlRead(rc *plugin.RequestContext) (any, error) {
 	if desc == nil {
 		return row{"status": "DISABLED"}, nil
 	}
-	return row{"status": string(desc.TimeToLiveStatus), "attribute": awsString(desc.AttributeName)}, nil
+	return row{"status": string(desc.TimeToLiveStatus), "attribute": aws.ToString(desc.AttributeName)}, nil
 }
 
 func backupsTree(rc *plugin.RequestContext) (any, error) {
@@ -496,7 +496,7 @@ func backupsList(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	input := &awsdynamodb.ListBackupsInput{Limit: aws.Int32(int32(page.Limit))}
-	if table := tableName(rc); table != "" {
+	if table := reqparam.Value(rc, "table"); table != "" {
 		input.TableName = aws.String(table)
 	}
 	if page.Cursor != "" {
@@ -511,18 +511,18 @@ func backupsList(rc *plugin.RequestContext) (any, error) {
 	}
 	rows := make([]row, 0, len(out.BackupSummaries))
 	for _, backup := range out.BackupSummaries {
-		arn := awsString(backup.BackupArn)
+		arn := aws.ToString(backup.BackupArn)
 		rows = append(rows, row{
-			"name":    awsString(backup.BackupName),
+			"name":    aws.ToString(backup.BackupName),
 			"arn":     arn,
-			"table":   awsString(backup.TableName),
+			"table":   aws.ToString(backup.TableName),
 			"status":  string(backup.BackupStatus),
 			"size":    awsInt64(backup.BackupSizeBytes),
 			"created": backup.BackupCreationDateTime,
-			"ref":     plugin.ResourceIdentity{Kind: "backup", Namespace: awsString(backup.TableName), Name: awsString(backup.BackupName), UID: arn},
+			"ref":     plugin.ResourceIdentity{Kind: "backup", Namespace: aws.ToString(backup.TableName), Name: aws.ToString(backup.BackupName), UID: arn},
 		})
 	}
-	return plugin.Page[row]{Items: rows, NextCursor: awsString(out.LastEvaluatedBackupArn)}, nil
+	return plugin.Page[row]{Items: rows, NextCursor: aws.ToString(out.LastEvaluatedBackupArn)}, nil
 }
 
 func backupRead(rc *plugin.RequestContext) (any, error) {
@@ -587,7 +587,7 @@ func tableDelete(rc *plugin.RequestContext) (any, error) {
 	}
 	ctx, cancel := requestContext(rc.Ctx, s)
 	defer cancel()
-	_, err = s.client.DeleteTable(ctx, &awsdynamodb.DeleteTableInput{TableName: aws.String(tableName(rc))})
+	_, err = s.client.DeleteTable(ctx, &awsdynamodb.DeleteTableInput{TableName: aws.String(reqparam.Value(rc, "table"))})
 	return actionResult{OK: err == nil}, ddbErr(err)
 }
 
@@ -610,7 +610,7 @@ func itemPut(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	input := &awsdynamodb.PutItemInput{TableName: aws.String(tableName(rc)), Item: item}
+	input := &awsdynamodb.PutItemInput{TableName: aws.String(reqparam.Value(rc, "table")), Item: item}
 	if strings.TrimSpace(req.ConditionExpression) != "" {
 		input.ConditionExpression = aws.String(strings.TrimSpace(req.ConditionExpression))
 	}
@@ -645,17 +645,7 @@ func itemUpdate(rc *plugin.RequestContext) (any, error) {
 	if _, err := s.client.PutItem(ctx, &awsdynamodb.PutItemInput{TableName: aws.String(table), Item: av}); err != nil {
 		return nil, ddbErr(err)
 	}
-	return editorContent(unmarshalItem(av))
-}
-
-// editorContent wraps a canonical object as the save-response body a code editor
-// resets its baseline to (CodeEditorConfig.RefreshField = "content").
-func editorContent(v any) (any, error) {
-	b, err := json.MarshalIndent(v, "", "  ")
-	if err != nil {
-		return nil, err
-	}
-	return map[string]any{"content": string(b)}, nil
+	return jsontext.Editor(unmarshalItem(av))
 }
 
 func itemDelete(rc *plugin.RequestContext) (any, error) {
@@ -706,7 +696,7 @@ func gsiCreate(rc *plugin.RequestContext) (any, error) {
 	ctx, cancel := requestContext(rc.Ctx, s)
 	defer cancel()
 	_, err = s.client.UpdateTable(ctx, &awsdynamodb.UpdateTableInput{
-		TableName:                   aws.String(tableName(rc)),
+		TableName:                   aws.String(reqparam.Value(rc, "table")),
 		AttributeDefinitions:        attrs,
 		GlobalSecondaryIndexUpdates: []types.GlobalSecondaryIndexUpdate{update},
 	})
@@ -724,7 +714,7 @@ func gsiDelete(rc *plugin.RequestContext) (any, error) {
 	ctx, cancel := requestContext(rc.Ctx, s)
 	defer cancel()
 	_, err = s.client.UpdateTable(ctx, &awsdynamodb.UpdateTableInput{
-		TableName: aws.String(tableName(rc)),
+		TableName: aws.String(reqparam.Value(rc, "table")),
 		GlobalSecondaryIndexUpdates: []types.GlobalSecondaryIndexUpdate{{
 			Delete: &types.DeleteGlobalSecondaryIndexAction{IndexName: aws.String(rc.Param("index"))},
 		}},
@@ -748,7 +738,7 @@ func backupCreate(rc *plugin.RequestContext) (any, error) {
 	}
 	ctx, cancel := requestContext(rc.Ctx, s)
 	defer cancel()
-	out, err := s.client.CreateBackup(ctx, &awsdynamodb.CreateBackupInput{TableName: aws.String(tableName(rc)), BackupName: aws.String(req.Name)})
+	out, err := s.client.CreateBackup(ctx, &awsdynamodb.CreateBackupInput{TableName: aws.String(reqparam.Value(rc, "table")), BackupName: aws.String(req.Name)})
 	if err != nil {
 		if isUnsupportedLocal(err) {
 			return nil, plugin.ErrNotSupported
@@ -799,7 +789,7 @@ func ttlUpdate(rc *plugin.RequestContext) (any, error) {
 	}
 	ctx, cancel := requestContext(rc.Ctx, s)
 	defer cancel()
-	_, err = s.client.UpdateTimeToLive(ctx, &awsdynamodb.UpdateTimeToLiveInput{TableName: aws.String(tableName(rc)), TimeToLiveSpecification: spec})
+	_, err = s.client.UpdateTimeToLive(ctx, &awsdynamodb.UpdateTimeToLiveInput{TableName: aws.String(reqparam.Value(rc, "table")), TimeToLiveSpecification: spec})
 	return actionResult{OK: err == nil}, ddbErr(err)
 }
 
@@ -871,7 +861,7 @@ func executePartiQL(ctx context.Context, s *Session, req sqldb.QueryRequest) (sq
 	}
 	columns, matrix := matrixRows(rows)
 	if len(rows) == 0 && out.ConsumedCapacity != nil {
-		rows = append(rows, row{"consumed_capacity": awsFloat64(out.ConsumedCapacity.CapacityUnits), "table": awsString(out.ConsumedCapacity.TableName)})
+		rows = append(rows, row{"consumed_capacity": awsFloat64(out.ConsumedCapacity.CapacityUnits), "table": aws.ToString(out.ConsumedCapacity.TableName)})
 		columns, matrix = matrixRows(rows)
 	}
 	return sqldb.QueryResult{Columns: columns, Rows: matrix, RowCount: int64(len(matrix)), ElapsedMS: time.Since(start).Milliseconds(), Statement: statement}, nil
@@ -959,10 +949,7 @@ func outsideQuotedText(statement string, index int) bool {
 }
 
 func ensureWritable(s *Session) error {
-	if s.opts.ReadOnly {
-		return fmt.Errorf("%w: connection is read-only", plugin.ErrForbidden)
-	}
-	return nil
+	return readonly.Check(s.opts.ReadOnly)
 }
 
 func createTableInput(req struct {
@@ -1050,8 +1037,8 @@ func describeTable(ctx context.Context, s *Session, table string) (*types.TableD
 
 func tableSummary(desc *types.TableDescription) row {
 	return row{
-		"name":         awsString(desc.TableName),
-		"arn":          awsString(desc.TableArn),
+		"name":         aws.ToString(desc.TableName),
+		"arn":          aws.ToString(desc.TableArn),
 		"status":       string(desc.TableStatus),
 		"billing_mode": billingModeText(desc),
 		"items":        awsInt64(desc.ItemCount),
@@ -1066,8 +1053,8 @@ func tableDocument(desc *types.TableDescription) row {
 	doc["attribute_definitions"] = attributeDefinitionRows(desc.AttributeDefinitions)
 	doc["provisioned_throughput"] = desc.ProvisionedThroughput
 	doc["deletion_protection"] = awsBool(desc.DeletionProtectionEnabled)
-	doc["stream_arn"] = awsString(desc.LatestStreamArn)
-	doc["stream_label"] = awsString(desc.LatestStreamLabel)
+	doc["stream_arn"] = aws.ToString(desc.LatestStreamArn)
+	doc["stream_label"] = aws.ToString(desc.LatestStreamLabel)
 	doc["global_secondary_indexes"] = indexRows(desc)
 	doc["local_secondary_indexes"] = localIndexRows(desc)
 	doc["replicas"] = desc.Replicas
@@ -1079,31 +1066,31 @@ func tableDocument(desc *types.TableDescription) row {
 func indexRows(desc *types.TableDescription) []row {
 	rows := []row{}
 	for _, idx := range desc.GlobalSecondaryIndexes {
-		name := awsString(idx.IndexName)
+		name := aws.ToString(idx.IndexName)
 		rows = append(rows, row{
 			"name":       name,
-			"table":      awsString(desc.TableName),
+			"table":      aws.ToString(desc.TableName),
 			"kind":       "global",
 			"status":     string(idx.IndexStatus),
 			"key_schema": keySchemaText(idx.KeySchema),
 			"projection": string(idx.Projection.ProjectionType),
 			"items":      awsInt64(idx.ItemCount),
 			"size":       awsInt64(idx.IndexSizeBytes),
-			"ref":        plugin.ResourceIdentity{Kind: "index", Namespace: awsString(desc.TableName), Name: name, UID: awsString(desc.TableName) + "." + name},
+			"ref":        plugin.ResourceIdentity{Kind: "index", Namespace: aws.ToString(desc.TableName), Name: name, UID: aws.ToString(desc.TableName) + "." + name},
 		})
 	}
 	for _, idx := range desc.LocalSecondaryIndexes {
-		name := awsString(idx.IndexName)
+		name := aws.ToString(idx.IndexName)
 		rows = append(rows, row{
 			"name":       name,
-			"table":      awsString(desc.TableName),
+			"table":      aws.ToString(desc.TableName),
 			"kind":       "local",
 			"status":     "ACTIVE",
 			"key_schema": keySchemaText(idx.KeySchema),
 			"projection": string(idx.Projection.ProjectionType),
 			"items":      awsInt64(idx.ItemCount),
 			"size":       awsInt64(idx.IndexSizeBytes),
-			"ref":        plugin.ResourceIdentity{Kind: "index", Namespace: awsString(desc.TableName), Name: name, UID: awsString(desc.TableName) + "." + name},
+			"ref":        plugin.ResourceIdentity{Kind: "index", Namespace: aws.ToString(desc.TableName), Name: name, UID: aws.ToString(desc.TableName) + "." + name},
 		})
 	}
 	return rows
@@ -1112,7 +1099,7 @@ func indexRows(desc *types.TableDescription) []row {
 func localIndexRows(desc *types.TableDescription) []row {
 	rows := []row{}
 	for _, idx := range desc.LocalSecondaryIndexes {
-		rows = append(rows, row{"name": awsString(idx.IndexName), "key_schema": keySchemaText(idx.KeySchema), "projection": string(idx.Projection.ProjectionType)})
+		rows = append(rows, row{"name": aws.ToString(idx.IndexName), "key_schema": keySchemaText(idx.KeySchema), "projection": string(idx.Projection.ProjectionType)})
 	}
 	return rows
 }
@@ -1124,15 +1111,15 @@ func backupDocument(desc *types.BackupDescription) row {
 	details := desc.BackupDetails
 	source := desc.SourceTableDetails
 	return row{
-		"name":          awsString(details.BackupName),
-		"arn":           awsString(details.BackupArn),
+		"name":          aws.ToString(details.BackupName),
+		"arn":           aws.ToString(details.BackupArn),
 		"status":        string(details.BackupStatus),
 		"type":          string(details.BackupType),
 		"size":          awsInt64(details.BackupSizeBytes),
 		"created":       details.BackupCreationDateTime,
 		"expires":       details.BackupExpiryDateTime,
-		"table":         awsString(source.TableName),
-		"table_arn":     awsString(source.TableArn),
+		"table":         aws.ToString(source.TableName),
+		"table_arn":     aws.ToString(source.TableArn),
 		"billing_mode":  string(source.BillingMode),
 		"key_schema":    keySchemaText(source.KeySchema),
 		"item_count":    awsInt64(source.ItemCount),
@@ -1145,8 +1132,8 @@ func backupDetailsDocument(details *types.BackupDetails) row {
 		return row{}
 	}
 	return row{
-		"name":    awsString(details.BackupName),
-		"arn":     awsString(details.BackupArn),
+		"name":    aws.ToString(details.BackupName),
+		"arn":     aws.ToString(details.BackupArn),
 		"status":  string(details.BackupStatus),
 		"type":    string(details.BackupType),
 		"size":    awsInt64(details.BackupSizeBytes),
@@ -1183,7 +1170,7 @@ func matrixRows(rows []row) ([]string, [][]any) {
 func keySchemaText(keys []types.KeySchemaElement) string {
 	parts := make([]string, 0, len(keys))
 	for _, key := range keys {
-		parts = append(parts, strings.ToLower(string(key.KeyType))+":"+awsString(key.AttributeName))
+		parts = append(parts, strings.ToLower(string(key.KeyType))+":"+aws.ToString(key.AttributeName))
 	}
 	return strings.Join(parts, ", ")
 }
@@ -1191,7 +1178,7 @@ func keySchemaText(keys []types.KeySchemaElement) string {
 func attributeDefinitionRows(attrs []types.AttributeDefinition) []row {
 	rows := make([]row, 0, len(attrs))
 	for _, attr := range attrs {
-		rows = append(rows, row{"name": awsString(attr.AttributeName), "type": string(attr.AttributeType)})
+		rows = append(rows, row{"name": aws.ToString(attr.AttributeName), "type": string(attr.AttributeType)})
 	}
 	return rows
 }
@@ -1254,13 +1241,6 @@ func splitCSV(raw string) []string {
 	return out
 }
 
-func tableName(rc *plugin.RequestContext) string {
-	if table := strings.TrimSpace(rc.Param("table")); table != "" {
-		return table
-	}
-	return strings.TrimSpace(rc.Query().Get("p.table"))
-}
-
 func requestContext(ctx context.Context, s *Session) (context.Context, context.CancelFunc) {
 	return context.WithTimeout(ctx, s.opts.Timeout)
 }
@@ -1270,14 +1250,7 @@ func statementNeedsReview(statement string) bool {
 }
 
 func queryAuditResult(err error) plugin.AuditResult {
-	if err == nil {
-		return plugin.AuditAllowed
-	}
-	var confirmErr confirmationError
-	if errors.As(err, &confirmErr) {
-		return plugin.AuditDenied
-	}
-	return plugin.AuditError
+	return auditresult.For(err, auditresult.As[confirmationError])
 }
 
 func encodeKeyCursor(key map[string]types.AttributeValue) (string, error) {
@@ -1362,13 +1335,6 @@ func isUnsupportedLocal(err error) bool {
 	text := strings.ToLower(err.Error())
 	return strings.Contains(text, "not currently supported in dynamodb local") ||
 		strings.Contains(text, "an unknown operation was requested")
-}
-
-func awsString(v *string) string {
-	if v == nil {
-		return ""
-	}
-	return *v
 }
 
 func awsInt64(v *int64) int64 {

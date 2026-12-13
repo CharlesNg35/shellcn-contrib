@@ -20,10 +20,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/configschema"
+	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/dbcred"
 	"github.com/charlesng35/shellcn-contrib/shared/searchrest"
+	"github.com/charlesng35/shellcn-contrib/shared/sessions"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
+	"github.com/charlesng35/shellcn-contrib/shared/tlsconf"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -194,8 +197,8 @@ func parseOptions(cfg plugin.ConnectConfig) (Options, error) {
 			return Options{}, fmt.Errorf("%w: port must be between 1 and 65535", plugin.ErrInvalidInput)
 		}
 	}
-	tlsMode := broker.StringValue(cfg.Config, "tls_mode", "disable")
-	tlsConfig, err := sqldb.TLSConfig(sqldb.TLSOptions{Mode: tlsMode, Host: host, CACertificate: cfg.String("ca_certificate")})
+	tlsMode := configval.String(cfg.Config["tls_mode"], "disable")
+	tlsConfig, err := tlsconf.Config(tlsconf.Options{Mode: tlsMode, Host: host, CACertificate: cfg.String("ca_certificate")})
 	if err != nil {
 		return Options{}, err
 	}
@@ -204,7 +207,7 @@ func parseOptions(cfg plugin.ConnectConfig) (Options, error) {
 		scheme = "https"
 	}
 
-	authMode := broker.StringValue(cfg.Config, "auth", authPassword)
+	authMode := configval.String(cfg.Config["auth"], authPassword)
 	var material dbcred.AuthMaterial
 	switch authMode {
 	case authPassword:
@@ -227,7 +230,7 @@ func parseOptions(cfg plugin.ConnectConfig) (Options, error) {
 		return Options{}, fmt.Errorf("%w: password is required", plugin.ErrInvalidInput)
 	}
 
-	scanConsistency := broker.StringValue(cfg.Config, "scan_consistency", "request_plus")
+	scanConsistency := configval.String(cfg.Config["scan_consistency"], "request_plus")
 	switch scanConsistency {
 	case "not_bounded", "request_plus":
 	default:
@@ -251,10 +254,10 @@ func parseOptions(cfg plugin.ConnectConfig) (Options, error) {
 		Password:        material.Password,
 		Bucket:          bucket,
 		ScanConsistency: scanConsistency,
-		ReadOnly:        broker.BoolValue(cfg.Config, "read_only", true),
-		RequireConfirm:  broker.BoolValue(cfg.Config, "require_write_confirmation", true),
-		Timeout:         broker.DurationValue(cfg.Config, "timeout", defaultTimeout),
-		PageLimit:       broker.IntValue(cfg.Config, "page_limit", defaultPageLimit, 1, plugin.MaxPageLimit),
+		ReadOnly:        configval.Bool(cfg.Config["read_only"], true),
+		RequireConfirm:  configval.Bool(cfg.Config["require_write_confirmation"], true),
+		Timeout:         configval.Duration(cfg.Config["timeout"], defaultTimeout),
+		PageLimit:       configval.Int(cfg.Config["page_limit"], defaultPageLimit, 1, plugin.MaxPageLimit),
 		RedactPatterns:  sqldb.ParsePatterns(cfg.String("redact_fields"), sqldb.DefaultRedactColumnPatterns()),
 	}, nil
 }
@@ -262,7 +265,6 @@ func parseOptions(cfg plugin.ConnectConfig) (Options, error) {
 func configSchema() plugin.Schema {
 	passwordAuth := &plugin.Condition{AllOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: authPassword}}}
 	credentialAuth := &plugin.Condition{AllOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: authCredential}}}
-	verifiedTLS := &plugin.Condition{AllOf: []plugin.Rule{{Field: "tls_mode", Op: plugin.OpIn, Value: []any{"verify-ca", "verify-full"}}}}
 	return plugin.Schema{Groups: []plugin.Group{
 		{Name: "Cluster", Fields: []plugin.Field{
 			{Key: "host", Label: "Host", Type: plugin.FieldText, Required: true, Placeholder: "couchbase.example.internal", Help: "Any cluster node; the management API resolves the rest of the topology."},
@@ -281,40 +283,28 @@ func configSchema() plugin.Schema {
 				Kind: plugin.CredentialKindDBPassword, Protocols: []string{protocolName},
 			}, Help: "Reusable Couchbase RBAC credential; its identity supplies the username."},
 		}},
-		{Name: "TLS", Fields: []plugin.Field{
-			{Key: "tls_mode", Label: "TLS mode", Type: plugin.FieldSelect, Required: true, Default: "disable", Options: []plugin.Option{
-				{Label: "Disable", Value: "disable"},
-				{Label: "Require", Value: "require"},
-				{Label: "Verify CA", Value: "verify-ca"},
-				{Label: "Verify full", Value: "verify-full"},
-			}, Help: "TLS uses the secure ports (18091 / 18093)."},
-			{Key: "ca_certificate", Label: "CA certificate", Type: plugin.FieldTextarea, Secret: true, VisibleWhen: verifiedTLS},
-		}},
+		configschema.TLSGroup(
+			configschema.TLSModeField(configschema.TLSMode{Help: "TLS uses the secure ports (18091 / 18093)."}),
+			configschema.CACertificateField(configschema.CACertificate{}),
+		),
 		{Name: "Safety", Fields: []plugin.Field{
-			{Key: "read_only", Label: "Read-only mode", Type: plugin.FieldToggle, Default: true, Help: "Blocks bucket, scope, collection, document, and index mutations, and every mutating SQL++ statement."},
+			configschema.ReadOnlyField("Blocks bucket, scope, collection, document, and index mutations, and every mutating SQL++ statement."),
 			{Key: "require_write_confirmation", Label: "Confirm write statements", Type: plugin.FieldToggle, Default: true, Help: "The SQL++ editor asks for confirmation before running a mutating or administrative statement."},
 			{Key: "scan_consistency", Label: "Query scan consistency", Type: plugin.FieldSelect, Required: true, Default: "request_plus", Options: []plugin.Option{
 				{Label: "Read your own writes (request_plus)", Value: "request_plus"},
 				{Label: "Fastest, possibly stale (not_bounded)", Value: "not_bounded"},
 			}, Help: "request_plus waits for the index to catch up with recent mutations before answering a SQL++ read."},
-			{Key: "timeout", Label: "Request timeout", Type: plugin.FieldDuration, Default: defaultTimeout.String()},
-			{Key: "page_limit", Label: "Page limit", Type: plugin.FieldNumber, Default: defaultPageLimit, Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 1}, {Type: plugin.ValidatorMax, Value: plugin.MaxPageLimit}}},
+			configschema.TimeoutField(defaultTimeout.String()),
+			configschema.PageLimitField(defaultPageLimit),
 			{Key: "redact_fields", Label: "Redacted fields", Type: plugin.FieldTextarea, Help: "Comma or newline separated regular expressions for document fields and result columns that must be masked."},
 		}},
 	}}
 }
 
+var errNoSession = fmt.Errorf("%w: session is not a Couchbase session", plugin.ErrInvalidInput)
+
 func unwrap(sess plugin.Session) (*Session, error) {
-	if s, ok := sess.(*Session); ok {
-		return s, nil
-	}
-	// rc.Session is the core's borrowed handle, which exposes the live session.
-	if h, ok := sess.(interface{ Session() plugin.Session }); ok {
-		if s, ok := h.Session().(*Session); ok {
-			return s, nil
-		}
-	}
-	return nil, fmt.Errorf("%w: session is not a Couchbase session", plugin.ErrInvalidInput)
+	return sessions.As[*Session](sess, errNoSession)
 }
 
 func session(rc *plugin.RequestContext) (*Session, error) { return unwrap(rc.Session) }

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -297,7 +297,7 @@ func listTasks(rc *plugin.RequestContext) (any, error) {
 	if err := s.client.do(rc.Ctx, http.MethodGet, "/_active_tasks", nil, nil, &tasks); err != nil {
 		return nil, err
 	}
-	return broker.PageRows(rc, taskRows(tasks))
+	return paging.Rows(rc, taskRows(tasks))
 }
 
 func watchTasks(rc *plugin.RequestContext, client plugin.ClientStream) error {
@@ -452,7 +452,7 @@ func listNodes(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func treeNodes(rc *plugin.RequestContext) (any, error) {

@@ -13,9 +13,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/configschema"
+	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/dbcred"
-	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
+	"github.com/charlesng35/shellcn-contrib/shared/sessions"
+	"github.com/charlesng35/shellcn-contrib/shared/tlsconf"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 	"github.com/charlesng35/shellcn/sdk/plugin/webproxy"
 )
@@ -159,10 +161,10 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 		scheme:    "http",
 		host:      strings.TrimSpace(cfg.String("host")),
 		port:      defaultPort,
-		authMode:  broker.StringValue(cfg.Config, "auth", "basic"),
-		timeout:   broker.DurationValue(cfg.Config, "timeout", defaultTimeout),
-		pageLimit: broker.IntValue(cfg.Config, "page_limit", defaultPageLimit, 1, plugin.MaxPageLimit),
-		readOnly:  broker.BoolValue(cfg.Config, "read_only", true),
+		authMode:  configval.String(cfg.Config["auth"], "basic"),
+		timeout:   configval.Duration(cfg.Config["timeout"], defaultTimeout),
+		pageLimit: configval.Int(cfg.Config["page_limit"], defaultPageLimit, 1, plugin.MaxPageLimit),
+		readOnly:  configval.Bool(cfg.Config["read_only"], true),
 	}
 	if opts.host == "" {
 		opts.host = defaultHost
@@ -171,8 +173,8 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 		opts.port = port
 	}
 
-	tlsMode := broker.StringValue(cfg.Config, "tls_mode", "disable")
-	tlsConfig, err := sqldb.TLSConfig(sqldb.TLSOptions{
+	tlsMode := configval.String(cfg.Config["tls_mode"], "disable")
+	tlsConfig, err := tlsconf.Config(tlsconf.Options{
 		Mode:          tlsMode,
 		Host:          opts.host,
 		CACertificate: cfg.String("ca_certificate"),
@@ -200,7 +202,7 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 			return options{}, fmt.Errorf("%w: the selected credential has no username/password pair", plugin.ErrInvalidInput)
 		}
 		opts.authMode = "basic"
-		if broker.StringValue(cfg.Config, "auth", "") == "credential_session" {
+		if configval.String(cfg.Config["auth"], "") == "credential_session" {
 			opts.authMode = "session"
 		}
 	default:
@@ -267,29 +269,13 @@ func configSchema() plugin.Schema {
 				},
 			},
 		}},
-		{Name: "TLS", Fields: []plugin.Field{
-			{
-				Key: "tls_mode", Label: "TLS mode", Type: plugin.FieldSelect, Required: true, Default: "disable",
-				Options: []plugin.Option{
-					{Label: "Disable (http)", Value: "disable"},
-					{Label: "Require (https, skip verification)", Value: "require"},
-					{Label: "Verify CA", Value: "verify-ca"},
-					{Label: "Verify full", Value: "verify-full"},
-				},
-			},
-			{
-				Key: "ca_certificate", Label: "CA certificate", Type: plugin.FieldTextarea, Secret: true,
-				VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{
-					{Field: "tls_mode", Op: plugin.OpIn, Value: []any{"verify-ca", "verify-full"}},
-				}},
-			},
-		}},
+		configschema.TLSGroup(
+			configschema.TLSModeField(configschema.TLSMode{DisableLabel: "Disable (http)", RequireLabel: "Require (https, skip verification)"}),
+			configschema.CACertificateField(configschema.CACertificate{}),
+		),
 		{Name: "Safety", Fields: []plugin.Field{
-			{
-				Key: "read_only", Label: "Read-only mode", Type: plugin.FieldToggle, Default: true,
-				Help: "Blocks every document, database, index, design-document and replication mutation.",
-			},
-			{Key: "timeout", Label: "Request timeout", Type: plugin.FieldDuration, Default: defaultTimeout.String()},
+			configschema.ReadOnlyField("Blocks every document, database, index, design-document and replication mutation."),
+			configschema.TimeoutField(defaultTimeout.String()),
 			{
 				Key: "page_limit", Label: "Page limit", Type: plugin.FieldNumber, Default: defaultPageLimit,
 				Help: "Upper bound on rows fetched per document, view and Mango page.",
@@ -302,14 +288,8 @@ func configSchema() plugin.Schema {
 	}}
 }
 
+var errNoSession = fmt.Errorf("%w: no CouchDB session on this request", plugin.ErrUnavailable)
+
 func session(rc *plugin.RequestContext) (*Session, error) {
-	if s, ok := rc.Session.(*Session); ok {
-		return s, nil
-	}
-	if h, ok := rc.Session.(interface{ Session() plugin.Session }); ok {
-		if s, ok := h.Session().(*Session); ok {
-			return s, nil
-		}
-	}
-	return nil, fmt.Errorf("%w: no CouchDB session on this request", plugin.ErrUnavailable)
+	return sessions.As[*Session](rc.Session, errNoSession)
 }

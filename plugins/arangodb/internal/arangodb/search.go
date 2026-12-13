@@ -4,11 +4,16 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	driver "github.com/arangodb/go-driver/v2/arangodb"
 	"github.com/arangodb/go-driver/v2/arangodb/shared"
 
+	"github.com/charlesng35/shellcn-contrib/shared/configval"
+	"github.com/charlesng35/shellcn-contrib/shared/jsontext"
+	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -40,7 +45,7 @@ func viewsList(rc *plugin.RequestContext) (any, error) {
 		if search, err := view.ArangoSearchView(); err == nil {
 			if props, err := search.Properties(ctx); err == nil {
 				item["links"] = len(props.Links)
-				item["linked_collections"] = joinStrings(sortedKeys(props.Links))
+				item["linked_collections"] = joinStrings(slices.Sorted(maps.Keys(props.Links)))
 				item["id"] = props.ID
 			}
 		}
@@ -74,7 +79,7 @@ func viewRead(rc *plugin.RequestContext) (any, error) {
 	out["type"] = string(view.Type())
 	if search, ok := props.(driver.ArangoSearchViewProperties); ok {
 		out["links"] = len(search.Links)
-		out["linked_collections"] = joinStrings(sortedKeys(search.Links))
+		out["linked_collections"] = joinStrings(slices.Sorted(maps.Keys(search.Links)))
 		out["analyzers"] = joinStrings(viewAnalyzers(search.Links))
 	}
 	return out, nil
@@ -89,7 +94,7 @@ func viewDefinition(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return editorContent(props)
+	return jsontext.Editor(props)
 }
 
 func viewUpdate(rc *plugin.RequestContext) (any, error) {
@@ -143,15 +148,19 @@ func viewUpdate(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return editorContent(props)
+	return jsontext.Editor(props)
 }
 
 func viewCreateSchema() *plugin.Schema {
 	return &plugin.Schema{Groups: []plugin.Group{{Name: "ArangoSearch view", Fields: []plugin.Field{
-		{Key: "name", Label: "Name", Type: plugin.FieldText, Required: true,
-			Validators: []plugin.Validator{{Type: plugin.ValidatorRegex, Value: namePattern, Message: "most characters are allowed; not / : % ? # + or control characters"}}},
-		{Key: "collection", Label: "Linked collection", Type: plugin.FieldText,
-			Help: "Optional. Creates a link that indexes every attribute of this collection."},
+		{
+			Key: "name", Label: "Name", Type: plugin.FieldText, Required: true,
+			Validators: []plugin.Validator{{Type: plugin.ValidatorRegex, Value: namePattern, Message: "most characters are allowed; not / : % ? # + or control characters"}},
+		},
+		{
+			Key: "collection", Label: "Linked collection", Type: plugin.FieldText,
+			Help: "Optional. Creates a link that indexes every attribute of this collection.",
+		},
 		{Key: "analyzer", Label: "Analyzer", Type: plugin.FieldAutocomplete, Default: "identity", Options: []plugin.Option{
 			{Label: "identity", Value: "identity"},
 			{Label: "text_en", Value: "text_en"},
@@ -192,7 +201,7 @@ func viewCreate(rc *plugin.RequestContext) (any, error) {
 		if _, err := safeName(collection, "collection"); err != nil {
 			return nil, err
 		}
-		analyzer, err := safeAnalyzerName(orDefault(req.Analyzer, "identity"))
+		analyzer, err := safeAnalyzerName(configval.String(req.Analyzer, "identity"))
 		if err != nil {
 			return nil, err
 		}
@@ -246,7 +255,7 @@ func viewLinks(rc *plugin.RequestContext) (any, error) {
 	rows := make([]row, 0, 4)
 	switch typed := props.(type) {
 	case driver.ArangoSearchViewProperties:
-		for _, collection := range sortedKeys(typed.Links) {
+		for _, collection := range slices.Sorted(maps.Keys(typed.Links)) {
 			link := typed.Links[collection]
 			rows = append(rows, row{
 				"collection":      collection,
@@ -254,7 +263,7 @@ func viewLinks(rc *plugin.RequestContext) (any, error) {
 				"include_all":     boolOrFalse(link.IncludeAllFields),
 				"track_positions": boolOrFalse(link.TrackListPositions),
 				"store_values":    string(link.StoreValues),
-				"fields":          joinStrings(sortedKeys(link.Fields)),
+				"fields":          joinStrings(slices.Sorted(maps.Keys(link.Fields))),
 				"documents":       s.queryInt(rc.Ctx, database, "RETURN LENGTH(@@col)", map[string]any{"@col": collection}),
 			})
 		}
@@ -302,7 +311,7 @@ func (s *Session) viewProperties(ctx context.Context, database, name string) (dr
 func viewAnalyzers(links driver.ArangoSearchLinks) []string {
 	seen := map[string]bool{}
 	names := make([]string, 0, 4)
-	for _, collection := range sortedKeys(links) {
+	for _, collection := range slices.Sorted(maps.Keys(links)) {
 		for _, analyzer := range links[collection].Analyzers {
 			if !seen[analyzer] {
 				seen[analyzer] = true
@@ -359,7 +368,7 @@ func analyzerRead(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	database := databaseParam(rc, s)
-	name, err := safeAnalyzerName(paramOrQuery(rc, "analyzer"))
+	name, err := safeAnalyzerName(reqparam.Value(rc, "analyzer"))
 	if err != nil {
 		return nil, err
 	}
@@ -386,8 +395,10 @@ func analyzerRead(rc *plugin.RequestContext) (any, error) {
 
 func analyzerCreateSchema() *plugin.Schema {
 	return &plugin.Schema{Groups: []plugin.Group{{Name: "Analyzer", Fields: []plugin.Field{
-		{Key: "name", Label: "Name", Type: plugin.FieldText, Required: true,
-			Validators: []plugin.Validator{{Type: plugin.ValidatorRegex, Value: namePattern, Message: "most characters are allowed; not / : % ? # + or control characters"}}},
+		{
+			Key: "name", Label: "Name", Type: plugin.FieldText, Required: true,
+			Validators: []plugin.Validator{{Type: plugin.ValidatorRegex, Value: namePattern, Message: "most characters are allowed; not / : % ? # + or control characters"}},
+		},
 		{Key: "type", Label: "Type", Type: plugin.FieldSelect, Required: true, Default: "text", Options: []plugin.Option{
 			{Label: "Text", Value: "text"},
 			{Label: "Identity", Value: "identity"},
@@ -396,11 +407,17 @@ func analyzerCreateSchema() *plugin.Schema {
 			{Label: "Norm", Value: "norm"},
 		}},
 		{Key: "locale", Label: "Locale", Type: plugin.FieldAutocomplete, Default: "en", Options: []plugin.Option{
-			{Label: "en", Value: "en"}, {Label: "de", Value: "de"}, {Label: "fr", Value: "fr"},
-			{Label: "es", Value: "es"}, {Label: "ru", Value: "ru"}, {Label: "zh", Value: "zh"},
+			{Label: "en", Value: "en"},
+			{Label: "de", Value: "de"},
+			{Label: "fr", Value: "fr"},
+			{Label: "es", Value: "es"},
+			{Label: "ru", Value: "ru"},
+			{Label: "zh", Value: "zh"},
 		}, VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "type", Op: plugin.OpIn, Value: []any{"text", "stem", "norm"}}}}},
-		{Key: "delimiter", Label: "Delimiter", Type: plugin.FieldText, Default: ",",
-			VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "type", Op: plugin.OpEq, Value: "delimiter"}}}},
+		{
+			Key: "delimiter", Label: "Delimiter", Type: plugin.FieldText, Default: ",",
+			VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "type", Op: plugin.OpEq, Value: "delimiter"}}},
+		},
 		{Key: "features", Label: "Features", Type: plugin.FieldMultiSelect, Options: []plugin.Option{
 			{Label: "frequency", Value: "frequency"},
 			{Label: "norm", Value: "norm"},
@@ -431,7 +448,7 @@ func analyzerCreate(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	definition := &driver.AnalyzerDefinition{Name: name, Type: driver.ArangoSearchAnalyzerType(orDefault(req.Type, "text"))}
+	definition := &driver.AnalyzerDefinition{Name: name, Type: driver.ArangoSearchAnalyzerType(configval.String(req.Type, "text"))}
 	for _, feature := range req.Features {
 		switch feature {
 		case "frequency", "norm", "position":
@@ -445,17 +462,17 @@ func analyzerCreate(rc *plugin.RequestContext) (any, error) {
 		// The driver always serialises `stopwords`, and the server rejects a null
 		// list, so an explicit empty list is required for the text analyzer.
 		definition.Properties = driver.ArangoSearchAnalyzerProperties{
-			Locale: orDefault(req.Locale, "en"), Stopwords: []string{},
+			Locale: configval.String(req.Locale, "en"), Stopwords: []string{},
 			Accent: boolPtr(false), Case: driver.ArangoSearchCaseLower, Stemming: boolPtr(true),
 		}
 	case "stem":
-		definition.Properties = driver.ArangoSearchAnalyzerProperties{Locale: orDefault(req.Locale, "en")}
+		definition.Properties = driver.ArangoSearchAnalyzerProperties{Locale: configval.String(req.Locale, "en")}
 	case "norm":
 		definition.Properties = driver.ArangoSearchAnalyzerProperties{
-			Locale: orDefault(req.Locale, "en"), Accent: boolPtr(false), Case: driver.ArangoSearchCaseLower,
+			Locale: configval.String(req.Locale, "en"), Accent: boolPtr(false), Case: driver.ArangoSearchCaseLower,
 		}
 	case "delimiter":
-		definition.Properties = driver.ArangoSearchAnalyzerProperties{Delimiter: orDefault(req.Delimiter, ",")}
+		definition.Properties = driver.ArangoSearchAnalyzerProperties{Delimiter: configval.String(req.Delimiter, ",")}
 	case "identity":
 	default:
 		return nil, fmt.Errorf("%w: unsupported analyzer type %q", plugin.ErrInvalidInput, req.Type)
@@ -481,7 +498,7 @@ func analyzerDelete(rc *plugin.RequestContext) (any, error) {
 	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
-	name, err := safeAnalyzerName(paramOrQuery(rc, "analyzer"))
+	name, err := safeAnalyzerName(reqparam.Value(rc, "analyzer"))
 	if err != nil {
 		return nil, err
 	}
@@ -507,11 +524,4 @@ func analyzerFeatures(features []driver.ArangoSearchFeature) string {
 		names = append(names, string(feature))
 	}
 	return joinStrings(names)
-}
-
-func orDefault(value, fallback string) string {
-	if strings.TrimSpace(value) == "" {
-		return fallback
-	}
-	return strings.TrimSpace(value)
 }

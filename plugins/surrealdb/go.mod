@@ -1,5 +1,7 @@
 module github.com/charlesng35/shellcn-contrib/plugins/surrealdb
 
+replace github.com/charlesng35/shellcn-contrib/shared => ../../shared
+
 go 1.26.12
 
 require (
@@ -8,6 +10,7 @@ require (
 )
 
 require (
+	github.com/charlesng35/shellcn-contrib/shared v0.0.0-00010101000000-000000000000
 	github.com/fatih/color v1.13.0 // indirect
 	github.com/fxamacker/cbor/v2 v2.7.0 // indirect
 	github.com/gabriel-vasile/mimetype v1.4.13 // indirect

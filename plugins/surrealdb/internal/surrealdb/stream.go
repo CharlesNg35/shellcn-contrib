@@ -3,7 +3,6 @@ package surrealdb
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -13,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/charlesng35/shellcn-contrib/shared/auditresult"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 	surrealdb "github.com/surrealdb/surrealdb.go"
 )
@@ -237,14 +237,7 @@ func queryStream(rc *plugin.RequestContext, client plugin.ClientStream) error {
 }
 
 func auditResult(err error) plugin.AuditResult {
-	if err != nil {
-		var ro readOnlyError
-		if errors.As(err, &ro) {
-			return plugin.AuditDenied
-		}
-		return plugin.AuditError
-	}
-	return plugin.AuditAllowed
+	return auditresult.For(err, auditresult.As[readOnlyError])
 }
 
 // resultsToGrid converts the last query statement into a column/row grid. A

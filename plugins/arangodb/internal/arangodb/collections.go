@@ -12,6 +12,10 @@ import (
 
 	driver "github.com/arangodb/go-driver/v2/arangodb"
 
+	"github.com/charlesng35/shellcn-contrib/shared/jsontext"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
+	"github.com/charlesng35/shellcn-contrib/shared/readonly"
+	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -32,7 +36,7 @@ func collectionsList(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	offset, err := cursorOffset(req.Cursor)
+	offset, err := paging.Offset(req.Cursor)
 	if err != nil {
 		return nil, err
 	}
@@ -42,7 +46,7 @@ func collectionsList(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, arangoErr(err)
 	}
-	includeSystem := strings.EqualFold(paramOrQuery(rc, "system"), "true")
+	includeSystem := strings.EqualFold(reqparam.Value(rc, "system"), "true")
 	search := strings.ToLower(strings.TrimSpace(req.Search()))
 	byName := make(map[string]driver.Collection, len(collections))
 	names := make([]string, 0, len(collections))
@@ -180,19 +184,27 @@ func collectionRead(rc *plugin.RequestContext) (any, error) {
 
 func collectionCreateSchema() *plugin.Schema {
 	return &plugin.Schema{Groups: []plugin.Group{{Name: "Collection", Fields: []plugin.Field{
-		{Key: "name", Label: "Name", Type: plugin.FieldText, Required: true,
-			Validators: []plugin.Validator{{Type: plugin.ValidatorRegex, Value: namePattern, Message: "most characters are allowed; not / : % ? # + or control characters"}}},
+		{
+			Key: "name", Label: "Name", Type: plugin.FieldText, Required: true,
+			Validators: []plugin.Validator{{Type: plugin.ValidatorRegex, Value: namePattern, Message: "most characters are allowed; not / : % ? # + or control characters"}},
+		},
 		{Key: "type", Label: "Type", Type: plugin.FieldSelect, Required: true, Default: "document", Options: []plugin.Option{
 			{Label: "Document", Value: "document"},
 			{Label: "Edge", Value: "edge"},
 		}},
-		{Key: "number_of_shards", Label: "Shards", Type: plugin.FieldStepper, Default: 1, Step: 1,
+		{
+			Key: "number_of_shards", Label: "Shards", Type: plugin.FieldStepper, Default: 1, Step: 1,
 			Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 1}, {Type: plugin.ValidatorMax, Value: 1024}},
-			Help:       "Cluster deployments only; single servers ignore this."},
-		{Key: "replication_factor", Label: "Replication factor", Type: plugin.FieldStepper, Default: 1, Step: 1,
-			Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 1}, {Type: plugin.ValidatorMax, Value: 10}}},
-		{Key: "wait_for_sync", Label: "Wait for sync", Type: plugin.FieldToggle,
-			Help: "Acknowledge writes only after they are on disk."},
+			Help:       "Cluster deployments only; single servers ignore this.",
+		},
+		{
+			Key: "replication_factor", Label: "Replication factor", Type: plugin.FieldStepper, Default: 1, Step: 1,
+			Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 1}, {Type: plugin.ValidatorMax, Value: 10}},
+		},
+		{
+			Key: "wait_for_sync", Label: "Wait for sync", Type: plugin.FieldToggle,
+			Help: "Acknowledge writes only after they are on disk.",
+		},
 	}}}}
 }
 
@@ -361,9 +373,9 @@ func collectionSchemaRead(rc *plugin.RequestContext) (any, error) {
 		return nil, arangoErr(err)
 	}
 	if props.Schema == nil {
-		return editorContent(map[string]any{"rule": map[string]any{}, "level": "none", "message": ""})
+		return jsontext.Editor(map[string]any{"rule": map[string]any{}, "level": "none", "message": ""})
 	}
-	return editorContent(props.Schema)
+	return jsontext.Editor(props.Schema)
 }
 
 func collectionSchemaUpdate(rc *plugin.RequestContext) (any, error) {
@@ -400,9 +412,9 @@ func collectionSchemaUpdate(rc *plugin.RequestContext) (any, error) {
 		return nil, arangoErr(err)
 	}
 	if props.Schema == nil {
-		return editorContent(map[string]any{"rule": map[string]any{}, "level": "none", "message": ""})
+		return jsontext.Editor(map[string]any{"rule": map[string]any{}, "level": "none", "message": ""})
 	}
-	return editorContent(props.Schema)
+	return jsontext.Editor(props.Schema)
 }
 
 func indexesList(rc *plugin.RequestContext) (any, error) {
@@ -457,23 +469,33 @@ func indexesList(rc *plugin.RequestContext) (any, error) {
 
 func indexCreateSchema() *plugin.Schema {
 	return &plugin.Schema{Groups: []plugin.Group{{Name: "Index", Fields: []plugin.Field{
-		{Key: "name", Label: "Name", Type: plugin.FieldText, Required: true,
-			Validators: []plugin.Validator{{Type: plugin.ValidatorRegex, Value: namePattern, Message: "most characters are allowed; not / : % ? # + or control characters"}}},
+		{
+			Key: "name", Label: "Name", Type: plugin.FieldText, Required: true,
+			Validators: []plugin.Validator{{Type: plugin.ValidatorRegex, Value: namePattern, Message: "most characters are allowed; not / : % ? # + or control characters"}},
+		},
 		{Key: "type", Label: "Type", Type: plugin.FieldSelect, Required: true, Default: "persistent", Options: []plugin.Option{
 			{Label: "Persistent", Value: "persistent"},
 			{Label: "Geo", Value: "geo"},
 			{Label: "TTL", Value: "ttl"},
 		}},
 		{Key: "fields", Label: "Attributes", Type: plugin.FieldText, Required: true, Placeholder: "email, profile.city"},
-		{Key: "unique", Label: "Unique", Type: plugin.FieldToggle,
-			VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "type", Op: plugin.OpEq, Value: "persistent"}}}},
-		{Key: "sparse", Label: "Sparse", Type: plugin.FieldToggle,
-			VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "type", Op: plugin.OpEq, Value: "persistent"}}}},
-		{Key: "expire_after", Label: "Expire after (seconds)", Type: plugin.FieldNumber, Default: 3600,
+		{
+			Key: "unique", Label: "Unique", Type: plugin.FieldToggle,
+			VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "type", Op: plugin.OpEq, Value: "persistent"}}},
+		},
+		{
+			Key: "sparse", Label: "Sparse", Type: plugin.FieldToggle,
+			VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "type", Op: plugin.OpEq, Value: "persistent"}}},
+		},
+		{
+			Key: "expire_after", Label: "Expire after (seconds)", Type: plugin.FieldNumber, Default: 3600,
 			Validators:  []plugin.Validator{{Type: plugin.ValidatorMin, Value: 0}},
-			VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "type", Op: plugin.OpEq, Value: "ttl"}}}},
-		{Key: "geo_json", Label: "GeoJSON ordering", Type: plugin.FieldToggle,
-			VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "type", Op: plugin.OpEq, Value: "geo"}}}},
+			VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "type", Op: plugin.OpEq, Value: "ttl"}}},
+		},
+		{
+			Key: "geo_json", Label: "GeoJSON ordering", Type: plugin.FieldToggle,
+			VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "type", Op: plugin.OpEq, Value: "geo"}}},
+		},
 	}}}}
 }
 
@@ -543,7 +565,7 @@ func indexDelete(rc *plugin.RequestContext) (any, error) {
 	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
-	index, err := safeName(paramOrQuery(rc, "index"), "index")
+	index, err := safeName(reqparam.Value(rc, "index"), "index")
 	if err != nil {
 		return nil, err
 	}
@@ -637,8 +659,5 @@ func numberOf(fields map[string]any, key string) int64 {
 }
 
 func ensureWritable(s *Session) error {
-	if s.opts.ReadOnly {
-		return fmt.Errorf("%w: connection is read-only", plugin.ErrForbidden)
-	}
-	return nil
+	return readonly.Check(s.opts.ReadOnly)
 }

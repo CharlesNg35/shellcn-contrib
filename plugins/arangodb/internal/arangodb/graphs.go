@@ -3,6 +3,8 @@ package arangodb
 import (
 	"context"
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -10,6 +12,7 @@ import (
 	driver "github.com/arangodb/go-driver/v2/arangodb"
 	"github.com/arangodb/go-driver/v2/arangodb/shared"
 
+	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -356,7 +359,7 @@ func graphExpand(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	start := strings.TrimSpace(paramOrQuery(rc, "node"))
+	start := strings.TrimSpace(reqparam.Value(rc, "node"))
 	if err := validateDocumentID(start); err != nil {
 		return nil, err
 	}
@@ -551,7 +554,7 @@ func graphFields(sample any) []sqldb.GraphField {
 		}
 	}
 	fields := make([]sqldb.GraphField, 0, len(kinds))
-	for _, name := range sortedKeys(kinds) {
+	for _, name := range slices.Sorted(maps.Keys(kinds)) {
 		field := sqldb.GraphField{Name: name, Type: kinds[name]}
 		if name == "_key" {
 			field.Key = "pk"
@@ -578,10 +581,14 @@ func validateDocumentID(id string) error {
 
 func graphCreateSchema() *plugin.Schema {
 	return &plugin.Schema{Groups: []plugin.Group{{Name: "Named graph", Fields: []plugin.Field{
-		{Key: "name", Label: "Name", Type: plugin.FieldText, Required: true,
-			Validators: []plugin.Validator{{Type: plugin.ValidatorRegex, Value: namePattern, Message: "most characters are allowed; not / : % ? # + or control characters"}}},
-		{Key: "edge_collection", Label: "Edge collection", Type: plugin.FieldText, Required: true, Placeholder: "knows",
-			Help: "Created if it does not exist yet."},
+		{
+			Key: "name", Label: "Name", Type: plugin.FieldText, Required: true,
+			Validators: []plugin.Validator{{Type: plugin.ValidatorRegex, Value: namePattern, Message: "most characters are allowed; not / : % ? # + or control characters"}},
+		},
+		{
+			Key: "edge_collection", Label: "Edge collection", Type: plugin.FieldText, Required: true, Placeholder: "knows",
+			Help: "Created if it does not exist yet.",
+		},
 		{Key: "from", Label: "From vertex collections", Type: plugin.FieldText, Required: true, Placeholder: "people"},
 		{Key: "to", Label: "To vertex collections", Type: plugin.FieldText, Required: true, Placeholder: "people, companies"},
 		{Key: "orphans", Label: "Orphan vertex collections", Type: plugin.FieldText, Placeholder: "tags"},
@@ -659,7 +666,7 @@ func graphDrop(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	var dropCollections bool
-	if strings.EqualFold(paramOrQuery(rc, "drop_collections"), "true") {
+	if strings.EqualFold(reqparam.Value(rc, "drop_collections"), "true") {
 		dropCollections = true
 	}
 	ctx, cancel := context.WithTimeout(rc.Ctx, s.opts.Timeout)

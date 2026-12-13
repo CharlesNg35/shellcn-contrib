@@ -10,6 +10,9 @@ import (
 
 	driver "github.com/arangodb/go-driver/v2/arangodb"
 
+	"github.com/charlesng35/shellcn-contrib/shared/jsontext"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
+	"github.com/charlesng35/shellcn-contrib/shared/readonly"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -28,7 +31,7 @@ func documentsList(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	offset, err := cursorOffset(req.Cursor)
+	offset, err := paging.Offset(req.Cursor)
 	if err != nil {
 		return nil, err
 	}
@@ -243,7 +246,7 @@ func documentRead(rc *plugin.RequestContext) (any, error) {
 	if doc == nil {
 		return nil, fmt.Errorf("%w: document %q", plugin.ErrNotFound, key)
 	}
-	return editorContent(doc)
+	return jsontext.Editor(doc)
 }
 
 // documentReplace applies the code editor buffer as a full document replacement
@@ -269,7 +272,7 @@ func documentReplace(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return editorContent(doc)
+	return jsontext.Editor(doc)
 }
 
 func documentMutation(rc *plugin.RequestContext) (*Session, string, string, sqldb.RowMutation, error) {
@@ -278,7 +281,7 @@ func documentMutation(rc *plugin.RequestContext) (*Session, string, string, sqld
 		return nil, "", "", sqldb.RowMutation{}, err
 	}
 	if s.opts.ReadOnly {
-		return nil, "", "", sqldb.RowMutation{}, fmt.Errorf("%w: connection is read-only", plugin.ErrForbidden)
+		return nil, "", "", sqldb.RowMutation{}, readonly.ErrReadOnly
 	}
 	var mutation sqldb.RowMutation
 	if err := rc.Bind(&mutation); err != nil {

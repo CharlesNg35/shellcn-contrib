@@ -11,8 +11,13 @@ import (
 
 	driver "github.com/neo4j/neo4j-go-driver/v6/neo4j"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/auditresult"
+	"github.com/charlesng35/shellcn-contrib/shared/jsontext"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
+	"github.com/charlesng35/shellcn-contrib/shared/readonly"
+	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
+	"github.com/charlesng35/shellcn-contrib/shared/treenode"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -85,12 +90,7 @@ func databasesTree(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	page := res.(plugin.Page[row])
-	nodes := make([]plugin.TreeNode, 0, len(page.Items))
-	for _, item := range page.Items {
-		name := fmt.Sprint(item["name"])
-		ref := plugin.ResourceIdentity{Kind: "database", Name: name, UID: name}
-		nodes = append(nodes, plugin.TreeNode{Key: "database:" + name, Label: name, Icon: icon("database"), Ref: &ref, Leaf: true})
-	}
+	nodes := treenode.Leaves(page.Items, "database", "database:", icon("database"))
 	return plugin.Page[plugin.TreeNode]{Items: nodes, NextCursor: page.NextCursor, Total: page.Total}, nil
 }
 
@@ -102,7 +102,7 @@ func databasesList(rc *plugin.RequestContext) (any, error) {
 	rows, err := queryRows(rc.Ctx, s, "system", "SHOW DATABASES YIELD name, address, role, requestedStatus, currentStatus RETURN name, address, role, requestedStatus, currentStatus ORDER BY name", nil)
 	if err != nil {
 		rows = []row{{"name": s.opts.Database, "current_status": "unknown", "requested_status": "unknown", "role": "", "address": "", "ref": plugin.ResourceIdentity{Kind: "database", Name: s.opts.Database, UID: s.opts.Database}}}
-		return broker.PageRows(rc, rows)
+		return paging.Rows(rc, rows)
 	}
 	// The administrative `system` database rejects data queries (MATCH), so it is
 	// not a browsable data database; leave it out of the catalogue.
@@ -119,7 +119,7 @@ func databasesList(rc *plugin.RequestContext) (any, error) {
 		r["ref"] = plugin.ResourceIdentity{Kind: "database", Name: name, UID: name}
 		out = append(out, r)
 	}
-	return broker.PageRows(rc, out)
+	return paging.Rows(rc, out)
 }
 
 func databaseOverview(rc *plugin.RequestContext) (any, error) {
@@ -358,7 +358,7 @@ func indexesList(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func constraintsList(rc *plugin.RequestContext) (any, error) {
@@ -366,7 +366,7 @@ func constraintsList(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func schemaRows(rc *plugin.RequestContext, query string) ([]row, error) {
@@ -408,7 +408,7 @@ func schemaList(rc *plugin.RequestContext) (any, error) {
 	}
 	rows := append(indexes, constraints...)
 	sortRows(rows, "name")
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func schemaTree(rc *plugin.RequestContext) (any, error) {
@@ -635,7 +635,7 @@ func nodesList(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	db := databaseName(rc)
-	label := paramOrQuery(rc, "label")
+	label := reqparam.Value(rc, "label")
 	skip := cursorOffset(page.Cursor)
 	query := "MATCH (n"
 	if label != "" {
@@ -676,17 +676,7 @@ func nodeRead(rc *plugin.RequestContext) (any, error) {
 		return nil, plugin.ErrNotFound
 	}
 	rows[0]["properties"] = redactMap(asMap(rows[0]["properties"]), s.opts.RedactPatterns)
-	return editorContent(rows[0]["properties"])
-}
-
-// editorContent wraps a canonical properties map as the save-response body a code
-// editor resets its baseline to (CodeEditorConfig.RefreshField = "content").
-func editorContent(v any) (any, error) {
-	b, err := json.MarshalIndent(v, "", "  ")
-	if err != nil {
-		return nil, err
-	}
-	return map[string]any{"content": string(b)}, nil
+	return jsontext.Editor(rows[0]["properties"])
 }
 
 func nodeProperties(rc *plugin.RequestContext) (any, error) {
@@ -733,7 +723,7 @@ func nodeUpdate(rc *plugin.RequestContext) (any, error) {
 		return nil, plugin.ErrNotFound
 	}
 	rows[0]["properties"] = redactMap(asMap(rows[0]["properties"]), s.opts.RedactPatterns)
-	return editorContent(rows[0]["properties"])
+	return jsontext.Editor(rows[0]["properties"])
 }
 
 func nodeRelationships(rc *plugin.RequestContext) (any, error) {
@@ -746,7 +736,7 @@ func nodeRelationships(rc *plugin.RequestContext) (any, error) {
 
 func relationshipsList(rc *plugin.RequestContext) (any, error) {
 	db := databaseName(rc)
-	typ := paramOrQuery(rc, "type")
+	typ := reqparam.Value(rc, "type")
 	query := "MATCH ()-[r"
 	if typ != "" {
 		query += ":" + quoteCypherName(typ)
@@ -803,7 +793,7 @@ func relationshipRead(rc *plugin.RequestContext) (any, error) {
 		return nil, plugin.ErrNotFound
 	}
 	rows[0]["properties"] = redactMap(asMap(rows[0]["properties"]), s.opts.RedactPatterns)
-	return editorContent(rows[0]["properties"])
+	return jsontext.Editor(rows[0]["properties"])
 }
 
 func relationshipProperties(rc *plugin.RequestContext) (any, error) {
@@ -850,7 +840,7 @@ func relationshipUpdate(rc *plugin.RequestContext) (any, error) {
 		return nil, plugin.ErrNotFound
 	}
 	rows[0]["properties"] = redactMap(asMap(rows[0]["properties"]), s.opts.RedactPatterns)
-	return editorContent(rows[0]["properties"])
+	return jsontext.Editor(rows[0]["properties"])
 }
 
 // The graph views stream the first `limit` matches and stop. Ranking by degree
@@ -873,7 +863,7 @@ func relationshipTypeGraph(rc *plugin.RequestContext) (any, error) {
 // nodeGraph returns a node's immediate neighbourhood for click-to-expand: the
 // clicked node id is the element id carried by the graph node payload.
 func nodeGraph(rc *plugin.RequestContext) (any, error) {
-	id := strings.TrimSpace(paramOrQuery(rc, "node"))
+	id := strings.TrimSpace(reqparam.Value(rc, "node"))
 	if id == "" {
 		return nil, fmt.Errorf("%w: node is required", plugin.ErrInvalidInput)
 	}
@@ -1118,13 +1108,6 @@ func databaseName(rc *plugin.RequestContext) string {
 	return defaultDatabase
 }
 
-func paramOrQuery(rc *plugin.RequestContext, key string) string {
-	if value := strings.TrimSpace(rc.Param(key)); value != "" {
-		return value
-	}
-	return strings.TrimSpace(rc.Query().Get("p." + key))
-}
-
 func queryRows(ctx context.Context, s *Session, db, query string, params map[string]any) ([]row, error) {
 	ctx, cancel := context.WithTimeout(ctx, s.opts.QueryTimeout)
 	defer cancel()
@@ -1218,19 +1201,9 @@ func setPropertiesQuery(varName, match, id string, props map[string]any) (string
 }
 
 func ensureWritable(s *Session) error {
-	if s.opts.ReadOnly {
-		return fmt.Errorf("%w: connection is read-only", plugin.ErrForbidden)
-	}
-	return nil
+	return readonly.Check(s.opts.ReadOnly)
 }
 
 func queryAuditResult(err error) plugin.AuditResult {
-	if err == nil {
-		return plugin.AuditAllowed
-	}
-	var confirmErr confirmationError
-	if errors.As(err, &confirmErr) {
-		return plugin.AuditDenied
-	}
-	return plugin.AuditError
+	return auditresult.For(err, auditresult.As[confirmationError])
 }

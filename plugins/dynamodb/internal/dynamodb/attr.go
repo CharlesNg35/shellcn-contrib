@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/aws/aws-sdk-go-v2/aws"
+
 	"github.com/aws/aws-sdk-go-v2/feature/dynamodb/attributevalue"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
 
@@ -83,7 +85,7 @@ func decodeItemID(id string) (string, map[string]types.AttributeValue, error) {
 func itemKey(item map[string]types.AttributeValue, schema []types.KeySchemaElement) (map[string]types.AttributeValue, bool) {
 	key := map[string]types.AttributeValue{}
 	for _, part := range schema {
-		name := strings.TrimSpace(awsString(part.AttributeName))
+		name := strings.TrimSpace(aws.ToString(part.AttributeName))
 		if name == "" {
 			continue
 		}
@@ -99,7 +101,7 @@ func itemKey(item map[string]types.AttributeValue, schema []types.KeySchemaEleme
 func keyDisplay(key map[string]types.AttributeValue, schema []types.KeySchemaElement) string {
 	parts := []string{}
 	for _, part := range schema {
-		name := awsString(part.AttributeName)
+		name := aws.ToString(part.AttributeName)
 		if av, ok := key[name]; ok {
 			parts = append(parts, name+"="+fmt.Sprint(avToPlain(av)))
 		}

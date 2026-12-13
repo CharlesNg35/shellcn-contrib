@@ -9,6 +9,7 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
 
+	"github.com/charlesng35/shellcn-contrib/shared/jsontext"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 	"github.com/charlesng35/shellcn/sdk/plugintest"
@@ -198,7 +199,7 @@ func TestAttributeValueKeyRoundTrip(t *testing.T) {
 }
 
 func TestEditorContentWrapsIndentedJSON(t *testing.T) {
-	out, err := editorContent(map[string]any{"pk": "user#1", "score": 42})
+	out, err := jsontext.Editor(map[string]any{"pk": "user#1", "score": 42})
 	if err != nil {
 		t.Fatalf("editorContent: %v", err)
 	}

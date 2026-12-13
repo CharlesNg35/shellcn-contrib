@@ -15,9 +15,11 @@ import (
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	awsdynamodb "github.com/aws/aws-sdk-go-v2/service/dynamodb"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/configschema"
+	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/dbcred"
-	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
+	"github.com/charlesng35/shellcn-contrib/shared/sessions"
+	"github.com/charlesng35/shellcn-contrib/shared/tlsconf"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -141,13 +143,13 @@ func newDynamoClient(ctx context.Context, cfg plugin.ConnectConfig, opts Options
 func parseOptions(cfg plugin.ConnectConfig) (Options, error) {
 	opts := Options{
 		Endpoint:      strings.TrimSpace(cfg.String("endpoint")),
-		Region:        broker.StringValue(cfg.Config, "region", defaultRegion),
-		Auth:          broker.StringValue(cfg.Config, "auth", "access_key"),
+		Region:        configval.String(cfg.Config["region"], defaultRegion),
+		Auth:          configval.String(cfg.Config["auth"], "access_key"),
 		TablePrefix:   strings.TrimSpace(cfg.String("table_prefix")),
-		Timeout:       broker.DurationValue(cfg.Config, "timeout", defaultTimeout),
-		PageLimit:     broker.IntValue(cfg.Config, "page_limit", defaultPageLimit, 1, plugin.MaxPageLimit),
-		ReadOnly:      broker.BoolValue(cfg.Config, "read_only", true),
-		ConfirmWrites: broker.BoolValue(cfg.Config, "confirm_writes", true),
+		Timeout:       configval.Duration(cfg.Config["timeout"], defaultTimeout),
+		PageLimit:     configval.Int(cfg.Config["page_limit"], defaultPageLimit, 1, plugin.MaxPageLimit),
+		ReadOnly:      configval.Bool(cfg.Config["read_only"], true),
+		ConfirmWrites: configval.Bool(cfg.Config["confirm_writes"], true),
 	}
 	if opts.Region == "" {
 		return Options{}, fmt.Errorf("%w: region is required", plugin.ErrInvalidInput)
@@ -192,8 +194,8 @@ func parseOptions(cfg plugin.ConnectConfig) (Options, error) {
 			host = u.Hostname()
 		}
 	}
-	tlsConfig, err := sqldb.TLSConfig(sqldb.TLSOptions{
-		Mode:          broker.StringValue(cfg.Config, "tls_mode", "verify-full"),
+	tlsConfig, err := tlsconf.Config(tlsconf.Options{
+		Mode:          configval.String(cfg.Config["tls_mode"], "verify-full"),
 		Host:          host,
 		CACertificate: cfg.String("ca_certificate"),
 	})
@@ -208,7 +210,6 @@ func configSchema() plugin.Schema {
 	accessKey := &plugin.Condition{AllOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: "access_key"}}}
 	staticCredentials := &plugin.Condition{AnyOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: "access_key"}, {Field: "auth", Op: plugin.OpEq, Value: "credential"}}}
 	stored := &plugin.Condition{AllOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: "credential"}}}
-	verifyTLS := &plugin.Condition{AllOf: []plugin.Rule{{Field: "tls_mode", Op: plugin.OpIn, Value: []any{"verify-ca", "verify-full"}}}}
 	return plugin.Schema{Groups: []plugin.Group{
 		{Name: "AWS", Fields: []plugin.Field{
 			{Key: "region", Label: "Region", Type: plugin.FieldText, Required: true, Default: defaultRegion, Placeholder: "us-east-1"},
@@ -228,35 +229,21 @@ func configSchema() plugin.Schema {
 				Kind: plugin.CredentialKindCloudAccessKey, Protocols: []string{protocolName},
 			}, VisibleWhen: stored},
 		}},
-		{Name: "TLS", Fields: []plugin.Field{
-			{Key: "tls_mode", Label: "TLS mode", Type: plugin.FieldSelect, Required: true, Default: "verify-full", Options: []plugin.Option{
-				{Label: "Disable", Value: "disable"},
-				{Label: "Require", Value: "require"},
-				{Label: "Verify CA", Value: "verify-ca"},
-				{Label: "Verify full", Value: "verify-full"},
-			}},
-			{Key: "ca_certificate", Label: "CA certificate", Type: plugin.FieldTextarea, Secret: true, VisibleWhen: verifyTLS},
-		}},
+		configschema.TLSGroup(
+			configschema.TLSModeField(configschema.TLSMode{Default: "verify-full"}),
+			configschema.CACertificateField(configschema.CACertificate{}),
+		),
 		{Name: "Safety", Fields: []plugin.Field{
-			{Key: "read_only", Label: "Read-only mode", Type: plugin.FieldToggle, Default: true, Help: "Blocks table, item, backup, TTL, and non-read PartiQL operations."},
+			configschema.ReadOnlyField("Blocks table, item, backup, TTL, and non-read PartiQL operations."),
 			{Key: "confirm_writes", Label: "Confirm writes", Type: plugin.FieldToggle, Default: true, Help: "Requires confirmation before write or destructive PartiQL operations."},
-			{Key: "timeout", Label: "Request timeout", Type: plugin.FieldDuration, Default: defaultTimeout.String()},
-			{Key: "page_limit", Label: "Page limit", Type: plugin.FieldNumber, Default: defaultPageLimit, Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 1}, {Type: plugin.ValidatorMax, Value: plugin.MaxPageLimit}}},
+			configschema.TimeoutField(defaultTimeout.String()),
+			configschema.PageLimitField(defaultPageLimit),
 		}},
 	}}
 }
 
 func unwrap(sess plugin.Session) (*Session, error) {
-	if s, ok := sess.(*Session); ok {
-		return s, nil
-	}
-	// rc.Session is the core's borrowed Handle, which exposes the live session.
-	if h, ok := sess.(interface{ Session() plugin.Session }); ok {
-		if s, ok := h.Session().(*Session); ok {
-			return s, nil
-		}
-	}
-	return nil, plugin.ErrInvalidInput
+	return sessions.As[*Session](sess, plugin.ErrInvalidInput)
 }
 
 func rid(suffix string) string { return protocolName + "." + suffix }

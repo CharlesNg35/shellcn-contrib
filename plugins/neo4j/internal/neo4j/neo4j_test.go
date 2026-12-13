@@ -8,13 +8,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charlesng35/shellcn-contrib/shared/jsontext"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 	"github.com/charlesng35/shellcn/sdk/plugintest"
 )
 
 func TestEditorContentWrapsIndentedJSON(t *testing.T) {
-	out, err := editorContent(map[string]any{"name": "n1", "score": 2})
+	out, err := jsontext.Editor(map[string]any{"name": "n1", "score": 2})
 	if err != nil {
 		t.Fatalf("editorContent: %v", err)
 	}

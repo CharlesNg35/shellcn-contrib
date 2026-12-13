@@ -7,14 +7,16 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -276,7 +278,7 @@ func completeMango(rc *plugin.RequestContext) (any, error) {
 				}
 			}
 		}
-		for _, field := range sortedKeys(fields) {
+		for _, field := range slices.Sorted(maps.Keys(fields)) {
 			items = append(items, row{"label": field, "type": "field", "detail": "document field"})
 		}
 	}
@@ -320,7 +322,7 @@ func indexFields(def row) []string {
 		case string:
 			fields = append(fields, value)
 		case map[string]any:
-			for _, key := range sortedKeys(value) {
+			for _, key := range slices.Sorted(maps.Keys(value)) {
 				fields = append(fields, key+" "+stringOf(value[key]))
 			}
 		}
@@ -337,7 +339,7 @@ func listIndexes(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func createIndex(rc *plugin.RequestContext) (any, error) {

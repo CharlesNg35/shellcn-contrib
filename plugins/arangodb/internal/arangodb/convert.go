@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -277,14 +276,6 @@ func compact(value any) string {
 
 func joinStrings(values []string) string { return strings.Join(values, ", ") }
 
-func editorContent(value any) (any, error) {
-	data, err := json.MarshalIndent(value, "", "  ")
-	if err != nil {
-		return nil, fmt.Errorf("%w: %v", plugin.ErrUnavailable, err)
-	}
-	return map[string]any{"content": string(data)}, nil
-}
-
 // parseEditorBody reads the uniform editor payload: the generic code editor
 // posts {"content":"<json>"}; a typed object body is accepted too so routes can
 // be driven directly.
@@ -328,31 +319,11 @@ func parseJSONObject(text string) (map[string]any, error) {
 	return out, nil
 }
 
-func cursorOffset(cursor string) (int, error) {
-	if cursor == "" {
-		return 0, nil
-	}
-	n, err := strconv.Atoi(cursor)
-	if err != nil || n < 0 {
-		return 0, fmt.Errorf("%w: invalid cursor", plugin.ErrInvalidInput)
-	}
-	return n, nil
-}
-
 func nextCursor(offset, got, limit int) string {
 	if got < limit {
 		return ""
 	}
 	return strconv.Itoa(offset + got)
-}
-
-func sortedKeys[T any](in map[string]T) []string {
-	keys := make([]string, 0, len(in))
-	for key := range in {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	return keys
 }
 
 func boolPtr(v bool) *bool { return &v }

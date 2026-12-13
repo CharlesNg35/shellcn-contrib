@@ -2,11 +2,15 @@ package arangodb
 
 import (
 	"context"
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 
 	driver "github.com/arangodb/go-driver/v2/arangodb"
 
+	"github.com/charlesng35/shellcn-contrib/shared/configval"
+	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -30,12 +34,12 @@ func foxxList(rc *plugin.RequestContext) (any, error) {
 		mount := stringOrEmpty(service.Mount)
 		rows = append(rows, row{
 			"mount":       mount,
-			"name":        orDefault(stringOrEmpty(service.Name), mount),
+			"name":        configval.String(stringOrEmpty(service.Name), mount),
 			"database":    database,
 			"version":     stringOrEmpty(service.Version),
 			"development": boolOrFalse(service.Development),
 			"legacy":      boolOrFalse(service.Legacy),
-			"provides":    joinStrings(sortedKeys(service.Provides)),
+			"provides":    joinStrings(slices.Sorted(maps.Keys(service.Provides))),
 			"ref":         plugin.ResourceIdentity{Kind: kindFoxx, Namespace: database, Name: mount, UID: encodeID(kindFoxx, database, mount)},
 		})
 	}
@@ -56,7 +60,7 @@ func foxxRead(rc *plugin.RequestContext) (any, error) {
 	out := row{
 		"mount":       mount,
 		"database":    database,
-		"name":        orDefault(stringOrEmpty(service.Name), mount),
+		"name":        configval.String(stringOrEmpty(service.Name), mount),
 		"version":     stringOrEmpty(service.Version),
 		"development": boolOrFalse(service.Development),
 		"legacy":      boolOrFalse(service.Legacy),
@@ -68,7 +72,7 @@ func foxxRead(rc *plugin.RequestContext) (any, error) {
 		out["license"] = stringOrEmpty(service.Manifest.License)
 		out["main"] = stringOrEmpty(service.Manifest.Main)
 		out["engines"] = compact(service.Manifest.Engines)
-		out["scripts"] = joinStrings(sortedKeys(service.Manifest.Scripts))
+		out["scripts"] = joinStrings(slices.Sorted(maps.Keys(service.Manifest.Scripts)))
 	}
 	if swagger, err := s.client.GetFoxxServiceSwagger(ctx, database, &mount); err == nil {
 		out["base_path"] = stringOrEmpty(swagger.BasePath)
@@ -93,9 +97,9 @@ func foxxRoutes(rc *plugin.RequestContext) (any, error) {
 	}
 	base := stringOrEmpty(swagger.BasePath)
 	rows := make([]row, 0, len(swagger.Paths))
-	for _, path := range sortedKeys(swagger.Paths) {
+	for _, path := range slices.Sorted(maps.Keys(swagger.Paths)) {
 		operations := asMap(swagger.Paths[path])
-		for _, method := range sortedKeys(operations) {
+		for _, method := range slices.Sorted(maps.Keys(operations)) {
 			operation := asMap(operations[method])
 			rows = append(rows, row{
 				"method":      strings.ToUpper(method),
@@ -211,8 +215,10 @@ func foxxDevelopment(rc *plugin.RequestContext) (any, error) {
 
 func foxxDevelopmentSchema() *plugin.Schema {
 	return &plugin.Schema{Groups: []plugin.Group{{Name: "Development mode", Fields: []plugin.Field{
-		{Key: "enabled", Label: "Enable development mode", Type: plugin.FieldToggle,
-			Help: "Development mode reloads service files on every request and must not stay on in production."},
+		{
+			Key: "enabled", Label: "Enable development mode", Type: plugin.FieldToggle,
+			Help: "Development mode reloads service files on every request and must not stay on in production.",
+		},
 	}}}}
 }
 
@@ -237,7 +243,7 @@ func foxxScope(rc *plugin.RequestContext) (*Session, string, string, error) {
 	if err != nil {
 		return nil, "", "", err
 	}
-	if id := strings.TrimSpace(paramOrQuery(rc, "service")); id != "" {
+	if id := strings.TrimSpace(reqparam.Value(rc, "service")); id != "" {
 		parts, err := decodeID(id, 3)
 		if err != nil {
 			return nil, "", "", err
@@ -256,7 +262,7 @@ func foxxScope(rc *plugin.RequestContext) (*Session, string, string, error) {
 	if err != nil {
 		return nil, "", "", err
 	}
-	mount, err := safeMount(paramOrQuery(rc, "mount"))
+	mount, err := safeMount(reqparam.Value(rc, "mount"))
 	if err != nil {
 		return nil, "", "", err
 	}

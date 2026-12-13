@@ -4,12 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -120,7 +122,7 @@ func indexesList(rc *plugin.RequestContext) (any, error) {
 	for _, index := range indexes {
 		rows = append(rows, index.row())
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func indexKeyspace(rc *plugin.RequestContext) (keyspace, error) {
@@ -509,7 +511,7 @@ func walkPlan(node map[string]any, visit func(map[string]any)) {
 	if _, ok := node["#operator"]; ok {
 		visit(node)
 	}
-	for _, key := range sortedKeys(node) {
+	for _, key := range slices.Sorted(maps.Keys(node)) {
 		switch child := node[key].(type) {
 		case map[string]any:
 			walkPlan(child, visit)
