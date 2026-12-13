@@ -13,7 +13,6 @@ import (
 	"github.com/arangodb/go-driver/v2/arangodb/shared"
 
 	"github.com/charlesng35/shellcn-contrib/shared/deref"
-	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -360,7 +359,7 @@ func graphExpand(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	start := strings.TrimSpace(reqparam.Value(rc, "node"))
+	start := strings.TrimSpace(rc.ParamOrQuery("node"))
 	if err := validateDocumentID(start); err != nil {
 		return nil, err
 	}
@@ -667,7 +666,7 @@ func graphDrop(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	var dropCollections bool
-	if strings.EqualFold(reqparam.Value(rc, "drop_collections"), "true") {
+	if strings.EqualFold(rc.ParamOrQuery("drop_collections"), "true") {
 		dropCollections = true
 	}
 	ctx, cancel := context.WithTimeout(rc.Ctx, s.opts.Timeout)

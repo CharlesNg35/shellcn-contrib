@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charlesng35/shellcn-contrib/shared/publicerr"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -114,8 +115,9 @@ func (s *Session) runQuery(rc *plugin.RequestContext, req sqldb.QueryRequest) (a
 		audit.RequiresReview = true
 		if s.opts.ReadOnly {
 			err := fmt.Errorf("%w: read-only mode blocks %s statements", plugin.ErrForbidden, sqldb.FirstKeyword(statement))
-			rc.Audit(plugin.AuditDenied, sqldb.AuditParams(audit), err)
-			return nil, map[string]any{"error": err.Error()}
+			message, params := publicerr.Audited(err, sqldb.AuditParams(audit))
+			rc.Audit(plugin.AuditDenied, params, err)
+			return nil, map[string]any{"error": message}
 		}
 	}
 	if audit.RequiresReview && s.opts.RequireConfirm && !req.Confirm {
@@ -135,8 +137,9 @@ func (s *Session) runQuery(rc *plugin.RequestContext, req sqldb.QueryRequest) (a
 		release()
 		if err != nil {
 			audit.ElapsedMS = time.Since(started).Milliseconds()
-			rc.Audit(plugin.AuditError, sqldb.AuditParams(audit), err)
-			return nil, map[string]any{"error": err.Error()}
+			message, params := publicerr.Audited(err, sqldb.AuditParams(audit))
+			rc.Audit(plugin.AuditError, params, err)
+			return nil, map[string]any{"error": message}
 		}
 		statementResult := s.resultGrid(res)
 		statementResult.Statement = statement

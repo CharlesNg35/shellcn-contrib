@@ -6,9 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/configschema"
-	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn/sdk/plugin"
+	"github.com/charlesng35/shellcn/sdk/plugin/fields"
 )
 
 const (
@@ -51,9 +50,9 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 		database:  strings.TrimSpace(cfg.String("database")),
 		username:  strings.TrimSpace(cfg.String("username")),
 		password:  cfg.String("password"),
-		readOnly:  configval.Bool(cfg.Config["read_only"], true),
-		timeout:   configval.Duration(cfg.Config["query_timeout"], defaultQueryTimeout),
-		rowLimit:  configval.IntWithin(cfg.Config["row_limit"], defaultRowLimit, 1, plugin.MaxPageLimit),
+		readOnly:  cfg.BoolOr("read_only", true),
+		timeout:   cfg.Duration("query_timeout", defaultQueryTimeout),
+		rowLimit:  cfg.IntIn("row_limit", defaultRowLimit, 1, plugin.MaxPageLimit),
 	}
 	if o.host == "" {
 		o.host = defaultHost
@@ -103,7 +102,7 @@ func configSchema() plugin.Schema {
 		{
 			Name: "Safety",
 			Fields: []plugin.Field{
-				configschema.ReadOnlyField("Blocks write, delete, DEFINE, REMOVE, UPDATE, CREATE, RELATE, and other mutating SurrealQL."),
+				fields.ReadOnlyToggle("Blocks write, delete, DEFINE, REMOVE, UPDATE, CREATE, RELATE, and other mutating SurrealQL."),
 				{
 					Key: "query_timeout", Label: "Query timeout", Type: plugin.FieldDuration, Default: defaultQueryTimeout.String(),
 				},

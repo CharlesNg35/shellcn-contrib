@@ -3,6 +3,7 @@
 package restconn
 
 import (
+	"cmp"
 	"context"
 	"crypto/tls"
 	"fmt"
@@ -12,10 +13,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/searchrest"
-	"github.com/charlesng35/shellcn-contrib/shared/tlsconf"
 	"github.com/charlesng35/shellcn/sdk/plugin"
+	"github.com/charlesng35/shellcn/sdk/plugin/fields"
 )
 
 // Base holds the settings every HTTP API connection shares.
@@ -27,14 +27,14 @@ type Base struct {
 	PageLimit int
 }
 
-// Spec gives the defaults and the auth reader for Parse. TLS defaults to
-// tlsconf.Config.
+// Spec gives the defaults and the auth reader for Parse. TLSMode is the mode
+// used when the connection sets none; blank means disable.
 type Spec struct {
 	Endpoint  string
 	Timeout   time.Duration
 	PageLimit int
 	Auth      func(plugin.ConnectConfig) (searchrest.Auth, error)
-	TLS       func(tlsconf.Options) (*tls.Config, error)
+	TLSMode   string
 }
 
 // Parse reads endpoint, timeout, page_limit, the auth settings, tls_mode, and
@@ -50,23 +50,19 @@ func Parse(cfg plugin.ConnectConfig, spec Spec) (Base, error) {
 	}
 	base := Base{
 		Endpoint:  strings.TrimRight(u.String(), "/"),
-		Timeout:   configval.Duration(cfg.Config["timeout"], spec.Timeout),
-		PageLimit: configval.Int(cfg.Config["page_limit"], spec.PageLimit, 1, plugin.MaxPageLimit),
+		Timeout:   cfg.Duration("timeout", spec.Timeout),
+		PageLimit: cfg.IntIn("page_limit", spec.PageLimit, 1, plugin.MaxPageLimit),
 	}
 	if spec.Auth != nil {
 		if base.Auth, err = spec.Auth(cfg); err != nil {
 			return Base{}, err
 		}
 	}
-	buildTLS := spec.TLS
-	if buildTLS == nil {
-		buildTLS = tlsconf.Config
-	}
-	base.TLSConfig, err = buildTLS(tlsconf.Options{
-		Mode:          configval.String(cfg.Config["tls_mode"], "disable"),
+	base.TLSConfig, err = plugin.TLSSettings{
+		Mode:          cfg.StringOr(fields.TLSMode, cmp.Or(spec.TLSMode, plugin.TLSDisable)),
 		Host:          u.Hostname(),
-		CACertificate: cfg.String("ca_certificate"),
-	})
+		CACertificate: cfg.String(fields.CACertificate),
+	}.Config()
 	if err != nil {
 		return Base{}, err
 	}

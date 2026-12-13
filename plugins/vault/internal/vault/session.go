@@ -13,8 +13,6 @@ import (
 
 	vaultapi "github.com/hashicorp/vault/api"
 
-	"github.com/charlesng35/shellcn-contrib/shared/httperr"
-	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -176,7 +174,7 @@ func (s *Session) ensureOpen() error {
 // namespaceFor resolves the effective Vault namespace for one request: the
 // workspace scope selector wins, otherwise the connection's own namespace.
 func (s *Session) namespaceFor(rc *plugin.RequestContext) string {
-	if ns := normalizeNamespace(reqparam.Value(rc, "namespace")); ns != "" {
+	if ns := normalizeNamespace(rc.ParamOrQuery("namespace")); ns != "" {
 		return ns
 	}
 	return s.opts.Namespace
@@ -317,8 +315,6 @@ func kvVersion(out *vaultapi.MountOutput) int {
 	}
 }
 
-var errNoSession = fmt.Errorf("%w: vault session unavailable", plugin.ErrUnavailable)
-
 func ensureWritable(s *Session) error {
 	if s.opts.ReadOnly {
 		return fmt.Errorf("%w: read-only mode blocks write, revoke, and destroy operations", plugin.ErrForbidden)
@@ -344,11 +340,6 @@ func vaultMessage(err error) string {
 	return err.Error()
 }
 
-var vaultErrors = httperr.Mapper{Service: "vault", Codes: map[int]error{
-	http.StatusMethodNotAllowed: plugin.ErrNotSupported,
-	http.StatusNotImplemented:   plugin.ErrNotSupported,
-}}
-
 func vaultErr(err error) error {
 	if err == nil {
 		return nil
@@ -362,7 +353,10 @@ func vaultErr(err error) error {
 	var respErr *vaultapi.ResponseError
 	if errors.As(err, &respErr) {
 		message := vaultMessage(err)
-		return vaultErrors.Error(respErr.StatusCode, message)
+		if mapped := plugin.ErrorForHTTPStatus(respErr.StatusCode, message, nil); mapped != nil {
+			return mapped
+		}
+		return fmt.Errorf("%w: %s", plugin.ErrUnavailable, message)
 	}
 	return fmt.Errorf("%w: %v", plugin.ErrUnavailable, err)
 }

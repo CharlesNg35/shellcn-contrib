@@ -2,17 +2,16 @@ package pinecone
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"fmt"
 	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 
-	"github.com/charlesng35/shellcn-contrib/shared/httperr"
-	"github.com/charlesng35/shellcn-contrib/shared/readonly"
 	"github.com/charlesng35/shellcn-contrib/shared/searchrest"
-	"github.com/charlesng35/shellcn-contrib/shared/sessions"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -68,13 +67,13 @@ func (s *Session) Close() error {
 }
 
 func (s *Session) ensureWritable() error {
-	return readonly.Check(s.opts.ReadOnly)
+	return plugin.CheckWritable(s.opts.ReadOnly)
 }
 
 func (s *Session) newClient(base string) *searchrest.Client {
 	return searchrest.New(searchrest.Options{
 		Endpoint:  base,
-		TLSConfig: s.opts.TLSConfig,
+		TLSConfig: tlsFor(s.opts.TLSConfig, base),
 		Timeout:   s.opts.Timeout,
 		Dialer:    s.dial,
 		Headers: map[string]string{
@@ -84,6 +83,21 @@ func (s *Session) newClient(base string) *searchrest.Client {
 		Errors:      apiError,
 		MaxResponse: maxResponseBytes,
 	})
+}
+
+// tlsFor binds cfg to base's host: each index has its own data-plane host, so
+// the control plane's verified name would fail hostname verification there.
+func tlsFor(cfg *tls.Config, base string) *tls.Config {
+	if cfg == nil || cfg.ServerName == "" {
+		return cfg
+	}
+	u, err := url.Parse(base)
+	if err != nil || u.Hostname() == "" || u.Hostname() == cfg.ServerName {
+		return cfg
+	}
+	bound := cfg.Clone()
+	bound.ServerName = u.Hostname()
+	return bound
 }
 
 // indexClient resolves an index's data-plane host and returns a client bound to
@@ -180,13 +194,11 @@ func apiError(status int, data []byte) error {
 	if mapped, ok := codeStatus[code]; ok {
 		status = mapped
 	}
-	return httperr.Mapper{Service: "Pinecone"}.Error(status, message)
+	return plugin.ErrorForHTTPStatus(status, message, nil)
 }
 
-var errNoSession = fmt.Errorf("%w: no Pinecone session on this request", plugin.ErrInvalidInput)
-
 func unwrap(sess plugin.Session) (*Session, error) {
-	return sessions.As[*Session](sess, errNoSession)
+	return plugin.SessionAs[*Session](sess, nil)
 }
 
 func session(rc *plugin.RequestContext) (*Session, error) { return unwrap(rc.Session) }

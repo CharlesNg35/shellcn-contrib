@@ -10,7 +10,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/charlesng35/shellcn-contrib/shared/sqlconfig"
-	"github.com/charlesng35/shellcn-contrib/shared/tlsconf"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -64,12 +63,12 @@ func poolConfig(opts options, netTransport plugin.NetTransport) (*pgxpool.Config
 		return nil, fmt.Errorf("%w: invalid CockroachDB connection config: %v", plugin.ErrInvalidInput, err)
 	}
 	pc.ConnConfig.DialFunc = netTransport.DialContext
-	tlsConfig, err := tlsconf.Config(tlsconf.Options{
+	tlsConfig, err := plugin.TLSSettings{
 		Mode:              opts.TLSMode,
 		Host:              opts.Host,
 		CACertificate:     opts.CACertificate,
 		ClientCertificate: opts.ClientCertificate,
-	})
+	}.Config()
 	if err != nil {
 		return nil, err
 	}

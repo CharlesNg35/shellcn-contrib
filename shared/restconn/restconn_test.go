@@ -1,14 +1,12 @@
 package restconn
 
 import (
-	"crypto/tls"
 	"errors"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/charlesng35/shellcn-contrib/shared/searchrest"
-	"github.com/charlesng35/shellcn-contrib/shared/tlsconf"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -115,13 +113,16 @@ func TestParseUsesSpecHooks(t *testing.T) {
 	if _, err := Parse(plugin.ConnectConfig{Config: map[string]any{}}, spec); !errors.Is(err, authErr) {
 		t.Fatalf("auth err = %v", err)
 	}
-	var seen tlsconf.Options
-	spec = Spec{Endpoint: "http://h:9", TLS: func(o tlsconf.Options) (*tls.Config, error) { seen = o; return nil, nil }}
-	if _, err := Parse(plugin.ConnectConfig{Config: map[string]any{"ca_certificate": "pem"}}, spec); err != nil {
+	spec = Spec{Endpoint: "https://h:9", TLSMode: plugin.TLSVerifyFull}
+	base, err := Parse(plugin.ConnectConfig{Config: map[string]any{}}, spec)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if seen != (tlsconf.Options{Mode: "disable", Host: "h", CACertificate: "pem"}) {
-		t.Fatalf("tls options = %+v", seen)
+	if base.TLSConfig == nil || base.TLSConfig.ServerName != "h" || base.TLSConfig.InsecureSkipVerify {
+		t.Fatalf("default TLS mode not applied: %+v", base.TLSConfig)
+	}
+	if base, _ := Parse(plugin.ConnectConfig{Config: map[string]any{"tls_mode": "disable"}}, spec); base.TLSConfig != nil {
+		t.Fatalf("explicit disable ignored: %+v", base.TLSConfig)
 	}
 }
 

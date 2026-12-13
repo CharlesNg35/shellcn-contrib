@@ -262,3 +262,15 @@ func TestTopicDeleteIsCriticalAndActionsNameTheirTarget(t *testing.T) {
 		}
 	}
 }
+
+func TestTLSVerifiesEachBrokerByItsOwnName(t *testing.T) {
+	opts, err := parseOptions(plugin.ConnectConfig{Config: map[string]any{
+		"brokers": "kafka-1.example:9093, kafka-2.example:9093", "tls_mode": "verify-full",
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if opts.TLSConfig == nil || opts.TLSConfig.InsecureSkipVerify || opts.TLSConfig.ServerName != "" {
+		t.Fatalf("tls = %+v; each broker must be verified under its own name", opts.TLSConfig)
+	}
+}

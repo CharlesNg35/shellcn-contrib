@@ -49,3 +49,18 @@ func TestActionTargets(t *testing.T) {
 		}
 	}
 }
+
+func TestTLSVerifiesEachServerByItsOwnName(t *testing.T) {
+	opts, err := parseOptions(plugin.ConnectConfig{Config: map[string]any{
+		"urls": "tls://nats-1.example:4222, tls://nats-2.example:4222", "tls_mode": "verify-full",
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if opts.TLSConfig == nil || opts.TLSConfig.InsecureSkipVerify || opts.TLSConfig.ServerName != "" {
+		t.Fatalf("tls = %+v; each server must be verified under its own name", opts.TLSConfig)
+	}
+	if serverHost("nats-3.example:4222") != "nats-3.example" {
+		t.Fatal("a bare host:port names its host")
+	}
+}

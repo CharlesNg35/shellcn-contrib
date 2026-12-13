@@ -14,7 +14,6 @@ import (
 
 	mqttclient "github.com/eclipse/paho.mqtt.golang"
 
-	"github.com/charlesng35/shellcn-contrib/shared/readonly"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -497,5 +496,5 @@ func clipPayload(payload []byte) ([]byte, bool) {
 }
 
 func ensureWritable(s *Session) error {
-	return readonly.Check(s.opts.ReadOnly)
+	return plugin.CheckWritable(s.opts.ReadOnly)
 }

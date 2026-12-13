@@ -4,8 +4,6 @@ package clickhouse
 import (
 	"context"
 
-	"github.com/charlesng35/shellcn-contrib/shared/lucide"
-
 	"github.com/charlesng35/shellcn-contrib/shared/sqlplugin"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -19,6 +17,7 @@ const clickHouseIconSVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 
 func (p *Plugin) Manifest() plugin.Manifest {
 	return sqlplugin.Database{
 		Name:         protocolName,
+		Version:      version,
 		Title:        "ClickHouse",
 		Description:  "ClickHouse cockpit with databases, tables, views, dictionaries, mutations, merges, processes, users, SQL editor, DDL helpers, and safety controls.",
 		Icon:         plugin.Icon{Type: plugin.IconSVG, Value: clickHouseIconSVG},
@@ -38,12 +37,12 @@ func (p *Plugin) Connect(ctx context.Context, cfg plugin.ConnectConfig) (plugin.
 
 func tree() []plugin.TreeGroup {
 	return []plugin.TreeGroup{
-		{Key: "databases", Label: "Databases", Icon: lucide.Icon("database"), Source: plugin.DataSource{RouteID: "clickhouse.databases.tree"}, Ref: &plugin.ResourceIdentity{Kind: "server", Name: "Databases", UID: "server"}},
-		{Key: "dictionaries", Label: "Dictionaries", Icon: lucide.Icon("book-open"), Source: plugin.DataSource{RouteID: "clickhouse.dictionaries.tree"}, ResourceKind: "dictionary"},
-		{Key: "mutations", Label: "Mutations", Icon: lucide.Icon("git-compare-arrows"), ResourceKind: "mutation"},
-		{Key: "merges", Label: "Merges", Icon: lucide.Icon("merge"), ResourceKind: "merge"},
-		{Key: "processes", Label: "Processes", Icon: lucide.Icon("activity"), ResourceKind: "process"},
-		{Key: "users", Label: "Users", Icon: lucide.Icon("users"), Source: plugin.DataSource{RouteID: "clickhouse.users.tree"}, ResourceKind: "user"},
+		{Key: "databases", Label: "Databases", Icon: plugin.Lucide("database"), Source: plugin.DataSource{RouteID: "clickhouse.databases.tree"}, Ref: &plugin.ResourceIdentity{Kind: "server", Name: "Databases", UID: "server"}},
+		{Key: "dictionaries", Label: "Dictionaries", Icon: plugin.Lucide("book-open"), Source: plugin.DataSource{RouteID: "clickhouse.dictionaries.tree"}, ResourceKind: "dictionary"},
+		{Key: "mutations", Label: "Mutations", Icon: plugin.Lucide("git-compare-arrows"), ResourceKind: "mutation"},
+		{Key: "merges", Label: "Merges", Icon: plugin.Lucide("merge"), ResourceKind: "merge"},
+		{Key: "processes", Label: "Processes", Icon: plugin.Lucide("activity"), ResourceKind: "process"},
+		{Key: "users", Label: "Users", Icon: plugin.Lucide("users"), Source: plugin.DataSource{RouteID: "clickhouse.users.tree"}, ResourceKind: "user"},
 	}
 }
 
@@ -70,7 +69,7 @@ func serverResource() plugin.ResourceType {
 		Detail: plugin.DetailView{
 			Header: plugin.HeaderSpec{Title: "Databases"},
 			Tabs: []plugin.Panel{
-				{Key: "databases", Label: "Databases", Icon: lucide.Icon("database"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "clickhouse.databases.list"}, Config: plugin.TableConfig{ActionIDs: []string{"clickhouse.database.create"}, RowActionIDs: []string{"clickhouse.database.drop"}}},
+				{Key: "databases", Label: "Databases", Icon: plugin.Lucide("database"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "clickhouse.databases.list"}, Config: plugin.TableConfig{ActionIDs: []string{"clickhouse.database.create"}, RowActionIDs: []string{"clickhouse.database.drop"}}},
 				sqlplugin.QueryPanel("console", protocolName, nil, sqlplugin.QueryEditor(protocolName, "SELECT version();")),
 			},
 		},
@@ -98,10 +97,10 @@ func databaseResource() plugin.ResourceType {
 			Header: plugin.HeaderSpec{Title: "${resource.name}"},
 			Tabs: []plugin.Panel{
 				sqlplugin.OverviewPanel("clickhouse.database.overview", map[string]string{"database": "${resource.uid}"}),
-				{Key: "tables", Label: "Tables", Icon: lucide.Icon("table-2"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "clickhouse.tables.list", Params: map[string]string{"database": "${resource.uid}"}}, Config: plugin.TableConfig{Columns: tableColumns(), ActionIDs: []string{"clickhouse.table.create"}, RowActionIDs: []string{"clickhouse.table.truncate", "clickhouse.table.drop"}}},
-				{Key: "views", Label: "Views", Icon: lucide.Icon("panel-top"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "clickhouse.views.list", Params: map[string]string{"database": "${resource.uid}"}}, Config: plugin.TableConfig{Columns: viewColumns(), RowActionIDs: []string{"clickhouse.view.drop"}}},
-				{Key: "dictionaries", Label: "Dictionaries", Icon: lucide.Icon("book-open"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "clickhouse.dictionaries.list", Params: map[string]string{"database": "${resource.uid}"}}, Config: plugin.TableConfig{Columns: dictionaryColumns()}},
-				{Key: "mutations", Label: "Mutations", Icon: lucide.Icon("git-compare-arrows"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "clickhouse.mutations.list", Params: map[string]string{"database": "${resource.uid}"}}, Config: plugin.TableConfig{Columns: mutationColumns()}},
+				{Key: "tables", Label: "Tables", Icon: plugin.Lucide("table-2"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "clickhouse.tables.list", Params: map[string]string{"database": "${resource.uid}"}}, Config: plugin.TableConfig{Columns: tableColumns(), ActionIDs: []string{"clickhouse.table.create"}, RowActionIDs: []string{"clickhouse.table.truncate", "clickhouse.table.drop"}}},
+				{Key: "views", Label: "Views", Icon: plugin.Lucide("panel-top"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "clickhouse.views.list", Params: map[string]string{"database": "${resource.uid}"}}, Config: plugin.TableConfig{Columns: viewColumns(), RowActionIDs: []string{"clickhouse.view.drop"}}},
+				{Key: "dictionaries", Label: "Dictionaries", Icon: plugin.Lucide("book-open"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "clickhouse.dictionaries.list", Params: map[string]string{"database": "${resource.uid}"}}, Config: plugin.TableConfig{Columns: dictionaryColumns()}},
+				{Key: "mutations", Label: "Mutations", Icon: plugin.Lucide("git-compare-arrows"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "clickhouse.mutations.list", Params: map[string]string{"database": "${resource.uid}"}}, Config: plugin.TableConfig{Columns: mutationColumns()}},
 				sqlplugin.QueryPanel("query", protocolName, nil, sqlplugin.QueryEditor(protocolName, "SELECT version();")),
 			},
 		},
@@ -120,12 +119,12 @@ func tableResource() plugin.ResourceType {
 		Detail: plugin.DetailView{
 			Header: plugin.HeaderSpec{Title: "${resource.namespace}.${resource.name}"},
 			Tabs: []plugin.Panel{
-				{Key: "data", Label: "Data", Icon: lucide.Icon("table-properties"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "clickhouse.table.rows", Params: tableParams()}, Config: dataGridConfig()},
-				{Key: "columns", Label: "Columns", Icon: lucide.Icon("columns-3"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "clickhouse.table.columns", Params: tableParams()}, Config: plugin.TableConfig{Columns: columnColumns(), ActionIDs: []string{"clickhouse.column.add"}, RowActionIDs: []string{"clickhouse.column.alter", "clickhouse.column.drop"}}},
-				{Key: "indexes", Label: "Indexes", Icon: lucide.Icon("key-round"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "clickhouse.table.indexes", Params: tableParams()}, Config: plugin.TableConfig{Columns: indexColumns(), ActionIDs: []string{"clickhouse.index.create"}, RowActionIDs: []string{"clickhouse.index.drop"}}},
-				{Key: "constraints", Label: "Constraints", Icon: lucide.Icon("shield-check"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "clickhouse.table.constraints", Params: tableParams()}, Config: plugin.TableConfig{Columns: constraintColumns(), ActionIDs: []string{"clickhouse.constraint.add"}, RowActionIDs: []string{"clickhouse.constraint.drop"}}},
-				{Key: "mutations", Label: "Mutations", Icon: lucide.Icon("git-compare-arrows"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "clickhouse.mutations.list", Params: tableParams()}, Config: plugin.TableConfig{Columns: mutationColumns()}},
-				{Key: "definition", Label: "Definition", Icon: lucide.Icon("code"), Type: plugin.PanelDocument, Source: &plugin.DataSource{RouteID: "clickhouse.table.definition", Params: tableParams()}},
+				{Key: "data", Label: "Data", Icon: plugin.Lucide("table-properties"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "clickhouse.table.rows", Params: tableParams()}, Config: dataGridConfig()},
+				{Key: "columns", Label: "Columns", Icon: plugin.Lucide("columns-3"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "clickhouse.table.columns", Params: tableParams()}, Config: plugin.TableConfig{Columns: columnColumns(), ActionIDs: []string{"clickhouse.column.add"}, RowActionIDs: []string{"clickhouse.column.alter", "clickhouse.column.drop"}}},
+				{Key: "indexes", Label: "Indexes", Icon: plugin.Lucide("key-round"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "clickhouse.table.indexes", Params: tableParams()}, Config: plugin.TableConfig{Columns: indexColumns(), ActionIDs: []string{"clickhouse.index.create"}, RowActionIDs: []string{"clickhouse.index.drop"}}},
+				{Key: "constraints", Label: "Constraints", Icon: plugin.Lucide("shield-check"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "clickhouse.table.constraints", Params: tableParams()}, Config: plugin.TableConfig{Columns: constraintColumns(), ActionIDs: []string{"clickhouse.constraint.add"}, RowActionIDs: []string{"clickhouse.constraint.drop"}}},
+				{Key: "mutations", Label: "Mutations", Icon: plugin.Lucide("git-compare-arrows"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "clickhouse.mutations.list", Params: tableParams()}, Config: plugin.TableConfig{Columns: mutationColumns()}},
+				{Key: "definition", Label: "Definition", Icon: plugin.Lucide("code"), Type: plugin.PanelDocument, Source: &plugin.DataSource{RouteID: "clickhouse.table.definition", Params: tableParams()}},
 				sqlplugin.QueryPanel("query", protocolName, nil, sqlplugin.QueryEditor(protocolName, "SELECT * FROM `${resource.namespace}`.`${resource.name}` LIMIT 100;")),
 			},
 		},
@@ -141,8 +140,8 @@ func viewResource() plugin.ResourceType {
 			Detail: []string{"clickhouse.view.drop"},
 		},
 		Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.namespace}.${resource.name}"}, Tabs: []plugin.Panel{
-			{Key: "data", Label: "Data", Icon: lucide.Icon("table-properties"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "clickhouse.view.rows", Params: tableParams()}, Config: plugin.TableConfig{Exportable: true}},
-			{Key: "definition", Label: "Definition", Icon: lucide.Icon("code"), Type: plugin.PanelDocument, Source: &plugin.DataSource{RouteID: "clickhouse.view.definition", Params: tableParams()}},
+			{Key: "data", Label: "Data", Icon: plugin.Lucide("table-properties"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "clickhouse.view.rows", Params: tableParams()}, Config: plugin.TableConfig{Exportable: true}},
+			{Key: "definition", Label: "Definition", Icon: plugin.Lucide("code"), Type: plugin.PanelDocument, Source: &plugin.DataSource{RouteID: "clickhouse.view.definition", Params: tableParams()}},
 			sqlplugin.QueryPanel("query", protocolName, nil, sqlplugin.QueryEditor(protocolName, "SELECT * FROM `${resource.namespace}`.`${resource.name}` LIMIT 100;")),
 		}},
 	}
@@ -242,26 +241,28 @@ func constraintColumns() []plugin.Column {
 
 func actions() []plugin.Action {
 	return []plugin.Action{
-		{ID: "clickhouse.database.create", Label: "Create database", Icon: lucide.Icon("plus"), RouteID: "clickhouse.database.create"},
-		{ID: "clickhouse.database.drop", Label: "Drop", Icon: lucide.Icon("trash-2"), RouteID: "clickhouse.database.drop", Params: map[string]string{"database": "${resource.uid}"}, Confirm: true, ConfirmText: "Drop this database? Every table, view, and dictionary it contains is permanently deleted.", OnSuccess: &plugin.ActionSuccess{Navigate: plugin.NavigateList}, Bulk: true},
-		{ID: "clickhouse.table.create", Label: "Create table", Icon: lucide.Icon("plus"), RouteID: "clickhouse.table.create", Params: map[string]string{"database": "${resource.uid}"}, OnSuccess: &plugin.ActionSuccess{SelectTab: "tables"}},
-		{ID: "clickhouse.table.rename", Label: "Rename", Icon: lucide.Icon("pencil"), RouteID: "clickhouse.table.rename", Params: tableParams(), OnSuccess: &plugin.ActionSuccess{Navigate: plugin.NavigateList}},
-		{ID: "clickhouse.column.add", Label: "Add column", Icon: lucide.Icon("columns-3"), RouteID: "clickhouse.column.add", Params: tableParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "columns"}},
-		{ID: "clickhouse.column.alter", Label: "Modify column", Icon: lucide.Icon("pencil"), RouteID: "clickhouse.column.alter", Params: map[string]string{"database": "${record.database}", "table": "${record.table}", "name": "${record.name}"}, Target: "${record.table}.${record.name}", Confirm: true, ConfirmText: "Modify this column? Changing its type rewrites the affected data via a mutation.", OnSuccess: &plugin.ActionSuccess{SelectTab: "columns"}},
-		{ID: "clickhouse.column.drop", Label: "Drop column", Icon: lucide.Icon("trash"), RouteID: "clickhouse.column.drop", Params: map[string]string{"database": "${record.database}", "table": "${record.table}", "name": "${record.name}"}, Target: "${record.table}.${record.name}", Confirm: true, ConfirmText: "Drop this column? Its data is permanently removed.", OnSuccess: &plugin.ActionSuccess{SelectTab: "columns"}, Bulk: true},
-		{ID: "clickhouse.index.create", Label: "Add index", Icon: lucide.Icon("plus"), RouteID: "clickhouse.index.create", Params: tableParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "indexes"}},
-		{ID: "clickhouse.index.drop", Label: "Drop index", Icon: lucide.Icon("trash"), RouteID: "clickhouse.index.drop", Params: map[string]string{"database": "${record.database}", "table": "${record.table}", "name": "${record.name}"}, Target: "${record.table}.${record.name}", Confirm: true, ConfirmText: "Drop this data-skipping index?", OnSuccess: &plugin.ActionSuccess{SelectTab: "indexes"}, Bulk: true},
-		{ID: "clickhouse.constraint.add", Label: "Add constraint", Icon: lucide.Icon("plus"), RouteID: "clickhouse.constraint.add", Params: tableParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "constraints"}},
-		{ID: "clickhouse.constraint.drop", Label: "Drop constraint", Icon: lucide.Icon("trash"), RouteID: "clickhouse.constraint.drop", Params: map[string]string{"database": "${record.database}", "table": "${record.table}", "name": "${record.name}"}, Target: "${record.table}.${record.name}", Confirm: true, ConfirmText: "Drop this constraint?", OnSuccess: &plugin.ActionSuccess{SelectTab: "constraints"}, Bulk: true},
-		{ID: "clickhouse.table.truncate", Label: "Truncate", Icon: lucide.Icon("trash"), RouteID: "clickhouse.table.truncate", Params: tableParams(), Target: "${resource.namespace}.${resource.name}", Confirm: true, ConfirmText: "Truncate this table? Every row will be deleted.", Bulk: true},
-		{ID: "clickhouse.table.drop", Label: "Drop", Icon: lucide.Icon("trash-2"), RouteID: "clickhouse.table.drop", Params: tableParams(), Target: "${resource.namespace}.${resource.name}", Confirm: true, ConfirmText: "Drop this table? The table definition and data will be permanently deleted.", Bulk: true},
-		{ID: "clickhouse.view.drop", Label: "Drop", Icon: lucide.Icon("trash-2"), RouteID: "clickhouse.view.drop", Params: map[string]string{"database": "${resource.namespace}", "view": "${resource.name}"}, Target: "${resource.namespace}.${resource.name}", Confirm: true, ConfirmText: "Drop this view?", Bulk: true},
-		{ID: "clickhouse.process.kill", Label: "Kill query", Icon: lucide.Icon("circle-stop"), RouteID: "clickhouse.process.kill", Params: map[string]string{"id": "${resource.uid}"}, Target: "query ${resource.name}", Confirm: true, ConfirmText: "Kill this running query? It is terminated on the server.", Bulk: true},
-		{ID: "clickhouse.mutation.kill", Label: "Kill mutation", Icon: lucide.Icon("circle-stop"), RouteID: "clickhouse.mutation.kill", Params: map[string]string{"database": "${resource.namespace}", "table": "${resource.scope}", "id": "${resource.name}"}, Target: "mutation ${resource.name} on ${resource.namespace}.${resource.scope}", Confirm: true, ConfirmText: "Kill this mutation? Cancelling a partially applied mutation can leave parts in a mixed state.", Bulk: true},
-		{ID: "clickhouse.merge.stop", Label: "Stop merges", Icon: lucide.Icon("pause"), RouteID: "clickhouse.merge.stop", Params: map[string]string{"database": "${resource.namespace}", "table": "${resource.scope}"}, Target: "${resource.namespace}.${resource.scope}", Confirm: true, ConfirmText: "Stop background merges for this table? Parts stop merging until merges are started again."},
-		{ID: "clickhouse.merge.start", Label: "Start merges", Icon: lucide.Icon("play"), RouteID: "clickhouse.merge.start", Params: map[string]string{"database": "${resource.namespace}", "table": "${resource.scope}"}},
-		{ID: "clickhouse.user.create", Label: "Create user", Icon: lucide.Icon("user-plus"), RouteID: "clickhouse.user.create"},
-		{ID: "clickhouse.user.grant", Label: "Grant privilege", Icon: lucide.Icon("key-round"), RouteID: "clickhouse.user.grant", Params: map[string]string{"user": "${resource.name}"}, Target: "user ${resource.name}", Confirm: true, ConfirmText: "Grant privileges to this user? This can expand access to databases, tables, or cluster-level operations."},
-		{ID: "clickhouse.user.drop", Label: "Drop user", Icon: lucide.Icon("trash-2"), RouteID: "clickhouse.user.drop", Params: map[string]string{"user": "${resource.name}"}, Target: "user ${resource.name}", Confirm: true, ConfirmText: "Drop this user? They can no longer connect.", OnSuccess: &plugin.ActionSuccess{Navigate: plugin.NavigateList}, Bulk: true},
+		{ID: "clickhouse.database.create", Label: "Create database", Icon: plugin.Lucide("plus"), RouteID: "clickhouse.database.create"},
+		{ID: "clickhouse.database.drop", Label: "Drop", Icon: plugin.Lucide("trash-2"), RouteID: "clickhouse.database.drop", Params: map[string]string{"database": "${resource.uid}"}, Confirm: true, ConfirmText: "Drop this database? Every table, view, and dictionary it contains is permanently deleted.", OnSuccess: &plugin.ActionSuccess{Navigate: plugin.NavigateList}, Bulk: true},
+		{ID: "clickhouse.table.create", Label: "Create table", Icon: plugin.Lucide("plus"), RouteID: "clickhouse.table.create", Params: map[string]string{"database": "${resource.uid}"}, OnSuccess: &plugin.ActionSuccess{SelectTab: "tables"}},
+		{ID: "clickhouse.table.rename", Label: "Rename", Icon: plugin.Lucide("pencil"), RouteID: "clickhouse.table.rename", Params: tableParams(), OnSuccess: &plugin.ActionSuccess{Navigate: plugin.NavigateList}},
+		{ID: "clickhouse.column.add", Label: "Add column", Icon: plugin.Lucide("columns-3"), RouteID: "clickhouse.column.add", Params: tableParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "columns"}},
+		{ID: "clickhouse.column.alter", Label: "Modify column", Icon: plugin.Lucide("pencil"), RouteID: "clickhouse.column.alter", Params: map[string]string{"database": "${record.database}", "table": "${record.table}", "name": "${record.name}"}, Target: "${record.table}.${record.name}", Confirm: true, ConfirmText: "Modify this column? Changing its type rewrites the affected data via a mutation.", OnSuccess: &plugin.ActionSuccess{SelectTab: "columns"}},
+		{ID: "clickhouse.column.drop", Label: "Drop column", Icon: plugin.Lucide("trash"), RouteID: "clickhouse.column.drop", Params: map[string]string{"database": "${record.database}", "table": "${record.table}", "name": "${record.name}"}, Target: "${record.table}.${record.name}", Confirm: true, ConfirmText: "Drop this column? Its data is permanently removed.", OnSuccess: &plugin.ActionSuccess{SelectTab: "columns"}, Bulk: true},
+		{ID: "clickhouse.index.create", Label: "Add index", Icon: plugin.Lucide("plus"), RouteID: "clickhouse.index.create", Params: tableParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "indexes"}},
+		{ID: "clickhouse.index.drop", Label: "Drop index", Icon: plugin.Lucide("trash"), RouteID: "clickhouse.index.drop", Params: map[string]string{"database": "${record.database}", "table": "${record.table}", "name": "${record.name}"}, Target: "${record.table}.${record.name}", Confirm: true, ConfirmText: "Drop this data-skipping index?", OnSuccess: &plugin.ActionSuccess{SelectTab: "indexes"}, Bulk: true},
+		{ID: "clickhouse.constraint.add", Label: "Add constraint", Icon: plugin.Lucide("plus"), RouteID: "clickhouse.constraint.add", Params: tableParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "constraints"}},
+		{ID: "clickhouse.constraint.drop", Label: "Drop constraint", Icon: plugin.Lucide("trash"), RouteID: "clickhouse.constraint.drop", Params: map[string]string{"database": "${record.database}", "table": "${record.table}", "name": "${record.name}"}, Target: "${record.table}.${record.name}", Confirm: true, ConfirmText: "Drop this constraint?", OnSuccess: &plugin.ActionSuccess{SelectTab: "constraints"}, Bulk: true},
+		{ID: "clickhouse.table.truncate", Label: "Truncate", Icon: plugin.Lucide("trash"), RouteID: "clickhouse.table.truncate", Params: tableParams(), Target: "${resource.namespace}.${resource.name}", Confirm: true, ConfirmText: "Truncate this table? Every row will be deleted.", Bulk: true},
+		{ID: "clickhouse.table.drop", Label: "Drop", Icon: plugin.Lucide("trash-2"), RouteID: "clickhouse.table.drop", Params: tableParams(), Target: "${resource.namespace}.${resource.name}", Confirm: true, ConfirmText: "Drop this table? The table definition and data will be permanently deleted.", Bulk: true},
+		{ID: "clickhouse.view.drop", Label: "Drop", Icon: plugin.Lucide("trash-2"), RouteID: "clickhouse.view.drop", Params: map[string]string{"database": "${resource.namespace}", "view": "${resource.name}"}, Target: "${resource.namespace}.${resource.name}", Confirm: true, ConfirmText: "Drop this view?", Bulk: true},
+		{ID: "clickhouse.process.kill", Label: "Kill query", Icon: plugin.Lucide("circle-stop"), RouteID: "clickhouse.process.kill", Params: map[string]string{"id": "${resource.uid}"}, Target: "query ${resource.name}", Confirm: true, ConfirmText: "Kill this running query? It is terminated on the server.", Bulk: true},
+		{ID: "clickhouse.mutation.kill", Label: "Kill mutation", Icon: plugin.Lucide("circle-stop"), RouteID: "clickhouse.mutation.kill", Params: map[string]string{"database": "${resource.namespace}", "table": "${resource.scope}", "id": "${resource.name}"}, Target: "mutation ${resource.name} on ${resource.namespace}.${resource.scope}", Confirm: true, ConfirmText: "Kill this mutation? Cancelling a partially applied mutation can leave parts in a mixed state.", Bulk: true},
+		{ID: "clickhouse.merge.stop", Label: "Stop merges", Icon: plugin.Lucide("pause"), RouteID: "clickhouse.merge.stop", Params: map[string]string{"database": "${resource.namespace}", "table": "${resource.scope}"}, Target: "${resource.namespace}.${resource.scope}", Confirm: true, ConfirmText: "Stop background merges for this table? Parts stop merging until merges are started again."},
+		{ID: "clickhouse.merge.start", Label: "Start merges", Icon: plugin.Lucide("play"), RouteID: "clickhouse.merge.start", Params: map[string]string{"database": "${resource.namespace}", "table": "${resource.scope}"}},
+		{ID: "clickhouse.user.create", Label: "Create user", Icon: plugin.Lucide("user-plus"), RouteID: "clickhouse.user.create"},
+		{ID: "clickhouse.user.grant", Label: "Grant privilege", Icon: plugin.Lucide("key-round"), RouteID: "clickhouse.user.grant", Params: map[string]string{"user": "${resource.name}"}, Target: "user ${resource.name}", Confirm: true, ConfirmText: "Grant privileges to this user? This can expand access to databases, tables, or cluster-level operations."},
+		{ID: "clickhouse.user.drop", Label: "Drop user", Icon: plugin.Lucide("trash-2"), RouteID: "clickhouse.user.drop", Params: map[string]string{"user": "${resource.name}"}, Target: "user ${resource.name}", Confirm: true, ConfirmText: "Drop this user? They can no longer connect.", OnSuccess: &plugin.ActionSuccess{Navigate: plugin.NavigateList}, Bulk: true},
 	}
 }
+
+const version = "0.2.0"

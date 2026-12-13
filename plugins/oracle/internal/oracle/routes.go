@@ -1,19 +1,13 @@
 package oracle
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"strconv"
 	"strings"
 
-	"github.com/charlesng35/shellcn-contrib/shared/lucide"
-
-	"github.com/charlesng35/shellcn-contrib/shared/auditresult"
-	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
-	"github.com/charlesng35/shellcn-contrib/shared/readonly"
-	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
-	"github.com/charlesng35/shellcn-contrib/shared/sessions"
 	"github.com/charlesng35/shellcn-contrib/shared/sqlaction"
 	"github.com/charlesng35/shellcn-contrib/shared/sqlconsole"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
@@ -111,7 +105,7 @@ func oracleSession(rc *plugin.RequestContext) (*Session, error) {
 }
 
 func writableSession(rc *plugin.RequestContext) (*Session, error) {
-	return sessions.As[*Session](rc.Session, errNoSession, ensureWritable)
+	return plugin.SessionAs[*Session](rc.Session, nil, ensureWritable)
 }
 
 func tableCreateSchema() *plugin.Schema {
@@ -195,12 +189,12 @@ func treeSchemas(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return sqltree.NamedBranches(page, "schema", "schema:", lucide.Icon("folder-tree"), "oracle.relations.tree", "schema"), nil
+	return sqltree.NamedBranches(page, "schema", "schema:", plugin.Lucide("folder-tree"), "oracle.relations.tree", "schema"), nil
 }
 
 // treeRelations lists a schema's tables and views as leaves (scoped by p.schema).
 func treeRelations(rc *plugin.RequestContext) (any, error) {
-	return sqltree.RelationsOf(rc, listTables, listViews, lucide.Icon("table-2"), lucide.Icon("panel-top"))
+	return sqltree.RelationsOf(rc, listTables, listViews, plugin.Lucide("table-2"), plugin.Lucide("panel-top"))
 }
 
 func treeTables(rc *plugin.RequestContext) (any, error) {
@@ -310,7 +304,7 @@ func objectRef(kind, owner, name string) plugin.ResourceIdentity {
 
 // schemaScope is the optional schema a listing is narrowed to.
 func schemaScope(rc *plugin.RequestContext) (string, error) {
-	return names.Optional(reqparam.Value(rc, "schema"))
+	return names.Optional(rc.ParamOrQuery("schema"))
 }
 
 // ownedBy appends the "column = :n" filter for schema when one is set.
@@ -1314,11 +1308,11 @@ func queryStream(rc *plugin.RequestContext, client plugin.ClientStream) error {
 	if err != nil {
 		return err
 	}
-	schema := configval.String(rc.Param("schema"), s.opts.Username)
+	schema := cmp.Or(strings.TrimSpace(rc.Param("schema")), s.opts.Username)
 	return sqlconsole.Stream[sqldb.QueryResult]{
 		Policy:         s.policy(),
 		ConfirmMessage: "This Oracle statement can change data, schema, PL/SQL state, or privileges. Review it before running.",
-		Denied:         []func(error) bool{auditresult.Is(plugin.ErrForbidden)},
+		Denied:         []func(error) bool{plugin.ErrorIs(plugin.ErrForbidden)},
 		Execute: func(ctx context.Context, req sqldb.QueryRequest) (sqldb.QueryResult, error) {
 			return executeQueryRequest(ctx, s, schema, req)
 		},
@@ -1398,7 +1392,7 @@ func treeFromPage(rc *plugin.RequestContext, kind string, iconName string, label
 		if owner := fmt.Sprint(r["owner"]); owner != "" && owner != "<nil>" && kind != "schema" && kind != "user" && owner != label {
 			label = owner + "." + label
 		}
-		node := sqltree.Leaf(ref, label, lucide.Icon(iconName))
+		node := sqltree.Leaf(ref, label, plugin.Lucide(iconName))
 		node.Key = kind + ":" + ref.UID
 		return node, ok
 	}), nil
@@ -1467,7 +1461,7 @@ func quoteIdent(s string) string {
 }
 
 func ensureWritable(s *Session) error {
-	return readonly.Check(s.opts.ReadOnly)
+	return plugin.CheckWritable(s.opts.ReadOnly)
 }
 
 func oracleErr(err error) error {

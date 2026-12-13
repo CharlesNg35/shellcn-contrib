@@ -1,6 +1,7 @@
 package couchdb
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"net/http"
@@ -9,7 +10,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -32,7 +32,7 @@ func designDocRow(db string, id string, rev string, doc row) row {
 	}
 	return row{
 		"name":       name,
-		"language":   configval.String(stringOf(doc["language"]), "javascript"),
+		"language":   cmp.Or(strings.TrimSpace(stringOf(doc["language"])), "javascript"),
 		"views":      len(views),
 		"has_reduce": reduce,
 		"rev":        rev,
@@ -348,7 +348,7 @@ func viewDefinition(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	language := configval.String(stringOf(doc["language"]), "javascript")
+	language := cmp.Or(strings.TrimSpace(stringOf(doc["language"])), "javascript")
 
 	var b strings.Builder
 	fmt.Fprintf(&b, "## %s/%s\n\nLanguage: `%s`\n\n### Map\n\n```%s\n%s\n```\n",

@@ -11,7 +11,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/charlesng35/shellcn-contrib/shared/httperr"
 	"github.com/charlesng35/shellcn-contrib/shared/jsonlist"
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn/sdk/plugin"
@@ -106,7 +105,7 @@ func emqxHTTPError(status int, data []byte) error {
 	if message == "" {
 		message = strings.TrimSpace(string(data))
 	}
-	return httperr.Mapper{Service: "EMQX API"}.Error(status, message)
+	return plugin.ErrorForHTTPStatus(status, message, nil)
 }
 
 func emqxSession(rc *plugin.RequestContext) (*Session, *emqxClient, error) {

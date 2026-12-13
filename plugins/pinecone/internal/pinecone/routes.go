@@ -1,6 +1,7 @@
 package pinecone
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -12,9 +13,6 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/charlesng35/shellcn-contrib/shared/lucide"
-
-	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/decimals"
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn-contrib/shared/searchrest"
@@ -132,7 +130,7 @@ func indexesTree(rc *plugin.RequestContext) (any, error) {
 		nodes = append(nodes, plugin.TreeNode{
 			Key:   "index:" + name,
 			Label: name,
-			Icon:  lucide.Icon("box"),
+			Icon:  plugin.Lucide("box"),
 			Ref:   &ref,
 			Leaf:  true,
 			Data:  map[string]any{"state": item["state"], "deployment": item["deployment"]},
@@ -264,7 +262,7 @@ func indexStatsRead(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := row{"name": name, "metric": stats.Metric, "vector_type": configval.String(stats.VectorType, "dense")}
+	out := row{"name": name, "metric": stats.Metric, "vector_type": cmp.Or(strings.TrimSpace(stats.VectorType), "dense")}
 	mergeStats(out, stats)
 	counts := make([]row, 0, len(stats.Namespaces))
 	for ns, value := range stats.Namespaces {
@@ -307,7 +305,7 @@ func indexCreate(rc *plugin.RequestContext) (any, error) {
 	if err := validateName("index", req.Name); err != nil {
 		return nil, err
 	}
-	vectorType := configval.String(req.VectorType, "dense")
+	vectorType := cmp.Or(strings.TrimSpace(req.VectorType), "dense")
 	body := row{"name": req.Name, "vector_type": vectorType}
 	switch vectorType {
 	case "dense":
@@ -315,7 +313,7 @@ func indexCreate(rc *plugin.RequestContext) (any, error) {
 			return nil, fmt.Errorf("%w: a dense index needs a dimension", plugin.ErrInvalidInput)
 		}
 		body["dimension"] = req.Dimension
-		body["metric"] = configval.String(req.Metric, "cosine")
+		body["metric"] = cmp.Or(strings.TrimSpace(req.Metric), "cosine")
 	case "sparse":
 		// Pinecone builds sparse indexes on serverless only, always with the dot
 		// product metric, and rejects a dimension on them.
@@ -463,7 +461,7 @@ func collectionsTree(rc *plugin.RequestContext) (any, error) {
 		nodes = append(nodes, plugin.TreeNode{
 			Key:   "collection:" + name,
 			Label: name,
-			Icon:  lucide.Icon("archive"),
+			Icon:  plugin.Lucide("archive"),
 			Ref:   &ref,
 			Leaf:  true,
 			Data:  map[string]any{"status": item["status"]},

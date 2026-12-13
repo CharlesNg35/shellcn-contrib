@@ -7,7 +7,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/charlesng35/shellcn-contrib/shared/sessions"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 	surrealdb "github.com/surrealdb/surrealdb.go"
@@ -72,7 +71,7 @@ func normalize(v any) any {
 
 // sess resolves the request's session, through the core's borrowed handle too.
 func sess(rc *plugin.RequestContext) (*session, error) {
-	return sessions.As[*session](rc.Session, plugin.ErrInvalidInput)
+	return plugin.SessionAs[*session](rc.Session, nil)
 }
 
 func dbClient(rc *plugin.RequestContext) (*surrealdb.DB, error) {

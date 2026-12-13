@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"fmt"
 
-	"github.com/charlesng35/shellcn-contrib/shared/sessions"
 	"github.com/charlesng35/shellcn-contrib/shared/sqlconsole"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -36,10 +35,8 @@ func connect(ctx context.Context, cfg plugin.ConnectConfig) (plugin.Session, err
 	return s, nil
 }
 
-var errNoSession = fmt.Errorf("%w: MSSQL session unavailable", plugin.ErrUnavailable)
-
 func unwrap(sess plugin.Session) (*Session, error) {
-	return sessions.As[*Session](sess, errNoSession)
+	return plugin.SessionAs[*Session](sess, nil)
 }
 
 func (s *Session) HealthCheck(ctx context.Context) error {

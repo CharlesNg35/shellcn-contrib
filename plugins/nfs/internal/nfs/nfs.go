@@ -29,10 +29,10 @@ func (p *Plugin) Manifest() plugin.Manifest {
 	return plugin.Manifest{
 		APIVersion:          plugin.CurrentAPIVersion,
 		Name:                protocolName,
-		Version:             "0.1.0",
+		Version:             "0.2.0",
 		Title:               "NFS",
 		Description:         "File browser for NFSv3 exports.",
-		Icon:                plugin.Icon{Type: plugin.IconLucide, Value: "network"},
+		Icon:                plugin.Lucide("network"),
 		Category:            plugin.CategoryFiles,
 		Config:              configSchema(),
 		Capabilities:        []plugin.Capability{"filesystem"},

@@ -1,6 +1,7 @@
 package weaviate
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -8,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/decimals"
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn/sdk/plugin"
@@ -439,7 +439,7 @@ func (s *Session) tenants(ctx context.Context, class string) (*tenantSnapshot, e
 		rows = append(rows, row{
 			"name":           tenant.Name,
 			"collection":     class,
-			"activityStatus": strings.ToUpper(configval.String(tenant.ActivityStatus, "ACTIVE")),
+			"activityStatus": strings.ToUpper(cmp.Or(strings.TrimSpace(tenant.ActivityStatus), "ACTIVE")),
 		})
 	}
 	snap := &tenantSnapshot{class: class, rows: rows, takenAt: time.Now()}
@@ -477,7 +477,7 @@ func createTenant(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	tenant := models.Tenant{Name: tenantName, ActivityStatus: strings.ToUpper(configval.String(req.ActivityStatus, "ACTIVE"))}
+	tenant := models.Tenant{Name: tenantName, ActivityStatus: strings.ToUpper(cmp.Or(strings.TrimSpace(req.ActivityStatus), "ACTIVE"))}
 	if err := s.client.schema.TenantsCreator().WithClassName(name).WithTenants(tenant).Do(rc.Ctx); err != nil {
 		return nil, mapError(err)
 	}

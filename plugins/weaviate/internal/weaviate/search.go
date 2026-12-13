@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/charlesng35/shellcn-contrib/shared/jsontext"
+	"github.com/charlesng35/shellcn-contrib/shared/publicerr"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 	"github.com/weaviate/weaviate-go-client/v5/weaviate/filters"
@@ -137,8 +138,9 @@ func queryLoop(rc *plugin.RequestContext, client plugin.ClientStream, run func(s
 		}
 		result, err := run(query)
 		if err != nil {
-			rc.Audit(plugin.AuditError, params, err)
-			if encErr := enc.Encode(row{"error": err.Error()}); encErr != nil {
+			message, audit := publicerr.Audited(err, params)
+			rc.Audit(plugin.AuditError, audit, err)
+			if encErr := enc.Encode(row{"error": message}); encErr != nil {
 				return encErr
 			}
 			continue

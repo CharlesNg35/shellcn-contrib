@@ -7,13 +7,11 @@ import (
 	"time"
 
 	"github.com/charlesng35/shellcn-contrib/shared/cockpit"
-	"github.com/charlesng35/shellcn-contrib/shared/configschema"
-	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/manifestbase"
 	"github.com/charlesng35/shellcn-contrib/shared/restconn"
 	"github.com/charlesng35/shellcn-contrib/shared/searchrest"
-	"github.com/charlesng35/shellcn-contrib/shared/sessions"
 	"github.com/charlesng35/shellcn/sdk/plugin"
+	"github.com/charlesng35/shellcn/sdk/plugin/fields"
 )
 
 const (
@@ -45,7 +43,7 @@ func New() plugin.Plugin { return Plugin{} }
 
 func (Plugin) Manifest() plugin.Manifest {
 	return cockpit.DirectTree(plugin.Manifest{
-		Version:      "0.1.0",
+		Version:      "0.2.0",
 		Name:         protocolName,
 		Title:        "Grafana Loki",
 		Description:  "Loki log cockpit with labels, label values, streams, LogQL range queries, and build/status details.",
@@ -105,7 +103,7 @@ func parseOptions(cfg plugin.ConnectConfig) (Options, error) {
 	return Options{
 		Base:     base,
 		TenantID: strings.TrimSpace(cfg.String("tenant_id")),
-		ReadOnly: configval.Bool(cfg.Config["read_only"], true),
+		ReadOnly: cfg.BoolOr("read_only", true),
 	}, nil
 }
 
@@ -116,15 +114,15 @@ func configSchema() plugin.Schema {
 			{Key: "tenant_id", Label: "Tenant ID", Type: plugin.FieldText, Help: "Optional X-Scope-OrgID value for multi-tenant Loki deployments."},
 		}},
 		restconn.AuthGroup(authModes),
-		configschema.TLSGroup(),
+		fields.TLSGroup("", ""),
 		{Name: "Safety", Fields: []plugin.Field{
-			configschema.ReadOnlyField("Blocks log deletion requests."),
-			configschema.TimeoutField("15s"),
-			configschema.PageLimitField(defaultPageLimit),
+			fields.ReadOnlyToggle("Blocks log deletion requests."),
+			fields.Timeout("timeout", "Request timeout", 15*time.Second),
+			fields.Limit("page_limit", "Page limit", defaultPageLimit, plugin.MaxPageLimit),
 		}},
 	}}
 }
 
 func unwrap(sess plugin.Session) (*Session, error) {
-	return sessions.As[*Session](sess, plugin.ErrInvalidInput)
+	return plugin.SessionAs[*Session](sess, nil)
 }

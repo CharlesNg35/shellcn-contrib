@@ -1,7 +1,6 @@
 package surrealdb
 
 import (
-	"github.com/charlesng35/shellcn-contrib/shared/readonly"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -201,7 +200,7 @@ func readOnlyGuard(next plugin.Handler) plugin.Handler {
 		if err != nil {
 			return nil, err
 		}
-		if err := readonly.Check(s.opts.readOnly); err != nil {
+		if err := plugin.CheckWritable(s.opts.readOnly); err != nil {
 			return nil, err
 		}
 		return next(rc)

@@ -1,6 +1,7 @@
 package couchbase
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -10,7 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -212,7 +212,7 @@ func bucketCreate(rc *plugin.RequestContext) (any, error) {
 	}
 	form := url.Values{
 		"name":          {name},
-		"bucketType":    {configval.String(in.BucketType, "couchbase")},
+		"bucketType":    {cmp.Or(strings.TrimSpace(in.BucketType), "couchbase")},
 		"ramQuotaMB":    {strconv.Itoa(in.RAMQuotaMB)},
 		"replicaNumber": {strconv.Itoa(in.ReplicaNumber)},
 		"flushEnabled":  {boolForm(in.FlushEnabled)},

@@ -9,7 +9,6 @@ import (
 
 	"github.com/charlesng35/shellcn-contrib/shared/decimals"
 	"github.com/charlesng35/shellcn-contrib/shared/deref"
-	"github.com/charlesng35/shellcn-contrib/shared/readonly"
 	"github.com/charlesng35/shellcn-contrib/shared/vecmath"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -76,7 +75,7 @@ func (s *Session) do(ctx context.Context, method, path string, query url.Values,
 }
 
 func (s *Session) ensureWritable() error {
-	return readonly.Check(s.opts.ReadOnly)
+	return plugin.CheckWritable(s.opts.ReadOnly)
 }
 
 // collection is the subset of the Chroma v2 collection object the UI renders.

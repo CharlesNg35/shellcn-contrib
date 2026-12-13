@@ -5,22 +5,13 @@ package sqlconsole
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
 	"fmt"
-	"io"
 	"sync"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/auditresult"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
-
-// ConfirmationError rejects a statement the user has not yet confirmed.
-type ConfirmationError struct{}
-
-func (ConfirmationError) Error() string { return "statement requires confirmation" }
 
 // Policy decides which statements a connection may run without review.
 type Policy struct {
@@ -39,12 +30,12 @@ func (p Policy) Statements(query string, confirmed bool) ([]string, error) {
 	if p.ReadOnly {
 		for _, st := range statements {
 			if !p.IsReadOnly(st) {
-				return nil, fmt.Errorf("%w: read-only mode blocks write statements", plugin.ErrForbidden)
+				return nil, plugin.ErrReadOnly
 			}
 		}
 	}
 	if p.RequireConfirm && !confirmed && p.RequiresReview(statements) {
-		return nil, ConfirmationError{}
+		return nil, plugin.ErrNeedsConfirmation
 	}
 	return statements, nil
 }
@@ -57,12 +48,6 @@ func (p Policy) RequiresReview(statements []string) bool {
 		}
 	}
 	return false
-}
-
-// AuditResult classifies a query outcome; an unconfirmed statement and any
-// extra denied match count as denied.
-func AuditResult(err error, denied ...func(error) bool) plugin.AuditResult {
-	return auditresult.For(err, append([]func(error) bool{auditresult.As[ConfirmationError]}, denied...)...)
 }
 
 // Each runs statements in order and stops at the first failure.
@@ -88,50 +73,42 @@ type Stream[R Summary] struct {
 	Policy         Policy
 	ConfirmMessage string
 	Execute        func(ctx context.Context, req sqldb.QueryRequest) (R, error)
-	Denied         []func(error) bool
+	// OwnError reports whether an untyped error is the database's own answer,
+	// shown as is; other untyped errors reach the client only as a ref.
+	OwnError func(error) bool
+	Denied   []func(error) bool
 }
 
-// Serve answers query requests until the client leaves. A malformed frame is
-// reported once and ends the stream, because a JSON decoder cannot resume
-// after a syntax error.
+// Serve answers query requests until the client leaves, auditing each one. A
+// frame that is not JSON is reported once and ends the stream; a well-formed
+// frame of the wrong shape is answered and skipped.
 func (st Stream[R]) Serve(rc *plugin.RequestContext, client plugin.ClientStream) error {
-	dec := json.NewDecoder(client)
-	enc := json.NewEncoder(client)
-	for {
-		var req sqldb.QueryRequest
-		if err := dec.Decode(&req); err != nil {
-			if client.Context().Err() != nil || errors.Is(err, io.EOF) {
-				return nil
+	return plugin.QueryStream[sqldb.QueryRequest]{
+		Policy: plugin.QueryPolicy{ConfirmMessage: st.ConfirmMessage},
+		Run: func(ctx context.Context, req sqldb.QueryRequest) (any, error) {
+			result, err := st.Execute(ctx, req)
+			if err != nil {
+				return nil, err
 			}
-			_ = enc.Encode(map[string]any{"error": "Invalid query request."})
-			return nil
-		}
-		statements := sqldb.SplitStatements(req.Query)
-		result, err := st.Execute(client.Context(), req)
-		rows, elapsed, tag := result.AuditSummary()
-		rc.Audit(AuditResult(err, st.Denied...), sqldb.AuditParams(sqldb.QueryAudit{
-			Query:          req.Query,
-			Statements:     statements,
-			Confirmed:      req.Confirm,
-			ReadOnlyMode:   st.Policy.ReadOnly,
-			RequiresReview: st.Policy.RequiresReview(statements),
-			RowCount:       rows,
-			ElapsedMS:      elapsed,
-			CommandTag:     tag,
-		}), err)
-		var payload any = result
-		if err != nil {
-			failure := map[string]any{"error": err.Error()}
-			if errors.As(err, &ConfirmationError{}) {
-				failure["requiresConfirmation"] = true
-				failure["confirmMessage"] = st.ConfirmMessage
+			return result, nil
+		},
+		OwnError: st.OwnError,
+		AuditParams: func(req sqldb.QueryRequest, result any, _ error) map[string]string {
+			statements := sqldb.SplitStatements(req.Query)
+			audit := sqldb.QueryAudit{
+				Query:          req.Query,
+				Statements:     statements,
+				Confirmed:      req.Confirm,
+				ReadOnlyMode:   st.Policy.ReadOnly,
+				RequiresReview: st.Policy.RequiresReview(statements),
 			}
-			payload = failure
-		}
-		if err := enc.Encode(payload); err != nil {
-			return err
-		}
-	}
+			if summary, ok := result.(R); ok {
+				audit.RowCount, audit.ElapsedMS, audit.CommandTag = summary.AuditSummary()
+			}
+			return sqldb.AuditParams(audit)
+		},
+		Denied: st.Denied,
+	}.Serve(rc, client)
 }
 
 // Running tracks in-flight queries so the editor can cancel them. V carries

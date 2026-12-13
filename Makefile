@@ -14,6 +14,7 @@ readme:
 
 test:
 	./scripts/check.sh
+	./scripts/manifest-check.sh
 	./scripts/readme-plugins.sh --check
 
 build:

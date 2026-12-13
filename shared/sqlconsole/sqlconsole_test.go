@@ -25,18 +25,12 @@ func TestPolicyStatements(t *testing.T) {
 		t.Fatalf("read-only write: %v", err)
 	}
 	_, err := policy(false, true).Statements("drop table t", false)
-	if !errors.As(err, &ConfirmationError{}) {
+	if !errors.Is(err, plugin.ErrNeedsConfirmation) {
 		t.Fatalf("unconfirmed drop: %v", err)
-	}
-	if AuditResult(err) != plugin.AuditDenied {
-		t.Fatal("unconfirmed statements audit as denied")
 	}
 	got, err := policy(false, true).Statements("drop table t; select 1", true)
 	if err != nil || len(got) != 2 {
 		t.Fatalf("confirmed statements = %v, %v", got, err)
-	}
-	if AuditResult(errors.New("boom")) != plugin.AuditError || AuditResult(plugin.ErrForbidden, func(error) bool { return true }) != plugin.AuditDenied {
-		t.Fatal("audit classification")
 	}
 }
 
@@ -72,12 +66,18 @@ func TestRunningCancelAll(t *testing.T) {
 	}
 }
 
+type ownError struct{ msg string }
+
+func (e ownError) Error() string { return e.msg }
+
 func TestServe(t *testing.T) {
 	var mu sync.Mutex
 	var audits []plugin.AuditResult
-	rc := plugin.NewRequestContext(context.Background(), plugin.User{}, nil, nil, nil, nil).WithAuditHook(func(_ context.Context, result plugin.AuditResult, _ map[string]string, _ error) {
+	var refs []string
+	rc := plugin.NewRequestContext(context.Background(), plugin.User{}, nil, nil, nil, nil).WithAuditHook(func(_ context.Context, result plugin.AuditResult, params map[string]string, _ error) {
 		mu.Lock()
 		audits = append(audits, result)
+		refs = append(refs, params["ref"])
 		mu.Unlock()
 	})
 	p := policy(false, true)
@@ -88,8 +88,15 @@ func TestServe(t *testing.T) {
 			if _, err := p.Statements(req.Query, req.Confirm); err != nil {
 				return sqldb.QueryResult{}, err
 			}
+			switch req.Query {
+			case "select bad":
+				return sqldb.QueryResult{}, ownError{"syntax error at or near \"bad\""}
+			case "select crash":
+				return sqldb.QueryResult{}, errors.New("dial tcp 10.0.0.7:5432: connection reset")
+			}
 			return sqldb.QueryResult{RowCount: 1, CommandTag: "SELECT"}, nil
 		},
+		OwnError: plugin.ErrorAs[ownError],
 	}
 	client := plugintest.OpenStream(t, rc, stream.Serve)
 	if got := client.Request(sqldb.QueryRequest{Query: "select 1"}); got["rowCount"] != float64(1) {
@@ -98,14 +105,32 @@ func TestServe(t *testing.T) {
 	if got := client.Request(sqldb.QueryRequest{Query: "drop table t"}); got["requiresConfirmation"] != true || got["confirmMessage"] != "review it" {
 		t.Fatalf("confirmation frame %v", got)
 	}
-	client.Send("not a request")
-	if got := client.Next(); got["error"] != "Invalid query request." {
-		t.Fatalf("malformed frame reply %v", got)
+	if got := client.Request(sqldb.QueryRequest{Query: "select bad"}); got["error"] != `syntax error at or near "bad"` {
+		t.Fatalf("own error frame %v", got)
+	}
+	got := client.Request(sqldb.QueryRequest{Query: "select crash"})
+	if msg, _ := got["error"].(string); !strings.HasPrefix(msg, "Internal Server Error (ref ") || strings.Contains(msg, "10.0.0.7") {
+		t.Fatalf("internal error frame %v", got)
+	}
+	if got := client.Request(map[string]any{"query": 1, "requestId": "r1"}); got["error"] != plugin.InvalidQueryRequest || got["requestId"] != "r1" {
+		t.Fatalf("wrong-typed frame reply %v", got)
+	}
+	if got := client.Request(sqldb.QueryRequest{Query: "select 1"}); got["rowCount"] != float64(1) {
+		t.Fatalf("stream did not continue after a wrong-typed frame: %v", got)
 	}
 	client.Close()
 	mu.Lock()
 	defer mu.Unlock()
-	if len(audits) != 2 || audits[0] != plugin.AuditAllowed || audits[1] != plugin.AuditDenied {
+	want := []plugin.AuditResult{plugin.AuditAllowed, plugin.AuditDenied, plugin.AuditError, plugin.AuditError, plugin.AuditAllowed}
+	if len(audits) != len(want) {
 		t.Fatalf("audits %v", audits)
+	}
+	for i := range want {
+		if audits[i] != want[i] {
+			t.Fatalf("audits %v", audits)
+		}
+	}
+	if refs[3] == "" || refs[2] != "" {
+		t.Fatalf("refs %v: only the internal error carries one", refs)
 	}
 }

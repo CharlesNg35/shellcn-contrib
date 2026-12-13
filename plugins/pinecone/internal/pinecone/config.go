@@ -1,18 +1,15 @@
 package pinecone
 
 import (
-	"crypto/tls"
 	"fmt"
 	"net/url"
 	"strings"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/configschema"
-	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/dbcred"
 	"github.com/charlesng35/shellcn-contrib/shared/restconn"
-	"github.com/charlesng35/shellcn-contrib/shared/tlsconf"
 	"github.com/charlesng35/shellcn/sdk/plugin"
+	"github.com/charlesng35/shellcn/sdk/plugin/fields"
 )
 
 const (
@@ -43,10 +40,7 @@ func parseOptions(cfg plugin.ConnectConfig) (Options, error) {
 		Endpoint:  controlPlaneDefault,
 		Timeout:   defaultTimeout,
 		PageLimit: defaultPageLimit,
-		TLS: func(o tlsconf.Options) (*tls.Config, error) {
-			o.Mode = configval.String(cfg.Config["tls_mode"], "verify-full")
-			return tlsconf.Config(o)
-		},
+		TLSMode:   plugin.TLSVerifyFull,
 	})
 	if err != nil {
 		return Options{}, err
@@ -57,10 +51,10 @@ func parseOptions(cfg plugin.ConnectConfig) (Options, error) {
 		// Index hosts are returned without a scheme; a plaintext control plane
 		// (a local mock or a proxy) must not be upgraded to TLS behind the user.
 		Scheme:     u.Scheme,
-		APIVersion: configval.String(cfg.Config["api_version"], defaultAPIVer),
+		APIVersion: cfg.StringOr("api_version", defaultAPIVer),
 		Namespace:  strings.TrimSpace(cfg.String("namespace")),
-		PrivateNet: configval.Bool(cfg.Config["private_host"], false),
-		ReadOnly:   configval.Bool(cfg.Config["read_only"], true),
+		PrivateNet: cfg.BoolOr("private_host", false),
+		ReadOnly:   cfg.BoolOr("read_only", true),
 	}
 	if opts.Namespace == "" {
 		opts.Namespace = defaultNamespace
@@ -71,7 +65,7 @@ func parseOptions(cfg plugin.ConnectConfig) (Options, error) {
 	if err := validateAPIVersion(opts.APIVersion); err != nil {
 		return Options{}, err
 	}
-	switch auth := configval.String(cfg.Config["auth"], "credential"); auth {
+	switch auth := cfg.StringOr("auth", "credential"); auth {
 	case "api_key":
 		opts.APIKey = strings.TrimSpace(cfg.String("api_key"))
 	case "credential":
@@ -174,19 +168,17 @@ func configSchema() plugin.Schema {
 				Kind: plugin.CredentialKindAPIToken, Protocols: []string{protocolName},
 			}, VisibleWhen: authIs("credential")},
 		}},
-		{Name: "TLS", Fields: []plugin.Field{
-			{Key: "tls_mode", Label: "TLS mode", Type: plugin.FieldSelect, Required: true, Default: "verify-full", Options: []plugin.Option{
-				{Label: "Verify full", Value: "verify-full"},
-				{Label: "Verify CA", Value: "verify-ca"},
-				{Label: "Require", Value: "require"},
-				{Label: "Disable", Value: "disable"},
-			}},
-			configschema.CACertificateField(configschema.CACertificate{}),
-		}},
+		tlsGroup(),
 		{Name: "Safety", Fields: []plugin.Field{
-			configschema.ReadOnlyField("Blocks every index, collection, namespace, and vector mutation."),
-			configschema.TimeoutField("20s"),
-			configschema.PageLimitField(defaultPageLimit),
+			fields.ReadOnlyToggle("Blocks every index, collection, namespace, and vector mutation."),
+			fields.Timeout("timeout", "Request timeout", 20*time.Second),
+			fields.Limit("page_limit", "Page limit", defaultPageLimit, plugin.MaxPageLimit),
 		}},
 	}}
+}
+
+func tlsGroup() plugin.Group {
+	group := fields.TLSGroup("", "")
+	group.Fields[0].Default = plugin.TLSVerifyFull
+	return group
 }

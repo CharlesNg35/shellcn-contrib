@@ -11,7 +11,6 @@ import (
 	"github.com/neo4j/neo4j-go-driver/v6/neo4j/config"
 
 	"github.com/charlesng35/shellcn-contrib/shared/cockpit"
-	"github.com/charlesng35/shellcn-contrib/shared/sessions"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -35,7 +34,7 @@ func New() *Plugin { return &Plugin{} }
 func (p *Plugin) Manifest() plugin.Manifest {
 	return cockpit.DirectTree(plugin.Manifest{
 		Name:         protocolName,
-		Version:      "0.1.0",
+		Version:      "0.2.0",
 		Title:        "Neo4j",
 		Description:  "Neo4j graph cockpit with databases, labels, relationship types, graph visualization, schema, Cypher editor, and guarded graph mutations.",
 		Icon:         plugin.Icon{Type: plugin.IconSVG, Value: neo4jIconSVG},
@@ -132,7 +131,7 @@ func authToken(opts options) (driver.AuthToken, error) {
 }
 
 func unwrap(sess plugin.Session) (*Session, error) {
-	return sessions.As[*Session](sess, plugin.ErrInvalidInput)
+	return plugin.SessionAs[*Session](sess, nil)
 }
 
 func rid(name string) string { return protocolName + "." + name }

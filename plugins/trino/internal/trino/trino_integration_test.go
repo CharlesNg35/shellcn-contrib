@@ -1,6 +1,7 @@
 package trino
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -13,7 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	contribtest "github.com/charlesng35/shellcn-contrib/shared/plugintest"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
@@ -309,10 +309,10 @@ func configFromURL(t *testing.T, raw string) map[string]any {
 	}
 	return map[string]any{
 		"host": u.Hostname(), "port": port,
-		"catalog":  configval.String(u.Query().Get("catalog"), "tpch"),
-		"schema":   configval.String(u.Query().Get("schema"), "tiny"),
+		"catalog":  cmp.Or(strings.TrimSpace(u.Query().Get("catalog")), "tpch"),
+		"schema":   cmp.Or(strings.TrimSpace(u.Query().Get("schema")), "tiny"),
 		"auth":     auth,
-		"username": configval.String(u.User.Username(), "shellcn"),
+		"username": cmp.Or(strings.TrimSpace(u.User.Username()), "shellcn"),
 		"password": password,
 		"tls_mode": tlsMode,
 	}

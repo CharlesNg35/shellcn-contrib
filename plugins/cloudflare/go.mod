@@ -7,7 +7,6 @@ go 1.26.12
 require github.com/charlesng35/shellcn/sdk v0.2.0
 
 require (
-	github.com/charlesng35/shellcn-contrib/shared v0.0.0-00010101000000-000000000000
 	github.com/fatih/color v1.13.0 // indirect
 	github.com/gabriel-vasile/mimetype v1.4.16 // indirect
 	github.com/go-playground/locales v0.14.2 // indirect

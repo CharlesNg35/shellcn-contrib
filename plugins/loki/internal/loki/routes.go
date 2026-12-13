@@ -12,12 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/lucide"
-
 	"github.com/charlesng35/shellcn-contrib/shared/listtree"
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
-	"github.com/charlesng35/shellcn-contrib/shared/querystream"
-	"github.com/charlesng35/shellcn-contrib/shared/readonly"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -30,7 +26,7 @@ type envelope struct {
 func Routes() []plugin.Route {
 	return []plugin.Route{
 		{ID: rid("overview"), Method: plugin.MethodGet, Path: "/overview", Permission: "loki.read", Risk: plugin.RiskSafe, AuditEvent: rid("overview"), Handle: overview},
-		{ID: rid("labels.tree"), Method: plugin.MethodGet, Path: "/tree/labels", Permission: "loki.labels.read", Risk: plugin.RiskSafe, AuditEvent: rid("labels.tree"), Handle: listtree.Leaves(listLabels, "label", "label:", lucide.Icon("tag"))},
+		{ID: rid("labels.tree"), Method: plugin.MethodGet, Path: "/tree/labels", Permission: "loki.labels.read", Risk: plugin.RiskSafe, AuditEvent: rid("labels.tree"), Handle: listtree.Leaves(listLabels, "label", "label:", plugin.Lucide("tag"))},
 		{ID: rid("labels.list"), Method: plugin.MethodGet, Path: "/labels", Permission: "loki.labels.read", Risk: plugin.RiskSafe, AuditEvent: rid("labels.list"), Handle: listLabels},
 		{ID: rid("label.values"), Method: plugin.MethodGet, Path: "/labels/{label}/values", Permission: "loki.labels.read", Risk: plugin.RiskSafe, AuditEvent: rid("label.values"), Handle: labelValues},
 		{ID: rid("streams.list"), Method: plugin.MethodGet, Path: "/streams", Permission: "loki.streams.read", Risk: plugin.RiskSafe, AuditEvent: rid("streams.list"), Handle: listStreams},
@@ -326,10 +322,16 @@ func cancelDelete(rc *plugin.RequestContext) (any, error) {
 }
 
 func queryStream(rc *plugin.RequestContext, client plugin.ClientStream) error {
-	return querystream.Serve(client, func(_ context.Context, raw any) (any, error) {
-		query, q := queryInput(raw)
-		return queryRangeRowsWith(rc, query, q)
-	}, nil)
+	return plugin.QueryStream[any]{
+		Query: func(raw any) (string, bool) {
+			query, _ := queryInput(raw)
+			return query, false
+		},
+		Run: func(_ context.Context, raw any) (any, error) {
+			query, q := queryInput(raw)
+			return queryRangeRowsWith(rc, query, q)
+		},
+	}.Serve(rc, client)
 }
 
 func queryRangeRows(rc *plugin.RequestContext, query string) (any, error) {
@@ -563,7 +565,7 @@ func optionalLokiFeatureUnavailable(err error) bool {
 }
 
 func ensureWritable(s *Session) error {
-	return readonly.Check(s.opts.ReadOnly)
+	return plugin.CheckWritable(s.opts.ReadOnly)
 }
 
 func labelParam(rc *plugin.RequestContext) string         { return rc.Param("label") }

@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/sqlconsole"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -154,7 +153,7 @@ func TestConnQueryAppliesThePolicyAndTracksTheRun(t *testing.T) {
 	}
 	s.Opts.ReadOnly, s.Opts.RequireConfirm = false, true
 	_, err := s.Query(context.Background(), sqldb.QueryRequest{Query: "truncate t"}, run)
-	if _, ok := errors.AsType[sqlconsole.ConfirmationError](err); !ok {
+	if !errors.Is(err, plugin.ErrNeedsConfirmation) {
 		t.Fatalf("destructive statements need confirmation: %v", err)
 	}
 	res, err := s.Query(context.Background(), sqldb.QueryRequest{Query: "truncate t", Confirm: true}, run)

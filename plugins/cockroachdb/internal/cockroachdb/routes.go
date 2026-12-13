@@ -7,14 +7,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/lucide"
-
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
-	"github.com/charlesng35/shellcn-contrib/shared/readonly"
-	"github.com/charlesng35/shellcn-contrib/shared/sessions"
 	"github.com/charlesng35/shellcn-contrib/shared/sqlaction"
 	"github.com/charlesng35/shellcn-contrib/shared/sqlconsole"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
@@ -263,7 +259,7 @@ func cockroachSession(rc *plugin.RequestContext) (*Session, error) {
 }
 
 func writableSession(rc *plugin.RequestContext) (*Session, error) {
-	return sessions.As[*Session](rc.Session, errNoSession, ensureWritable)
+	return plugin.SessionAs[*Session](rc.Session, nil, ensureWritable)
 }
 
 func listDatabases(rc *plugin.RequestContext) (any, error) {
@@ -511,7 +507,7 @@ func schemaTree(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return sqltree.NamedBranches(page, "schema", "schema:", lucide.Icon("folder"), "cockroachdb.tables.tree", "schema"), nil
+	return sqltree.NamedBranches(page, "schema", "schema:", plugin.Lucide("folder"), "cockroachdb.tables.tree", "schema"), nil
 }
 
 func listSchemas(rc *plugin.RequestContext) (any, error) {
@@ -1536,7 +1532,7 @@ func treeFromPage(rc *plugin.RequestContext, kind string, iconName string, label
 	if kind == "database" {
 		scope = ""
 	}
-	return sqltree.ScopedLeaves(page, kind, labelKey, scope, lucide.Icon(iconName)), nil
+	return sqltree.ScopedLeaves(page, kind, labelKey, scope, plugin.Lucide(iconName)), nil
 }
 
 func overviewFromRows(rc *plugin.RequestContext, param string, key string, load func(*plugin.RequestContext) (any, error)) (any, error) {
@@ -1647,7 +1643,7 @@ func boolFromAny(value any) bool {
 }
 
 func ensureWritable(s *Session) error {
-	return readonly.Check(s.opts.ReadOnly)
+	return plugin.CheckWritable(s.opts.ReadOnly)
 }
 
 func cockroachErr(err error) error {

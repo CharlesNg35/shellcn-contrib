@@ -15,12 +15,9 @@ import (
 	"github.com/milvus-io/milvus/client/v2/milvusclient"
 	"google.golang.org/grpc"
 
-	"github.com/charlesng35/shellcn-contrib/shared/configschema"
-	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/dbcred"
-	"github.com/charlesng35/shellcn-contrib/shared/sessions"
-	"github.com/charlesng35/shellcn-contrib/shared/tlsconf"
 	"github.com/charlesng35/shellcn/sdk/plugin"
+	"github.com/charlesng35/shellcn/sdk/plugin/fields"
 )
 
 const (
@@ -83,7 +80,7 @@ func (Plugin) Manifest() plugin.Manifest {
 	return plugin.Manifest{
 		APIVersion:  plugin.CurrentAPIVersion,
 		Name:        protocolName,
-		Version:     "0.1.0",
+		Version:     "0.2.0",
 		Title:       "Milvus",
 		Description: "Milvus vector database cockpit: collections, partitions, schema design, similarity search, embedding projection, index builds and RBAC.",
 		Icon:        plugin.Icon{Type: plugin.IconSVG, Value: svgIcon},
@@ -261,13 +258,13 @@ func parseOptions(cfg plugin.ConnectConfig) (Options, error) {
 		Host:        host,
 		Port:        port,
 		Database:    database,
-		Timeout:     configval.Duration(cfg.Config["timeout"], defaultTimeout),
-		PageLimit:   configval.Int(cfg.Config["page_limit"], defaultPageLimit, 10, plugin.MaxPageLimit),
-		SampleLimit: configval.Int(cfg.Config["sample_limit"], defaultSampleSize, 32, maxSampleSize),
-		ReadOnly:    configval.Bool(cfg.Config["read_only"], true),
+		Timeout:     cfg.Duration("timeout", defaultTimeout),
+		PageLimit:   cfg.IntIn("page_limit", defaultPageLimit, 10, plugin.MaxPageLimit),
+		SampleLimit: cfg.IntIn("sample_limit", defaultSampleSize, 32, maxSampleSize),
+		ReadOnly:    cfg.BoolOr("read_only", true),
 	}
 
-	switch auth := configval.String(cfg.Config["auth"], authNone); auth {
+	switch auth := cfg.StringOr("auth", authNone); auth {
 	case authNone:
 	case authPassword:
 		opts.Username = strings.TrimSpace(cfg.String("username"))
@@ -298,13 +295,13 @@ func parseOptions(cfg plugin.ConnectConfig) (Options, error) {
 		return Options{}, fmt.Errorf("%w: unsupported authentication mode %q", plugin.ErrInvalidInput, auth)
 	}
 
-	tlsMode := configval.String(cfg.Config["tls_mode"], "disable")
-	tlsConfig, err := tlsconf.Config(tlsconf.Options{
+	tlsMode := cfg.StringOr("tls_mode", "disable")
+	tlsConfig, err := plugin.TLSSettings{
 		Mode:              tlsMode,
 		Host:              host,
 		CACertificate:     cfg.String("ca_certificate"),
 		ClientCertificate: dbcred.ApplyClientCertificateCredential(cfg, clientCertField, "", tlsMode, "").ClientCertificate,
-	})
+	}.Config()
 	if err != nil {
 		return Options{}, err
 	}
@@ -349,14 +346,10 @@ func configSchema() plugin.Schema {
 				Kind: plugin.CredentialKindAPIToken, Protocols: []string{protocolName},
 			}},
 		}},
-		configschema.TLSGroup(
-			configschema.TLSModeField(configschema.TLSMode{RequireLabel: "Require encryption"}),
-			configschema.CACertificateField(configschema.CACertificate{Help: "PEM CA bundle used for verify-ca and verify-full.", VisibleWhen: configschema.TLSVerifiedAnyOf()}),
-			configschema.ClientCertificateField(clientCertField, protocolName, "Optional mTLS certificate and private key.", configschema.TLSEnabled()),
-		),
+		fields.TLSGroup(clientCertField, protocolName),
 		{Name: "Safety", Fields: []plugin.Field{
-			configschema.ReadOnlyField("Blocks every schema, entity, index and RBAC mutation."),
-			configschema.TimeoutField(defaultTimeout.String()),
+			fields.ReadOnlyToggle("Blocks every schema, entity, index and RBAC mutation."),
+			fields.Timeout("timeout", "Request timeout", defaultTimeout),
 			{Key: "page_limit", Label: "Page size", Type: plugin.FieldNumber, Default: defaultPageLimit, Validators: []plugin.Validator{
 				{Type: plugin.ValidatorMin, Value: 10}, {Type: plugin.ValidatorMax, Value: plugin.MaxPageLimit},
 			}},
@@ -367,8 +360,6 @@ func configSchema() plugin.Schema {
 	}}
 }
 
-var errNoSession = fmt.Errorf("%w: no Milvus session", plugin.ErrInvalidInput)
-
 func unwrap(sess plugin.Session) (*Session, error) {
-	return sessions.As[*Session](sess, errNoSession)
+	return plugin.SessionAs[*Session](sess, nil)
 }

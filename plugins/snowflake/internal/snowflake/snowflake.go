@@ -4,8 +4,6 @@ package snowflake
 import (
 	"context"
 
-	"github.com/charlesng35/shellcn-contrib/shared/lucide"
-
 	"github.com/charlesng35/shellcn-contrib/shared/sqlplugin"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -19,6 +17,7 @@ const snowflakeIconSVG = `<svg height="1em" style="flex:none;line-height:1" view
 func (p *Plugin) Manifest() plugin.Manifest {
 	return sqlplugin.Database{
 		Name:            protocolName,
+		Version:         "0.2.0",
 		Title:           "Snowflake",
 		Description:     "Snowflake cockpit with databases, schemas, tables, views, warehouses, roles, grants, users, stages, pipes, tasks, streams, query history, credit metrics, and a SQL editor.",
 		Icon:            plugin.Icon{Type: plugin.IconSVG, Value: snowflakeIconSVG},
@@ -43,14 +42,14 @@ func (p *Plugin) Connect(ctx context.Context, cfg plugin.ConnectConfig) (plugin.
 
 func tree() []plugin.TreeGroup {
 	return []plugin.TreeGroup{
-		{Key: "databases", Label: "Databases", Icon: lucide.Icon("database"), Source: plugin.DataSource{RouteID: "snowflake.databases.tree"}, Ref: &plugin.ResourceIdentity{Kind: "account", Name: "Account", UID: "account"}},
-		{Key: "warehouses", Label: "Warehouses", Icon: lucide.Icon("server-cog"), ResourceKind: "warehouse"},
-		{Key: "roles", Label: "Roles", Icon: lucide.Icon("shield"), ResourceKind: "role"},
-		{Key: "users", Label: "Users", Icon: lucide.Icon("users"), ResourceKind: "user"},
-		{Key: "tasks", Label: "Tasks", Icon: lucide.Icon("calendar-clock"), ResourceKind: "task"},
-		{Key: "streams", Label: "Streams", Icon: lucide.Icon("waves"), ResourceKind: "stream"},
-		{Key: "stages", Label: "Stages", Icon: lucide.Icon("hard-drive-upload"), ResourceKind: "stage"},
-		{Key: "queries", Label: "Query history", Icon: lucide.Icon("history"), ResourceKind: "query"},
+		{Key: "databases", Label: "Databases", Icon: plugin.Lucide("database"), Source: plugin.DataSource{RouteID: "snowflake.databases.tree"}, Ref: &plugin.ResourceIdentity{Kind: "account", Name: "Account", UID: "account"}},
+		{Key: "warehouses", Label: "Warehouses", Icon: plugin.Lucide("server-cog"), ResourceKind: "warehouse"},
+		{Key: "roles", Label: "Roles", Icon: plugin.Lucide("shield"), ResourceKind: "role"},
+		{Key: "users", Label: "Users", Icon: plugin.Lucide("users"), ResourceKind: "user"},
+		{Key: "tasks", Label: "Tasks", Icon: plugin.Lucide("calendar-clock"), ResourceKind: "task"},
+		{Key: "streams", Label: "Streams", Icon: plugin.Lucide("waves"), ResourceKind: "stream"},
+		{Key: "stages", Label: "Stages", Icon: plugin.Lucide("hard-drive-upload"), ResourceKind: "stage"},
+		{Key: "queries", Label: "Query history", Icon: plugin.Lucide("history"), ResourceKind: "query"},
 	}
 }
 
@@ -83,11 +82,11 @@ func accountResource() plugin.ResourceType {
 			Header:     plugin.HeaderSpec{Title: "Account"},
 			DefaultTab: "databases",
 			Tabs: []plugin.Panel{
-				{Key: "databases", Label: "Databases", Icon: lucide.Icon("database"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "snowflake.databases.list"}, Config: plugin.TableConfig{Columns: databaseColumns(), ActionIDs: []string{"snowflake.database.create"}, RowActionIDs: []string{"snowflake.database.drop"}, DefaultSort: &plugin.SortKey{Field: "name"}, EmptyText: "No databases are visible to this role.", Exportable: true}},
-				{Key: "session", Label: "Session", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "snowflake.account.overview"}, Config: accountOverviewConfig()},
-				{Key: "warehouses", Label: "Warehouses", Icon: lucide.Icon("server-cog"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "snowflake.warehouses.list"}, Config: warehouseTableConfig()},
-				{Key: "credits", Label: "Credits", Icon: lucide.Icon("activity"), Type: plugin.PanelMetrics, Source: &plugin.DataSource{RouteID: "snowflake.account.metrics", Method: plugin.MethodWS}, Config: accountMetricsConfig()},
-				{Key: "history", Label: "Query history", Icon: lucide.Icon("history"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "snowflake.queries.list"}, Config: queryTableConfig()},
+				{Key: "databases", Label: "Databases", Icon: plugin.Lucide("database"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "snowflake.databases.list"}, Config: plugin.TableConfig{Columns: databaseColumns(), ActionIDs: []string{"snowflake.database.create"}, RowActionIDs: []string{"snowflake.database.drop"}, DefaultSort: &plugin.SortKey{Field: "name"}, EmptyText: "No databases are visible to this role.", Exportable: true}},
+				{Key: "session", Label: "Session", Icon: plugin.Lucide("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "snowflake.account.overview"}, Config: accountOverviewConfig()},
+				{Key: "warehouses", Label: "Warehouses", Icon: plugin.Lucide("server-cog"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "snowflake.warehouses.list"}, Config: warehouseTableConfig()},
+				{Key: "credits", Label: "Credits", Icon: plugin.Lucide("activity"), Type: plugin.PanelMetrics, Source: &plugin.DataSource{RouteID: "snowflake.account.metrics", Method: plugin.MethodWS}, Config: accountMetricsConfig()},
+				{Key: "history", Label: "Query history", Icon: plugin.Lucide("history"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "snowflake.queries.list"}, Config: queryTableConfig()},
 				sqlPanel("console", "SELECT CURRENT_VERSION();"),
 			},
 		},
@@ -107,15 +106,15 @@ func databaseResource() plugin.ResourceType {
 		Detail: plugin.DetailView{
 			Header: plugin.HeaderSpec{Title: "${resource.name}"},
 			Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "snowflake.database.overview", Params: databaseParams()}, Config: databaseOverviewConfig()},
-				{Key: "schemas", Label: "Schemas", Icon: lucide.Icon("folder-tree"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "snowflake.schemas.list", Params: databaseParams()}, Config: plugin.TableConfig{Columns: schemaColumns(), ActionIDs: []string{"snowflake.schema.create"}, RowActionIDs: []string{"snowflake.schema.drop"}, DefaultSort: &plugin.SortKey{Field: "name"}, EmptyText: "No schemas in this database.", Exportable: true}},
-				{Key: "tables", Label: "Tables", Icon: lucide.Icon("table-2"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "snowflake.tables.list", Params: databaseParams()}, Config: plugin.TableConfig{Columns: tableColumns(), RowActionIDs: []string{"snowflake.table.truncate", "snowflake.table.drop"}, DefaultSort: &plugin.SortKey{Field: "name"}, EmptyText: "No tables in this database.", Exportable: true}},
-				{Key: "views", Label: "Views", Icon: lucide.Icon("panel-top"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "snowflake.views.list", Params: databaseParams()}, Config: plugin.TableConfig{Columns: viewColumns(), RowActionIDs: []string{"snowflake.view.drop"}, DefaultSort: &plugin.SortKey{Field: "name"}, EmptyText: "No views in this database."}},
-				{Key: "stages", Label: "Stages", Icon: lucide.Icon("hard-drive-upload"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "snowflake.stages.list", Params: databaseParams()}, Config: plugin.TableConfig{Columns: stageColumns(), DefaultSort: &plugin.SortKey{Field: "name"}, EmptyText: "No stages in this database."}},
-				{Key: "pipes", Label: "Pipes", Icon: lucide.Icon("git-branch"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "snowflake.pipes.list", Params: databaseParams()}, Config: plugin.TableConfig{Columns: pipeColumns(), DefaultSort: &plugin.SortKey{Field: "name"}, EmptyText: "No pipes in this database."}},
-				{Key: "formats", Label: "File formats", Icon: lucide.Icon("file-code"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "snowflake.formats.list", Params: databaseParams()}, Config: plugin.TableConfig{Columns: fileFormatColumns(), DefaultSort: &plugin.SortKey{Field: "name"}, EmptyText: "No file formats in this database."}},
-				{Key: "tasks", Label: "Tasks", Icon: lucide.Icon("calendar-clock"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "snowflake.tasks.list", Params: databaseParams()}, Config: taskTableConfig()},
-				{Key: "streams", Label: "Streams", Icon: lucide.Icon("waves"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "snowflake.streams.list", Params: databaseParams()}, Config: plugin.TableConfig{Columns: streamColumns(), DefaultSort: &plugin.SortKey{Field: "name"}, EmptyText: "No streams in this database."}},
+				{Key: "overview", Label: "Overview", Icon: plugin.Lucide("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "snowflake.database.overview", Params: databaseParams()}, Config: databaseOverviewConfig()},
+				{Key: "schemas", Label: "Schemas", Icon: plugin.Lucide("folder-tree"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "snowflake.schemas.list", Params: databaseParams()}, Config: plugin.TableConfig{Columns: schemaColumns(), ActionIDs: []string{"snowflake.schema.create"}, RowActionIDs: []string{"snowflake.schema.drop"}, DefaultSort: &plugin.SortKey{Field: "name"}, EmptyText: "No schemas in this database.", Exportable: true}},
+				{Key: "tables", Label: "Tables", Icon: plugin.Lucide("table-2"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "snowflake.tables.list", Params: databaseParams()}, Config: plugin.TableConfig{Columns: tableColumns(), RowActionIDs: []string{"snowflake.table.truncate", "snowflake.table.drop"}, DefaultSort: &plugin.SortKey{Field: "name"}, EmptyText: "No tables in this database.", Exportable: true}},
+				{Key: "views", Label: "Views", Icon: plugin.Lucide("panel-top"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "snowflake.views.list", Params: databaseParams()}, Config: plugin.TableConfig{Columns: viewColumns(), RowActionIDs: []string{"snowflake.view.drop"}, DefaultSort: &plugin.SortKey{Field: "name"}, EmptyText: "No views in this database."}},
+				{Key: "stages", Label: "Stages", Icon: plugin.Lucide("hard-drive-upload"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "snowflake.stages.list", Params: databaseParams()}, Config: plugin.TableConfig{Columns: stageColumns(), DefaultSort: &plugin.SortKey{Field: "name"}, EmptyText: "No stages in this database."}},
+				{Key: "pipes", Label: "Pipes", Icon: plugin.Lucide("git-branch"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "snowflake.pipes.list", Params: databaseParams()}, Config: plugin.TableConfig{Columns: pipeColumns(), DefaultSort: &plugin.SortKey{Field: "name"}, EmptyText: "No pipes in this database."}},
+				{Key: "formats", Label: "File formats", Icon: plugin.Lucide("file-code"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "snowflake.formats.list", Params: databaseParams()}, Config: plugin.TableConfig{Columns: fileFormatColumns(), DefaultSort: &plugin.SortKey{Field: "name"}, EmptyText: "No file formats in this database."}},
+				{Key: "tasks", Label: "Tasks", Icon: plugin.Lucide("calendar-clock"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "snowflake.tasks.list", Params: databaseParams()}, Config: taskTableConfig()},
+				{Key: "streams", Label: "Streams", Icon: plugin.Lucide("waves"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "snowflake.streams.list", Params: databaseParams()}, Config: plugin.TableConfig{Columns: streamColumns(), DefaultSort: &plugin.SortKey{Field: "name"}, EmptyText: "No streams in this database."}},
 				sqlPanel("query", "SHOW SCHEMAS IN DATABASE \"${resource.name}\";"),
 			},
 		},
@@ -135,14 +134,14 @@ func schemaResource() plugin.ResourceType {
 		Detail: plugin.DetailView{
 			Header: plugin.HeaderSpec{Title: "${resource.namespace}.${resource.name}"},
 			Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "snowflake.schema.overview", Params: schemaParams()}, Config: schemaOverviewConfig()},
-				{Key: "tables", Label: "Tables", Icon: lucide.Icon("table-2"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "snowflake.tables.list", Params: schemaParams()}, Config: plugin.TableConfig{Columns: tableColumns(), ActionIDs: []string{"snowflake.table.create"}, RowActionIDs: []string{"snowflake.table.truncate", "snowflake.table.drop"}, DefaultSort: &plugin.SortKey{Field: "name"}, EmptyText: "No tables in this schema.", Exportable: true}},
-				{Key: "views", Label: "Views", Icon: lucide.Icon("panel-top"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "snowflake.views.list", Params: schemaParams()}, Config: plugin.TableConfig{Columns: viewColumns(), RowActionIDs: []string{"snowflake.view.drop"}, DefaultSort: &plugin.SortKey{Field: "name"}, EmptyText: "No views in this schema."}},
-				{Key: "stages", Label: "Stages", Icon: lucide.Icon("hard-drive-upload"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "snowflake.stages.list", Params: schemaParams()}, Config: plugin.TableConfig{Columns: stageColumns(), DefaultSort: &plugin.SortKey{Field: "name"}, EmptyText: "No stages in this schema."}},
-				{Key: "pipes", Label: "Pipes", Icon: lucide.Icon("git-branch"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "snowflake.pipes.list", Params: schemaParams()}, Config: plugin.TableConfig{Columns: pipeColumns(), DefaultSort: &plugin.SortKey{Field: "name"}, EmptyText: "No pipes in this schema."}},
-				{Key: "formats", Label: "File formats", Icon: lucide.Icon("file-code"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "snowflake.formats.list", Params: schemaParams()}, Config: plugin.TableConfig{Columns: fileFormatColumns(), DefaultSort: &plugin.SortKey{Field: "name"}, EmptyText: "No file formats in this schema."}},
-				{Key: "tasks", Label: "Tasks", Icon: lucide.Icon("calendar-clock"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "snowflake.tasks.list", Params: schemaParams()}, Config: taskTableConfig()},
-				{Key: "streams", Label: "Streams", Icon: lucide.Icon("waves"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "snowflake.streams.list", Params: schemaParams()}, Config: plugin.TableConfig{Columns: streamColumns(), DefaultSort: &plugin.SortKey{Field: "name"}, EmptyText: "No streams in this schema."}},
+				{Key: "overview", Label: "Overview", Icon: plugin.Lucide("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "snowflake.schema.overview", Params: schemaParams()}, Config: schemaOverviewConfig()},
+				{Key: "tables", Label: "Tables", Icon: plugin.Lucide("table-2"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "snowflake.tables.list", Params: schemaParams()}, Config: plugin.TableConfig{Columns: tableColumns(), ActionIDs: []string{"snowflake.table.create"}, RowActionIDs: []string{"snowflake.table.truncate", "snowflake.table.drop"}, DefaultSort: &plugin.SortKey{Field: "name"}, EmptyText: "No tables in this schema.", Exportable: true}},
+				{Key: "views", Label: "Views", Icon: plugin.Lucide("panel-top"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "snowflake.views.list", Params: schemaParams()}, Config: plugin.TableConfig{Columns: viewColumns(), RowActionIDs: []string{"snowflake.view.drop"}, DefaultSort: &plugin.SortKey{Field: "name"}, EmptyText: "No views in this schema."}},
+				{Key: "stages", Label: "Stages", Icon: plugin.Lucide("hard-drive-upload"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "snowflake.stages.list", Params: schemaParams()}, Config: plugin.TableConfig{Columns: stageColumns(), DefaultSort: &plugin.SortKey{Field: "name"}, EmptyText: "No stages in this schema."}},
+				{Key: "pipes", Label: "Pipes", Icon: plugin.Lucide("git-branch"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "snowflake.pipes.list", Params: schemaParams()}, Config: plugin.TableConfig{Columns: pipeColumns(), DefaultSort: &plugin.SortKey{Field: "name"}, EmptyText: "No pipes in this schema."}},
+				{Key: "formats", Label: "File formats", Icon: plugin.Lucide("file-code"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "snowflake.formats.list", Params: schemaParams()}, Config: plugin.TableConfig{Columns: fileFormatColumns(), DefaultSort: &plugin.SortKey{Field: "name"}, EmptyText: "No file formats in this schema."}},
+				{Key: "tasks", Label: "Tasks", Icon: plugin.Lucide("calendar-clock"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "snowflake.tasks.list", Params: schemaParams()}, Config: taskTableConfig()},
+				{Key: "streams", Label: "Streams", Icon: plugin.Lucide("waves"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "snowflake.streams.list", Params: schemaParams()}, Config: plugin.TableConfig{Columns: streamColumns(), DefaultSort: &plugin.SortKey{Field: "name"}, EmptyText: "No streams in this schema."}},
 				sqlPanel("query", "SHOW TABLES IN SCHEMA \"${resource.namespace}\".\"${resource.name}\";"),
 			},
 		},
@@ -161,10 +160,10 @@ func tableResource() plugin.ResourceType {
 		Detail: plugin.DetailView{
 			Header: plugin.HeaderSpec{Title: "${resource.namespace}.${resource.scope}.${resource.name}"},
 			Tabs: []plugin.Panel{
-				{Key: "data", Label: "Data", Icon: lucide.Icon("table-properties"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "snowflake.table.rows", Params: objectParams()}, Config: dataGridConfig()},
-				{Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "snowflake.table.overview", Params: objectParams()}, Config: tableOverviewConfig()},
-				{Key: "columns", Label: "Columns", Icon: lucide.Icon("columns-3"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "snowflake.table.columns", Params: objectParams()}, Config: plugin.TableConfig{Columns: columnColumns(), ActionIDs: []string{"snowflake.column.add"}, RowActionIDs: []string{"snowflake.column.drop"}, EmptyText: "No columns."}},
-				{Key: "ddl", Label: "DDL", Icon: lucide.Icon("code"), Type: plugin.PanelDocument, Source: &plugin.DataSource{RouteID: "snowflake.table.ddl", Params: objectParams()}},
+				{Key: "data", Label: "Data", Icon: plugin.Lucide("table-properties"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "snowflake.table.rows", Params: objectParams()}, Config: dataGridConfig()},
+				{Key: "overview", Label: "Overview", Icon: plugin.Lucide("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "snowflake.table.overview", Params: objectParams()}, Config: tableOverviewConfig()},
+				{Key: "columns", Label: "Columns", Icon: plugin.Lucide("columns-3"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "snowflake.table.columns", Params: objectParams()}, Config: plugin.TableConfig{Columns: columnColumns(), ActionIDs: []string{"snowflake.column.add"}, RowActionIDs: []string{"snowflake.column.drop"}, EmptyText: "No columns."}},
+				{Key: "ddl", Label: "DDL", Icon: plugin.Lucide("code"), Type: plugin.PanelDocument, Source: &plugin.DataSource{RouteID: "snowflake.table.ddl", Params: objectParams()}},
 				sqlPanel("query", "SELECT * FROM \"${resource.namespace}\".\"${resource.scope}\".\"${resource.name}\" LIMIT 100;"),
 			},
 		},
@@ -183,9 +182,9 @@ func viewResource() plugin.ResourceType {
 		Detail: plugin.DetailView{
 			Header: plugin.HeaderSpec{Title: "${resource.namespace}.${resource.scope}.${resource.name}"},
 			Tabs: []plugin.Panel{
-				{Key: "data", Label: "Data", Icon: lucide.Icon("table-properties"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "snowflake.view.rows", Params: objectParams()}, Config: plugin.TableConfig{Exportable: true, EmptyText: "No rows.", ColumnsSource: &plugin.DataSource{RouteID: "snowflake.table.columns", Params: objectParams()}}},
-				{Key: "columns", Label: "Columns", Icon: lucide.Icon("columns-3"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "snowflake.table.columns", Params: objectParams()}, Config: plugin.TableConfig{Columns: columnColumns(), EmptyText: "No columns."}},
-				{Key: "ddl", Label: "DDL", Icon: lucide.Icon("code"), Type: plugin.PanelDocument, Source: &plugin.DataSource{RouteID: "snowflake.view.ddl", Params: objectParams()}},
+				{Key: "data", Label: "Data", Icon: plugin.Lucide("table-properties"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "snowflake.view.rows", Params: objectParams()}, Config: plugin.TableConfig{Exportable: true, EmptyText: "No rows.", ColumnsSource: &plugin.DataSource{RouteID: "snowflake.table.columns", Params: objectParams()}}},
+				{Key: "columns", Label: "Columns", Icon: plugin.Lucide("columns-3"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "snowflake.table.columns", Params: objectParams()}, Config: plugin.TableConfig{Columns: columnColumns(), EmptyText: "No columns."}},
+				{Key: "ddl", Label: "DDL", Icon: plugin.Lucide("code"), Type: plugin.PanelDocument, Source: &plugin.DataSource{RouteID: "snowflake.view.ddl", Params: objectParams()}},
 				sqlPanel("query", "SELECT * FROM \"${resource.namespace}\".\"${resource.scope}\".\"${resource.name}\" LIMIT 100;"),
 			},
 		},
@@ -203,9 +202,9 @@ func warehouseResource() plugin.ResourceType {
 		Detail: plugin.DetailView{
 			Header: plugin.HeaderSpec{Title: "${resource.name}", StatusField: "state", Severities: warehouseSeverities()},
 			Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "snowflake.warehouse.overview", Params: map[string]string{"warehouse": "${resource.name}"}}, Config: warehouseOverviewConfig()},
-				{Key: "load", Label: "Load", Icon: lucide.Icon("activity"), Type: plugin.PanelMetrics, Source: &plugin.DataSource{RouteID: "snowflake.warehouse.metrics", Method: plugin.MethodWS, Params: map[string]string{"warehouse": "${resource.name}"}}, Config: warehouseMetricsConfig()},
-				{Key: "history", Label: "Queries", Icon: lucide.Icon("history"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "snowflake.queries.list", Params: map[string]string{"warehouse": "${resource.name}"}}, Config: queryTableConfig()},
+				{Key: "overview", Label: "Overview", Icon: plugin.Lucide("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "snowflake.warehouse.overview", Params: map[string]string{"warehouse": "${resource.name}"}}, Config: warehouseOverviewConfig()},
+				{Key: "load", Label: "Load", Icon: plugin.Lucide("activity"), Type: plugin.PanelMetrics, Source: &plugin.DataSource{RouteID: "snowflake.warehouse.metrics", Method: plugin.MethodWS, Params: map[string]string{"warehouse": "${resource.name}"}}, Config: warehouseMetricsConfig()},
+				{Key: "history", Label: "Queries", Icon: plugin.Lucide("history"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "snowflake.queries.list", Params: map[string]string{"warehouse": "${resource.name}"}}, Config: queryTableConfig()},
 			},
 		},
 	}
@@ -224,8 +223,8 @@ func roleResource() plugin.ResourceType {
 		Detail: plugin.DetailView{
 			Header: plugin.HeaderSpec{Title: "${resource.name}"},
 			Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "snowflake.role.overview", Params: map[string]string{"role": "${resource.name}"}}, Config: roleOverviewConfig()},
-				{Key: "grants", Label: "Grants", Icon: lucide.Icon("key-round"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "snowflake.role.grants", Params: map[string]string{"role": "${resource.name}"}}, Config: plugin.TableConfig{Columns: grantColumns(), ActionIDs: []string{"snowflake.role.grant"}, RowActionIDs: []string{"snowflake.role.revoke"}, DefaultSort: &plugin.SortKey{Field: "privilege"}, EmptyText: "This role holds no privileges.", Exportable: true}},
+				{Key: "overview", Label: "Overview", Icon: plugin.Lucide("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "snowflake.role.overview", Params: map[string]string{"role": "${resource.name}"}}, Config: roleOverviewConfig()},
+				{Key: "grants", Label: "Grants", Icon: plugin.Lucide("key-round"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "snowflake.role.grants", Params: map[string]string{"role": "${resource.name}"}}, Config: plugin.TableConfig{Columns: grantColumns(), ActionIDs: []string{"snowflake.role.grant"}, RowActionIDs: []string{"snowflake.role.revoke"}, DefaultSort: &plugin.SortKey{Field: "privilege"}, EmptyText: "This role holds no privileges.", Exportable: true}},
 			},
 		},
 	}
@@ -242,9 +241,9 @@ func userResource() plugin.ResourceType {
 		Detail: plugin.DetailView{
 			Header: plugin.HeaderSpec{Title: "${resource.name}"},
 			Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "snowflake.user.overview", Params: map[string]string{"user": "${resource.name}"}}, Config: userOverviewConfig()},
-				{Key: "roles", Label: "Roles", Icon: lucide.Icon("shield"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "snowflake.user.grants", Params: map[string]string{"user": "${resource.name}"}}, Config: plugin.TableConfig{Columns: userGrantColumns(), ActionIDs: []string{"snowflake.user.role.grant"}, RowActionIDs: []string{"snowflake.user.role.revoke"}, DefaultSort: &plugin.SortKey{Field: "role"}, EmptyText: "This user holds no roles."}},
-				{Key: "history", Label: "Queries", Icon: lucide.Icon("history"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "snowflake.queries.list", Params: map[string]string{"user": "${resource.name}"}}, Config: queryTableConfig()},
+				{Key: "overview", Label: "Overview", Icon: plugin.Lucide("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "snowflake.user.overview", Params: map[string]string{"user": "${resource.name}"}}, Config: userOverviewConfig()},
+				{Key: "roles", Label: "Roles", Icon: plugin.Lucide("shield"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "snowflake.user.grants", Params: map[string]string{"user": "${resource.name}"}}, Config: plugin.TableConfig{Columns: userGrantColumns(), ActionIDs: []string{"snowflake.user.role.grant"}, RowActionIDs: []string{"snowflake.user.role.revoke"}, DefaultSort: &plugin.SortKey{Field: "role"}, EmptyText: "This user holds no roles."}},
+				{Key: "history", Label: "Queries", Icon: plugin.Lucide("history"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "snowflake.queries.list", Params: map[string]string{"user": "${resource.name}"}}, Config: queryTableConfig()},
 			},
 		},
 	}
@@ -258,8 +257,8 @@ func stageResource() plugin.ResourceType {
 		Detail: plugin.DetailView{
 			Header: plugin.HeaderSpec{Title: "${resource.namespace}.${resource.scope}.${resource.name}"},
 			Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "snowflake.stage.overview", Params: objectParams()}, Config: stageOverviewConfig()},
-				{Key: "files", Label: "Files", Icon: lucide.Icon("files"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "snowflake.stage.files", Params: objectParams()}, Config: plugin.TableConfig{Columns: stageFileColumns(), DefaultSort: &plugin.SortKey{Field: "name"}, EmptyText: "No files staged.", RefreshIntervalMs: 30000, Exportable: true}},
+				{Key: "overview", Label: "Overview", Icon: plugin.Lucide("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "snowflake.stage.overview", Params: objectParams()}, Config: stageOverviewConfig()},
+				{Key: "files", Label: "Files", Icon: plugin.Lucide("files"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "snowflake.stage.files", Params: objectParams()}, Config: plugin.TableConfig{Columns: stageFileColumns(), DefaultSort: &plugin.SortKey{Field: "name"}, EmptyText: "No files staged.", RefreshIntervalMs: 30000, Exportable: true}},
 			},
 		},
 	}
@@ -284,8 +283,8 @@ func taskResource() plugin.ResourceType {
 		Detail: plugin.DetailView{
 			Header: plugin.HeaderSpec{Title: "${resource.namespace}.${resource.scope}.${resource.name}", StatusField: "state", Severities: taskSeverities()},
 			Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "snowflake.task.overview", Params: objectParams()}, Config: taskOverviewConfig()},
-				{Key: "runs", Label: "Runs", Icon: lucide.Icon("history"), Type: plugin.PanelTimeline, Source: &plugin.DataSource{RouteID: "snowflake.task.history", Params: objectParams()}, Config: taskTimelineConfig()},
+				{Key: "overview", Label: "Overview", Icon: plugin.Lucide("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "snowflake.task.overview", Params: objectParams()}, Config: taskOverviewConfig()},
+				{Key: "runs", Label: "Runs", Icon: plugin.Lucide("history"), Type: plugin.PanelTimeline, Source: &plugin.DataSource{RouteID: "snowflake.task.history", Params: objectParams()}, Config: taskTimelineConfig()},
 			},
 		},
 	}
@@ -307,7 +306,7 @@ func queryResource() plugin.ResourceType {
 		Detail: plugin.DetailView{
 			Header: plugin.HeaderSpec{Title: "${resource.name}", StatusField: "status", Severities: querySeverities()},
 			Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "snowflake.query.overview", Params: map[string]string{"id": "${resource.uid}"}}, Config: queryOverviewConfig()},
+				{Key: "overview", Label: "Overview", Icon: plugin.Lucide("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "snowflake.query.overview", Params: map[string]string{"id": "${resource.uid}"}}, Config: queryOverviewConfig()},
 			},
 		},
 	}
@@ -322,7 +321,7 @@ func objectResource(kind, title, list string, columns []plugin.Column, overview 
 		Detail: plugin.DetailView{
 			Header: plugin.HeaderSpec{Title: objectActionTarget},
 			Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: overview, Params: objectParams()}, Config: detail},
+				{Key: "overview", Label: "Overview", Icon: plugin.Lucide("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: overview, Params: objectParams()}, Config: detail},
 			},
 		},
 	}
@@ -1001,29 +1000,29 @@ const objectActionTarget = "${resource.namespace}.${resource.scope}.${resource.n
 
 func actions() []plugin.Action {
 	return []plugin.Action{
-		{ID: "snowflake.database.create", Label: "Create database", Icon: lucide.Icon("plus"), RouteID: "snowflake.database.create"},
-		{ID: "snowflake.database.drop", Label: "Drop database", Icon: lucide.Icon("trash-2"), RouteID: "snowflake.database.drop", Params: map[string]string{"database": "${resource.uid}"}, Target: "database ${resource.name}", Confirm: true, ConfirmText: "Drop this database? Every schema, table, view, stage, and task it contains is removed and only recoverable within the time-travel retention window.", OnSuccess: &plugin.ActionSuccess{Navigate: plugin.NavigateList}, Bulk: true},
-		{ID: "snowflake.schema.create", Label: "Create schema", Icon: lucide.Icon("plus"), RouteID: "snowflake.schema.create", Params: map[string]string{"database": "${resource.uid}"}, OnSuccess: &plugin.ActionSuccess{SelectTab: "schemas"}},
-		{ID: "snowflake.schema.drop", Label: "Drop schema", Icon: lucide.Icon("trash-2"), RouteID: "snowflake.schema.drop", Params: schemaParams(), Target: "schema ${resource.namespace}.${resource.name}", Confirm: true, ConfirmText: "Drop this schema? Every table and view it contains is removed and only recoverable within the time-travel retention window.", OnSuccess: &plugin.ActionSuccess{Navigate: plugin.NavigateList}, Bulk: true},
-		{ID: "snowflake.table.create", Label: "Create table", Icon: lucide.Icon("plus"), RouteID: "snowflake.table.create", Params: schemaParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "tables"}},
-		{ID: "snowflake.table.rename", Label: "Rename table", Icon: lucide.Icon("pencil"), RouteID: "snowflake.table.rename", Params: objectParams(), OnSuccess: &plugin.ActionSuccess{Navigate: plugin.NavigateList}},
-		{ID: "snowflake.table.truncate", Label: "Truncate", Icon: lucide.Icon("eraser"), RouteID: "snowflake.table.truncate", Params: objectParams(), Target: objectActionTarget, Confirm: true, ConfirmText: "Truncate this table? Every row is deleted and only recoverable within the time-travel retention window.", Bulk: true},
-		{ID: "snowflake.table.drop", Label: "Drop table", Icon: lucide.Icon("trash-2"), RouteID: "snowflake.table.drop", Params: objectParams(), Target: objectActionTarget, Confirm: true, ConfirmText: "Drop this table? Its definition and data are removed and only recoverable within the time-travel retention window.", Bulk: true},
-		{ID: "snowflake.view.drop", Label: "Drop view", Icon: lucide.Icon("trash-2"), RouteID: "snowflake.view.drop", Params: objectParams(), Target: objectActionTarget, Confirm: true, ConfirmText: "Drop this view? Anything reading through it starts failing immediately.", Bulk: true},
-		{ID: "snowflake.column.add", Label: "Add column", Icon: lucide.Icon("columns-3"), RouteID: "snowflake.column.add", Params: objectParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "columns"}},
-		{ID: "snowflake.column.drop", Label: "Drop column", Icon: lucide.Icon("trash"), RouteID: "snowflake.column.drop", Params: map[string]string{"database": "${record.database}", "schema": "${record.schema}", "name": "${record.table}", "column": "${record.name}"}, Target: "column ${record.table}.${record.name}", Confirm: true, ConfirmText: "Drop this column? Its data is removed and only recoverable within the time-travel retention window.", OnSuccess: &plugin.ActionSuccess{SelectTab: "columns"}, Bulk: true},
-		{ID: "snowflake.warehouse.resume", Label: "Resume", Icon: lucide.Icon("play"), RouteID: "snowflake.warehouse.resume", Params: map[string]string{"warehouse": "${resource.name}"}, EnabledWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "state", Op: plugin.OpNeq, Value: "STARTED"}}}},
-		{ID: "snowflake.warehouse.suspend", Label: "Suspend", Icon: lucide.Icon("pause"), RouteID: "snowflake.warehouse.suspend", Params: map[string]string{"warehouse": "${resource.name}"}, EnabledWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "state", Op: plugin.OpEq, Value: "STARTED"}}}, Confirm: true, ConfirmText: "Suspend this warehouse? Queries already running finish, but new ones queue until it resumes."},
-		{ID: "snowflake.warehouse.resize", Label: "Resize", Icon: lucide.Icon("scaling"), RouteID: "snowflake.warehouse.resize", Params: map[string]string{"warehouse": "${resource.name}"}, Confirm: true, ConfirmText: "Resize this warehouse? Credit consumption changes immediately with the new size."},
-		{ID: "snowflake.task.resume", Label: "Resume task", Icon: lucide.Icon("play"), RouteID: "snowflake.task.resume", Params: objectParams(), EnabledWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "state", Op: plugin.OpNeq, Value: "STARTED"}}}},
-		{ID: "snowflake.task.suspend", Label: "Suspend task", Icon: lucide.Icon("pause"), RouteID: "snowflake.task.suspend", Params: objectParams(), EnabledWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "state", Op: plugin.OpEq, Value: "STARTED"}}}, Confirm: true, ConfirmText: "Suspend this task? Scheduled runs stop until it is resumed."},
-		{ID: "snowflake.task.execute", Label: "Run now", Icon: lucide.Icon("circle-play"), RouteID: "snowflake.task.execute", Params: objectParams(), Confirm: true, ConfirmText: "Run this task now? It executes outside its schedule and consumes warehouse credits."},
-		{ID: "snowflake.role.create", Label: "Create role", Icon: lucide.Icon("plus"), RouteID: "snowflake.role.create"},
-		{ID: "snowflake.role.drop", Label: "Drop role", Icon: lucide.Icon("trash-2"), RouteID: "snowflake.role.drop", Params: map[string]string{"role": "${resource.name}"}, Target: "role ${resource.name}", Confirm: true, ConfirmText: "Drop this role? Every user and role that inherits it loses the access it granted.", OnSuccess: &plugin.ActionSuccess{Navigate: plugin.NavigateList}, Bulk: true},
-		{ID: "snowflake.role.grant", Label: "Grant privilege", Icon: lucide.Icon("key-round"), RouteID: "snowflake.role.grant", Params: map[string]string{"role": "${resource.name}"}, Target: "role ${resource.name}", Confirm: true, ConfirmText: "Grant this privilege? Every user holding the role gains the access immediately.", OnSuccess: &plugin.ActionSuccess{SelectTab: "grants"}},
-		{ID: "snowflake.role.revoke", Label: "Revoke privilege", Icon: lucide.Icon("key"), RouteID: "snowflake.role.revoke", Params: map[string]string{"role": "${record.grantee}", "privilege": "${record.privilege}", "granted_on": "${record.granted_on}", "object": "${record.name}"}, Target: "${record.privilege} on ${record.granted_on} ${record.name}", ConfirmPhrase: "${record.name}", Confirm: true, ConfirmText: "Revoke this privilege? Every user holding the role loses the access immediately.", OnSuccess: &plugin.ActionSuccess{SelectTab: "grants"}, Bulk: true},
-		{ID: "snowflake.user.role.grant", Label: "Grant role", Icon: lucide.Icon("user-plus"), RouteID: "snowflake.user.role.grant", Params: map[string]string{"user": "${resource.name}"}, Target: "user ${resource.name}", Confirm: true, ConfirmText: "Grant this role to the user? They gain every privilege the role holds.", OnSuccess: &plugin.ActionSuccess{SelectTab: "roles"}},
-		{ID: "snowflake.user.role.revoke", Label: "Revoke role", Icon: lucide.Icon("user-minus"), RouteID: "snowflake.user.role.revoke", Params: map[string]string{"user": "${record.grantee}", "role": "${record.role}"}, Target: "role ${record.role}", ConfirmPhrase: "${record.role}", Confirm: true, ConfirmText: "Revoke this role from the user? They lose every privilege it holds.", OnSuccess: &plugin.ActionSuccess{SelectTab: "roles"}, Bulk: true},
-		{ID: "snowflake.query.abort", Label: "Abort query", Icon: lucide.Icon("circle-stop"), RouteID: "snowflake.query.abort", Params: map[string]string{"id": "${resource.uid}"}, Target: "query ${resource.uid}", Confirm: true, ConfirmText: "Abort this query? Its work is discarded and the client receives an error.", Bulk: true},
+		{ID: "snowflake.database.create", Label: "Create database", Icon: plugin.Lucide("plus"), RouteID: "snowflake.database.create"},
+		{ID: "snowflake.database.drop", Label: "Drop database", Icon: plugin.Lucide("trash-2"), RouteID: "snowflake.database.drop", Params: map[string]string{"database": "${resource.uid}"}, Target: "database ${resource.name}", Confirm: true, ConfirmText: "Drop this database? Every schema, table, view, stage, and task it contains is removed and only recoverable within the time-travel retention window.", OnSuccess: &plugin.ActionSuccess{Navigate: plugin.NavigateList}, Bulk: true},
+		{ID: "snowflake.schema.create", Label: "Create schema", Icon: plugin.Lucide("plus"), RouteID: "snowflake.schema.create", Params: map[string]string{"database": "${resource.uid}"}, OnSuccess: &plugin.ActionSuccess{SelectTab: "schemas"}},
+		{ID: "snowflake.schema.drop", Label: "Drop schema", Icon: plugin.Lucide("trash-2"), RouteID: "snowflake.schema.drop", Params: schemaParams(), Target: "schema ${resource.namespace}.${resource.name}", Confirm: true, ConfirmText: "Drop this schema? Every table and view it contains is removed and only recoverable within the time-travel retention window.", OnSuccess: &plugin.ActionSuccess{Navigate: plugin.NavigateList}, Bulk: true},
+		{ID: "snowflake.table.create", Label: "Create table", Icon: plugin.Lucide("plus"), RouteID: "snowflake.table.create", Params: schemaParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "tables"}},
+		{ID: "snowflake.table.rename", Label: "Rename table", Icon: plugin.Lucide("pencil"), RouteID: "snowflake.table.rename", Params: objectParams(), OnSuccess: &plugin.ActionSuccess{Navigate: plugin.NavigateList}},
+		{ID: "snowflake.table.truncate", Label: "Truncate", Icon: plugin.Lucide("eraser"), RouteID: "snowflake.table.truncate", Params: objectParams(), Target: objectActionTarget, Confirm: true, ConfirmText: "Truncate this table? Every row is deleted and only recoverable within the time-travel retention window.", Bulk: true},
+		{ID: "snowflake.table.drop", Label: "Drop table", Icon: plugin.Lucide("trash-2"), RouteID: "snowflake.table.drop", Params: objectParams(), Target: objectActionTarget, Confirm: true, ConfirmText: "Drop this table? Its definition and data are removed and only recoverable within the time-travel retention window.", Bulk: true},
+		{ID: "snowflake.view.drop", Label: "Drop view", Icon: plugin.Lucide("trash-2"), RouteID: "snowflake.view.drop", Params: objectParams(), Target: objectActionTarget, Confirm: true, ConfirmText: "Drop this view? Anything reading through it starts failing immediately.", Bulk: true},
+		{ID: "snowflake.column.add", Label: "Add column", Icon: plugin.Lucide("columns-3"), RouteID: "snowflake.column.add", Params: objectParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "columns"}},
+		{ID: "snowflake.column.drop", Label: "Drop column", Icon: plugin.Lucide("trash"), RouteID: "snowflake.column.drop", Params: map[string]string{"database": "${record.database}", "schema": "${record.schema}", "name": "${record.table}", "column": "${record.name}"}, Target: "column ${record.table}.${record.name}", Confirm: true, ConfirmText: "Drop this column? Its data is removed and only recoverable within the time-travel retention window.", OnSuccess: &plugin.ActionSuccess{SelectTab: "columns"}, Bulk: true},
+		{ID: "snowflake.warehouse.resume", Label: "Resume", Icon: plugin.Lucide("play"), RouteID: "snowflake.warehouse.resume", Params: map[string]string{"warehouse": "${resource.name}"}, EnabledWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "state", Op: plugin.OpNeq, Value: "STARTED"}}}},
+		{ID: "snowflake.warehouse.suspend", Label: "Suspend", Icon: plugin.Lucide("pause"), RouteID: "snowflake.warehouse.suspend", Params: map[string]string{"warehouse": "${resource.name}"}, EnabledWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "state", Op: plugin.OpEq, Value: "STARTED"}}}, Confirm: true, ConfirmText: "Suspend this warehouse? Queries already running finish, but new ones queue until it resumes."},
+		{ID: "snowflake.warehouse.resize", Label: "Resize", Icon: plugin.Lucide("scaling"), RouteID: "snowflake.warehouse.resize", Params: map[string]string{"warehouse": "${resource.name}"}, Confirm: true, ConfirmText: "Resize this warehouse? Credit consumption changes immediately with the new size."},
+		{ID: "snowflake.task.resume", Label: "Resume task", Icon: plugin.Lucide("play"), RouteID: "snowflake.task.resume", Params: objectParams(), EnabledWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "state", Op: plugin.OpNeq, Value: "STARTED"}}}},
+		{ID: "snowflake.task.suspend", Label: "Suspend task", Icon: plugin.Lucide("pause"), RouteID: "snowflake.task.suspend", Params: objectParams(), EnabledWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "state", Op: plugin.OpEq, Value: "STARTED"}}}, Confirm: true, ConfirmText: "Suspend this task? Scheduled runs stop until it is resumed."},
+		{ID: "snowflake.task.execute", Label: "Run now", Icon: plugin.Lucide("circle-play"), RouteID: "snowflake.task.execute", Params: objectParams(), Confirm: true, ConfirmText: "Run this task now? It executes outside its schedule and consumes warehouse credits."},
+		{ID: "snowflake.role.create", Label: "Create role", Icon: plugin.Lucide("plus"), RouteID: "snowflake.role.create"},
+		{ID: "snowflake.role.drop", Label: "Drop role", Icon: plugin.Lucide("trash-2"), RouteID: "snowflake.role.drop", Params: map[string]string{"role": "${resource.name}"}, Target: "role ${resource.name}", Confirm: true, ConfirmText: "Drop this role? Every user and role that inherits it loses the access it granted.", OnSuccess: &plugin.ActionSuccess{Navigate: plugin.NavigateList}, Bulk: true},
+		{ID: "snowflake.role.grant", Label: "Grant privilege", Icon: plugin.Lucide("key-round"), RouteID: "snowflake.role.grant", Params: map[string]string{"role": "${resource.name}"}, Target: "role ${resource.name}", Confirm: true, ConfirmText: "Grant this privilege? Every user holding the role gains the access immediately.", OnSuccess: &plugin.ActionSuccess{SelectTab: "grants"}},
+		{ID: "snowflake.role.revoke", Label: "Revoke privilege", Icon: plugin.Lucide("key"), RouteID: "snowflake.role.revoke", Params: map[string]string{"role": "${record.grantee}", "privilege": "${record.privilege}", "granted_on": "${record.granted_on}", "object": "${record.name}"}, Target: "${record.privilege} on ${record.granted_on} ${record.name}", ConfirmPhrase: "${record.name}", Confirm: true, ConfirmText: "Revoke this privilege? Every user holding the role loses the access immediately.", OnSuccess: &plugin.ActionSuccess{SelectTab: "grants"}, Bulk: true},
+		{ID: "snowflake.user.role.grant", Label: "Grant role", Icon: plugin.Lucide("user-plus"), RouteID: "snowflake.user.role.grant", Params: map[string]string{"user": "${resource.name}"}, Target: "user ${resource.name}", Confirm: true, ConfirmText: "Grant this role to the user? They gain every privilege the role holds.", OnSuccess: &plugin.ActionSuccess{SelectTab: "roles"}},
+		{ID: "snowflake.user.role.revoke", Label: "Revoke role", Icon: plugin.Lucide("user-minus"), RouteID: "snowflake.user.role.revoke", Params: map[string]string{"user": "${record.grantee}", "role": "${record.role}"}, Target: "role ${record.role}", ConfirmPhrase: "${record.role}", Confirm: true, ConfirmText: "Revoke this role from the user? They lose every privilege it holds.", OnSuccess: &plugin.ActionSuccess{SelectTab: "roles"}, Bulk: true},
+		{ID: "snowflake.query.abort", Label: "Abort query", Icon: plugin.Lucide("circle-stop"), RouteID: "snowflake.query.abort", Params: map[string]string{"id": "${resource.uid}"}, Target: "query ${resource.uid}", Confirm: true, ConfirmText: "Abort this query? Its work is discarded and the client receives an error.", Bulk: true},
 	}
 }

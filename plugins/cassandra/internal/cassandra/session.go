@@ -7,7 +7,6 @@ import (
 	"github.com/gocql/gocql"
 
 	"github.com/charlesng35/shellcn-contrib/shared/cql"
-	"github.com/charlesng35/shellcn-contrib/shared/sessions"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -43,8 +42,6 @@ func connect(ctx context.Context, cfg plugin.ConnectConfig) (plugin.Session, err
 	return cql.Ready(ctx, newSession(db, opts))
 }
 
-var errNoSession = fmt.Errorf("%w: Cassandra session unavailable", plugin.ErrUnavailable)
-
 func unwrap(sess plugin.Session) (*Session, error) {
-	return sessions.As[*Session](sess, errNoSession)
+	return plugin.SessionAs[*Session](sess, nil)
 }

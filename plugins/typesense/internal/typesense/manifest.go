@@ -1,7 +1,6 @@
 package typesense
 
 import (
-	"github.com/charlesng35/shellcn-contrib/shared/lucide"
 	"github.com/charlesng35/shellcn-contrib/shared/searchui"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -14,9 +13,9 @@ func objectDetailConfig() plugin.ObjectDetailConfig {
 
 func tree() []plugin.TreeGroup {
 	return []plugin.TreeGroup{
-		{Key: "collections", Label: "Collections", Icon: lucide.Icon("database"), Source: plugin.DataSource{RouteID: rid("collections.tree")}, ResourceKind: "collection"},
-		{Key: "aliases", Label: "Aliases", Icon: lucide.Icon("tag"), Source: plugin.DataSource{RouteID: rid("aliases.tree")}, ResourceKind: "alias"},
-		{Key: "keys", Label: "API keys", Icon: lucide.Icon("key-round"), Source: plugin.DataSource{RouteID: rid("keys.tree")}, ResourceKind: "key"},
+		{Key: "collections", Label: "Collections", Icon: plugin.Lucide("database"), Source: plugin.DataSource{RouteID: rid("collections.tree")}, ResourceKind: "collection"},
+		{Key: "aliases", Label: "Aliases", Icon: plugin.Lucide("tag"), Source: plugin.DataSource{RouteID: rid("aliases.tree")}, ResourceKind: "alias"},
+		{Key: "keys", Label: "API keys", Icon: plugin.Lucide("key-round"), Source: plugin.DataSource{RouteID: rid("keys.tree")}, ResourceKind: "key"},
 	}
 }
 
@@ -33,12 +32,12 @@ func resources() []plugin.ResourceType {
 				},
 			},
 			Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}"}, Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid("collection.overview"), Params: collectionParams()}, Config: objectDetailConfig()},
-				{Key: "documents", Label: "Documents", Icon: lucide.Icon("file-json"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("documents.list"), Params: collectionParams()}, Config: plugin.TableConfig{Columns: documentColumns(), ActionIDs: []string{rid("document.upsert"), rid("documents.import")}, RowActionIDs: []string{rid("document.delete")}, Exportable: true}},
-				{Key: "search", Label: "Search", Icon: lucide.Icon("search"), Type: plugin.PanelQueryEditor, Source: &plugin.DataSource{RouteID: rid("search.query"), Method: plugin.MethodWS, Params: collectionParams()}, Config: searchConfig()},
-				{Key: "synonyms", Label: "Synonym sets", Icon: lucide.Icon("replace"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("synonyms.list")}, Config: plugin.TableConfig{Columns: synonymColumns(), ActionIDs: []string{rid("synonym.upsert")}, RowActionIDs: []string{rid("synonym.delete")}, Exportable: true}},
-				{Key: "overrides", Label: "Curation sets", Icon: lucide.Icon("pin"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("overrides.list")}, Config: plugin.TableConfig{Columns: overrideColumns(), ActionIDs: []string{rid("override.upsert")}, RowActionIDs: []string{rid("override.delete")}, Exportable: true}},
-				{Key: "export", Label: "Export", Icon: lucide.Icon("download"), Type: plugin.PanelDocument, Source: &plugin.DataSource{RouteID: rid("documents.export"), Params: collectionParams()}},
+				{Key: "overview", Label: "Overview", Icon: plugin.Lucide("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid("collection.overview"), Params: collectionParams()}, Config: objectDetailConfig()},
+				{Key: "documents", Label: "Documents", Icon: plugin.Lucide("file-json"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("documents.list"), Params: collectionParams()}, Config: plugin.TableConfig{Columns: documentColumns(), ActionIDs: []string{rid("document.upsert"), rid("documents.import")}, RowActionIDs: []string{rid("document.delete")}, Exportable: true}},
+				{Key: "search", Label: "Search", Icon: plugin.Lucide("search"), Type: plugin.PanelQueryEditor, Source: &plugin.DataSource{RouteID: rid("search.query"), Method: plugin.MethodWS, Params: collectionParams()}, Config: searchConfig()},
+				{Key: "synonyms", Label: "Synonym sets", Icon: plugin.Lucide("replace"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("synonyms.list")}, Config: plugin.TableConfig{Columns: synonymColumns(), ActionIDs: []string{rid("synonym.upsert")}, RowActionIDs: []string{rid("synonym.delete")}, Exportable: true}},
+				{Key: "overrides", Label: "Curation sets", Icon: plugin.Lucide("pin"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("overrides.list")}, Config: plugin.TableConfig{Columns: overrideColumns(), ActionIDs: []string{rid("override.upsert")}, RowActionIDs: []string{rid("override.delete")}, Exportable: true}},
+				{Key: "export", Label: "Export", Icon: plugin.Lucide("download"), Type: plugin.PanelDocument, Source: &plugin.DataSource{RouteID: rid("documents.export"), Params: collectionParams()}},
 			}},
 		},
 		searchui.Documents(searchui.DocumentResource{RouteID: rid, Columns: documentColumns(), Params: documentParams, SaveMethod: plugin.MethodPatch, RefreshField: "content"}),
@@ -49,21 +48,21 @@ func resources() []plugin.ResourceType {
 
 func actions() []plugin.Action {
 	return []plugin.Action{
-		{ID: rid("collection.create"), Label: "Create collection", Icon: lucide.Icon("plus"), RouteID: rid("collection.create")},
-		{ID: rid("collection.clone"), Label: "Clone collection", Icon: lucide.Icon("copy"), RouteID: rid("collection.clone"), Confirm: true, ConfirmText: "Create a collection from an existing schema?"},
-		{ID: rid("collection.update"), Label: "Update schema", Icon: lucide.Icon("columns-3"), RouteID: rid("collection.update"), Params: collectionParams(), Confirm: true, ConfirmText: "Update this collection schema?"},
-		{ID: rid("collection.delete"), Label: "Delete", Icon: lucide.Icon("trash-2"), RouteID: rid("collection.delete"), Params: collectionParams(), Target: "collection ${resource.name}", Confirm: true, ConfirmText: "Delete this collection and all documents?", Bulk: true},
-		{ID: rid("document.upsert"), Label: "Upsert document", Icon: lucide.Icon("plus"), RouteID: rid("document.upsert"), Params: collectionParams(), Open: plugin.OpenDialog, Panel: plugin.PanelCodeEditor, Config: plugin.CodeEditorConfig{Language: "json", InitialContent: "{\n  \"id\": \"example\"\n}", SaveRouteID: rid("document.upsert"), SaveMethod: plugin.MethodPost, SaveParams: collectionParams(), SaveBodyKey: "document", SaveExtra: map[string]any{"action": "upsert"}}},
-		{ID: rid("documents.import"), Label: "Import JSONL", Icon: lucide.Icon("upload"), RouteID: rid("documents.import"), Params: collectionParams(), Confirm: true, ConfirmText: "Import these documents into the collection?"},
-		{ID: rid("document.delete"), Label: "Delete", Icon: lucide.Icon("trash"), RouteID: rid("document.delete"), Params: documentParams(), Target: "document ${resource.name} in ${resource.namespace}", Confirm: true, ConfirmText: "Delete this document?", Bulk: true},
-		{ID: rid("alias.upsert"), Label: "Upsert alias", Icon: lucide.Icon("tag"), RouteID: rid("alias.upsert")},
-		{ID: rid("alias.delete"), Label: "Delete", Icon: lucide.Icon("trash"), RouteID: rid("alias.delete"), Params: aliasParams(), Target: "alias ${resource.name}", Confirm: true, ConfirmText: "Delete this alias? The collection it points to is kept.", Bulk: true},
-		{ID: rid("synonym.upsert"), Label: "Upsert synonym set", Icon: lucide.Icon("replace"), RouteID: rid("synonym.upsert")},
-		{ID: rid("synonym.delete"), Label: "Delete", Icon: lucide.Icon("trash"), RouteID: rid("synonym.delete"), Params: synonymParams(), Target: "synonym set ${record.name}", Confirm: true, ConfirmText: "Delete this synonym set?", Bulk: true},
-		{ID: rid("override.upsert"), Label: "Upsert curation set", Icon: lucide.Icon("pin"), RouteID: rid("override.upsert")},
-		{ID: rid("override.delete"), Label: "Delete", Icon: lucide.Icon("trash"), RouteID: rid("override.delete"), Params: overrideParams(), Target: "curation set ${record.name}", Confirm: true, ConfirmText: "Delete this curation set?", Bulk: true},
-		{ID: rid("key.create"), Label: "Create key", Icon: lucide.Icon("plus"), RouteID: rid("key.create"), Confirm: true, ConfirmText: "Create an API key with these actions and collections?"},
-		{ID: rid("key.delete"), Label: "Delete", Icon: lucide.Icon("trash"), RouteID: rid("key.delete"), Params: keyParams(), Target: "API key ${record.description} (${resource.name})", Confirm: true, ConfirmText: "Delete this API key? Clients using it lose access immediately.", Bulk: true},
+		{ID: rid("collection.create"), Label: "Create collection", Icon: plugin.Lucide("plus"), RouteID: rid("collection.create")},
+		{ID: rid("collection.clone"), Label: "Clone collection", Icon: plugin.Lucide("copy"), RouteID: rid("collection.clone"), Confirm: true, ConfirmText: "Create a collection from an existing schema?"},
+		{ID: rid("collection.update"), Label: "Update schema", Icon: plugin.Lucide("columns-3"), RouteID: rid("collection.update"), Params: collectionParams(), Confirm: true, ConfirmText: "Update this collection schema?"},
+		{ID: rid("collection.delete"), Label: "Delete", Icon: plugin.Lucide("trash-2"), RouteID: rid("collection.delete"), Params: collectionParams(), Target: "collection ${resource.name}", Confirm: true, ConfirmText: "Delete this collection and all documents?", Bulk: true},
+		{ID: rid("document.upsert"), Label: "Upsert document", Icon: plugin.Lucide("plus"), RouteID: rid("document.upsert"), Params: collectionParams(), Open: plugin.OpenDialog, Panel: plugin.PanelCodeEditor, Config: plugin.CodeEditorConfig{Language: "json", InitialContent: "{\n  \"id\": \"example\"\n}", SaveRouteID: rid("document.upsert"), SaveMethod: plugin.MethodPost, SaveParams: collectionParams(), SaveBodyKey: "document", SaveExtra: map[string]any{"action": "upsert"}}},
+		{ID: rid("documents.import"), Label: "Import JSONL", Icon: plugin.Lucide("upload"), RouteID: rid("documents.import"), Params: collectionParams(), Confirm: true, ConfirmText: "Import these documents into the collection?"},
+		{ID: rid("document.delete"), Label: "Delete", Icon: plugin.Lucide("trash"), RouteID: rid("document.delete"), Params: documentParams(), Target: "document ${resource.name} in ${resource.namespace}", Confirm: true, ConfirmText: "Delete this document?", Bulk: true},
+		{ID: rid("alias.upsert"), Label: "Upsert alias", Icon: plugin.Lucide("tag"), RouteID: rid("alias.upsert")},
+		{ID: rid("alias.delete"), Label: "Delete", Icon: plugin.Lucide("trash"), RouteID: rid("alias.delete"), Params: aliasParams(), Target: "alias ${resource.name}", Confirm: true, ConfirmText: "Delete this alias? The collection it points to is kept.", Bulk: true},
+		{ID: rid("synonym.upsert"), Label: "Upsert synonym set", Icon: plugin.Lucide("replace"), RouteID: rid("synonym.upsert")},
+		{ID: rid("synonym.delete"), Label: "Delete", Icon: plugin.Lucide("trash"), RouteID: rid("synonym.delete"), Params: synonymParams(), Target: "synonym set ${record.name}", Confirm: true, ConfirmText: "Delete this synonym set?", Bulk: true},
+		{ID: rid("override.upsert"), Label: "Upsert curation set", Icon: plugin.Lucide("pin"), RouteID: rid("override.upsert")},
+		{ID: rid("override.delete"), Label: "Delete", Icon: plugin.Lucide("trash"), RouteID: rid("override.delete"), Params: overrideParams(), Target: "curation set ${record.name}", Confirm: true, ConfirmText: "Delete this curation set?", Bulk: true},
+		{ID: rid("key.create"), Label: "Create key", Icon: plugin.Lucide("plus"), RouteID: rid("key.create"), Confirm: true, ConfirmText: "Create an API key with these actions and collections?"},
+		{ID: rid("key.delete"), Label: "Delete", Icon: plugin.Lucide("trash"), RouteID: rid("key.delete"), Params: keyParams(), Target: "API key ${record.description} (${resource.name})", Confirm: true, ConfirmText: "Delete this API key? Clients using it lose access immediately.", Bulk: true},
 	}
 }
 
@@ -148,7 +147,7 @@ func managedResource(kind, title, plural, create, iconName string, columns []plu
 			Detail:  []string{rid(kind + ".delete")},
 		},
 		Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}"}, Tabs: []plugin.Panel{
-			{Key: "overview", Label: "Overview", Icon: lucide.Icon(iconName), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid(kind + ".read"), Params: params}, Config: objectDetailConfig()},
+			{Key: "overview", Label: "Overview", Icon: plugin.Lucide(iconName), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid(kind + ".read"), Params: params}, Config: objectDetailConfig()},
 		}},
 	}
 }

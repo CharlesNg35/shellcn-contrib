@@ -3,7 +3,6 @@
 package vectorui
 
 import (
-	"github.com/charlesng35/shellcn-contrib/shared/lucide"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -35,11 +34,11 @@ func RecordResource(r Records) plugin.ResourceType {
 			DefaultTab: "overview",
 			Tabs: []plugin.Panel{
 				{
-					Key: "overview", Label: "Record", Icon: lucide.Icon("file-text"), Type: plugin.PanelObjectDetail,
+					Key: "overview", Label: "Record", Icon: plugin.Lucide("file-text"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: r.RouteID(r.Kind + ".read"), Params: r.Params()}, Config: r.Detail,
 				},
 				{
-					Key: "neighbors", Label: "Nearest neighbors", Icon: lucide.Icon("radar"), Type: plugin.PanelTable,
+					Key: "neighbors", Label: "Nearest neighbors", Icon: plugin.Lucide("radar"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: r.RouteID(r.Kind + ".neighbors"), Params: r.Params()}, Config: r.Neighbors,
 				},
 			},

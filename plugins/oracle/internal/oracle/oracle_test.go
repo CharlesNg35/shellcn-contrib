@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/charlesng35/shellcn-contrib/shared/sqlconfig"
-	"github.com/charlesng35/shellcn-contrib/shared/sqlconsole"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 	"github.com/charlesng35/shellcn/sdk/plugintest"
@@ -74,12 +73,8 @@ func TestQuerySafetyStopsBeforeDatabase(t *testing.T) {
 		t.Fatalf("expected read-only forbidden error, got %v", err)
 	}
 	_, err = executeQueryRequest(context.Background(), &Session{opts: optionsData{Behavior: sqlconfig.Behavior{RequireConfirm: true}}}, "SYSTEM", sqldb.QueryRequest{Query: "drop table accounts"})
-	var confirmErr sqlconsole.ConfirmationError
-	if !errors.As(err, &confirmErr) {
+	if !errors.Is(err, plugin.ErrNeedsConfirmation) {
 		t.Fatalf("expected confirmation error, got %v", err)
-	}
-	if got := sqlconsole.AuditResult(err); got != plugin.AuditDenied {
-		t.Fatalf("confirmation should audit as denied, got %s", got)
 	}
 }
 

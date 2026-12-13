@@ -1,6 +1,7 @@
 package clickhouse
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"maps"
@@ -8,12 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/charlesng35/shellcn-contrib/shared/lucide"
-
-	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
-	"github.com/charlesng35/shellcn-contrib/shared/readonly"
-	"github.com/charlesng35/shellcn-contrib/shared/sessions"
 	"github.com/charlesng35/shellcn-contrib/shared/sqlaction"
 	"github.com/charlesng35/shellcn-contrib/shared/sqlconsole"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
@@ -98,7 +94,7 @@ func clickhouseSession(rc *plugin.RequestContext) (*Session, error) {
 }
 
 func writableSession(rc *plugin.RequestContext) (*Session, error) {
-	return sessions.As[*Session](rc.Session, errNoSession, ensureWritable)
+	return plugin.SessionAs[*Session](rc.Session, nil, ensureWritable)
 }
 
 func databaseCreateSchema() *plugin.Schema {
@@ -179,14 +175,14 @@ func treeDatabases(rc *plugin.RequestContext) (any, error) {
 	return sqltree.Nodes(page, func(r row) (plugin.TreeNode, bool) {
 		name := fmt.Sprint(r["name"])
 		ref := plugin.ResourceIdentity{Kind: "database", Name: name, UID: name}
-		return sqltree.Branch("db:"+name, name, lucide.Icon("database"), ref, "clickhouse.relations.tree", map[string]string{"database": name}), true
+		return sqltree.Branch("db:"+name, name, plugin.Lucide("database"), ref, "clickhouse.relations.tree", map[string]string{"database": name}), true
 	}), nil
 }
 
 // treeRelations lists a database's tables and views as leaves (scoped by the
 // p.database param the parent node supplies).
 func treeRelations(rc *plugin.RequestContext) (any, error) {
-	return sqltree.RelationsOf(rc, listTables, listViews, lucide.Icon("table-2"), lucide.Icon("panel-top"))
+	return sqltree.RelationsOf(rc, listTables, listViews, plugin.Lucide("table-2"), plugin.Lucide("panel-top"))
 }
 
 func treeDictionaries(rc *plugin.RequestContext) (any, error) {
@@ -726,11 +722,11 @@ func createTable(rc *plugin.RequestContext) (any, error) {
 		if err != nil {
 			return "", err
 		}
-		engine := configval.String(req.Engine, "MergeTree")
+		engine := cmp.Or(strings.TrimSpace(req.Engine), "MergeTree")
 		if !sqldb.SafeType(engine) {
 			return "", fmt.Errorf("%w: unsafe table engine", plugin.ErrInvalidInput)
 		}
-		orderBy := configval.String(req.OrderBy, "tuple()")
+		orderBy := cmp.Or(strings.TrimSpace(req.OrderBy), "tuple()")
 		if !sqldb.SafeDefault(orderBy) {
 			return "", fmt.Errorf("%w: unsafe ORDER BY expression", plugin.ErrInvalidInput)
 		}
@@ -751,7 +747,7 @@ func renameTable(rc *plugin.RequestContext) (any, error) {
 		if err := rc.Bind(&req); err != nil {
 			return "", err
 		}
-		targetDB, err := sqldb.SafeIdentifier(configval.String(req.Database, database))
+		targetDB, err := sqldb.SafeIdentifier(cmp.Or(strings.TrimSpace(req.Database), database))
 		if err != nil {
 			return "", err
 		}
@@ -1297,7 +1293,7 @@ func treeFromPage(rc *plugin.RequestContext, kind string, iconName string, label
 		if database := fmt.Sprint(r["database"]); database != "" && database != "<nil>" && kind != "database" {
 			label = database + "." + label
 		}
-		node := sqltree.Leaf(ref, label, lucide.Icon(iconName))
+		node := sqltree.Leaf(ref, label, plugin.Lucide(iconName))
 		node.Key = kind + ":" + ref.UID
 		return node, ok
 	}), nil
@@ -1349,7 +1345,7 @@ func overviewByUID(rc *plugin.RequestContext, param string, load func(*plugin.Re
 }
 
 func ensureWritable(s *Session) error {
-	return readonly.Check(s.opts.ReadOnly)
+	return plugin.CheckWritable(s.opts.ReadOnly)
 }
 
 func clickhouseErr(err error) error {

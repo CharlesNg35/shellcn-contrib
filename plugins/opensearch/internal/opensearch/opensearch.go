@@ -11,6 +11,7 @@ const openSearchIconSVG = `<svg fill=none viewBox="0 0 64 64"xmlns=http://www.w3
 func New() plugin.Plugin {
 	return escompat.New(escompat.Provider{
 		Protocol:    "opensearch",
+		Version:     "0.2.0",
 		Title:       "OpenSearch",
 		Description: "OpenSearch cockpit with cluster health, indices, mappings, settings, shards, documents, JSON DSL search, and OpenSearch-compatible index operations.",
 		DefaultURL:  "http://localhost:9200",

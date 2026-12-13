@@ -15,6 +15,7 @@ import (
 	"github.com/milvus-io/milvus/client/v2/entity"
 	"github.com/milvus-io/milvus/client/v2/milvusclient"
 
+	"github.com/charlesng35/shellcn-contrib/shared/publicerr"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -64,8 +65,9 @@ func queryStream(rc *plugin.RequestContext, client plugin.ClientStream) error {
 		}
 		result, err := runQuery(rc, collection, frame)
 		if err != nil {
-			rc.Audit(plugin.AuditError, queryAuditParams(collection, frame, nil), err)
-			if encErr := enc.Encode(row{"error": err.Error()}); encErr != nil {
+			message, audit := publicerr.Audited(err, queryAuditParams(collection, frame, nil))
+			rc.Audit(plugin.AuditError, audit, err)
+			if encErr := enc.Encode(row{"error": message}); encErr != nil {
 				return encErr
 			}
 			continue

@@ -11,8 +11,6 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/charlesng35/shellcn-contrib/shared/lucide"
-
 	"github.com/charlesng35/shellcn-contrib/shared/decimals"
 	"github.com/charlesng35/shellcn-contrib/shared/deref"
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
@@ -200,7 +198,7 @@ func tenantsTree(rc *plugin.RequestContext) (any, error) {
 		nodes = append(nodes, plugin.TreeNode{
 			Key:   "tenant:" + name,
 			Label: name,
-			Icon:  lucide.Icon("building-2"),
+			Icon:  plugin.Lucide("building-2"),
 			ChildrenSource: &plugin.DataSource{
 				RouteID: rid("databases.tree"),
 				Params:  map[string]string{"tenant": name},
@@ -226,7 +224,7 @@ func databasesTree(rc *plugin.RequestContext) (any, error) {
 		nodes = append(nodes, plugin.TreeNode{
 			Key:          "database:" + sc.Tenant + "/" + db.Name,
 			Label:        db.Name,
-			Icon:         lucide.Icon("database"),
+			Icon:         plugin.Lucide("database"),
 			Leaf:         true,
 			ResourceKind: "collection",
 			ListParams:   map[string]string{"tenant": sc.Tenant, "database": db.Name},

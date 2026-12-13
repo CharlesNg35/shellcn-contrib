@@ -1,6 +1,7 @@
 package mssql
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -14,7 +15,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 	"github.com/charlesng35/shellcn/sdk/plugintest"
@@ -455,14 +455,14 @@ func configFromDSN(t *testing.T, raw string) map[string]any {
 		}
 	}
 	password, _ := u.User.Password()
-	encrypt := configval.String(u.Query().Get("encrypt"), "require")
+	encrypt := cmp.Or(strings.TrimSpace(u.Query().Get("encrypt")), "require")
 	if trust := u.Query().Get("TrustServerCertificate"); strings.EqualFold(trust, "true") {
 		encrypt = "require"
 	}
 	return map[string]any{
 		"host":      u.Hostname(),
 		"port":      port,
-		"database":  configval.String(strings.TrimPrefix(u.Path, "/"), "master"),
+		"database":  cmp.Or(strings.TrimSpace(strings.TrimPrefix(u.Path, "/")), "master"),
 		"username":  u.User.Username(),
 		"password":  password,
 		"encrypt":   encrypt,

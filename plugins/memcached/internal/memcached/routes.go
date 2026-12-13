@@ -1,6 +1,7 @@
 package memcached
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -9,9 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
-	"github.com/charlesng35/shellcn-contrib/shared/sessions"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -75,11 +74,11 @@ func routes() []plugin.Route {
 }
 
 func session(rc *plugin.RequestContext) (*Session, error) {
-	return sessions.As[*Session](rc.Session, errNoSession, (*Session).ensureOpen)
+	return plugin.SessionAs[*Session](rc.Session, nil, (*Session).ensureOpen)
 }
 
 func writableSession(rc *plugin.RequestContext) (*Session, error) {
-	return sessions.As[*Session](rc.Session, errNoSession, (*Session).ensureOpen, (*Session).ensureWritable)
+	return plugin.SessionAs[*Session](rc.Session, nil, (*Session).ensureOpen, (*Session).ensureWritable)
 }
 
 func commandContext(rc *plugin.RequestContext, s *Session) (context.Context, context.CancelFunc) {
@@ -203,7 +202,7 @@ func writeKeyRoute(rc *plugin.RequestContext) (any, error) {
 	if err := rc.Bind(&in); err != nil {
 		return nil, err
 	}
-	key := configval.String(rc.Param("key"), in.Key)
+	key := cmp.Or(strings.TrimSpace(rc.Param("key")), in.Key)
 	value, err := decodeValue(in.Type, in.Value)
 	if err != nil {
 		return nil, err
@@ -253,7 +252,7 @@ func storeKeyRoute(rc *plugin.RequestContext) (any, error) {
 	ctx, cancel := commandContext(rc, s)
 	defer cancel()
 	req := storeRequest{
-		Key: in.Key, Mode: configval.String(in.Mode, "set"), Value: value,
+		Key: in.Key, Mode: cmp.Or(strings.TrimSpace(in.Mode), "set"), Value: value,
 		Flags: in.Flags, HasFlags: true, TTL: ttl, HasTTL: true, CAS: in.CAS,
 	}
 	if err := s.store(ctx, req); err != nil {
@@ -660,7 +659,7 @@ func startCrawl(rc *plugin.RequestContext) (any, error) {
 	if err := rc.Bind(&in); err != nil {
 		return nil, err
 	}
-	classes := configval.String(in.Classes, classScopeAll)
+	classes := cmp.Or(strings.TrimSpace(in.Classes), classScopeAll)
 	if classes != classScopeAll && !validClassList(classes) {
 		return nil, fmt.Errorf("%w: classes must be \"all\" or a comma separated list of slab class ids", plugin.ErrInvalidInput)
 	}

@@ -270,7 +270,7 @@ func readObject(rc *plugin.RequestContext) (any, error) {
 		"updated":       unixMillis(float64(object.LastUpdateTimeUnix)),
 		"vectorDims":    len(vector),
 		"vectorNorm":    decimals.Round(vecmath.Norm(vector), 6),
-		"namedVectors":  vectorNames(object),
+		"namedVectors":  nameList(vectorNames(object)),
 		"properties":    object.Properties,
 		"propertyCount": propertyCount(object),
 	}

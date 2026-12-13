@@ -8,14 +8,12 @@ import (
 	"time"
 
 	"github.com/charlesng35/shellcn-contrib/shared/cockpit"
-	"github.com/charlesng35/shellcn-contrib/shared/configschema"
-	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/dbcred"
 	"github.com/charlesng35/shellcn-contrib/shared/manifestbase"
 	"github.com/charlesng35/shellcn-contrib/shared/restconn"
 	"github.com/charlesng35/shellcn-contrib/shared/searchrest"
-	"github.com/charlesng35/shellcn-contrib/shared/sessions"
 	"github.com/charlesng35/shellcn/sdk/plugin"
+	"github.com/charlesng35/shellcn/sdk/plugin/fields"
 )
 
 const (
@@ -72,7 +70,7 @@ func New() plugin.Plugin { return Plugin{} }
 
 func (Plugin) Manifest() plugin.Manifest {
 	return cockpit.DirectTree(plugin.Manifest{
-		Version:      "0.1.0",
+		Version:      "0.2.0",
 		Name:         protocolName,
 		Title:        "InfluxDB",
 		Description:  "InfluxDB cockpit for v3, v2, and v1 time-series APIs with database/bucket browsing, measurements, schema, data preview, queries, and line protocol writes.",
@@ -115,7 +113,7 @@ func (s *Session) Close() error {
 }
 
 func parseOptions(cfg plugin.ConnectConfig) (Options, error) {
-	mode := configval.String(cfg.Config["api_mode"], modeV3)
+	mode := cfg.StringOr("api_mode", modeV3)
 	defaultEndpoint := "http://localhost:8086"
 	if mode == modeV3 {
 		defaultEndpoint = "http://localhost:8181"
@@ -134,19 +132,19 @@ func parseOptions(cfg plugin.ConnectConfig) (Options, error) {
 		Mode:            mode,
 		Org:             strings.TrimSpace(cfg.String("org")),
 		DefaultDatabase: strings.TrimSpace(cfg.String("database")),
-		QueryLanguage:   queryLanguage(cfg.Config, mode),
-		ReadOnly:        configval.Bool(cfg.Config["read_only"], true),
-		ConfirmWrites:   configval.Bool(cfg.Config["confirm_writes"], true),
-		Lookback:        configval.String(cfg.Config["lookback"], "-1h"),
+		QueryLanguage:   queryLanguage(cfg, mode),
+		ReadOnly:        cfg.BoolOr("read_only", true),
+		ConfirmWrites:   cfg.BoolOr("confirm_writes", true),
+		Lookback:        cfg.StringOr("lookback", "-1h"),
 	}, nil
 }
 
 func parseAuth(cfg plugin.ConnectConfig, mode string) (authHeader, error) {
 	switch mode {
 	case modeV3:
-		return parseTokenOrBasicAuth(cfg, configval.String(cfg.Config["auth_v3"], "token"), "InfluxDB 3", tokenFieldV3, tokenCredV3, usernameFieldV3, passwordFieldV3, basicCredV3)
+		return parseTokenOrBasicAuth(cfg, cfg.StringOr("auth_v3", "token"), "InfluxDB 3", tokenFieldV3, tokenCredV3, usernameFieldV3, passwordFieldV3, basicCredV3)
 	case modeV2:
-		switch auth := configval.String(cfg.Config["auth_v2"], "token"); auth {
+		switch auth := cfg.StringOr("auth_v2", "token"); auth {
 		case "none":
 			return authHeader{}, nil
 		case "token":
@@ -165,7 +163,7 @@ func parseAuth(cfg plugin.ConnectConfig, mode string) (authHeader, error) {
 			return authHeader{}, fmt.Errorf("%w: unsupported InfluxDB 2 authentication mode %q", plugin.ErrInvalidInput, auth)
 		}
 	case modeV1:
-		switch auth := configval.String(cfg.Config["auth_v1"], "none"); auth {
+		switch auth := cfg.StringOr("auth_v1", "none"); auth {
 		case "none":
 			return authHeader{}, nil
 		case "basic":
@@ -260,10 +258,10 @@ func resolvedKindAny(cfg plugin.ConnectConfig, keys ...string) plugin.Credential
 	return cfg.CredentialKindFor(plugin.CredentialRefField)
 }
 
-func queryLanguage(cfg map[string]any, mode string) string {
+func queryLanguage(cfg plugin.ConnectConfig, mode string) string {
 	switch mode {
 	case modeV3:
-		return configval.String(cfg["query_language_v3"], "sql")
+		return cfg.StringOr("query_language_v3", "sql")
 	case modeV2:
 		return "flux"
 	default:
@@ -331,21 +329,21 @@ func configSchema() plugin.Schema {
 				Kind: plugin.CredentialKindBasicAuth, Protocols: []string{protocolName},
 			}, VisibleWhen: v1StoredBasic},
 		}},
-		configschema.TLSGroup(),
+		fields.TLSGroup("", ""),
 		{Name: "InfluxDB", Fields: []plugin.Field{
 			{Key: "query_language_v3", Label: "Query language", Type: plugin.FieldSelect, Required: true, Default: "sql", VisibleWhen: v3, Options: []plugin.Option{
 				{Label: "SQL", Value: "sql"},
 				{Label: "InfluxQL", Value: "influxql"},
 			}},
 			{Key: "lookback", Label: "Default lookback", Type: plugin.FieldText, Default: "-1h", Placeholder: "-24h", VisibleWhen: v2, Help: "Default Flux range for data previews and schema discovery."},
-			configschema.TimeoutField(defaultTimeout.String()),
-			configschema.PageLimitField(defaultPageLimit),
-			configschema.ReadOnlyField("Blocks line protocol writes and non-read query statements."),
+			fields.Timeout("timeout", "Request timeout", defaultTimeout),
+			fields.Limit("page_limit", "Page limit", defaultPageLimit, plugin.MaxPageLimit),
+			fields.ReadOnlyToggle("Blocks line protocol writes and non-read query statements."),
 			{Key: "confirm_writes", Label: "Confirm writes", Type: plugin.FieldToggle, Default: true, Help: "Requires confirmation before writing line protocol or running write-capable statements."},
 		}},
 	}}
 }
 
 func unwrap(sess plugin.Session) (*Session, error) {
-	return sessions.As[*Session](sess, plugin.ErrInvalidInput)
+	return plugin.SessionAs[*Session](sess, nil)
 }

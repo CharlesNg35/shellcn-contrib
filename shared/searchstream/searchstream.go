@@ -6,34 +6,21 @@ package searchstream
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/auditresult"
-	"github.com/charlesng35/shellcn-contrib/shared/querystream"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
-// Rejection answers a request with its message without auditing it.
-type Rejection struct{ Message string }
-
-func (r Rejection) Error() string { return r.Message }
-
 // Serve answers each request with run until the client goes away, auditing
-// every request run did not reject.
+// every request. Errors reach the client through plugin.PublicError.
 func Serve(rc *plugin.RequestContext, client plugin.ClientStream, run func(context.Context, sqldb.QueryRequest) (sqldb.QueryResult, error)) error {
-	return querystream.Serve(client, func(ctx context.Context, req sqldb.QueryRequest) (any, error) {
-		result, err := run(ctx, req)
-		if errors.As(err, new(Rejection)) {
-			return nil, err
-		}
-		rc.Audit(auditresult.For(err), map[string]string{"query": req.Query}, err)
-		if err != nil {
-			return nil, err
-		}
-		return result, nil
-	}, nil)
+	return plugin.QueryStream[sqldb.QueryRequest]{
+		Query: func(req sqldb.QueryRequest) (string, bool) { return req.Query, req.Confirm },
+		Run: func(ctx context.Context, req sqldb.QueryRequest) (any, error) {
+			return run(ctx, req)
+		},
+	}.Serve(rc, client)
 }
 
 // ServeJSON is Serve for requests whose query text must be a JSON object;
@@ -42,7 +29,7 @@ func ServeJSON(rc *plugin.RequestContext, client plugin.ClientStream, run func(c
 	return Serve(rc, client, func(ctx context.Context, req sqldb.QueryRequest) (sqldb.QueryResult, error) {
 		var body map[string]any
 		if err := json.Unmarshal([]byte(req.Query), &body); err != nil {
-			return sqldb.QueryResult{}, Rejection{Message: "Query must be a JSON object."}
+			return sqldb.QueryResult{}, plugin.Explain(plugin.ErrInvalidInput, "Query must be a JSON object.")
 		}
 		return run(ctx, body)
 	})

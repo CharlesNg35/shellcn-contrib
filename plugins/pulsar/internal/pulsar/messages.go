@@ -17,7 +17,6 @@ import (
 	pulsarclient "github.com/apache/pulsar-client-go/pulsar"
 
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
-	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -49,7 +48,7 @@ func listMessages(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	limit := min(req.Limit, s.opts.MessageLimit)
-	subscription := strings.TrimSpace(reqparam.Value(rc, "subscription"))
+	subscription := strings.TrimSpace(rc.ParamOrQuery("subscription"))
 	if subscription != "" {
 		if _, err := simpleName("subscription", subscription); err != nil {
 			return nil, err
@@ -245,7 +244,7 @@ func consumeStream(rc *plugin.RequestContext, client plugin.ClientStream) error 
 	if err != nil {
 		return err
 	}
-	position := reqparam.Value(rc, "position")
+	position := rc.ParamOrQuery("position")
 	initial := pulsarclient.SubscriptionPositionLatest
 	switch position {
 	case "", positionLatest:

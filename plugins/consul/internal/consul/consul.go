@@ -17,7 +17,7 @@ func (p *Plugin) Manifest() plugin.Manifest {
 	return plugin.Manifest{
 		APIVersion:  plugin.CurrentAPIVersion,
 		Name:        protocolName,
-		Version:     "0.1.0",
+		Version:     "0.2.0",
 		Title:       "Consul",
 		Description: "HashiCorp Consul cockpit: hierarchical KV browsing and editing, catalog services and nodes, health checks, sessions, prepared queries, service-mesh intentions, and ACL tokens, policies, and roles.",
 		Icon:        plugin.Icon{Type: plugin.IconSVG, Value: consulIconSVG},

@@ -12,11 +12,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/lucide"
-
 	"github.com/charlesng35/shellcn-contrib/shared/jsontext"
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
-	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
 	"github.com/charlesng35/shellcn-contrib/shared/restroute"
 	"github.com/charlesng35/shellcn-contrib/shared/searchrest"
 	"github.com/charlesng35/shellcn-contrib/shared/searchstream"
@@ -120,7 +117,7 @@ func treeCores(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	nodes := treenode.Leaves(page.Items, "core", "core:", lucide.Icon("database"))
+	nodes := treenode.Leaves(page.Items, "core", "core:", plugin.Lucide("database"))
 	return plugin.Page[plugin.TreeNode]{Items: nodes, NextCursor: page.NextCursor, Total: page.Total}, nil
 }
 
@@ -215,7 +212,7 @@ func coreOverview(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	core := reqparam.Value(rc, "core")
+	core := rc.ParamOrQuery("core")
 	item, err := coreDetail(rc.Ctx, s, core)
 	if err != nil {
 		return nil, err
@@ -280,12 +277,12 @@ func coreAdminWrite(rc *plugin.RequestContext, action string, extra url.Values) 
 		if action == "UNLOAD" {
 			collectionAction = "DELETE"
 		}
-		q := url.Values{"action": []string{collectionAction}, "name": []string{reqparam.Value(rc, "core")}, "wt": []string{"json"}}
+		q := url.Values{"action": []string{collectionAction}, "name": []string{rc.ParamOrQuery("core")}, "wt": []string{"json"}}
 		var out row
 		err = s.client.Do(rc.Ctx, http.MethodPost, "/admin/collections", q, nil, &out)
 		return out, err
 	}
-	q := url.Values{"action": []string{action}, "core": []string{reqparam.Value(rc, "core")}, "wt": []string{"json"}}
+	q := url.Values{"action": []string{action}, "core": []string{rc.ParamOrQuery("core")}, "wt": []string{"json"}}
 	for k, vals := range extra {
 		for _, v := range vals {
 			q.Add(k, v)
@@ -310,7 +307,7 @@ func updateCommand(rc *plugin.RequestContext, q url.Values) (any, error) {
 		return nil, err
 	}
 	var out row
-	err = s.client.Do(rc.Ctx, http.MethodPost, corePath(reqparam.Value(rc, "core"), "/update"), q, map[string]any{}, &out)
+	err = s.client.Do(rc.Ctx, http.MethodPost, corePath(rc.ParamOrQuery("core"), "/update"), q, map[string]any{}, &out)
 	return out, err
 }
 
@@ -322,7 +319,7 @@ func coreGet(suffix restroute.Path) restroute.Handler {
 			return nil, err
 		}
 		var out row
-		err = s.client.Do(rc.Ctx, http.MethodGet, corePath(reqparam.Value(rc, "core"), suffix(rc)), url.Values{"wt": []string{"json"}}, nil, &out)
+		err = s.client.Do(rc.Ctx, http.MethodGet, corePath(rc.ParamOrQuery("core"), suffix(rc)), url.Values{"wt": []string{"json"}}, nil, &out)
 		return out, err
 	}
 }
@@ -343,7 +340,7 @@ func listDocuments(rc *plugin.RequestContext) (any, error) {
 	if filter := req.Search(); filter != "" {
 		q.Set("q", filter)
 	}
-	result, err := searchDocuments(rc.Ctx, s, reqparam.Value(rc, "core"), q)
+	result, err := searchDocuments(rc.Ctx, s, rc.ParamOrQuery("core"), q)
 	if err != nil {
 		return nil, err
 	}
@@ -360,12 +357,12 @@ func readDocument(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	result, err := searchDocuments(rc.Ctx, s, reqparam.Value(rc, "core"), url.Values{"q": []string{idQuery(reqparam.Value(rc, "id"))}, "rows": []string{"1"}, "wt": []string{"json"}})
+	result, err := searchDocuments(rc.Ctx, s, rc.ParamOrQuery("core"), url.Values{"q": []string{idQuery(rc.ParamOrQuery("id"))}, "rows": []string{"1"}, "wt": []string{"json"}})
 	if err != nil {
 		return nil, err
 	}
 	if len(result.Rows) == 0 {
-		return nil, fmt.Errorf("%w: document %q", plugin.ErrNotFound, reqparam.Value(rc, "id"))
+		return nil, fmt.Errorf("%w: document %q", plugin.ErrNotFound, rc.ParamOrQuery("id"))
 	}
 	return result.Rows[0]["_source"], nil
 }
@@ -387,7 +384,7 @@ func upsertDocument(rc *plugin.RequestContext) (any, error) {
 		q.Set("commit", "true")
 	}
 	var out row
-	err = s.client.Do(rc.Ctx, http.MethodPost, corePath(reqparam.Value(rc, "core"), "/update/json/docs"), q, req.Document, &out)
+	err = s.client.Do(rc.Ctx, http.MethodPost, corePath(rc.ParamOrQuery("core"), "/update/json/docs"), q, req.Document, &out)
 	return out, err
 }
 
@@ -407,13 +404,13 @@ func updateDocument(rc *plugin.RequestContext) (any, error) {
 		return nil, fmt.Errorf("%w: document content must be valid JSON", plugin.ErrInvalidInput)
 	}
 	if _, ok := doc["id"]; !ok {
-		doc["id"] = reqparam.Value(rc, "id")
+		doc["id"] = rc.ParamOrQuery("id")
 	}
 	var out row
-	if err := s.client.Do(rc.Ctx, http.MethodPost, corePath(reqparam.Value(rc, "core"), "/update/json/docs"), url.Values{"commit": []string{"true"}, "wt": []string{"json"}}, doc, &out); err != nil {
+	if err := s.client.Do(rc.Ctx, http.MethodPost, corePath(rc.ParamOrQuery("core"), "/update/json/docs"), url.Values{"commit": []string{"true"}, "wt": []string{"json"}}, doc, &out); err != nil {
 		return nil, err
 	}
-	result, err := searchDocuments(rc.Ctx, s, reqparam.Value(rc, "core"), url.Values{"q": []string{idQuery(reqparam.Value(rc, "id"))}, "rows": []string{"1"}, "wt": []string{"json"}})
+	result, err := searchDocuments(rc.Ctx, s, rc.ParamOrQuery("core"), url.Values{"q": []string{idQuery(rc.ParamOrQuery("id"))}, "rows": []string{"1"}, "wt": []string{"json"}})
 	if err != nil {
 		return nil, err
 	}
@@ -428,9 +425,9 @@ func deleteDocument(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	body := row{"delete": row{"id": reqparam.Value(rc, "id")}}
+	body := row{"delete": row{"id": rc.ParamOrQuery("id")}}
 	var out row
-	err = s.client.Do(rc.Ctx, http.MethodPost, corePath(reqparam.Value(rc, "core"), "/update"), url.Values{"commit": []string{"true"}, "wt": []string{"json"}}, body, &out)
+	err = s.client.Do(rc.Ctx, http.MethodPost, corePath(rc.ParamOrQuery("core"), "/update"), url.Values{"commit": []string{"true"}, "wt": []string{"json"}}, body, &out)
 	return out, err
 }
 
@@ -451,7 +448,7 @@ func deleteByQuery(rc *plugin.RequestContext) (any, error) {
 		q.Set("commit", "true")
 	}
 	var out row
-	err = s.client.Do(rc.Ctx, http.MethodPost, corePath(reqparam.Value(rc, "core"), "/update"), q, row{"delete": row{"query": req.Query}}, &out)
+	err = s.client.Do(rc.Ctx, http.MethodPost, corePath(rc.ParamOrQuery("core"), "/update"), q, row{"delete": row{"query": req.Query}}, &out)
 	return out, err
 }
 
@@ -460,13 +457,13 @@ func listFields(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, err := schemaFields(rc.Ctx, s, reqparam.Value(rc, "core"))
+	rows, err := schemaFields(rc.Ctx, s, rc.ParamOrQuery("core"))
 	if err != nil {
 		return nil, err
 	}
 	for _, item := range rows {
 		name := fmt.Sprint(item["name"])
-		item["ref"] = plugin.ResourceIdentity{Kind: "field", Namespace: reqparam.Value(rc, "core"), Name: name, UID: reqparam.Value(rc, "core") + "/" + name}
+		item["ref"] = plugin.ResourceIdentity{Kind: "field", Namespace: rc.ParamOrQuery("core"), Name: name, UID: rc.ParamOrQuery("core") + "/" + name}
 	}
 	return paging.Rows(rc, rows)
 }
@@ -516,7 +513,7 @@ func fieldCommand(command string, named bool) restroute.Handler {
 			return nil, err
 		}
 		if named {
-			spec.Name = reqparam.Value(rc, "field")
+			spec.Name = rc.ParamOrQuery("field")
 		}
 		if err := validFieldDefinition(spec); err != nil {
 			return nil, err
@@ -530,7 +527,7 @@ func deleteField(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	field := strings.TrimSpace(reqparam.Value(rc, "field"))
+	field := strings.TrimSpace(rc.ParamOrQuery("field"))
 	if field == "" {
 		return nil, fmt.Errorf("%w: field name is required", plugin.ErrInvalidInput)
 	}
@@ -538,7 +535,7 @@ func deleteField(rc *plugin.RequestContext) (any, error) {
 }
 
 func schemaCommand(rc *plugin.RequestContext, s *Session, command string, body row) (any, error) {
-	core := strings.TrimSpace(reqparam.Value(rc, "core"))
+	core := strings.TrimSpace(rc.ParamOrQuery("core"))
 	if core == "" {
 		return nil, fmt.Errorf("%w: collection or core is required", plugin.ErrInvalidInput)
 	}
@@ -603,7 +600,7 @@ func searchStream(rc *plugin.RequestContext, client plugin.ClientStream) error {
 		return err
 	}
 	return searchstream.ServeJSON(rc, client, func(ctx context.Context, body map[string]any) (sqldb.QueryResult, error) {
-		return executeSearch(ctx, s, reqparam.Value(rc, "core"), body)
+		return executeSearch(ctx, s, rc.ParamOrQuery("core"), body)
 	})
 }
 

@@ -1,6 +1,7 @@
 package cockroachdb
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"net"
@@ -12,7 +13,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 	"github.com/charlesng35/shellcn/sdk/plugintest"
@@ -444,7 +444,7 @@ func configFromDSN(t *testing.T, raw string) map[string]any {
 		"database":  strings.TrimPrefix(u.Path, "/"),
 		"username":  u.User.Username(),
 		"password":  password,
-		"tls_mode":  configval.String(u.Query().Get("sslmode"), "disable"),
+		"tls_mode":  cmp.Or(strings.TrimSpace(u.Query().Get("sslmode")), "disable"),
 		"read_only": false,
 	}
 }

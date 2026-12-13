@@ -8,13 +8,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/configschema"
-	"github.com/charlesng35/shellcn-contrib/shared/configval"
-	"github.com/charlesng35/shellcn-contrib/shared/readonly"
 	"github.com/charlesng35/shellcn-contrib/shared/restconn"
 	"github.com/charlesng35/shellcn-contrib/shared/searchrest"
-	"github.com/charlesng35/shellcn-contrib/shared/sessions"
 	"github.com/charlesng35/shellcn/sdk/plugin"
+	"github.com/charlesng35/shellcn/sdk/plugin/fields"
 )
 
 const (
@@ -46,7 +43,7 @@ func (Plugin) Manifest() plugin.Manifest {
 	return plugin.Manifest{
 		APIVersion:          plugin.CurrentAPIVersion,
 		Name:                protocolName,
-		Version:             "0.1.0",
+		Version:             "0.2.0",
 		Title:               "Apache Solr",
 		Description:         "Apache Solr cockpit with cores, documents, schema fields, JSON queries, config, ping, commit, optimize, and CoreAdmin operations.",
 		Icon:                plugin.Icon{Type: plugin.IconSVG, Value: iconSVG},
@@ -103,7 +100,7 @@ func parseOptions(cfg plugin.ConnectConfig) (Options, error) {
 	if err != nil {
 		return Options{}, err
 	}
-	return Options{Base: base, ReadOnly: configval.Bool(cfg.Config["read_only"], true)}, nil
+	return Options{Base: base, ReadOnly: cfg.BoolOr("read_only", true)}, nil
 }
 
 func configSchema() plugin.Schema {
@@ -112,19 +109,19 @@ func configSchema() plugin.Schema {
 			{Key: "endpoint", Label: "Endpoint", Type: plugin.FieldText, Required: true, Default: "http://localhost:8983/solr", Placeholder: "https://solr.example.internal/solr"},
 		}},
 		restconn.AuthGroup(authModes),
-		configschema.TLSGroup(),
+		fields.TLSGroup("", ""),
 		{Name: "Safety", Fields: []plugin.Field{
-			configschema.ReadOnlyField("Blocks collection/core, document, schema, commit, and optimize writes."),
-			configschema.TimeoutField("10s"),
-			configschema.PageLimitField(defaultPageLimit),
+			fields.ReadOnlyToggle("Blocks collection/core, document, schema, commit, and optimize writes."),
+			fields.Timeout("timeout", "Request timeout", 10*time.Second),
+			fields.Limit("page_limit", "Page limit", defaultPageLimit, plugin.MaxPageLimit),
 		}},
 	}}
 }
 
 func unwrap(sess plugin.Session) (*Session, error) {
-	return sessions.As[*Session](sess, plugin.ErrInvalidInput)
+	return plugin.SessionAs[*Session](sess, nil)
 }
 
 func (s *Session) REST() *searchrest.Client { return s.client }
 
-func (s *Session) Writable() error { return readonly.Check(s.opts.ReadOnly) }
+func (s *Session) Writable() error { return plugin.CheckWritable(s.opts.ReadOnly) }

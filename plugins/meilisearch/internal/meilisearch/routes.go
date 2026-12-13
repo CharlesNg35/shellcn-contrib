@@ -11,11 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/lucide"
-
-	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/jsontext"
-	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
 	"github.com/charlesng35/shellcn-contrib/shared/restroute"
 	"github.com/charlesng35/shellcn-contrib/shared/searchrest"
 	"github.com/charlesng35/shellcn-contrib/shared/searchstream"
@@ -114,7 +110,7 @@ var (
 )
 
 func docPath(rc *plugin.RequestContext) string {
-	return pathDoc(reqparam.Value(rc, "index"), reqparam.Value(rc, "id"))
+	return pathDoc(rc.ParamOrQuery("index"), rc.ParamOrQuery("id"))
 }
 
 func overview(rc *plugin.RequestContext) (any, error) {
@@ -141,7 +137,7 @@ func treeIndexes(rc *plugin.RequestContext) (any, error) {
 	for _, item := range page.Items {
 		name := fmt.Sprint(item["uid"])
 		ref := plugin.ResourceIdentity{Kind: "index", Name: name, UID: name}
-		nodes = append(nodes, plugin.TreeNode{Key: "index:" + name, Label: name, Icon: lucide.Icon("database"), Ref: &ref, Leaf: true})
+		nodes = append(nodes, plugin.TreeNode{Key: "index:" + name, Label: name, Icon: plugin.Lucide("database"), Ref: &ref, Leaf: true})
 	}
 	return plugin.Page[plugin.TreeNode]{Items: nodes, NextCursor: page.NextCursor, Total: page.Total}, nil
 }
@@ -180,10 +176,10 @@ func indexOverview(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	var out row
-	if err := s.client.Do(rc.Ctx, http.MethodGet, pathIndex(reqparam.Value(rc, "index")), nil, nil, &out); err != nil {
+	if err := s.client.Do(rc.Ctx, http.MethodGet, pathIndex(rc.ParamOrQuery("index")), nil, nil, &out); err != nil {
 		return nil, err
 	}
-	if stats, err := getIndexStats(rc.Ctx, s, reqparam.Value(rc, "index")); err == nil {
+	if stats, err := getIndexStats(rc.Ctx, s, rc.ParamOrQuery("index")); err == nil {
 		out["stats"] = stats
 	}
 	return out, nil
@@ -194,7 +190,7 @@ func indexStats(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return getIndexStats(rc.Ctx, s, reqparam.Value(rc, "index"))
+	return getIndexStats(rc.Ctx, s, rc.ParamOrQuery("index"))
 }
 
 func createIndex(rc *plugin.RequestContext) (any, error) {
@@ -230,7 +226,7 @@ func updateIndex(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	var out row
-	err = s.client.Do(rc.Ctx, http.MethodPatch, pathIndex(reqparam.Value(rc, "index")), nil, row{"primaryKey": req.PrimaryKey}, &out)
+	err = s.client.Do(rc.Ctx, http.MethodPatch, pathIndex(rc.ParamOrQuery("index")), nil, row{"primaryKey": req.PrimaryKey}, &out)
 	return out, err
 }
 
@@ -246,7 +242,7 @@ func updateSettings(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	var out row
-	err = s.client.Do(rc.Ctx, http.MethodPatch, pathIndex(reqparam.Value(rc, "index"))+"/settings", nil, req.Settings, &out)
+	err = s.client.Do(rc.Ctx, http.MethodPatch, pathIndex(rc.ParamOrQuery("index"))+"/settings", nil, req.Settings, &out)
 	return out, err
 }
 
@@ -255,7 +251,7 @@ func listDocuments(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	index := reqparam.Value(rc, "index")
+	index := rc.ParamOrQuery("index")
 	limit := min(req.Limit, s.opts.PageLimit)
 	q := url.Values{"limit": []string{strconv.Itoa(limit)}, "offset": []string{cursorOffset(req.Cursor)}}
 	if filter := req.Search(); filter != "" {
@@ -297,7 +293,7 @@ func upsertDocument(rc *plugin.RequestContext) (any, error) {
 		q.Set("primaryKey", req.PrimaryKey)
 	}
 	var out row
-	err = s.client.Do(rc.Ctx, http.MethodPut, pathIndex(reqparam.Value(rc, "index"))+"/documents", q, []map[string]any{req.Document}, &out)
+	err = s.client.Do(rc.Ctx, http.MethodPut, pathIndex(rc.ParamOrQuery("index"))+"/documents", q, []map[string]any{req.Document}, &out)
 	return out, err
 }
 
@@ -317,7 +313,7 @@ func updateDocument(rc *plugin.RequestContext) (any, error) {
 		return nil, fmt.Errorf("%w: document content must be valid JSON", plugin.ErrInvalidInput)
 	}
 	var out row
-	err = s.client.Do(rc.Ctx, http.MethodPut, pathIndex(reqparam.Value(rc, "index"))+"/documents", nil, []map[string]any{doc}, &out)
+	err = s.client.Do(rc.Ctx, http.MethodPut, pathIndex(rc.ParamOrQuery("index"))+"/documents", nil, []map[string]any{doc}, &out)
 	return out, err
 }
 
@@ -331,7 +327,7 @@ func treeTasks(rc *plugin.RequestContext) (any, error) {
 	for _, item := range page.Items {
 		name := fmt.Sprint(item["uid"])
 		ref := plugin.ResourceIdentity{Kind: "task", Name: name, UID: name}
-		nodes = append(nodes, plugin.TreeNode{Key: "task:" + name, Label: name + " " + fmt.Sprint(item["type"]), Icon: lucide.Icon("list-checks"), Ref: &ref, Leaf: true})
+		nodes = append(nodes, plugin.TreeNode{Key: "task:" + name, Label: name + " " + fmt.Sprint(item["type"]), Icon: plugin.Lucide("list-checks"), Ref: &ref, Leaf: true})
 	}
 	return plugin.Page[plugin.TreeNode]{Items: nodes, NextCursor: page.NextCursor, Total: page.Total}, nil
 }
@@ -345,7 +341,7 @@ func listTasks(rc *plugin.RequestContext) (any, error) {
 	if req.Cursor != "" {
 		q.Set("from", req.Cursor)
 	}
-	if index := reqparam.Value(rc, "index"); index != "" {
+	if index := rc.ParamOrQuery("index"); index != "" {
 		q.Set("indexUids", index)
 	}
 	// Meilisearch paginates /tasks with a numeric "next" (the uid to pass as
@@ -373,7 +369,7 @@ func cancelTask(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	uid, err := validTaskUID(reqparam.Value(rc, "task"))
+	uid, err := validTaskUID(rc.ParamOrQuery("task"))
 	if err != nil {
 		return nil, err
 	}
@@ -387,7 +383,7 @@ func deleteTask(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	uid, err := validTaskUID(reqparam.Value(rc, "task"))
+	uid, err := validTaskUID(rc.ParamOrQuery("task"))
 	if err != nil {
 		return nil, err
 	}
@@ -406,7 +402,7 @@ func treeKeys(rc *plugin.RequestContext) (any, error) {
 	for _, item := range page.Items {
 		name := fmt.Sprint(item["uid"])
 		ref := plugin.ResourceIdentity{Kind: "key", Name: name, UID: name}
-		nodes = append(nodes, plugin.TreeNode{Key: "key:" + name, Label: displayName(item, name), Icon: lucide.Icon("key-round"), Ref: &ref, Leaf: true})
+		nodes = append(nodes, plugin.TreeNode{Key: "key:" + name, Label: displayName(item, name), Icon: plugin.Lucide("key-round"), Ref: &ref, Leaf: true})
 	}
 	return plugin.Page[plugin.TreeNode]{Items: nodes, NextCursor: page.NextCursor, Total: page.Total}, nil
 }
@@ -471,7 +467,7 @@ func updateKey(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	uid, err := validKeyUID(reqparam.Value(rc, "key"))
+	uid, err := validKeyUID(rc.ParamOrQuery("key"))
 	if err != nil {
 		return nil, err
 	}
@@ -504,9 +500,9 @@ func executeSearch(ctx context.Context, s *Session, index string, body map[strin
 		doc, _ := item.(map[string]any)
 		rows = append(rows, []any{docID(doc, pk, len(rows)), doc})
 	}
-	total, _ := configval.Number(out["estimatedTotalHits"])
+	total, _ := out["estimatedTotalHits"].(float64)
 	if total == 0 {
-		total, _ = configval.Number(out["totalHits"])
+		total, _ = out["totalHits"].(float64)
 	}
 	return searchstream.Result(start, jsontext.Compact(body), []string{"id", "document"}, rows, int64(total)), nil
 }
@@ -517,7 +513,7 @@ func searchStream(rc *plugin.RequestContext, client plugin.ClientStream) error {
 		return err
 	}
 	return searchstream.ServeJSON(rc, client, func(ctx context.Context, body map[string]any) (sqldb.QueryResult, error) {
-		return executeSearch(ctx, s, reqparam.Value(rc, "index"), body)
+		return executeSearch(ctx, s, rc.ParamOrQuery("index"), body)
 	})
 }
 

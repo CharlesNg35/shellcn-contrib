@@ -17,7 +17,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/charlesng35/shellcn-contrib/shared/sessions"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -152,7 +151,7 @@ func FilesTab(prefix string, opts ...FilesOption) plugin.Panel {
 		opt(&cfg)
 	}
 	return plugin.Panel{
-		Key: "files", Label: "Files", Icon: plugin.Icon{Type: plugin.IconLucide, Value: "folder"},
+		Key: "files", Label: "Files", Icon: plugin.Lucide("folder"),
 		Type:   plugin.PanelFileBrowser,
 		Source: &plugin.DataSource{RouteID: prefix + ".files.list", Params: map[string]string{"path": "."}},
 		Config: cfg,
@@ -171,10 +170,8 @@ func nameSchema(label string) *plugin.Schema {
 	return &plugin.Schema{Groups: []plugin.Group{{Name: label, Fields: []plugin.Field{{Key: "name", Label: label, Type: plugin.FieldText, Required: true}}}}}
 }
 
-var errNoSession = fmt.Errorf("%w: filesystem session unavailable", plugin.ErrUnavailable)
-
 func fsSession(rc *plugin.RequestContext) (Client, error) {
-	s, err := sessions.As[Session](rc.Session, errNoSession)
+	s, err := plugin.SessionAs[Session](rc.Session, nil)
 	if err != nil {
 		return nil, err
 	}

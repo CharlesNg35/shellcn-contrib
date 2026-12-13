@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
+	"github.com/charlesng35/shellcn-contrib/shared/publicerr"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -68,8 +69,9 @@ func mangoStream(rc *plugin.RequestContext, client plugin.ClientStream) error {
 		}
 		body, err := parseMangoQuery(req.Query, s.opts.pageLimit)
 		if err != nil {
-			rc.Audit(plugin.AuditDenied, mangoAuditParams(db, req.Query, 0, 0), err)
-			if encErr := enc.Encode(row{"error": err.Error()}); encErr != nil {
+			message, audit := publicerr.Audited(err, mangoAuditParams(db, req.Query, 0, 0))
+			rc.Audit(plugin.AuditDenied, audit, err)
+			if encErr := enc.Encode(row{"error": message}); encErr != nil {
 				return encErr
 			}
 			continue
@@ -77,7 +79,7 @@ func mangoStream(rc *plugin.RequestContext, client plugin.ClientStream) error {
 		if req.Explain {
 			explained, err := s.explain(rc, db, body)
 			if err != nil {
-				if encErr := enc.Encode(row{"error": err.Error()}); encErr != nil {
+				if encErr := enc.Encode(row{"error": publicerr.Message(err)}); encErr != nil {
 					return encErr
 				}
 				continue
@@ -92,8 +94,9 @@ func mangoStream(rc *plugin.RequestContext, client plugin.ClientStream) error {
 		result, err := s.find(rc, db, body)
 		elapsed := time.Since(started).Milliseconds()
 		if err != nil {
-			rc.Audit(plugin.AuditError, mangoAuditParams(db, req.Query, 0, elapsed), err)
-			if encErr := enc.Encode(row{"error": err.Error()}); encErr != nil {
+			message, audit := publicerr.Audited(err, mangoAuditParams(db, req.Query, 0, elapsed))
+			rc.Audit(plugin.AuditError, audit, err)
+			if encErr := enc.Encode(row{"error": message}); encErr != nil {
 				return encErr
 			}
 			continue

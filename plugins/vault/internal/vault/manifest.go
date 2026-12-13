@@ -1,7 +1,6 @@
 package vault
 
 import (
-	"github.com/charlesng35/shellcn-contrib/shared/lucide"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -9,7 +8,7 @@ func scope() []plugin.ScopeFilter {
 	return []plugin.ScopeFilter{{
 		Param:         "namespace",
 		Label:         "Namespace",
-		Icon:          lucide.Icon("layers"),
+		Icon:          plugin.Lucide("layers"),
 		Control:       plugin.ScopeAutoComplete,
 		AllowCustom:   true,
 		OptionsSource: &plugin.DataSource{RouteID: "vault.namespaces.list"},
@@ -21,14 +20,14 @@ func scope() []plugin.ScopeFilter {
 
 func tree() []plugin.TreeGroup {
 	return []plugin.TreeGroup{
-		{Key: "server", Label: "Server", Icon: lucide.Icon("server"), Ref: &plugin.ResourceIdentity{Kind: "system", Name: "Vault", UID: "server"}},
-		{Key: "engines", Label: "Secret engines", Icon: lucide.Icon("database"), Source: plugin.DataSource{RouteID: "vault.tree.mounts"}, ResourceKind: "mount"},
-		{Key: "auth", Label: "Auth methods", Icon: lucide.Icon("key-round"), Source: plugin.DataSource{RouteID: "vault.tree.auth"}, ResourceKind: "auth"},
-		{Key: "policies", Label: "Policies", Icon: lucide.Icon("scroll-text"), ResourceKind: "policy"},
-		{Key: "tokens", Label: "Tokens", Icon: lucide.Icon("ticket"), ResourceKind: "token"},
-		{Key: "leases", Label: "Leases", Icon: lucide.Icon("timer"), ResourceKind: "lease"},
-		{Key: "namespaces", Label: "Namespaces", Icon: lucide.Icon("layers"), ResourceKind: "namespace"},
-		{Key: "audit", Label: "Audit devices", Icon: lucide.Icon("file-clock"), ResourceKind: "audit"},
+		{Key: "server", Label: "Server", Icon: plugin.Lucide("server"), Ref: &plugin.ResourceIdentity{Kind: "system", Name: "Vault", UID: "server"}},
+		{Key: "engines", Label: "Secret engines", Icon: plugin.Lucide("database"), Source: plugin.DataSource{RouteID: "vault.tree.mounts"}, ResourceKind: "mount"},
+		{Key: "auth", Label: "Auth methods", Icon: plugin.Lucide("key-round"), Source: plugin.DataSource{RouteID: "vault.tree.auth"}, ResourceKind: "auth"},
+		{Key: "policies", Label: "Policies", Icon: plugin.Lucide("scroll-text"), ResourceKind: "policy"},
+		{Key: "tokens", Label: "Tokens", Icon: plugin.Lucide("ticket"), ResourceKind: "token"},
+		{Key: "leases", Label: "Leases", Icon: plugin.Lucide("timer"), ResourceKind: "lease"},
+		{Key: "namespaces", Label: "Namespaces", Icon: plugin.Lucide("layers"), ResourceKind: "namespace"},
+		{Key: "audit", Label: "Audit devices", Icon: plugin.Lucide("file-clock"), ResourceKind: "audit"},
 	}
 }
 
@@ -64,7 +63,7 @@ func systemResource() plugin.ResourceType {
 			Header: plugin.HeaderSpec{Title: "Vault", StatusField: "state", Severities: sealSeverities()},
 			Tabs: []plugin.Panel{
 				{
-					Key: "health", Label: "Health", Icon: lucide.Icon("activity"), Type: plugin.PanelObjectDetail,
+					Key: "health", Label: "Health", Icon: plugin.Lucide("activity"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: "vault.system.health"},
 					Config: objectDetail(
 						plugin.ObjectDetailSection{Title: "Status", Fields: []plugin.ObjectDetailField{
@@ -87,7 +86,7 @@ func systemResource() plugin.ResourceType {
 					),
 				},
 				{
-					Key: "seal", Label: "Seal", Icon: lucide.Icon("lock"), Type: plugin.PanelObjectDetail,
+					Key: "seal", Label: "Seal", Icon: plugin.Lucide("lock"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: "vault.system.seal"},
 					Config: objectDetail(plugin.ObjectDetailSection{Title: "Seal", Fields: []plugin.ObjectDetailField{
 						{Key: "state", Label: "State", Type: plugin.ColumnBadge, Severities: sealSeverities()},
@@ -123,7 +122,7 @@ func mountResource() plugin.ResourceType {
 			DefaultTab: "overview",
 			Tabs: []plugin.Panel{
 				{
-					Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail,
+					Key: "overview", Label: "Overview", Icon: plugin.Lucide("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: "vault.mount.read", Params: map[string]string{"mount": "${resource.uid}"}},
 					Config: objectDetail(plugin.ObjectDetailSection{Title: "Mount", Fields: []plugin.ObjectDetailField{
 						{Key: "path", Label: "Path", Copy: true},
@@ -142,7 +141,7 @@ func mountResource() plugin.ResourceType {
 					}}),
 				},
 				{
-					Key: "secrets", Label: "Secrets", Icon: lucide.Icon("key-round"), Type: plugin.PanelKV, VisibleWhen: &kvMount,
+					Key: "secrets", Label: "Secrets", Icon: plugin.Lucide("key-round"), Type: plugin.PanelKV, VisibleWhen: &kvMount,
 					Source: &plugin.DataSource{RouteID: "vault.secrets.list", Params: map[string]string{"mount": "${resource.uid}"}},
 					Config: plugin.KVConfig{
 						CreateRouteID: "vault.secret.write",
@@ -156,7 +155,7 @@ func mountResource() plugin.ResourceType {
 					},
 				},
 				{
-					Key: "tune", Label: "Configuration", Icon: lucide.Icon("sliders-horizontal"), Type: plugin.PanelObjectDetail,
+					Key: "tune", Label: "Configuration", Icon: plugin.Lucide("sliders-horizontal"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: "vault.mount.config", Params: map[string]string{"mount": "${resource.uid}"}},
 					Config: objectDetail(plugin.ObjectDetailSection{Title: "Tune", Fields: []plugin.ObjectDetailField{
 						{Key: "default_lease_ttl", Label: "Default lease TTL", Type: plugin.ColumnDuration},
@@ -185,7 +184,7 @@ func authResource() plugin.ResourceType {
 			Header: plugin.HeaderSpec{Title: "${resource.name}"},
 			Tabs: []plugin.Panel{
 				{
-					Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail,
+					Key: "overview", Label: "Overview", Icon: plugin.Lucide("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: "vault.auth.read", Params: map[string]string{"mount": "${resource.uid}"}},
 					Config: objectDetail(
 						plugin.ObjectDetailSection{Title: "Auth mount", Fields: []plugin.ObjectDetailField{
@@ -226,7 +225,7 @@ func secretResource() plugin.ResourceType {
 			DefaultTab: "data",
 			Tabs: []plugin.Panel{
 				{
-					Key: "data", Label: "Data", Icon: lucide.Icon("braces"), Type: plugin.PanelObjectDetail,
+					Key: "data", Label: "Data", Icon: plugin.Lucide("braces"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: "vault.secret.read", Params: map[string]string{"key": "${resource.uid}"}},
 					Config: objectDetail(plugin.ObjectDetailSection{Title: "Secret", Fields: []plugin.ObjectDetailField{
 						{Key: "key", Label: "Key", Copy: true},
@@ -241,7 +240,7 @@ func secretResource() plugin.ResourceType {
 					}}),
 				},
 				{
-					Key: "versions", Label: "Versions", Icon: lucide.Icon("history"), Type: plugin.PanelTable,
+					Key: "versions", Label: "Versions", Icon: plugin.Lucide("history"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: "vault.secret.versions", Params: map[string]string{"key": "${resource.uid}"}},
 					Config: plugin.TableConfig{
 						Columns:     versionColumns(),
@@ -251,7 +250,7 @@ func secretResource() plugin.ResourceType {
 					},
 				},
 				{
-					Key: "metadata", Label: "Metadata", Icon: lucide.Icon("tags"), Type: plugin.PanelObjectDetail,
+					Key: "metadata", Label: "Metadata", Icon: plugin.Lucide("tags"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: "vault.secret.metadata", Params: map[string]string{"key": "${resource.uid}"}},
 					Config: objectDetail(plugin.ObjectDetailSection{Title: "Metadata", Fields: []plugin.ObjectDetailField{
 						{Key: "current_version", Label: "Current version", Type: plugin.ColumnNumber},
@@ -283,7 +282,7 @@ func policyResource() plugin.ResourceType {
 			Header: plugin.HeaderSpec{Title: "${resource.name}"},
 			Tabs: []plugin.Panel{
 				{
-					Key: "hcl", Label: "Policy", Icon: lucide.Icon("scroll-text"), Type: plugin.PanelCodeEditor,
+					Key: "hcl", Label: "Policy", Icon: plugin.Lucide("scroll-text"), Type: plugin.PanelCodeEditor,
 					Source: &plugin.DataSource{RouteID: "vault.policy.read", Params: map[string]string{"name": "${resource.uid}"}},
 					Config: plugin.CodeEditorConfig{
 						Language:     "hcl",
@@ -313,7 +312,7 @@ func tokenResource() plugin.ResourceType {
 			Header: plugin.HeaderSpec{Title: "${resource.name}"},
 			Tabs: []plugin.Panel{
 				{
-					Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail,
+					Key: "overview", Label: "Overview", Icon: plugin.Lucide("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: "vault.token.read", Params: map[string]string{"accessor": "${resource.uid}"}},
 					Config: objectDetail(plugin.ObjectDetailSection{Title: "Token", Fields: []plugin.ObjectDetailField{
 						{Key: "accessor", Label: "Accessor", Copy: true},
@@ -352,7 +351,7 @@ func leaseResource() plugin.ResourceType {
 			Header: plugin.HeaderSpec{Title: "${resource.uid}"},
 			Tabs: []plugin.Panel{
 				{
-					Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail,
+					Key: "overview", Label: "Overview", Icon: plugin.Lucide("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: "vault.lease.read", Params: map[string]string{"lease_id": "${resource.uid}"}},
 					Config: objectDetail(plugin.ObjectDetailSection{Title: "Lease", Fields: []plugin.ObjectDetailField{
 						{Key: "id", Label: "Lease ID", Copy: true},
@@ -377,7 +376,7 @@ func namespaceResource() plugin.ResourceType {
 			Header: plugin.HeaderSpec{Title: "${resource.uid}"},
 			Tabs: []plugin.Panel{
 				{
-					Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail,
+					Key: "overview", Label: "Overview", Icon: plugin.Lucide("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: "vault.namespace.read", Params: map[string]string{"path": "${resource.uid}"}},
 					Config: objectDetail(plugin.ObjectDetailSection{Title: "Namespace", Fields: []plugin.ObjectDetailField{
 						{Key: "path", Label: "Path", Copy: true},
@@ -399,7 +398,7 @@ func auditResource() plugin.ResourceType {
 			Header: plugin.HeaderSpec{Title: "${resource.name}"},
 			Tabs: []plugin.Panel{
 				{
-					Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail,
+					Key: "overview", Label: "Overview", Icon: plugin.Lucide("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: "vault.audit.read", Params: map[string]string{"path": "${resource.uid}"}},
 					Config: objectDetail(plugin.ObjectDetailSection{Title: "Audit device", Fields: []plugin.ObjectDetailField{
 						{Key: "path", Label: "Path", Copy: true},
@@ -417,49 +416,49 @@ func auditResource() plugin.ResourceType {
 func actions() []plugin.Action {
 	return []plugin.Action{
 		{
-			ID: "vault.secret.put", Label: "Write secret", Icon: lucide.Icon("plus"), RouteID: "vault.secret.put",
+			ID: "vault.secret.put", Label: "Write secret", Icon: plugin.Lucide("plus"), RouteID: "vault.secret.put",
 			OnSuccess: &plugin.ActionSuccess{SelectTab: "data"},
 		},
 		{
-			ID: "vault.secret.delete", Label: "Delete", Icon: lucide.Icon("trash-2"), RouteID: "vault.secret.delete",
+			ID: "vault.secret.delete", Label: "Delete", Icon: plugin.Lucide("trash-2"), RouteID: "vault.secret.delete",
 			Params: map[string]string{"key": "${resource.uid}"}, Confirm: true, Target: "secret ${resource.uid}",
 			ConfirmText: "Delete this secret? KV v2 keeps the versions until they are destroyed; KV v1 removes the value immediately.", Bulk: true,
 		},
 		{
-			ID: "vault.secret.versions.delete", Label: "Delete versions", Icon: lucide.Icon("eraser"), RouteID: "vault.secret.versions.delete",
+			ID: "vault.secret.versions.delete", Label: "Delete versions", Icon: plugin.Lucide("eraser"), RouteID: "vault.secret.versions.delete",
 			Params: map[string]string{"key": "${resource.uid}"}, Confirm: true, Target: "secret ${resource.uid}",
 			ConfirmText: "Delete these versions? They keep their data and can be undeleted until they are destroyed.",
 			OnSuccess:   &plugin.ActionSuccess{SelectTab: "versions"},
 		},
 		{
-			ID: "vault.secret.undelete", Label: "Undelete versions", Icon: lucide.Icon("undo-2"), RouteID: "vault.secret.undelete",
+			ID: "vault.secret.undelete", Label: "Undelete versions", Icon: plugin.Lucide("undo-2"), RouteID: "vault.secret.undelete",
 			Params: map[string]string{"key": "${resource.uid}"}, OnSuccess: &plugin.ActionSuccess{SelectTab: "versions"},
 		},
 		{
-			ID: "vault.secret.destroy", Label: "Destroy versions", Icon: lucide.Icon("bomb"), RouteID: "vault.secret.destroy",
+			ID: "vault.secret.destroy", Label: "Destroy versions", Icon: plugin.Lucide("bomb"), RouteID: "vault.secret.destroy",
 			Params: map[string]string{"key": "${resource.uid}"}, Confirm: true, Target: "secret ${resource.uid}",
 			ConfirmText: "Permanently destroy these versions? The data cannot be recovered.",
 		},
 		{
-			ID: "vault.secret.purge", Label: "Destroy secret", Icon: lucide.Icon("trash"), RouteID: "vault.secret.purge",
+			ID: "vault.secret.purge", Label: "Destroy secret", Icon: plugin.Lucide("trash"), RouteID: "vault.secret.purge",
 			Params: map[string]string{"key": "${resource.uid}"}, Confirm: true, Target: "secret ${resource.uid}",
 			ConfirmText: "Permanently destroy every version and the metadata of this secret?",
 			OnSuccess:   &plugin.ActionSuccess{Navigate: plugin.NavigateList},
 		},
-		{ID: "vault.policy.create", Label: "Create policy", Icon: lucide.Icon("file-plus"), RouteID: "vault.policy.create"},
+		{ID: "vault.policy.create", Label: "Create policy", Icon: plugin.Lucide("file-plus"), RouteID: "vault.policy.create"},
 		{
-			ID: "vault.policy.delete", Label: "Delete", Icon: lucide.Icon("trash-2"), RouteID: "vault.policy.delete",
+			ID: "vault.policy.delete", Label: "Delete", Icon: plugin.Lucide("trash-2"), RouteID: "vault.policy.delete",
 			Params: map[string]string{"name": "${resource.uid}"}, Confirm: true, Target: "policy ${resource.name}",
 			ConfirmText: "Delete this ACL policy? Tokens that reference it lose those capabilities.", Bulk: true,
 		},
-		{ID: "vault.token.create", Label: "Create token", Icon: lucide.Icon("ticket-plus"), RouteID: "vault.token.create"},
+		{ID: "vault.token.create", Label: "Create token", Icon: plugin.Lucide("ticket-plus"), RouteID: "vault.token.create"},
 		{
-			ID: "vault.token.revoke", Label: "Revoke", Icon: lucide.Icon("trash-2"), RouteID: "vault.token.revoke",
+			ID: "vault.token.revoke", Label: "Revoke", Icon: plugin.Lucide("trash-2"), RouteID: "vault.token.revoke",
 			Params: map[string]string{"accessor": "${resource.uid}"}, Confirm: true, Target: "token accessor ${resource.uid}",
 			ConfirmText: "Revoke this token? Every secret and lease it created is revoked with it.", Bulk: true,
 		},
 		{
-			ID: "vault.lease.revoke", Label: "Revoke", Icon: lucide.Icon("trash-2"), RouteID: "vault.lease.revoke",
+			ID: "vault.lease.revoke", Label: "Revoke", Icon: plugin.Lucide("trash-2"), RouteID: "vault.lease.revoke",
 			Params: map[string]string{"lease_id": "${resource.uid}"}, Confirm: true, Target: "lease ${resource.uid}",
 			ConfirmText: "Revoke this lease? The credential it issued stops working immediately.", Bulk: true,
 		},

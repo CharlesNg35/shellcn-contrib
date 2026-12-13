@@ -1,7 +1,6 @@
 package meilisearch
 
 import (
-	"github.com/charlesng35/shellcn-contrib/shared/lucide"
 	"github.com/charlesng35/shellcn-contrib/shared/searchui"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -41,9 +40,9 @@ func keyDetailConfig() plugin.ObjectDetailConfig {
 
 func tree() []plugin.TreeGroup {
 	return []plugin.TreeGroup{
-		{Key: "indexes", Label: "Indexes", Icon: lucide.Icon("database"), Source: plugin.DataSource{RouteID: rid("indexes.tree")}, ResourceKind: "index"},
-		{Key: "tasks", Label: "Tasks", Icon: lucide.Icon("list-checks"), ResourceKind: "task"},
-		{Key: "keys", Label: "API keys", Icon: lucide.Icon("key-round"), Source: plugin.DataSource{RouteID: rid("keys.tree")}, ResourceKind: "key"},
+		{Key: "indexes", Label: "Indexes", Icon: plugin.Lucide("database"), Source: plugin.DataSource{RouteID: rid("indexes.tree")}, ResourceKind: "index"},
+		{Key: "tasks", Label: "Tasks", Icon: plugin.Lucide("list-checks"), ResourceKind: "task"},
+		{Key: "keys", Label: "API keys", Icon: plugin.Lucide("key-round"), Source: plugin.DataSource{RouteID: rid("keys.tree")}, ResourceKind: "key"},
 	}
 }
 
@@ -60,12 +59,12 @@ func resources() []plugin.ResourceType {
 				},
 			},
 			Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}"}, Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid("index.overview"), Params: indexParams()}, Config: objectDetailConfig()},
-				{Key: "documents", Label: "Documents", Icon: lucide.Icon("file-json"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("documents.list"), Params: indexParams()}, Config: plugin.TableConfig{Columns: documentColumns(), ActionIDs: []string{rid("document.upsert")}, RowActionIDs: []string{rid("document.delete")}, Exportable: true}},
-				{Key: "search", Label: "Search", Icon: lucide.Icon("search"), Type: plugin.PanelQueryEditor, Source: &plugin.DataSource{RouteID: rid("search.query"), Method: plugin.MethodWS, Params: indexParams()}, Config: searchConfig()},
-				{Key: "settings", Label: "Settings", Icon: lucide.Icon("settings"), Type: plugin.PanelDocument, Source: &plugin.DataSource{RouteID: rid("settings.read"), Params: indexParams()}},
-				{Key: "stats", Label: "Stats", Icon: lucide.Icon("chart-column"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid("index.stats"), Params: indexParams()}, Config: objectDetailConfig()},
-				{Key: "tasks", Label: "Tasks", Icon: lucide.Icon("list-checks"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("tasks.list"), Params: indexParams()}, Config: plugin.TableConfig{Columns: taskColumns(), RowActionIDs: []string{rid("task.cancel"), rid("task.delete")}, Exportable: true}},
+				{Key: "overview", Label: "Overview", Icon: plugin.Lucide("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid("index.overview"), Params: indexParams()}, Config: objectDetailConfig()},
+				{Key: "documents", Label: "Documents", Icon: plugin.Lucide("file-json"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("documents.list"), Params: indexParams()}, Config: plugin.TableConfig{Columns: documentColumns(), ActionIDs: []string{rid("document.upsert")}, RowActionIDs: []string{rid("document.delete")}, Exportable: true}},
+				{Key: "search", Label: "Search", Icon: plugin.Lucide("search"), Type: plugin.PanelQueryEditor, Source: &plugin.DataSource{RouteID: rid("search.query"), Method: plugin.MethodWS, Params: indexParams()}, Config: searchConfig()},
+				{Key: "settings", Label: "Settings", Icon: plugin.Lucide("settings"), Type: plugin.PanelDocument, Source: &plugin.DataSource{RouteID: rid("settings.read"), Params: indexParams()}},
+				{Key: "stats", Label: "Stats", Icon: plugin.Lucide("chart-column"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid("index.stats"), Params: indexParams()}, Config: objectDetailConfig()},
+				{Key: "tasks", Label: "Tasks", Icon: plugin.Lucide("list-checks"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("tasks.list"), Params: indexParams()}, Config: plugin.TableConfig{Columns: taskColumns(), RowActionIDs: []string{rid("task.cancel"), rid("task.delete")}, Exportable: true}},
 			}},
 		},
 		searchui.Documents(searchui.DocumentResource{RouteID: rid, Columns: documentColumns(), Params: documentParams, SaveMethod: plugin.MethodPut}),
@@ -77,7 +76,7 @@ func resources() []plugin.ResourceType {
 				Detail: []string{rid("task.cancel"), rid("task.delete")},
 			},
 			Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "Task ${resource.name}", StatusField: "status", Severities: taskStatusSeverities}, Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid("task.read"), Params: taskParams()}, Config: objectDetailConfig()},
+				{Key: "overview", Label: "Overview", Icon: plugin.Lucide("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid("task.read"), Params: taskParams()}, Config: objectDetailConfig()},
 			}},
 		},
 		{
@@ -89,7 +88,7 @@ func resources() []plugin.ResourceType {
 				Detail:  []string{rid("key.update"), rid("key.delete")},
 			},
 			Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}"}, Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Overview", Icon: lucide.Icon("key-round"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid("key.read"), Params: keyParams()}, Config: keyDetailConfig()},
+				{Key: "overview", Label: "Overview", Icon: plugin.Lucide("key-round"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid("key.read"), Params: keyParams()}, Config: keyDetailConfig()},
 			}},
 		},
 	}
@@ -97,20 +96,20 @@ func resources() []plugin.ResourceType {
 
 func actions() []plugin.Action {
 	return []plugin.Action{
-		{ID: rid("index.create"), Label: "Create index", Icon: lucide.Icon("plus"), RouteID: rid("index.create")},
-		{ID: rid("index.update"), Label: "Update primary key", Icon: lucide.Icon("key"), RouteID: rid("index.update"), Params: indexParams(), Confirm: true, ConfirmText: "Update this index primary key?"},
-		{ID: rid("index.delete"), Label: "Delete", Icon: lucide.Icon("trash-2"), RouteID: rid("index.delete"), Params: indexParams(), Target: "index ${resource.name}", Confirm: true, ConfirmText: "Delete this index and its documents?", Bulk: true},
-		{ID: rid("settings.update"), Label: "Update settings", Icon: lucide.Icon("settings"), RouteID: rid("settings.read"), Params: indexParams(), Open: plugin.OpenDialog, Panel: plugin.PanelCodeEditor, Config: plugin.CodeEditorConfig{Language: "json", SaveRouteID: rid("settings.update"), SaveMethod: plugin.MethodPatch, SaveParams: indexParams(), SaveBodyKey: "settings"}},
-		{ID: rid("document.upsert"), Label: "Upsert document", Icon: lucide.Icon("plus"), RouteID: rid("document.upsert"), Params: indexParams(), Open: plugin.OpenDialog, Panel: plugin.PanelCodeEditor, Config: plugin.CodeEditorConfig{Language: "json", InitialContent: "{\n  \"id\": \"example\"\n}", SaveRouteID: rid("document.upsert"), SaveMethod: plugin.MethodPut, SaveParams: indexParams(), SaveBodyKey: "document"}},
-		{ID: rid("document.delete"), Label: "Delete", Icon: lucide.Icon("trash"), RouteID: rid("document.delete"), Params: documentParams(), Target: "document ${resource.name} in ${resource.namespace}", Confirm: true, ConfirmText: "Delete this document?", Bulk: true},
-		{ID: rid("documents.delete_all"), Label: "Delete all documents", Icon: lucide.Icon("eraser"), RouteID: rid("documents.delete_all"), Params: indexParams(), Target: "all documents in ${resource.name}", Confirm: true, ConfirmText: "Delete every document in this index? The index and its settings are kept."},
-		{ID: rid("task.cancel"), Label: "Cancel", Icon: lucide.Icon("ban"), RouteID: rid("task.cancel"), Params: taskParams(), Target: "task ${resource.name}", Confirm: true, ConfirmText: "Cancel matching enqueued or processing tasks?", EnabledWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "status", Op: plugin.OpIn, Value: []string{"enqueued", "processing"}}}}, Bulk: true},
-		{ID: rid("task.delete"), Label: "Delete", Icon: lucide.Icon("trash"), RouteID: rid("task.delete"), Params: taskParams(), Target: "task ${resource.name}", Confirm: true, ConfirmText: "Delete this finished task from history?", EnabledWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "status", Op: plugin.OpIn, Value: []string{"succeeded", "failed", "canceled"}}}}, Bulk: true},
-		{ID: rid("key.create"), Label: "Create key", Icon: lucide.Icon("plus"), RouteID: rid("key.create"), Confirm: true, ConfirmText: "Create an API key with these actions and indexes?"},
-		{ID: rid("key.update"), Label: "Edit", Icon: lucide.Icon("pencil"), RouteID: rid("key.update"), Params: keyParams()},
-		{ID: rid("key.delete"), Label: "Delete", Icon: lucide.Icon("trash"), RouteID: rid("key.delete"), Params: keyParams(), Target: "API key ${record.name} (${resource.name})", Confirm: true, ConfirmText: "Delete this API key? Clients using it lose access immediately.", Bulk: true},
-		{ID: rid("dump.create"), Label: "Create dump", Icon: lucide.Icon("archive"), RouteID: rid("dump.create"), Confirm: true, ConfirmText: "Create a Meilisearch dump?"},
-		{ID: rid("snapshot.create"), Label: "Create snapshot", Icon: lucide.Icon("camera"), RouteID: rid("snapshot.create"), Confirm: true, ConfirmText: "Create a Meilisearch snapshot?"},
+		{ID: rid("index.create"), Label: "Create index", Icon: plugin.Lucide("plus"), RouteID: rid("index.create")},
+		{ID: rid("index.update"), Label: "Update primary key", Icon: plugin.Lucide("key"), RouteID: rid("index.update"), Params: indexParams(), Confirm: true, ConfirmText: "Update this index primary key?"},
+		{ID: rid("index.delete"), Label: "Delete", Icon: plugin.Lucide("trash-2"), RouteID: rid("index.delete"), Params: indexParams(), Target: "index ${resource.name}", Confirm: true, ConfirmText: "Delete this index and its documents?", Bulk: true},
+		{ID: rid("settings.update"), Label: "Update settings", Icon: plugin.Lucide("settings"), RouteID: rid("settings.read"), Params: indexParams(), Open: plugin.OpenDialog, Panel: plugin.PanelCodeEditor, Config: plugin.CodeEditorConfig{Language: "json", SaveRouteID: rid("settings.update"), SaveMethod: plugin.MethodPatch, SaveParams: indexParams(), SaveBodyKey: "settings"}},
+		{ID: rid("document.upsert"), Label: "Upsert document", Icon: plugin.Lucide("plus"), RouteID: rid("document.upsert"), Params: indexParams(), Open: plugin.OpenDialog, Panel: plugin.PanelCodeEditor, Config: plugin.CodeEditorConfig{Language: "json", InitialContent: "{\n  \"id\": \"example\"\n}", SaveRouteID: rid("document.upsert"), SaveMethod: plugin.MethodPut, SaveParams: indexParams(), SaveBodyKey: "document"}},
+		{ID: rid("document.delete"), Label: "Delete", Icon: plugin.Lucide("trash"), RouteID: rid("document.delete"), Params: documentParams(), Target: "document ${resource.name} in ${resource.namespace}", Confirm: true, ConfirmText: "Delete this document?", Bulk: true},
+		{ID: rid("documents.delete_all"), Label: "Delete all documents", Icon: plugin.Lucide("eraser"), RouteID: rid("documents.delete_all"), Params: indexParams(), Target: "all documents in ${resource.name}", Confirm: true, ConfirmText: "Delete every document in this index? The index and its settings are kept."},
+		{ID: rid("task.cancel"), Label: "Cancel", Icon: plugin.Lucide("ban"), RouteID: rid("task.cancel"), Params: taskParams(), Target: "task ${resource.name}", Confirm: true, ConfirmText: "Cancel matching enqueued or processing tasks?", EnabledWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "status", Op: plugin.OpIn, Value: []string{"enqueued", "processing"}}}}, Bulk: true},
+		{ID: rid("task.delete"), Label: "Delete", Icon: plugin.Lucide("trash"), RouteID: rid("task.delete"), Params: taskParams(), Target: "task ${resource.name}", Confirm: true, ConfirmText: "Delete this finished task from history?", EnabledWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "status", Op: plugin.OpIn, Value: []string{"succeeded", "failed", "canceled"}}}}, Bulk: true},
+		{ID: rid("key.create"), Label: "Create key", Icon: plugin.Lucide("plus"), RouteID: rid("key.create"), Confirm: true, ConfirmText: "Create an API key with these actions and indexes?"},
+		{ID: rid("key.update"), Label: "Edit", Icon: plugin.Lucide("pencil"), RouteID: rid("key.update"), Params: keyParams()},
+		{ID: rid("key.delete"), Label: "Delete", Icon: plugin.Lucide("trash"), RouteID: rid("key.delete"), Params: keyParams(), Target: "API key ${record.name} (${resource.name})", Confirm: true, ConfirmText: "Delete this API key? Clients using it lose access immediately.", Bulk: true},
+		{ID: rid("dump.create"), Label: "Create dump", Icon: plugin.Lucide("archive"), RouteID: rid("dump.create"), Confirm: true, ConfirmText: "Create a Meilisearch dump?"},
+		{ID: rid("snapshot.create"), Label: "Create snapshot", Icon: plugin.Lucide("camera"), RouteID: rid("snapshot.create"), Confirm: true, ConfirmText: "Create a Meilisearch snapshot?"},
 	}
 }
 

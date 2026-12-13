@@ -13,12 +13,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/configschema"
-	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/dbcred"
-	"github.com/charlesng35/shellcn-contrib/shared/sessions"
-	"github.com/charlesng35/shellcn-contrib/shared/tlsconf"
 	"github.com/charlesng35/shellcn/sdk/plugin"
+	"github.com/charlesng35/shellcn/sdk/plugin/fields"
 	"github.com/charlesng35/shellcn/sdk/plugin/webproxy"
 )
 
@@ -161,10 +158,10 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 		scheme:    "http",
 		host:      strings.TrimSpace(cfg.String("host")),
 		port:      defaultPort,
-		authMode:  configval.String(cfg.Config["auth"], "basic"),
-		timeout:   configval.Duration(cfg.Config["timeout"], defaultTimeout),
-		pageLimit: configval.Int(cfg.Config["page_limit"], defaultPageLimit, 1, plugin.MaxPageLimit),
-		readOnly:  configval.Bool(cfg.Config["read_only"], true),
+		authMode:  cfg.StringOr("auth", "basic"),
+		timeout:   cfg.Duration("timeout", defaultTimeout),
+		pageLimit: cfg.IntIn("page_limit", defaultPageLimit, 1, plugin.MaxPageLimit),
+		readOnly:  cfg.BoolOr("read_only", true),
 	}
 	if opts.host == "" {
 		opts.host = defaultHost
@@ -173,12 +170,12 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 		opts.port = port
 	}
 
-	tlsMode := configval.String(cfg.Config["tls_mode"], "disable")
-	tlsConfig, err := tlsconf.Config(tlsconf.Options{
+	tlsMode := cfg.StringOr("tls_mode", "disable")
+	tlsConfig, err := plugin.TLSSettings{
 		Mode:          tlsMode,
 		Host:          opts.host,
 		CACertificate: cfg.String("ca_certificate"),
-	})
+	}.Config()
 	if err != nil {
 		return options{}, err
 	}
@@ -202,7 +199,7 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 			return options{}, fmt.Errorf("%w: the selected credential has no username/password pair", plugin.ErrInvalidInput)
 		}
 		opts.authMode = "basic"
-		if configval.String(cfg.Config["auth"], "") == "credential_session" {
+		if cfg.StringOr("auth", "") == "credential_session" {
 			opts.authMode = "session"
 		}
 	default:
@@ -269,13 +266,10 @@ func configSchema() plugin.Schema {
 				},
 			},
 		}},
-		configschema.TLSGroup(
-			configschema.TLSModeField(configschema.TLSMode{DisableLabel: "Disable (http)", RequireLabel: "Require (https, skip verification)"}),
-			configschema.CACertificateField(configschema.CACertificate{}),
-		),
+		tlsGroup(),
 		{Name: "Safety", Fields: []plugin.Field{
-			configschema.ReadOnlyField("Blocks every document, database, index, design-document and replication mutation."),
-			configschema.TimeoutField(defaultTimeout.String()),
+			fields.ReadOnlyToggle("Blocks every document, database, index, design-document and replication mutation."),
+			fields.Timeout("timeout", "Request timeout", defaultTimeout),
 			{
 				Key: "page_limit", Label: "Page limit", Type: plugin.FieldNumber, Default: defaultPageLimit,
 				Help: "Upper bound on rows fetched per document, view and Mango page.",
@@ -288,8 +282,12 @@ func configSchema() plugin.Schema {
 	}}
 }
 
-var errNoSession = fmt.Errorf("%w: no CouchDB session on this request", plugin.ErrUnavailable)
-
 func session(rc *plugin.RequestContext) (*Session, error) {
-	return sessions.As[*Session](rc.Session, errNoSession)
+	return plugin.SessionAs[*Session](rc.Session, nil)
+}
+
+func tlsGroup() plugin.Group {
+	group := fields.TLSGroup("", "")
+	group.Fields[0].Help = "Disable connects over http; every other mode uses https."
+	return group
 }

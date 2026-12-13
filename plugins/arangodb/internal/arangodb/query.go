@@ -15,9 +15,8 @@ import (
 	driver "github.com/arangodb/go-driver/v2/arangodb"
 	"github.com/arangodb/go-driver/v2/arangodb/shared"
 
-	"github.com/charlesng35/shellcn-contrib/shared/auditresult"
 	"github.com/charlesng35/shellcn-contrib/shared/deref"
-	"github.com/charlesng35/shellcn-contrib/shared/readonly"
+	"github.com/charlesng35/shellcn-contrib/shared/publicerr"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -103,7 +102,7 @@ func (s *Session) queryInt(ctx context.Context, database, aql string, bind map[s
 // execute runs a data-modifying AQL statement and returns the write counters.
 func (s *Session) execute(ctx context.Context, database, aql string, bind map[string]any) (driver.CursorStats, error) {
 	if s.opts.ReadOnly {
-		return driver.CursorStats{}, readonly.ErrReadOnly
+		return driver.CursorStats{}, plugin.ErrReadOnly
 	}
 	_, stats, err := s.query(ctx, database, aql, bind, s.opts.PageLimit)
 	return stats, err
@@ -136,9 +135,10 @@ func queryStream(rc *plugin.RequestContext, client plugin.ClientStream) error {
 			CommandTag:     result.CommandTag,
 		})
 		audit["database"] = database
+		message, audit := publicerr.Audited(err, audit)
 		rc.Audit(auditResult(err), audit, err)
 		if err != nil {
-			payload := map[string]any{"error": err.Error()}
+			payload := map[string]any{"error": message}
 			var confirm confirmationError
 			if errors.As(err, &confirm) {
 				payload["confirmRequired"] = true
@@ -288,7 +288,7 @@ func commandTag(writes bool, stats driver.CursorStats) string {
 }
 
 func auditResult(err error) plugin.AuditResult {
-	return auditresult.For(err, auditresult.As[confirmationError], auditresult.Is(plugin.ErrForbidden, plugin.ErrUnauthorized))
+	return plugin.AuditResultFor(err, plugin.ErrorAs[confirmationError], plugin.ErrorIs(plugin.ErrForbidden, plugin.ErrUnauthorized))
 }
 
 func queryCancel(rc *plugin.RequestContext) (any, error) {

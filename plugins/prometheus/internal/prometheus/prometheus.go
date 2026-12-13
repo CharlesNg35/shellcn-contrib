@@ -3,23 +3,16 @@ package prometheus
 
 import (
 	"context"
-	"crypto/tls"
-	"crypto/x509"
-	"fmt"
 	"net"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/charlesng35/shellcn-contrib/shared/cockpit"
-	"github.com/charlesng35/shellcn-contrib/shared/configschema"
-	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/manifestbase"
 	"github.com/charlesng35/shellcn-contrib/shared/restconn"
 	"github.com/charlesng35/shellcn-contrib/shared/searchrest"
-	"github.com/charlesng35/shellcn-contrib/shared/sessions"
-	"github.com/charlesng35/shellcn-contrib/shared/tlsconf"
 	"github.com/charlesng35/shellcn/sdk/plugin"
+	"github.com/charlesng35/shellcn/sdk/plugin/fields"
 )
 
 const (
@@ -55,7 +48,7 @@ func New() plugin.Plugin { return Plugin{} }
 
 func (Plugin) Manifest() plugin.Manifest {
 	return cockpit.DirectTree(plugin.Manifest{
-		Version:      "0.1.0",
+		Version:      "0.2.0",
 		Name:         protocolName,
 		Title:        "Prometheus",
 		Description:  "Prometheus cockpit with PromQL query, targets, alerts, rules, labels, metric metadata, series, status, live overview metrics, and gated admin operations.",
@@ -105,14 +98,13 @@ func parseOptions(cfg plugin.ConnectConfig) (Options, error) {
 		Timeout:   defaultTimeout,
 		PageLimit: defaultPageLimit,
 		Auth:      func(cfg plugin.ConnectConfig) (searchrest.Auth, error) { return restconn.ParseAuth(cfg, authModes) },
-		TLS:       tlsConfig,
 	})
 	if err != nil {
 		return Options{}, err
 	}
 	return Options{
 		Base:         base,
-		PollInterval: configval.Duration(cfg.Config["poll_interval"], defaultInterval),
+		PollInterval: cfg.Duration("poll_interval", defaultInterval),
 		AdminAPI:     cfg.Bool("admin_api"),
 		LifecycleAPI: cfg.Bool("lifecycle_api"),
 	}, nil
@@ -124,11 +116,11 @@ func configSchema() plugin.Schema {
 			{Key: "endpoint", Label: "Endpoint", Type: plugin.FieldText, Required: true, Default: "http://localhost:9090", Placeholder: "https://prometheus.example.internal"},
 		}},
 		restconn.AuthGroup(authModes),
-		configschema.TLSGroup(),
+		fields.TLSGroup("", ""),
 		{Name: "Prometheus", Fields: []plugin.Field{
-			configschema.TimeoutField("15s"),
+			fields.Timeout("timeout", "Request timeout", 15*time.Second),
 			{Key: "poll_interval", Label: "Live metrics interval", Type: plugin.FieldDuration, Default: "5s"},
-			configschema.PageLimitField(defaultPageLimit),
+			fields.Limit("page_limit", "Page limit", defaultPageLimit, plugin.MaxPageLimit),
 			{Key: "admin_api", Label: "Admin API enabled", Type: plugin.FieldToggle, Help: "Enable actions that require Prometheus --web.enable-admin-api."},
 			{Key: "lifecycle_api", Label: "Lifecycle API enabled", Type: plugin.FieldToggle, Help: "Enable reload action for Prometheus servers started with --web.enable-lifecycle."},
 		}},
@@ -136,45 +128,7 @@ func configSchema() plugin.Schema {
 }
 
 func unwrap(sess plugin.Session) (*Session, error) {
-	return sessions.As[*Session](sess, plugin.ErrInvalidInput)
-}
-
-func tlsConfig(opts tlsconf.Options) (*tls.Config, error) {
-	mode := strings.TrimSpace(opts.Mode)
-	if mode == "" || mode == "disable" {
-		return nil, nil
-	}
-	cfg := &tls.Config{ServerName: opts.Host, MinVersion: tls.VersionTLS12}
-	switch mode {
-	case "require":
-		cfg.InsecureSkipVerify = true
-	case "verify-ca", "verify-full":
-		if opts.CACertificate != "" {
-			pool := x509.NewCertPool()
-			if !pool.AppendCertsFromPEM([]byte(opts.CACertificate)) {
-				return nil, fmt.Errorf("%w: invalid CA certificate", plugin.ErrInvalidInput)
-			}
-			cfg.RootCAs = pool
-		}
-		if mode == "verify-ca" {
-			cfg.InsecureSkipVerify = true
-			cfg.VerifyPeerCertificate = func(rawCerts [][]byte, _ [][]*x509.Certificate) error {
-				roots := cfg.RootCAs
-				if roots == nil {
-					roots, _ = x509.SystemCertPool()
-				}
-				cert, err := x509.ParseCertificate(rawCerts[0])
-				if err != nil {
-					return err
-				}
-				_, err = cert.Verify(x509.VerifyOptions{Roots: roots, CurrentTime: time.Now()})
-				return err
-			}
-		}
-	default:
-		return nil, fmt.Errorf("%w: unsupported TLS mode %q", plugin.ErrInvalidInput, mode)
-	}
-	return cfg, nil
+	return plugin.SessionAs[*Session](sess, nil)
 }
 
 func newClient(opts Options, dialer func(context.Context, string, string) (net.Conn, error)) *client {

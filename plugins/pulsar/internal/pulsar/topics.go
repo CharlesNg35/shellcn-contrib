@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
-	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -100,7 +99,7 @@ func topicScope(rc *plugin.RequestContext) (*Session, topicRef, error) {
 	if err != nil {
 		return nil, topicRef{}, err
 	}
-	ref, err := parseTopic(reqparam.Value(rc, "topic"))
+	ref, err := parseTopic(rc.ParamOrQuery("topic"))
 	if err != nil {
 		return nil, topicRef{}, err
 	}
@@ -112,7 +111,7 @@ func writableTopic(rc *plugin.RequestContext) (*Session, topicRef, error) {
 	if err != nil {
 		return nil, topicRef{}, err
 	}
-	ref, err := parseTopic(reqparam.Value(rc, "topic"))
+	ref, err := parseTopic(rc.ParamOrQuery("topic"))
 	if err != nil {
 		return nil, topicRef{}, err
 	}
@@ -609,7 +608,7 @@ func readSubscription(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	name, err := simpleName("subscription", reqparam.Value(rc, "subscription"))
+	name, err := simpleName("subscription", rc.ParamOrQuery("subscription"))
 	if err != nil {
 		return nil, err
 	}
@@ -677,7 +676,7 @@ func listConsumers(rc *plugin.RequestContext) (any, error) {
 	}
 	// A subscription tab scopes the listing to its own consumers instead of
 	// enumerating the topic and filtering afterwards.
-	wanted := strings.TrimSpace(reqparam.Value(rc, "subscription"))
+	wanted := strings.TrimSpace(rc.ParamOrQuery("subscription"))
 	rows := []row{}
 	for _, name := range slices.Sorted(maps.Keys(stats.Subscriptions)) {
 		if wanted != "" && name != wanted {
@@ -710,7 +709,7 @@ func subscriptionTarget(rc *plugin.RequestContext) (*Session, topicRef, string, 
 	if err != nil {
 		return nil, topicRef{}, "", err
 	}
-	name, err := simpleName("subscription", reqparam.Value(rc, "subscription"))
+	name, err := simpleName("subscription", rc.ParamOrQuery("subscription"))
 	if err != nil {
 		return nil, topicRef{}, "", err
 	}

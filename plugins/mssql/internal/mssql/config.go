@@ -10,11 +10,8 @@ import (
 	mssqldriver "github.com/microsoft/go-mssqldb"
 	"github.com/microsoft/go-mssqldb/msdsn"
 
-	"github.com/charlesng35/shellcn-contrib/shared/configschema"
-	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/dbcred"
 	"github.com/charlesng35/shellcn-contrib/shared/sqlconfig"
-	"github.com/charlesng35/shellcn-contrib/shared/tlsconf"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -68,7 +65,9 @@ func configSchema() plugin.Schema {
 				{Label: "Verify full", Value: "verify-full"},
 			}},
 			{Key: "ca_certificate", Label: "CA certificate", Type: plugin.FieldTextarea, Secret: true, VisibleWhen: &verifyTLS, Help: "PEM CA bundle used for verify-ca and verify-full."},
-			configschema.ClientCertificateField(sqlconfig.ClientCertField, protocolName, "Optional PEM containing the client certificate and private key for TLS client authentication.", &tlsEnabled),
+			{Key: sqlconfig.ClientCertField, Label: "Client certificate", Type: plugin.FieldCredentialRef, Credential: &plugin.CredentialSelector{
+				Kind: plugin.CredentialKindTLSClientCert, Protocols: []string{protocolName},
+			}, VisibleWhen: &tlsEnabled, Help: "Optional PEM containing the client certificate and private key for TLS client authentication."},
 		}},
 		sqlconfig.Safety{
 			ReadOnlyHelp: "Blocks INSERT, UPDATE, DELETE, DDL, EXEC, TRUNCATE, GRANT, and other write statements.",
@@ -90,10 +89,10 @@ func parseOptions(cfg plugin.ConnectConfig) (optionsData, error) {
 	return optionsData{
 		Host:              host,
 		Port:              port,
-		Database:          configval.String(cfg.String("database"), "master"),
+		Database:          cfg.StringOr("database", "master"),
 		Username:          auth.Username,
 		Password:          auth.Password,
-		EncryptMode:       configval.String(cfg.String("encrypt"), "require"),
+		EncryptMode:       cfg.StringOr("encrypt", "require"),
 		CACertificate:     cfg.String("ca_certificate"),
 		ClientCertificate: dbcred.ResolvedClientCertificate(cfg, sqlconfig.ClientCertField),
 		Behavior:          sqlconfig.ParseBehavior(cfg, limits),
@@ -145,12 +144,12 @@ func mssqlTLSConfig(opts optionsData) (*tls.Config, msdsn.Encryption, bool, erro
 	default:
 		return nil, 0, false, fmt.Errorf("%w: unsupported encryption mode %q", plugin.ErrInvalidInput, opts.EncryptMode)
 	}
-	cfg, err := tlsconf.Config(tlsconf.Options{
+	cfg, err := plugin.TLSSettings{
 		Mode:              opts.EncryptMode,
 		Host:              opts.Host,
 		CACertificate:     opts.CACertificate,
 		ClientCertificate: opts.ClientCertificate,
-	})
+	}.Config()
 	if err != nil {
 		return nil, 0, false, err
 	}

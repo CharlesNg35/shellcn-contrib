@@ -1,7 +1,6 @@
 package consul
 
 import (
-	"github.com/charlesng35/shellcn-contrib/shared/lucide"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -37,7 +36,7 @@ func scopeFilters() []plugin.ScopeFilter {
 	return []plugin.ScopeFilter{{
 		Param:         "datacenter",
 		Label:         "Datacenter",
-		Icon:          lucide.Icon("globe"),
+		Icon:          plugin.Lucide("globe"),
 		Control:       plugin.ScopeSelect,
 		OptionsSource: &plugin.DataSource{RouteID: rid("datacenters.list")},
 		ValueField:    "value",
@@ -53,11 +52,11 @@ func streams() []plugin.Stream {
 func tree() []plugin.TreeGroup {
 	clusterRef := plugin.ResourceIdentity{Kind: kindCluster, Name: "Cluster", UID: kindCluster}
 	return []plugin.TreeGroup{
-		{Key: "cluster", Label: "Cluster", Icon: lucide.Icon("server-cog"), Ref: &clusterRef},
-		{Key: "kv", Label: "Key/value", Icon: lucide.Icon("folder-tree"), Source: plugin.DataSource{RouteID: rid("kv.tree")}},
-		{Key: "catalog", Label: "Catalog", Icon: lucide.Icon("boxes"), Source: plugin.DataSource{RouteID: rid("catalog.tree")}},
-		{Key: "mesh", Label: "Mesh & coordination", Icon: lucide.Icon("share-2"), Source: plugin.DataSource{RouteID: rid("mesh.tree")}},
-		{Key: "acl", Label: "Access control", Icon: lucide.Icon("shield"), Source: plugin.DataSource{RouteID: rid("acl.tree")}},
+		{Key: "cluster", Label: "Cluster", Icon: plugin.Lucide("server-cog"), Ref: &clusterRef},
+		{Key: "kv", Label: "Key/value", Icon: plugin.Lucide("folder-tree"), Source: plugin.DataSource{RouteID: rid("kv.tree")}},
+		{Key: "catalog", Label: "Catalog", Icon: plugin.Lucide("boxes"), Source: plugin.DataSource{RouteID: rid("catalog.tree")}},
+		{Key: "mesh", Label: "Mesh & coordination", Icon: plugin.Lucide("share-2"), Source: plugin.DataSource{RouteID: rid("mesh.tree")}},
+		{Key: "acl", Label: "Access control", Icon: plugin.Lucide("shield"), Source: plugin.DataSource{RouteID: rid("acl.tree")}},
 	}
 }
 
@@ -107,23 +106,23 @@ func clusterResource() plugin.ResourceType {
 			DefaultTab: "agent",
 			Tabs: []plugin.Panel{
 				{
-					Key: "agent", Label: "Agent", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail,
+					Key: "agent", Label: "Agent", Icon: plugin.Lucide("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: rid("agent.self")}, Config: agentDetailConfig(),
 				},
 				{
-					Key: "config", Label: "Configuration", Icon: lucide.Icon("settings"), Type: plugin.PanelTable,
+					Key: "config", Label: "Configuration", Icon: plugin.Lucide("settings"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("agent.config")}, Config: agentConfigTableConfig(),
 				},
 				{
-					Key: "members", Label: "Members", Icon: lucide.Icon("users"), Type: plugin.PanelTable,
+					Key: "members", Label: "Members", Icon: plugin.Lucide("users"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("members.list")}, Config: memberTableConfig(),
 				},
 				{
-					Key: "raft", Label: "Raft peers", Icon: lucide.Icon("network"), Type: plugin.PanelTable,
+					Key: "raft", Label: "Raft peers", Icon: plugin.Lucide("network"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("raft.list")}, Config: raftTableConfig(),
 				},
 				{
-					Key: "datacenters", Label: "Datacenters", Icon: lucide.Icon("globe"), Type: plugin.PanelTable,
+					Key: "datacenters", Label: "Datacenters", Icon: plugin.Lucide("globe"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("datacenters.list")}, Config: datacenterTableConfig(),
 				},
 			},
@@ -145,15 +144,15 @@ func kvResource() plugin.ResourceType {
 			DefaultTab: "browse",
 			Tabs: []plugin.Panel{
 				{
-					Key: "browse", Label: "Keys", Icon: lucide.Icon("key-round"), Type: plugin.PanelKV,
+					Key: "browse", Label: "Keys", Icon: plugin.Lucide("key-round"), Type: plugin.PanelKV,
 					Source: &plugin.DataSource{RouteID: rid("kv.list"), Params: kvParams()}, Config: kvPanelConfig(),
 				},
 				{
-					Key: "entries", Label: "Entries", Icon: lucide.Icon("table"), Type: plugin.PanelTable,
+					Key: "entries", Label: "Entries", Icon: plugin.Lucide("table"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("kv.entries"), Params: kvParams()}, Config: kvTableConfig(),
 				},
 				{
-					Key: "changes", Label: "Changes", Icon: lucide.Icon("activity"), Type: plugin.PanelLogStream,
+					Key: "changes", Label: "Changes", Icon: plugin.Lucide("activity"), Type: plugin.PanelLogStream,
 					Source: &plugin.DataSource{RouteID: rid("kv.watch"), Method: plugin.MethodWS, Params: kvParams()},
 				},
 			},
@@ -171,19 +170,19 @@ func serviceResource() plugin.ResourceType {
 			DefaultTab: "overview",
 			Tabs: []plugin.Panel{
 				{
-					Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail,
+					Key: "overview", Label: "Overview", Icon: plugin.Lucide("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: rid("service.read"), Params: serviceParams()}, Config: serviceDetailConfig(),
 				},
 				{
-					Key: "instances", Label: "Instances", Icon: lucide.Icon("boxes"), Type: plugin.PanelTable,
+					Key: "instances", Label: "Instances", Icon: plugin.Lucide("boxes"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("service.instances"), Params: serviceParams()}, Config: instanceTableConfig(),
 				},
 				{
-					Key: "service-checks", Label: "Health checks", Icon: lucide.Icon("heart-pulse"), Type: plugin.PanelTable,
+					Key: "service-checks", Label: "Health checks", Icon: plugin.Lucide("heart-pulse"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("service.checks"), Params: serviceParams()}, Config: checkTableConfig(),
 				},
 				{
-					Key: "service-intentions", Label: "Intentions", Icon: lucide.Icon("shield-check"), Type: plugin.PanelTable,
+					Key: "service-intentions", Label: "Intentions", Icon: plugin.Lucide("shield-check"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("intentions.list"), Params: map[string]string{"destination": "${resource.uid}"}},
 					Config: intentionTableConfig(),
 				},
@@ -206,7 +205,7 @@ func instanceResource() plugin.ResourceType {
 			DefaultTab: "instance-overview",
 			Tabs: []plugin.Panel{
 				{
-					Key: "instance-overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail,
+					Key: "instance-overview", Label: "Overview", Icon: plugin.Lucide("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: rid("instance.read"), Params: instanceParams()}, Config: instanceDetailConfig(),
 				},
 			},
@@ -224,15 +223,15 @@ func nodeResource() plugin.ResourceType {
 			DefaultTab: "node-overview",
 			Tabs: []plugin.Panel{
 				{
-					Key: "node-overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail,
+					Key: "node-overview", Label: "Overview", Icon: plugin.Lucide("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: rid("node.read"), Params: nodeParams()}, Config: nodeDetailConfig(),
 				},
 				{
-					Key: "node-services", Label: "Services", Icon: lucide.Icon("boxes"), Type: plugin.PanelTable,
+					Key: "node-services", Label: "Services", Icon: plugin.Lucide("boxes"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("node.services"), Params: nodeParams()}, Config: nodeServiceTableConfig(),
 				},
 				{
-					Key: "node-checks", Label: "Health checks", Icon: lucide.Icon("heart-pulse"), Type: plugin.PanelTable,
+					Key: "node-checks", Label: "Health checks", Icon: plugin.Lucide("heart-pulse"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("node.checks"), Params: nodeParams()}, Config: checkTableConfig(),
 				},
 			},
@@ -250,7 +249,7 @@ func checkResource() plugin.ResourceType {
 			DefaultTab: "check-overview",
 			Tabs: []plugin.Panel{
 				{
-					Key: "check-overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail,
+					Key: "check-overview", Label: "Overview", Icon: plugin.Lucide("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: rid("check.read"), Params: checkParams()}, Config: checkDetailConfig(),
 				},
 			},
@@ -272,7 +271,7 @@ func sessionResource() plugin.ResourceType {
 			DefaultTab: "session-overview",
 			Tabs: []plugin.Panel{
 				{
-					Key: "session-overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail,
+					Key: "session-overview", Label: "Overview", Icon: plugin.Lucide("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: rid("session.read"), Params: sessionParams()}, Config: sessionDetailConfig(),
 				},
 			},
@@ -290,11 +289,11 @@ func preparedQueryResource() plugin.ResourceType {
 			DefaultTab: "query-overview",
 			Tabs: []plugin.Panel{
 				{
-					Key: "query-overview", Label: "Definition", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail,
+					Key: "query-overview", Label: "Definition", Icon: plugin.Lucide("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: rid("query.read"), Params: queryIDParams()}, Config: preparedQueryDetailConfig(),
 				},
 				{
-					Key: "query-results", Label: "Results", Icon: lucide.Icon("play"), Type: plugin.PanelTable,
+					Key: "query-results", Label: "Results", Icon: plugin.Lucide("play"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("query.execute"), Params: queryIDParams()}, Config: queryResultTableConfig(),
 				},
 			},
@@ -316,7 +315,7 @@ func intentionResource() plugin.ResourceType {
 			DefaultTab: "intention-overview",
 			Tabs: []plugin.Panel{
 				{
-					Key: "intention-overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail,
+					Key: "intention-overview", Label: "Overview", Icon: plugin.Lucide("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: rid("intention.read"), Params: intentionParams()}, Config: intentionDetailConfig(),
 				},
 			},
@@ -347,7 +346,7 @@ func aclResource(kind, title, tab, listRoute, readRoute string, params map[strin
 			DefaultTab: tab + "-overview",
 			Tabs: []plugin.Panel{
 				{
-					Key: tab + "-overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail,
+					Key: tab + "-overview", Label: "Overview", Icon: plugin.Lucide("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: rid(readRoute), Params: params}, Config: detail,
 				},
 			},
@@ -358,41 +357,41 @@ func aclResource(kind, title, tab, listRoute, readRoute string, params map[strin
 func actions() []plugin.Action {
 	return []plugin.Action{
 		{
-			ID: rid("kv.put"), Label: "Set key", Icon: lucide.Icon("file-plus"), RouteID: rid("kv.put"),
+			ID: rid("kv.put"), Label: "Set key", Icon: plugin.Lucide("file-plus"), RouteID: rid("kv.put"),
 			OnSuccess: &plugin.ActionSuccess{SelectTab: "entries"},
 		},
 		{
-			ID: rid("kv.entry.delete"), Label: "Delete", Icon: lucide.Icon("trash-2"), RouteID: rid("kv.delete"),
+			ID: rid("kv.entry.delete"), Label: "Delete", Icon: plugin.Lucide("trash-2"), RouteID: rid("kv.delete"),
 			Params: map[string]string{"key": "${record.key}"}, Confirm: true, Bulk: true,
 			ConfirmText: "Delete the selected key(s)? The stored value is removed from every Consul server.",
 		},
 		{
-			ID: rid("kv.prefix.delete"), Label: "Delete folder", Icon: lucide.Icon("folder-x"), RouteID: rid("kv.tree.delete"),
+			ID: rid("kv.prefix.delete"), Label: "Delete folder", Icon: plugin.Lucide("folder-x"), RouteID: rid("kv.tree.delete"),
 			Params: kvParams(), Confirm: true, Target: "KV prefix ${resource.uid}",
 			ConfirmText: "Recursively delete every key under this prefix? The values cannot be recovered.",
 			OnSuccess:   &plugin.ActionSuccess{Navigate: plugin.NavigateList},
 		},
 		{
-			ID: rid("instance.deregister"), Label: "Deregister", Icon: lucide.Icon("power-off"), RouteID: rid("instance.deregister"),
+			ID: rid("instance.deregister"), Label: "Deregister", Icon: plugin.Lucide("power-off"), RouteID: rid("instance.deregister"),
 			Params: instanceParams(), Confirm: true, Bulk: true, Target: "${resource.name} on node ${resource.namespace}",
 			ConfirmText: "Deregister the selected instance(s) from the catalog? The node must re-register to appear again.",
 			OnSuccess:   &plugin.ActionSuccess{Navigate: plugin.NavigateList},
 		},
 		{
-			ID: rid("session.destroy"), Label: "Destroy", Icon: lucide.Icon("trash-2"), RouteID: rid("session.destroy"),
+			ID: rid("session.destroy"), Label: "Destroy", Icon: plugin.Lucide("trash-2"), RouteID: rid("session.destroy"),
 			Params: sessionParams(), Confirm: true, Bulk: true,
 			ConfirmText: "Destroy the selected session(s)? Locks held by them are released or their keys deleted.",
 			OnSuccess:   &plugin.ActionSuccess{Navigate: plugin.NavigateList},
 		},
 		{
-			ID: rid("intention.toggle"), Label: "Toggle allow/deny", Icon: lucide.Icon("toggle-right"), RouteID: rid("intention.toggle"),
+			ID: rid("intention.toggle"), Label: "Toggle allow/deny", Icon: plugin.Lucide("toggle-right"), RouteID: rid("intention.toggle"),
 			Params: intentionParams(), Confirm: true,
 			Target: "intention ${resource.scope} → ${resource.name}", ConfirmPhrase: "${resource.name}",
 			ConfirmText: "Flip this intention between allow and deny? Mesh traffic from ${resource.scope} to ${resource.name} changes immediately.",
 			OnSuccess:   &plugin.ActionSuccess{SelectTab: "intention-overview"},
 		},
 		{
-			ID: rid("intention.delete"), Label: "Delete", Icon: lucide.Icon("trash-2"), RouteID: rid("intention.delete"),
+			ID: rid("intention.delete"), Label: "Delete", Icon: plugin.Lucide("trash-2"), RouteID: rid("intention.delete"),
 			Params: intentionParams(), Confirm: true, Bulk: true, Target: "intention ${resource.scope} → ${resource.name}",
 			ConfirmText: "Delete the selected intention(s)? Traffic then falls back to the default mesh policy.",
 			OnSuccess:   &plugin.ActionSuccess{Navigate: plugin.NavigateList},

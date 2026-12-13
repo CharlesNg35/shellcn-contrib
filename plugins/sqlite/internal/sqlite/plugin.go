@@ -19,6 +19,7 @@ type Plugin struct{ wasmapp.App }
 func New() Plugin {
 	return Plugin{wasmapp.App{
 		Name:         "sqlite",
+		Version:      "0.2.0",
 		Title:        "SQLite",
 		Description:  "Open and query local SQLite database files entirely in the browser — the file is never uploaded.",
 		Icon:         plugin.Icon{Type: plugin.IconSVG, Value: sqliteSvgIcon},

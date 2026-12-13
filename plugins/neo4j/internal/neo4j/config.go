@@ -8,11 +8,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/configschema"
-	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/dbcred"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
+	"github.com/charlesng35/shellcn/sdk/plugin/fields"
 )
 
 const (
@@ -110,14 +109,14 @@ func configSchema() plugin.Schema {
 			{Key: "ca_certificate", Label: "CA certificate", Type: plugin.FieldTextarea, Secret: true, VisibleWhen: caVisible, Help: "Optional PEM CA bundle used with verified TLS schemes."},
 		}},
 		{Name: "Safety", Fields: []plugin.Field{
-			configschema.ReadOnlyField("Blocks CREATE, MERGE, SET, DELETE, REMOVE, DROP, ALTER, privilege changes, and write procedures."),
+			fields.ReadOnlyToggle("Blocks CREATE, MERGE, SET, DELETE, REMOVE, DROP, ALTER, privilege changes, and write procedures."),
 			{Key: "require_write_confirmation", Label: "Confirm write queries", Type: plugin.FieldToggle, Default: true, Help: "Requires confirmation before write or administrative Cypher executes."},
 			{Key: "query_timeout", Label: "Query timeout", Type: plugin.FieldDuration, Default: defaultQueryTimeout.String()},
 			{Key: "connect_timeout", Label: "Connect timeout", Type: plugin.FieldDuration, Default: defaultConnectTime.String()},
 			{Key: "retry_time", Label: "Retry time", Type: plugin.FieldDuration, Default: defaultRetryTime.String()},
 			{Key: "pool_size", Label: "Pool size", Type: plugin.FieldNumber, Default: defaultPoolSize, Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 1}, {Type: plugin.ValidatorMax, Value: 100}}},
 			{Key: "fetch_size", Label: "Fetch size", Type: plugin.FieldNumber, Default: defaultFetchSize, Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 1}, {Type: plugin.ValidatorMax, Value: plugin.MaxPageLimit}}},
-			configschema.PageLimitField(defaultPageLimit),
+			fields.Limit("page_limit", "Page limit", defaultPageLimit, plugin.MaxPageLimit),
 			{Key: "redact_properties", Label: "Redacted properties", Type: plugin.FieldTextarea, Help: "Comma or newline separated regular expressions for result columns/properties that must be masked."},
 		}},
 	}}
@@ -178,7 +177,7 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 		Scheme:         scheme,
 		Host:           host,
 		Port:           port,
-		Database:       configval.String(cfg.String("database"), defaultDatabase),
+		Database:       cfg.StringOr("database", defaultDatabase),
 		Auth:           authMode,
 		Username:       auth.Username,
 		Password:       auth.Password,
@@ -186,14 +185,14 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 		BearerToken:    bearer,
 		CACertificate:  cfg.String("ca_certificate"),
 		TLSConfig:      tlsConfig,
-		ReadOnly:       configval.Bool(cfg.Config["read_only"], true),
-		RequireConfirm: configval.Bool(cfg.Config["require_write_confirmation"], true),
-		QueryTimeout:   configval.Duration(cfg.Config["query_timeout"], defaultQueryTimeout),
-		ConnectTimeout: configval.Duration(cfg.Config["connect_timeout"], defaultConnectTime),
-		RetryTime:      configval.Duration(cfg.Config["retry_time"], defaultRetryTime),
-		PoolSize:       configval.Int(cfg.Config["pool_size"], defaultPoolSize, 1, 100),
-		FetchSize:      configval.Int(cfg.Config["fetch_size"], defaultFetchSize, 1, plugin.MaxPageLimit),
-		PageLimit:      configval.Int(cfg.Config["page_limit"], defaultPageLimit, 1, plugin.MaxPageLimit),
+		ReadOnly:       cfg.BoolOr("read_only", true),
+		RequireConfirm: cfg.BoolOr("require_write_confirmation", true),
+		QueryTimeout:   cfg.Duration("query_timeout", defaultQueryTimeout),
+		ConnectTimeout: cfg.Duration("connect_timeout", defaultConnectTime),
+		RetryTime:      cfg.Duration("retry_time", defaultRetryTime),
+		PoolSize:       cfg.IntIn("pool_size", defaultPoolSize, 1, 100),
+		FetchSize:      cfg.IntIn("fetch_size", defaultFetchSize, 1, plugin.MaxPageLimit),
+		PageLimit:      cfg.IntIn("page_limit", defaultPageLimit, 1, plugin.MaxPageLimit),
 		RedactPatterns: sqldb.ParsePatterns(cfg.String("redact_properties"), sqldb.DefaultRedactColumnPatterns()),
 	}, nil
 }

@@ -11,11 +11,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/charlesng35/shellcn-contrib/shared/lucide"
-
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
-	"github.com/charlesng35/shellcn-contrib/shared/readonly"
-	"github.com/charlesng35/shellcn-contrib/shared/sessions"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -90,11 +86,11 @@ func publishSchema() *plugin.Schema {
 }
 
 func rabbitSession(rc *plugin.RequestContext) (*Session, error) {
-	return sessions.As[*Session](rc.Session, plugin.ErrInvalidInput)
+	return plugin.SessionAs[*Session](rc.Session, nil)
 }
 
 func writableSession(rc *plugin.RequestContext) (*Session, error) {
-	return sessions.As[*Session](rc.Session, plugin.ErrInvalidInput, ensureWritable)
+	return plugin.SessionAs[*Session](rc.Session, nil, ensureWritable)
 }
 
 func overview(rc *plugin.RequestContext) (any, error) {
@@ -198,7 +194,7 @@ func vhostLeaves(rc *plugin.RequestContext, list func(*plugin.RequestContext) (p
 	for _, item := range page.Items {
 		name, vhost := fmt.Sprint(item["name"]), fmt.Sprint(item["vhost"])
 		ref := plugin.ResourceIdentity{Kind: kind, Namespace: vhost, Name: name, UID: vhost + "/" + name}
-		nodes = append(nodes, plugin.TreeNode{Key: kind + ":" + ref.UID, Label: name, Icon: lucide.Icon(iconName), Ref: &ref, Leaf: true})
+		nodes = append(nodes, plugin.TreeNode{Key: kind + ":" + ref.UID, Label: name, Icon: plugin.Lucide(iconName), Ref: &ref, Leaf: true})
 	}
 	return plugin.Page[plugin.TreeNode]{Items: nodes, NextCursor: page.NextCursor, Total: page.Total}, nil
 }
@@ -583,5 +579,5 @@ func nonNilMap(in map[string]any) map[string]any {
 }
 
 func ensureWritable(s *Session) error {
-	return readonly.Check(s.opts.ReadOnly)
+	return plugin.CheckWritable(s.opts.ReadOnly)
 }

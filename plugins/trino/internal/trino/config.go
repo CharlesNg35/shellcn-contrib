@@ -11,12 +11,11 @@ import (
 
 	trinodriver "github.com/trinodb/trino-go-client/trino"
 
-	"github.com/charlesng35/shellcn-contrib/shared/configschema"
-	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/dbcred"
 	"github.com/charlesng35/shellcn-contrib/shared/sqlconfig"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
+	"github.com/charlesng35/shellcn/sdk/plugin/fields"
 )
 
 const (
@@ -87,6 +86,10 @@ func configSchema() plugin.Schema {
 		{Field: "tls_mode", Op: plugin.OpNeq, Value: "disable"},
 		{Field: "auth", Op: plugin.OpNeq, Value: authClientCert},
 	}}
+	tlsGroup := fields.TLSGroup(clientCertField, protocolName)
+	tlsGroup.Fields[0].Help = "Anything other than disable makes the coordinator URL https."
+	tlsGroup.Fields[2].VisibleWhen = &optionalClientCertificate
+	tlsGroup.Fields[2].Help = "Optional certificate and private key for mTLS when another authentication mode is used."
 	return plugin.Schema{Groups: []plugin.Group{
 		{Name: "Coordinator", Fields: []plugin.Field{
 			{Key: "host", Label: "Host", Type: plugin.FieldText, Required: true, Placeholder: "trino.example.internal", Help: "Trino coordinator host."},
@@ -114,11 +117,7 @@ func configSchema() plugin.Schema {
 				Kind: plugin.CredentialKindTLSClientCert, Protocols: []string{protocolName},
 			}, VisibleWhen: &certAuth, Help: "Reusable certificate and private key used for Trino CERTIFICATE authentication."},
 		}},
-		configschema.TLSGroup(
-			configschema.TLSModeField(configschema.TLSMode{RequireLabel: "Require encryption", Help: "Anything other than disable makes the coordinator URL https."}),
-			configschema.CACertificateField(configschema.CACertificate{Help: "PEM CA bundle used for verify-ca and verify-full.", VisibleWhen: configschema.TLSVerifiedAnyOf()}),
-			configschema.ClientCertificateField(clientCertField, protocolName, "Optional PEM certificate and private key for mTLS when another authentication mode is used.", &optionalClientCertificate),
-		),
+		tlsGroup,
 		{Name: "Session", Fields: []plugin.Field{
 			{Key: "source", Label: "Source", Type: plugin.FieldText, Default: plugin.DefaultClientName, Help: "Reported as X-Trino-Source; resource groups can match on it."},
 			{Key: "client_tags", Label: "Client tags", Type: plugin.FieldText, Help: "Comma separated tags reported to the coordinator for resource group selection."},
@@ -149,7 +148,7 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 	if mode == "" {
 		mode = authUser
 	}
-	tlsMode := configval.String(cfg.String("tls_mode"), "disable")
+	tlsMode := cfg.StringOr("tls_mode", "disable")
 	auth := dbcred.ApplyPasswordCredential(cfg, cfg.String("username"), cfg.String("password"))
 	clientCertificate := dbcred.ResolvedClientCertificate(cfg, clientCertField)
 	accessToken := ""
@@ -207,7 +206,7 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 		TLSMode:           tlsMode,
 		CACertificate:     cfg.String("ca_certificate"),
 		ClientCertificate: clientCertificate,
-		Source:            configval.String(cfg.String("source"), plugin.DefaultClientName),
+		Source:            cfg.StringOr("source", plugin.DefaultClientName),
 		ClientTags:        splitList(cfg.String("client_tags")),
 		SessionProperties: properties,
 		Behavior:          sqlconfig.ParseBehavior(cfg, limits),

@@ -15,8 +15,6 @@ import (
 	"github.com/charlesng35/shellcn-contrib/shared/deref"
 	"github.com/charlesng35/shellcn-contrib/shared/jsontext"
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
-	"github.com/charlesng35/shellcn-contrib/shared/readonly"
-	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -47,7 +45,7 @@ func collectionsList(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, arangoErr(err)
 	}
-	includeSystem := strings.EqualFold(reqparam.Value(rc, "system"), "true")
+	includeSystem := strings.EqualFold(rc.ParamOrQuery("system"), "true")
 	search := strings.ToLower(strings.TrimSpace(req.Search()))
 	byName := make(map[string]driver.Collection, len(collections))
 	names := make([]string, 0, len(collections))
@@ -566,7 +564,7 @@ func indexDelete(rc *plugin.RequestContext) (any, error) {
 	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
-	index, err := safeName(reqparam.Value(rc, "index"), "index")
+	index, err := safeName(rc.ParamOrQuery("index"), "index")
 	if err != nil {
 		return nil, err
 	}
@@ -654,5 +652,5 @@ func numberOf(fields map[string]any, key string) int64 {
 }
 
 func ensureWritable(s *Session) error {
-	return readonly.Check(s.opts.ReadOnly)
+	return plugin.CheckWritable(s.opts.ReadOnly)
 }

@@ -1,6 +1,7 @@
 package couchbase
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -9,7 +10,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
@@ -344,7 +344,7 @@ func documentPayload(rc *plugin.RequestContext) (string, map[string]any, error) 
 	if err := json.Unmarshal(body, &envelope); err != nil {
 		return "", nil, fmt.Errorf("%w: request body must be JSON", plugin.ErrInvalidInput)
 	}
-	key := configval.String(envelope.Key, configval.String(envelope.ID, strings.TrimSpace(rc.Param("id"))))
+	key := cmp.Or(strings.TrimSpace(envelope.Key), strings.TrimSpace(envelope.ID), strings.TrimSpace(rc.Param("id")))
 
 	var raw []byte
 	switch {

@@ -11,7 +11,6 @@ import (
 
 	"github.com/bradfitz/gomemcache/memcache"
 
-	"github.com/charlesng35/shellcn-contrib/shared/readonly"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -61,8 +60,6 @@ func connect(ctx context.Context, cfg plugin.ConnectConfig) (plugin.Session, err
 	return s, nil
 }
 
-var errNoSession = fmt.Errorf("%w: memcached session unavailable", plugin.ErrUnavailable)
-
 func (s *Session) HealthCheck(ctx context.Context) error {
 	if err := s.ensureOpen(); err != nil {
 		return err
@@ -100,7 +97,7 @@ func (s *Session) ensureOpen() error {
 }
 
 func (s *Session) ensureWritable() error {
-	return readonly.Check(s.opts.ReadOnly)
+	return plugin.CheckWritable(s.opts.ReadOnly)
 }
 
 // withAdmin borrows a raw connection, runs fn, and retires the connection when

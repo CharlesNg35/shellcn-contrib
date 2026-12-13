@@ -11,11 +11,9 @@ import (
 	"github.com/IBM/sarama"
 
 	"github.com/charlesng35/shellcn-contrib/shared/broker"
-	"github.com/charlesng35/shellcn-contrib/shared/configschema"
-	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/dbcred"
-	"github.com/charlesng35/shellcn-contrib/shared/tlsconf"
 	"github.com/charlesng35/shellcn/sdk/plugin"
+	"github.com/charlesng35/shellcn/sdk/plugin/fields"
 )
 
 const (
@@ -45,20 +43,20 @@ func configSchema() plugin.Schema {
 			{Key: "client_id", Label: "Client ID", Type: plugin.FieldText, Default: plugin.DefaultClientName},
 		}},
 		{Name: "Authentication", Fields: []plugin.Field{
-			configschema.AuthSelect("none", []plugin.Option{
+			{Key: fields.Auth, Label: "Authentication", Type: plugin.FieldSelect, Required: true, Default: "none", Options: []plugin.Option{
 				{Label: "None", Value: "none"},
 				{Label: "SASL/PLAIN", Value: "plain"},
 				{Label: "Stored SASL/PLAIN credential", Value: "credential"},
-			}),
-			configschema.UsernameField(configschema.AuthIs("plain")),
-			configschema.PasswordField(configschema.AuthIs("plain")),
-			configschema.StoredCredentialField(credentialIDField, "Stored SASL/PLAIN credential", plugin.CredentialKindBasicAuth, protocolName, "", configschema.AuthIs("credential")),
+			}},
+			{Key: "username", Label: "Username", Type: plugin.FieldText, VisibleWhen: fields.Equals(fields.Auth, "plain")},
+			{Key: "password", Label: "Password", Type: plugin.FieldPassword, Secret: true, VisibleWhen: fields.Equals(fields.Auth, "plain")},
+			{Key: credentialIDField, Label: "Stored SASL/PLAIN credential", Type: plugin.FieldCredentialRef, Required: true, Credential: &plugin.CredentialSelector{Kind: plugin.CredentialKindBasicAuth, Protocols: []string{protocolName}}, VisibleWhen: fields.Equals(fields.Auth, "credential")},
 		}},
-		configschema.TLSGroup(),
+		fields.TLSGroup("", ""),
 		{Name: "Safety", Fields: []plugin.Field{
-			configschema.ReadOnlyField("Blocks produce, create, delete, and offset changes."),
+			fields.ReadOnlyToggle("Blocks produce, create, delete, and offset changes."),
 			{Key: "confirm_writes", Label: "Confirm write operations", Type: plugin.FieldToggle, Default: true},
-			configschema.TimeoutField("8s"),
+			fields.Timeout("timeout", "Request timeout", 8*time.Second),
 			{Key: "message_limit", Label: "Message limit", Type: plugin.FieldNumber, Default: defaultMessageLimit, Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 1}, {Type: plugin.ValidatorMax, Value: plugin.MaxPageLimit}}},
 		}},
 	}}
@@ -71,13 +69,13 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 	}
 	opts := options{
 		Brokers:       addrs,
-		ClientID:      configval.String(cfg.Config["client_id"], plugin.DefaultClientName),
-		Timeout:       configval.Duration(cfg.Config["timeout"], defaultTimeout),
-		MessageLimit:  configval.Int(cfg.Config["message_limit"], defaultMessageLimit, 1, plugin.MaxPageLimit),
-		ReadOnly:      configval.Bool(cfg.Config["read_only"], true),
-		ConfirmWrites: configval.Bool(cfg.Config["confirm_writes"], true),
+		ClientID:      cfg.StringOr("client_id", plugin.DefaultClientName),
+		Timeout:       cfg.Duration("timeout", defaultTimeout),
+		MessageLimit:  cfg.IntIn("message_limit", defaultMessageLimit, 1, plugin.MaxPageLimit),
+		ReadOnly:      cfg.BoolOr("read_only", true),
+		ConfirmWrites: cfg.BoolOr("confirm_writes", true),
 	}
-	auth := configval.String(cfg.Config["auth"], "none")
+	auth := cfg.StringOr("auth", "none")
 	switch auth {
 	case "none":
 	case "plain", "credential":
@@ -91,13 +89,14 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 	if i := strings.LastIndex(host, ":"); i > 0 {
 		host = host[:i]
 	}
-	tlsConfig, err := tlsconf.Config(tlsconf.Options{
-		Mode:          configval.String(cfg.Config["tls_mode"], "disable"),
-		Host:          host,
-		CACertificate: cfg.String("ca_certificate"),
-	})
+	tlsConfig, err := fields.TLSSettings(cfg, host, "").Config()
 	if err != nil {
 		return options{}, err
+	}
+	if tlsConfig != nil {
+		// Sarama verifies each broker it dials, including the advertised ones,
+		// under that broker's own name.
+		tlsConfig.ServerName = ""
 	}
 	opts.TLSConfig = tlsConfig
 	return opts, nil

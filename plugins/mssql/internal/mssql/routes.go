@@ -1,19 +1,14 @@
 package mssql
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"fmt"
 	"strconv"
 	"strings"
 
-	"github.com/charlesng35/shellcn-contrib/shared/lucide"
-
-	"github.com/charlesng35/shellcn-contrib/shared/auditresult"
-	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
-	"github.com/charlesng35/shellcn-contrib/shared/readonly"
-	"github.com/charlesng35/shellcn-contrib/shared/sessions"
 	"github.com/charlesng35/shellcn-contrib/shared/sqlaction"
 	"github.com/charlesng35/shellcn-contrib/shared/sqlconsole"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
@@ -104,7 +99,7 @@ func mssqlSession(rc *plugin.RequestContext) (*Session, error) {
 }
 
 func writableSession(rc *plugin.RequestContext) (*Session, error) {
-	return sessions.As[*Session](rc.Session, errNoSession, ensureWritable)
+	return plugin.SessionAs[*Session](rc.Session, nil, ensureWritable)
 }
 
 func objectColumns() *plugin.DataSource {
@@ -187,7 +182,7 @@ func treeDatabases(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return sqltree.NamedBranches(page, "database", "db:", lucide.Icon("database"), "mssql.schemas.tree", "database"), nil
+	return sqltree.NamedBranches(page, "database", "db:", plugin.Lucide("database"), "mssql.schemas.tree", "database"), nil
 }
 
 func treeSchemas(rc *plugin.RequestContext) (any, error) {
@@ -195,11 +190,11 @@ func treeSchemas(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return sqltree.ScopedBranches(page, "schema:", "name", "database", "schema", lucide.Icon("folder-tree"), "mssql.relations.tree"), nil
+	return sqltree.ScopedBranches(page, "schema:", "name", "database", "schema", plugin.Lucide("folder-tree"), "mssql.relations.tree"), nil
 }
 
 func treeRelations(rc *plugin.RequestContext) (any, error) {
-	return sqltree.RelationsOf(rc, listTables, listViews, lucide.Icon("table-2"), lucide.Icon("panel-top"))
+	return sqltree.RelationsOf(rc, listTables, listViews, plugin.Lucide("table-2"), plugin.Lucide("panel-top"))
 }
 
 func treeProcedures(rc *plugin.RequestContext) (any, error) {
@@ -1214,11 +1209,11 @@ func queryStream(rc *plugin.RequestContext, client plugin.ClientStream) error {
 	if err != nil {
 		return err
 	}
-	database := configval.String(rc.Param("database"), s.opts.Database)
+	database := cmp.Or(strings.TrimSpace(rc.Param("database")), s.opts.Database)
 	return sqlconsole.Stream[sqldb.QueryResult]{
 		Policy:         s.policy(),
 		ConfirmMessage: "This T-SQL statement can change data, schema, or privileges. Review it before running.",
-		Denied:         []func(error) bool{auditresult.Is(plugin.ErrForbidden)},
+		Denied:         []func(error) bool{plugin.ErrorIs(plugin.ErrForbidden)},
 		Execute: func(ctx context.Context, req sqldb.QueryRequest) (sqldb.QueryResult, error) {
 			return executeQueryRequest(ctx, s, database, req)
 		},
@@ -1301,7 +1296,7 @@ func treeFromPage(rc *plugin.RequestContext, kind string, iconName string, label
 				label = database + "." + label
 			}
 		}
-		node := sqltree.Leaf(ref, label, lucide.Icon(iconName))
+		node := sqltree.Leaf(ref, label, plugin.Lucide(iconName))
 		node.Key = kind + ":" + ref.UID
 		return node, ok
 	}), nil
@@ -1369,7 +1364,7 @@ func quoteLiteral(s string) string {
 }
 
 func ensureWritable(s *Session) error {
-	return readonly.Check(s.opts.ReadOnly)
+	return plugin.CheckWritable(s.opts.ReadOnly)
 }
 
 func mssqlErr(err error) error {

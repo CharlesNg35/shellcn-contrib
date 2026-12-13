@@ -1,6 +1,7 @@
 package arangodb
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -11,10 +12,8 @@ import (
 	driver "github.com/arangodb/go-driver/v2/arangodb"
 	"github.com/arangodb/go-driver/v2/arangodb/shared"
 
-	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/deref"
 	"github.com/charlesng35/shellcn-contrib/shared/jsontext"
-	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -202,7 +201,7 @@ func viewCreate(rc *plugin.RequestContext) (any, error) {
 		if _, err := safeName(collection, "collection"); err != nil {
 			return nil, err
 		}
-		analyzer, err := safeAnalyzerName(configval.String(req.Analyzer, "identity"))
+		analyzer, err := safeAnalyzerName(cmp.Or(strings.TrimSpace(req.Analyzer), "identity"))
 		if err != nil {
 			return nil, err
 		}
@@ -369,7 +368,7 @@ func analyzerRead(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	database := databaseParam(rc, s)
-	name, err := safeAnalyzerName(reqparam.Value(rc, "analyzer"))
+	name, err := safeAnalyzerName(rc.ParamOrQuery("analyzer"))
 	if err != nil {
 		return nil, err
 	}
@@ -449,7 +448,7 @@ func analyzerCreate(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	definition := &driver.AnalyzerDefinition{Name: name, Type: driver.ArangoSearchAnalyzerType(configval.String(req.Type, "text"))}
+	definition := &driver.AnalyzerDefinition{Name: name, Type: driver.ArangoSearchAnalyzerType(cmp.Or(strings.TrimSpace(req.Type), "text"))}
 	for _, feature := range req.Features {
 		switch feature {
 		case "frequency", "norm", "position":
@@ -463,17 +462,17 @@ func analyzerCreate(rc *plugin.RequestContext) (any, error) {
 		// The driver always serialises `stopwords`, and the server rejects a null
 		// list, so an explicit empty list is required for the text analyzer.
 		definition.Properties = driver.ArangoSearchAnalyzerProperties{
-			Locale: configval.String(req.Locale, "en"), Stopwords: []string{},
+			Locale: cmp.Or(strings.TrimSpace(req.Locale), "en"), Stopwords: []string{},
 			Accent: new(false), Case: driver.ArangoSearchCaseLower, Stemming: new(true),
 		}
 	case "stem":
-		definition.Properties = driver.ArangoSearchAnalyzerProperties{Locale: configval.String(req.Locale, "en")}
+		definition.Properties = driver.ArangoSearchAnalyzerProperties{Locale: cmp.Or(strings.TrimSpace(req.Locale), "en")}
 	case "norm":
 		definition.Properties = driver.ArangoSearchAnalyzerProperties{
-			Locale: configval.String(req.Locale, "en"), Accent: new(false), Case: driver.ArangoSearchCaseLower,
+			Locale: cmp.Or(strings.TrimSpace(req.Locale), "en"), Accent: new(false), Case: driver.ArangoSearchCaseLower,
 		}
 	case "delimiter":
-		definition.Properties = driver.ArangoSearchAnalyzerProperties{Delimiter: configval.String(req.Delimiter, ",")}
+		definition.Properties = driver.ArangoSearchAnalyzerProperties{Delimiter: cmp.Or(strings.TrimSpace(req.Delimiter), ",")}
 	case "identity":
 	default:
 		return nil, fmt.Errorf("%w: unsupported analyzer type %q", plugin.ErrInvalidInput, req.Type)
@@ -499,7 +498,7 @@ func analyzerDelete(rc *plugin.RequestContext) (any, error) {
 	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
-	name, err := safeAnalyzerName(reqparam.Value(rc, "analyzer"))
+	name, err := safeAnalyzerName(rc.ParamOrQuery("analyzer"))
 	if err != nil {
 		return nil, err
 	}

@@ -13,7 +13,6 @@ import (
 	go_ora "github.com/sijms/go-ora/v2"
 
 	"github.com/charlesng35/shellcn-contrib/shared/sqlconfig"
-	"github.com/charlesng35/shellcn-contrib/shared/tlsconf"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -148,12 +147,12 @@ func oracleTLSConfig(opts optionsData) (*tls.Config, bool, bool, error) {
 	default:
 		return nil, false, false, fmt.Errorf("%w: unsupported TLS mode %q", plugin.ErrInvalidInput, opts.TLSMode)
 	}
-	cfg, err := tlsconf.Config(tlsconf.Options{
+	cfg, err := plugin.TLSSettings{
 		Mode:              opts.TLSMode,
 		Host:              opts.Host,
 		CACertificate:     opts.CACertificate,
 		ClientCertificate: opts.ClientCertificate,
-	})
+	}.Config()
 	if err != nil {
 		return nil, false, false, err
 	}

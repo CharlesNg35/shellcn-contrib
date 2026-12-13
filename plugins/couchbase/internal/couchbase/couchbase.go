@@ -20,14 +20,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/configschema"
-	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/dbcred"
 	"github.com/charlesng35/shellcn-contrib/shared/searchrest"
-	"github.com/charlesng35/shellcn-contrib/shared/sessions"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
-	"github.com/charlesng35/shellcn-contrib/shared/tlsconf"
 	"github.com/charlesng35/shellcn/sdk/plugin"
+	"github.com/charlesng35/shellcn/sdk/plugin/fields"
 )
 
 const (
@@ -197,8 +194,8 @@ func parseOptions(cfg plugin.ConnectConfig) (Options, error) {
 			return Options{}, fmt.Errorf("%w: port must be between 1 and 65535", plugin.ErrInvalidInput)
 		}
 	}
-	tlsMode := configval.String(cfg.Config["tls_mode"], "disable")
-	tlsConfig, err := tlsconf.Config(tlsconf.Options{Mode: tlsMode, Host: host, CACertificate: cfg.String("ca_certificate")})
+	tlsMode := cfg.StringOr("tls_mode", "disable")
+	tlsConfig, err := plugin.TLSSettings{Mode: tlsMode, Host: host, CACertificate: cfg.String("ca_certificate")}.Config()
 	if err != nil {
 		return Options{}, err
 	}
@@ -207,7 +204,7 @@ func parseOptions(cfg plugin.ConnectConfig) (Options, error) {
 		scheme = "https"
 	}
 
-	authMode := configval.String(cfg.Config["auth"], authPassword)
+	authMode := cfg.StringOr("auth", authPassword)
 	var material dbcred.AuthMaterial
 	switch authMode {
 	case authPassword:
@@ -230,7 +227,7 @@ func parseOptions(cfg plugin.ConnectConfig) (Options, error) {
 		return Options{}, fmt.Errorf("%w: password is required", plugin.ErrInvalidInput)
 	}
 
-	scanConsistency := configval.String(cfg.Config["scan_consistency"], "request_plus")
+	scanConsistency := cfg.StringOr("scan_consistency", "request_plus")
 	switch scanConsistency {
 	case "not_bounded", "request_plus":
 	default:
@@ -254,10 +251,10 @@ func parseOptions(cfg plugin.ConnectConfig) (Options, error) {
 		Password:        material.Password,
 		Bucket:          bucket,
 		ScanConsistency: scanConsistency,
-		ReadOnly:        configval.Bool(cfg.Config["read_only"], true),
-		RequireConfirm:  configval.Bool(cfg.Config["require_write_confirmation"], true),
-		Timeout:         configval.Duration(cfg.Config["timeout"], defaultTimeout),
-		PageLimit:       configval.Int(cfg.Config["page_limit"], defaultPageLimit, 1, plugin.MaxPageLimit),
+		ReadOnly:        cfg.BoolOr("read_only", true),
+		RequireConfirm:  cfg.BoolOr("require_write_confirmation", true),
+		Timeout:         cfg.Duration("timeout", defaultTimeout),
+		PageLimit:       cfg.IntIn("page_limit", defaultPageLimit, 1, plugin.MaxPageLimit),
 		RedactPatterns:  sqldb.ParsePatterns(cfg.String("redact_fields"), sqldb.DefaultRedactColumnPatterns()),
 	}, nil
 }
@@ -283,30 +280,31 @@ func configSchema() plugin.Schema {
 				Kind: plugin.CredentialKindDBPassword, Protocols: []string{protocolName},
 			}, Help: "Reusable Couchbase RBAC credential; its identity supplies the username."},
 		}},
-		configschema.TLSGroup(
-			configschema.TLSModeField(configschema.TLSMode{Help: "TLS uses the secure ports (18091 / 18093)."}),
-			configschema.CACertificateField(configschema.CACertificate{}),
-		),
+		tlsGroup(),
 		{Name: "Safety", Fields: []plugin.Field{
-			configschema.ReadOnlyField("Blocks bucket, scope, collection, document, and index mutations, and every mutating SQL++ statement."),
+			fields.ReadOnlyToggle("Blocks bucket, scope, collection, document, and index mutations, and every mutating SQL++ statement."),
 			{Key: "require_write_confirmation", Label: "Confirm write statements", Type: plugin.FieldToggle, Default: true, Help: "The SQL++ editor asks for confirmation before running a mutating or administrative statement."},
 			{Key: "scan_consistency", Label: "Query scan consistency", Type: plugin.FieldSelect, Required: true, Default: "request_plus", Options: []plugin.Option{
 				{Label: "Read your own writes (request_plus)", Value: "request_plus"},
 				{Label: "Fastest, possibly stale (not_bounded)", Value: "not_bounded"},
 			}, Help: "request_plus waits for the index to catch up with recent mutations before answering a SQL++ read."},
-			configschema.TimeoutField(defaultTimeout.String()),
-			configschema.PageLimitField(defaultPageLimit),
+			fields.Timeout("timeout", "Request timeout", defaultTimeout),
+			fields.Limit("page_limit", "Page limit", defaultPageLimit, plugin.MaxPageLimit),
 			{Key: "redact_fields", Label: "Redacted fields", Type: plugin.FieldTextarea, Help: "Comma or newline separated regular expressions for document fields and result columns that must be masked."},
 		}},
 	}}
 }
 
-var errNoSession = fmt.Errorf("%w: session is not a Couchbase session", plugin.ErrInvalidInput)
-
 func unwrap(sess plugin.Session) (*Session, error) {
-	return sessions.As[*Session](sess, errNoSession)
+	return plugin.SessionAs[*Session](sess, nil)
 }
 
 func session(rc *plugin.RequestContext) (*Session, error) { return unwrap(rc.Session) }
 
 func rid(name string) string { return protocolName + "." + name }
+
+func tlsGroup() plugin.Group {
+	group := fields.TLSGroup("", "")
+	group.Fields[0].Help = "TLS uses the secure ports (18091 / 18093)."
+	return group
+}

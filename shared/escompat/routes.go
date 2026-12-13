@@ -12,11 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/lucide"
-
 	"github.com/charlesng35/shellcn-contrib/shared/jsontext"
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
-	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
 	"github.com/charlesng35/shellcn-contrib/shared/restroute"
 	"github.com/charlesng35/shellcn-contrib/shared/searchstream"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
@@ -202,7 +199,7 @@ func treeIndexes(rc *plugin.RequestContext) (any, error) {
 	for _, item := range page.rows {
 		name := fmt.Sprint(item["index"])
 		ref := plugin.ResourceIdentity{Kind: "index", Name: name, UID: name}
-		nodes = append(nodes, plugin.TreeNode{Key: "index:" + name, Label: name, Icon: lucide.Icon("database"), Ref: &ref, Leaf: true})
+		nodes = append(nodes, plugin.TreeNode{Key: "index:" + name, Label: name, Icon: plugin.Lucide("database"), Ref: &ref, Leaf: true})
 	}
 	return plugin.Page[plugin.TreeNode]{Items: nodes, NextCursor: page.next}, nil
 }
@@ -599,7 +596,7 @@ func readDocument(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	var out map[string]any
-	err = s.client.Do(rc.Ctx, http.MethodGet, pathDoc(indexParam(rc), reqparam.Value(rc, "id")), nil, nil, &out)
+	err = s.client.Do(rc.Ctx, http.MethodGet, pathDoc(indexParam(rc), rc.ParamOrQuery("id")), nil, nil, &out)
 	return out, err
 }
 
@@ -651,11 +648,11 @@ func updateDocument(rc *plugin.RequestContext) (any, error) {
 		return nil, fmt.Errorf("%w: document body is required", plugin.ErrInvalidInput)
 	}
 	var out map[string]any
-	if err := s.client.Do(rc.Ctx, http.MethodPut, pathDoc(index, reqparam.Value(rc, "id")), nil, doc, &out); err != nil {
+	if err := s.client.Do(rc.Ctx, http.MethodPut, pathDoc(index, rc.ParamOrQuery("id")), nil, doc, &out); err != nil {
 		return nil, err
 	}
 	var fresh map[string]any
-	if err := s.client.Do(rc.Ctx, http.MethodGet, pathDoc(index, reqparam.Value(rc, "id")), nil, nil, &fresh); err != nil {
+	if err := s.client.Do(rc.Ctx, http.MethodGet, pathDoc(index, rc.ParamOrQuery("id")), nil, nil, &fresh); err != nil {
 		return nil, err
 	}
 	return jsontext.Editor(fresh)
@@ -666,7 +663,7 @@ func deleteDocument(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	err = s.client.Do(rc.Ctx, http.MethodDelete, pathDoc(index, reqparam.Value(rc, "id")), nil, nil, nil)
+	err = s.client.Do(rc.Ctx, http.MethodDelete, pathDoc(index, rc.ParamOrQuery("id")), nil, nil, nil)
 	return restroute.Ack{OK: err == nil}, err
 }
 

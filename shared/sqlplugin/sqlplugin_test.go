@@ -7,8 +7,8 @@ import (
 )
 
 func TestManifest(t *testing.T) {
-	m := Database{Name: "x", Title: "X", Streams: []plugin.Stream{{ID: "x.metrics"}}}.Manifest()
-	if m.Version != Version || m.Category != plugin.CategoryDatabases || m.Layout != plugin.LayoutSidebarTree || len(m.Streams) != 2 || m.Streams[0].RouteID != "x.query" || m.Streams[1].ID != "x.metrics" {
+	m := Database{Name: "x", Version: "1.2.3", Title: "X", Streams: []plugin.Stream{{ID: "x.metrics"}}}.Manifest()
+	if m.Version != "1.2.3" || m.Category != plugin.CategoryDatabases || m.Layout != plugin.LayoutSidebarTree || len(m.Streams) != 2 || m.Streams[0].RouteID != "x.query" || m.Streams[1].ID != "x.metrics" {
 		t.Fatalf("manifest %+v", m)
 	}
 }

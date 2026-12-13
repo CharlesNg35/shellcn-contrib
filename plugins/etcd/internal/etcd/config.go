@@ -11,11 +11,9 @@ import (
 	clientv3 "go.etcd.io/etcd/client/v3"
 	"google.golang.org/grpc"
 
-	"github.com/charlesng35/shellcn-contrib/shared/configschema"
-	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/dbcred"
-	"github.com/charlesng35/shellcn-contrib/shared/tlsconf"
 	"github.com/charlesng35/shellcn/sdk/plugin"
+	"github.com/charlesng35/shellcn/sdk/plugin/fields"
 )
 
 const (
@@ -46,31 +44,27 @@ type options struct {
 }
 
 func configSchema() plugin.Schema {
-	passwordAuth := configschema.InlineAuth(authPassword, credentialIDField)
-	credentialAuth := configschema.StoredAuth(authCredential, credentialIDField)
+	passwordAuth := fields.InlineAuth(authPassword, credentialIDField)
+	credentialAuth := fields.StoredAuth(authCredential, credentialIDField)
 	return plugin.Schema{Groups: []plugin.Group{
 		{Name: "Server", Fields: []plugin.Field{
 			{Key: "host", Label: "Host", Type: plugin.FieldText, Required: true, Placeholder: "etcd.example.internal"},
 			{Key: "port", Label: "Port", Type: plugin.FieldNumber, Required: true, Default: defaultPort, Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 1}, {Type: plugin.ValidatorMax, Value: 65535}}},
 		}},
 		{Name: "Authentication", Fields: []plugin.Field{
-			configschema.AuthSelect(authNone, []plugin.Option{
+			{Key: fields.Auth, Label: "Authentication", Type: plugin.FieldSelect, Required: true, Default: authNone, Options: []plugin.Option{
 				{Label: "None", Value: authNone},
 				{Label: "Password", Value: authPassword},
 				{Label: "Stored password", Value: authCredential},
-			}),
+			}},
 			{Key: "username", Label: "Username", Type: plugin.FieldText, Placeholder: "root", VisibleWhen: passwordAuth},
-			configschema.StoredCredentialField(credentialIDField, "Stored password", plugin.CredentialKindDBPassword, protocolName, "Reusable etcd password. The credential identity can also supply the username.", credentialAuth),
-			configschema.PasswordField(passwordAuth),
+			{Key: credentialIDField, Label: "Stored password", Type: plugin.FieldCredentialRef, Required: true, Credential: &plugin.CredentialSelector{Kind: plugin.CredentialKindDBPassword, Protocols: []string{protocolName}}, Help: "Reusable etcd password. The credential identity can also supply the username.", VisibleWhen: credentialAuth},
+			{Key: "password", Label: "Password", Type: plugin.FieldPassword, Secret: true, VisibleWhen: passwordAuth},
 		}},
-		configschema.TLSGroup(
-			configschema.TLSModeField(configschema.TLSMode{RequireLabel: "Require encryption"}),
-			configschema.CACertificateField(configschema.CACertificate{Help: "PEM CA bundle used for verify-ca and verify-full.", VisibleWhen: configschema.TLSVerifiedAnyOf()}),
-			configschema.ClientCertificateField(clientCertField, protocolName, "Optional PEM containing the client certificate and private key for mTLS.", configschema.TLSEnabled()),
-		),
+		fields.TLSGroup(clientCertField, protocolName),
 		{Name: "Safety", Fields: []plugin.Field{
-			configschema.ReadOnlyField("Blocks writes, deletes, lease and RBAC changes, and maintenance operations."),
-			configschema.TimeoutField(defaultTimeout.String()),
+			fields.ReadOnlyToggle("Blocks writes, deletes, lease and RBAC changes, and maintenance operations."),
+			fields.Timeout("timeout", "Request timeout", defaultTimeout),
 			{Key: "page_limit", Label: "Key page size", Type: plugin.FieldNumber, Default: defaultPageLimit, Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 10}, {Type: plugin.ValidatorMax, Value: plugin.MaxPageLimit}}},
 			{Key: "key_prefix", Label: "Key prefix", Type: plugin.FieldText, Default: defaultKeyPrefix, Help: "Root prefix the key browser lists from."},
 		}},
@@ -97,11 +91,7 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 	default:
 		return options{}, fmt.Errorf("%w: unsupported authentication method", plugin.ErrInvalidInput)
 	}
-	tlsMode := configval.String(cfg.String("tls_mode"), "disable")
-	pageLimit := configval.PositiveInt(cfg.Config["page_limit"], defaultPageLimit)
-	if pageLimit > plugin.MaxPageLimit {
-		pageLimit = plugin.MaxPageLimit
-	}
+	tlsMode := cfg.StringOr("tls_mode", "disable")
 	keyPrefix := cfg.String("key_prefix")
 	if strings.TrimSpace(keyPrefix) == "" {
 		keyPrefix = defaultKeyPrefix
@@ -114,15 +104,15 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 		TLSMode:           tlsMode,
 		CACertificate:     cfg.String("ca_certificate"),
 		ClientCertificate: dbcred.ApplyClientCertificateCredential(cfg, clientCertField, "", tlsMode, "").ClientCertificate,
-		ReadOnly:          configval.Bool(cfg.Config["read_only"], true),
-		Timeout:           configval.Duration(cfg.Config["timeout"], defaultTimeout),
-		PageLimit:         pageLimit,
+		ReadOnly:          cfg.BoolOr("read_only", true),
+		Timeout:           cfg.Duration("timeout", defaultTimeout),
+		PageLimit:         cfg.IntIn("page_limit", defaultPageLimit, 1, plugin.MaxPageLimit),
 		KeyPrefix:         keyPrefix,
 	}, nil
 }
 
 func clientConfig(opts options, netTransport plugin.NetTransport) (clientv3.Config, error) {
-	tlsConfig, err := tlsconf.Config(tlsconf.Options{Mode: opts.TLSMode, Host: opts.Host, CACertificate: opts.CACertificate, ClientCertificate: opts.ClientCertificate})
+	tlsConfig, err := plugin.TLSSettings{Mode: opts.TLSMode, Host: opts.Host, CACertificate: opts.CACertificate, ClientCertificate: opts.ClientCertificate}.Config()
 	if err != nil {
 		return clientv3.Config{}, err
 	}

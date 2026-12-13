@@ -1,8 +1,6 @@
 package couchdb
 
 import (
-	"fmt"
-
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -113,7 +111,7 @@ func readOnlyGuard(next plugin.Handler) plugin.Handler {
 	return func(rc *plugin.RequestContext) (any, error) {
 		s, err := session(rc)
 		if err == nil && s.opts.readOnly {
-			return nil, fmt.Errorf("%w: this connection is read-only", plugin.ErrForbidden)
+			return nil, plugin.ErrReadOnly
 		}
 		return next(rc)
 	}

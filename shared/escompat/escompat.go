@@ -11,14 +11,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/configschema"
-	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/dbcred"
-	"github.com/charlesng35/shellcn-contrib/shared/readonly"
 	"github.com/charlesng35/shellcn-contrib/shared/restconn"
 	"github.com/charlesng35/shellcn-contrib/shared/searchrest"
-	"github.com/charlesng35/shellcn-contrib/shared/sessions"
 	"github.com/charlesng35/shellcn/sdk/plugin"
+	"github.com/charlesng35/shellcn/sdk/plugin/fields"
 )
 
 const (
@@ -38,6 +35,7 @@ const (
 
 type Provider struct {
 	Protocol    string
+	Version     string
 	Title       string
 	Description string
 	DefaultURL  string
@@ -70,7 +68,7 @@ func (p *Plugin) Manifest() plugin.Manifest {
 	return plugin.Manifest{
 		APIVersion:          plugin.CurrentAPIVersion,
 		Name:                p.provider.Protocol,
-		Version:             "0.1.0",
+		Version:             p.provider.Version,
 		Title:               p.provider.Title,
 		Description:         p.provider.Description,
 		Icon:                p.provider.Icon,
@@ -126,11 +124,11 @@ func ParseOptions(cfg plugin.ConnectConfig, provider Provider) (Options, error) 
 	if err != nil {
 		return Options{}, err
 	}
-	return Options{Base: base, ReadOnly: configval.Bool(cfg.Config["read_only"], true), Product: provider.Product}, nil
+	return Options{Base: base, ReadOnly: cfg.BoolOr("read_only", true), Product: provider.Product}, nil
 }
 
 func parseAuth(cfg plugin.ConnectConfig) (searchrest.Auth, error) {
-	switch auth := configval.String(cfg.Config["auth"], "none"); auth {
+	switch auth := cfg.StringOr("auth", "none"); auth {
 	case "none":
 		return searchrest.Auth{}, nil
 	case "basic":
@@ -190,11 +188,11 @@ func configSchema(provider Provider) plugin.Schema {
 				Kind: plugin.CredentialKindBearerToken, Protocols: []string{provider.Protocol},
 			}, VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: "stored_bearer"}}}},
 		}},
-		configschema.TLSGroup(),
+		fields.TLSGroup("", ""),
 		{Name: "Safety", Fields: []plugin.Field{
-			configschema.ReadOnlyField("Blocks document writes, index creation, close/open, reindex, and deletes."),
-			configschema.TimeoutField("10s"),
-			configschema.PageLimitField(defaultPageLimit),
+			fields.ReadOnlyToggle("Blocks document writes, index creation, close/open, reindex, and deletes."),
+			fields.Timeout("timeout", "Request timeout", 10*time.Second),
+			fields.Limit("page_limit", "Page limit", defaultPageLimit, plugin.MaxPageLimit),
 		}},
 	}}
 }
@@ -213,12 +211,12 @@ func verifyProduct(root map[string]any, product Product) error {
 }
 
 func unwrap(sess plugin.Session) (*Session, error) {
-	return sessions.As[*Session](sess, plugin.ErrInvalidInput)
+	return plugin.SessionAs[*Session](sess, nil)
 }
 
 func (s *Session) REST() *searchrest.Client { return s.client }
 
-func (s *Session) Writable() error { return readonly.Check(s.opts.ReadOnly) }
+func (s *Session) Writable() error { return plugin.CheckWritable(s.opts.ReadOnly) }
 
 func pathIndex(index string) string {
 	return "/" + url.PathEscape(index)

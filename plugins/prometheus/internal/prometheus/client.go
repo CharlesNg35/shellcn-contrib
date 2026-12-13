@@ -10,7 +10,6 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/charlesng35/shellcn-contrib/shared/httperr"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -101,5 +100,5 @@ func httpError(status int, data []byte) error {
 			message = env.Error
 		}
 	}
-	return httperr.Mapper{Service: "Prometheus"}.Error(status, message)
+	return plugin.ErrorForHTTPStatus(status, message, nil)
 }

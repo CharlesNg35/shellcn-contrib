@@ -13,14 +13,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/lucide"
-
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
 // App describes the plugin. Files must hold the assets under "assets/".
 type App struct {
 	Name         string
+	Version      string
 	Title        string
 	Description  string
 	Icon         plugin.Icon
@@ -45,7 +44,7 @@ func (a App) Manifest() plugin.Manifest {
 	return plugin.Manifest{
 		APIVersion:          plugin.CurrentAPIVersion,
 		Name:                a.Name,
-		Version:             "0.1.0",
+		Version:             a.Version,
 		Title:               a.Title,
 		Description:         a.Description,
 		Icon:                a.Icon,
@@ -55,7 +54,7 @@ func (a App) Manifest() plugin.Manifest {
 		Tabs: []plugin.Panel{{
 			Key:   "explorer",
 			Label: a.PanelLabel,
-			Icon:  lucide.Icon(a.PanelIcon),
+			Icon:  plugin.Lucide(a.PanelIcon),
 			Type:  plugin.PanelWasm,
 			Config: plugin.WasmConfig{
 				Entry:        "app.js",

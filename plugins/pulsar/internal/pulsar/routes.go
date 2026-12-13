@@ -9,11 +9,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/charlesng35/shellcn-contrib/shared/lucide"
-
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
-	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
-	"github.com/charlesng35/shellcn-contrib/shared/sessions"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -166,18 +162,18 @@ func produceSchema() *plugin.Schema {
 }
 
 func pulsarSession(rc *plugin.RequestContext) (*Session, error) {
-	return sessions.As[*Session](rc.Session, plugin.ErrInvalidInput)
+	return plugin.SessionAs[*Session](rc.Session, nil)
 }
 
 func scopeTenant(rc *plugin.RequestContext, s *Session) string {
-	if v := reqparam.Value(rc, "tenant"); v != "" {
+	if v := rc.ParamOrQuery("tenant"); v != "" {
 		return v
 	}
 	return s.opts.Tenant
 }
 
 func scopeNamespace(rc *plugin.RequestContext, s *Session) string {
-	if v := reqparam.Value(rc, "namespace"); v != "" {
+	if v := rc.ParamOrQuery("namespace"); v != "" {
 		return v
 	}
 	return s.opts.Namespace
@@ -245,7 +241,7 @@ func tenantsTree(rc *plugin.RequestContext) (any, error) {
 		nodes = append(nodes, plugin.TreeNode{
 			Key:            "tenant:" + name,
 			Label:          name,
-			Icon:           lucide.Icon("building-2"),
+			Icon:           plugin.Lucide("building-2"),
 			ChildrenSource: &plugin.DataSource{RouteID: "pulsar.namespaces.tree", Params: map[string]string{"tenant": name}},
 			ResourceKind:   "namespace",
 			ListParams:     map[string]string{"tenant": name},
@@ -267,7 +263,7 @@ func namespacesTree(rc *plugin.RequestContext) (any, error) {
 		nodes = append(nodes, plugin.TreeNode{
 			Key:            "namespace:" + ref.UID,
 			Label:          name,
-			Icon:           lucide.Icon("folder"),
+			Icon:           plugin.Lucide("folder"),
 			Ref:            &ref,
 			ChildrenSource: &plugin.DataSource{RouteID: "pulsar.topics.tree", Params: map[string]string{"tenant": tenant, "namespace": name}},
 			Data:           map[string]any{"tenant": tenant, "namespace": name},
@@ -290,7 +286,7 @@ func topicsTree(rc *plugin.RequestContext) (any, error) {
 		nodes = append(nodes, plugin.TreeNode{
 			Key:   "topic:" + ref.UID,
 			Label: ref.Name,
-			Icon:  lucide.Icon(topicIconName(fmt.Sprint(item["domain"]), item["partitioned"] == true)),
+			Icon:  plugin.Lucide(topicIconName(fmt.Sprint(item["domain"]), item["partitioned"] == true)),
 			Ref:   &ref,
 			Leaf:  true,
 			Data:  map[string]any{"topic": ref.UID, "partitioned": item["partitioned"]},
@@ -414,7 +410,7 @@ func updateTenant(rc *plugin.RequestContext) (any, error) {
 	if err := rc.Bind(&req); err != nil {
 		return nil, err
 	}
-	tenant, err := simpleName("tenant", reqparam.Value(rc, "tenant"))
+	tenant, err := simpleName("tenant", rc.ParamOrQuery("tenant"))
 	if err != nil {
 		return nil, err
 	}
@@ -432,7 +428,7 @@ func deleteTenant(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	tenant, err := simpleName("tenant", reqparam.Value(rc, "tenant"))
+	tenant, err := simpleName("tenant", rc.ParamOrQuery("tenant"))
 	if err != nil {
 		return nil, err
 	}
@@ -545,7 +541,7 @@ func createNamespace(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	tenant, err := simpleName("tenant", reqparam.Value(rc, "tenant"))
+	tenant, err := simpleName("tenant", rc.ParamOrQuery("tenant"))
 	if err != nil {
 		return nil, err
 	}
@@ -648,7 +644,7 @@ func readCluster(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	cluster, err := simpleName("cluster", reqparam.Value(rc, "cluster"))
+	cluster, err := simpleName("cluster", rc.ParamOrQuery("cluster"))
 	if err != nil {
 		return nil, err
 	}
@@ -687,7 +683,7 @@ func listBrokers(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	cluster, err := s.localCluster(rc.Ctx, reqparam.Value(rc, "cluster"))
+	cluster, err := s.localCluster(rc.Ctx, rc.ParamOrQuery("cluster"))
 	if err != nil {
 		return nil, err
 	}
@@ -721,11 +717,11 @@ func readBroker(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	cluster, err := s.localCluster(rc.Ctx, reqparam.Value(rc, "cluster"))
+	cluster, err := s.localCluster(rc.Ctx, rc.ParamOrQuery("cluster"))
 	if err != nil {
 		return nil, err
 	}
-	id := strings.TrimSpace(reqparam.Value(rc, "broker"))
+	id := strings.TrimSpace(rc.ParamOrQuery("broker"))
 	if id == "" {
 		return nil, fmt.Errorf("%w: broker is required", plugin.ErrInvalidInput)
 	}
@@ -744,7 +740,7 @@ func readBroker(rc *plugin.RequestContext) (any, error) {
 }
 
 func writableSession(rc *plugin.RequestContext) (*Session, error) {
-	return sessions.As[*Session](rc.Session, plugin.ErrInvalidInput, ensureWritable)
+	return plugin.SessionAs[*Session](rc.Session, nil, ensureWritable)
 }
 
 // writableNamespace resolves a mutation target from its route params alone. A
@@ -756,11 +752,11 @@ func writableNamespace(rc *plugin.RequestContext) (*Session, string, string, err
 	if err != nil {
 		return nil, "", "", err
 	}
-	tenant, err := simpleName("tenant", reqparam.Value(rc, "tenant"))
+	tenant, err := simpleName("tenant", rc.ParamOrQuery("tenant"))
 	if err != nil {
 		return nil, "", "", err
 	}
-	namespace, err := simpleName("namespace", reqparam.Value(rc, "namespace"))
+	namespace, err := simpleName("namespace", rc.ParamOrQuery("namespace"))
 	if err != nil {
 		return nil, "", "", err
 	}

@@ -8,8 +8,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/charlesng35/shellcn-contrib/shared/lucide"
-
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 	surrealdb "github.com/surrealdb/surrealdb.go"
@@ -106,7 +104,7 @@ func treeTables(rc *plugin.RequestContext) (any, error) {
 	nodes := make([]plugin.TreeNode, 0, len(page.Items))
 	for _, t := range page.Items {
 		nodes = append(nodes, plugin.TreeNode{
-			Key: "table:" + t.Name, Label: t.Name, Icon: lucide.Icon("table"),
+			Key: "table:" + t.Name, Label: t.Name, Icon: plugin.Lucide("table"),
 			Ref:  &plugin.ResourceIdentity{Kind: "table", Name: t.Name, UID: t.Name},
 			Leaf: true,
 		})

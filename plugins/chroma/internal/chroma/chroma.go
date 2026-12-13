@@ -7,13 +7,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/configschema"
-	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/dbcred"
 	"github.com/charlesng35/shellcn-contrib/shared/restconn"
 	"github.com/charlesng35/shellcn-contrib/shared/searchrest"
-	"github.com/charlesng35/shellcn-contrib/shared/sessions"
 	"github.com/charlesng35/shellcn/sdk/plugin"
+	"github.com/charlesng35/shellcn/sdk/plugin/fields"
 )
 
 const (
@@ -58,7 +56,7 @@ func (Plugin) Manifest() plugin.Manifest {
 	return plugin.Manifest{
 		APIVersion:  plugin.CurrentAPIVersion,
 		Name:        protocolName,
-		Version:     "0.1.0",
+		Version:     "0.2.0",
 		Title:       "Chroma",
 		Description: "Chroma vector database cockpit: tenants, databases, collections, record CRUD, similarity search, embedding projection, and distance-space comparison.",
 		Icon:        plugin.Icon{Type: plugin.IconSVG, Value: iconSVG},
@@ -109,10 +107,10 @@ func parseOptions(cfg plugin.ConnectConfig) (Options, error) {
 	}
 	opts := Options{
 		Base:     base,
-		Tenant:   configval.String(cfg.Config["tenant"], defaultTenant),
-		Database: configval.String(cfg.Config["database"], defaultDatabase),
-		Sample:   configval.Int(cfg.Config["sample_limit"], defaultSample, minSample, maxSample),
-		ReadOnly: configval.Bool(cfg.Config["read_only"], true),
+		Tenant:   cfg.StringOr("tenant", defaultTenant),
+		Database: cfg.StringOr("database", defaultDatabase),
+		Sample:   cfg.IntIn("sample_limit", defaultSample, minSample, maxSample),
+		ReadOnly: cfg.BoolOr("read_only", true),
 	}
 	if err := validateName("tenant", opts.Tenant); err != nil {
 		return Options{}, err
@@ -124,7 +122,7 @@ func parseOptions(cfg plugin.ConnectConfig) (Options, error) {
 }
 
 func parseAuth(cfg plugin.ConnectConfig) (searchrest.Auth, error) {
-	switch mode := configval.String(cfg.Config["auth"], "none"); mode {
+	switch mode := cfg.StringOr("auth", "none"); mode {
 	case "none":
 		return searchrest.Auth{}, nil
 	case "token":
@@ -218,11 +216,11 @@ func configSchema() plugin.Schema {
 				Kind: plugin.CredentialKindBasicAuth, Protocols: []string{protocolName},
 			}, VisibleWhen: authIs("credential_basic")},
 		}},
-		configschema.TLSGroup(),
+		fields.TLSGroup("", ""),
 		{Name: "Safety", Fields: []plugin.Field{
-			configschema.ReadOnlyField("Blocks every collection, database, tenant, and record mutation."),
-			configschema.TimeoutField("15s"),
-			configschema.PageLimitField(defaultPageLimit),
+			fields.ReadOnlyToggle("Blocks every collection, database, tenant, and record mutation."),
+			fields.Timeout("timeout", "Request timeout", 15*time.Second),
+			fields.Limit("page_limit", "Page limit", defaultPageLimit, plugin.MaxPageLimit),
 			{Key: "sample_limit", Label: "Visualization sample", Type: plugin.FieldNumber, Default: defaultSample, Help: "Vectors loaded for the embedding map and distance-space comparison.", Validators: []plugin.Validator{
 				{Type: plugin.ValidatorMin, Value: minSample}, {Type: plugin.ValidatorMax, Value: maxSample},
 			}},
@@ -230,8 +228,6 @@ func configSchema() plugin.Schema {
 	}}
 }
 
-var errNoSession = fmt.Errorf("%w: no Chroma session on this request", plugin.ErrInvalidInput)
-
 func unwrap(sess plugin.Session) (*Session, error) {
-	return sessions.As[*Session](sess, errNoSession)
+	return plugin.SessionAs[*Session](sess, nil)
 }

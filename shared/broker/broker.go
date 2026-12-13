@@ -7,12 +7,11 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
 func SplitAddresses(raw string, defaultPort int) ([]string, error) {
-	parts := configval.List(raw)
+	parts := plugin.SplitList(raw)
 	out := make([]string, 0, len(parts))
 	for _, addr := range parts {
 		if defaultPort > 0 && !hasPort(addr) {

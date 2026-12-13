@@ -16,13 +16,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/lucide"
-
 	mqttclient "github.com/eclipse/paho.mqtt.golang"
 
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
-	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
-	"github.com/charlesng35/shellcn-contrib/shared/sessions"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -79,11 +75,11 @@ func qosOptionList() []plugin.Option {
 }
 
 func mqttSession(rc *plugin.RequestContext) (*Session, error) {
-	return sessions.As[*Session](rc.Session, plugin.ErrInvalidInput)
+	return plugin.SessionAs[*Session](rc.Session, nil)
 }
 
 func writableSession(rc *plugin.RequestContext) (*Session, error) {
-	return sessions.As[*Session](rc.Session, plugin.ErrInvalidInput, ensureWritable)
+	return plugin.SessionAs[*Session](rc.Session, nil, ensureWritable)
 }
 
 // scanLimit caps how far a listing walks a paginated backend, so a sorted or
@@ -213,7 +209,7 @@ func treeTopics(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	prefix := reqparam.Value(rc, "prefix")
+	prefix := rc.ParamOrQuery("prefix")
 	base := ""
 	if prefix != "" {
 		base = prefix + "/"
@@ -263,7 +259,7 @@ func treeTopics(rc *plugin.RequestContext) (any, error) {
 		node := plugin.TreeNode{
 			Key:   "topic:" + full,
 			Label: fmt.Sprint(item["segment"]),
-			Icon:  lucide.Icon("hash"),
+			Icon:  plugin.Lucide("hash"),
 			Leaf:  item["leaf"] == true,
 			Data:  map[string]any{"topic": full, "messages": item["messages"]},
 		}
@@ -271,7 +267,7 @@ func treeTopics(rc *plugin.RequestContext) (any, error) {
 			node.Ref = &plugin.ResourceIdentity{Kind: "topic", Name: full, UID: full}
 		}
 		if item["leaf"] != true {
-			node.Icon = lucide.Icon("folder")
+			node.Icon = plugin.Lucide("folder")
 			node.ChildrenSource = &plugin.DataSource{RouteID: "mqtt.topics.tree", Params: map[string]string{"prefix": full}}
 		}
 		nodes = append(nodes, node)
@@ -284,7 +280,7 @@ func topicOverview(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	topic := reqparam.Value(rc, "topic")
+	topic := rc.ParamOrQuery("topic")
 	if topic == "" {
 		return nil, fmt.Errorf("%w: topic is required", plugin.ErrInvalidInput)
 	}
@@ -310,7 +306,7 @@ func listMessages(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	topic := reqparam.Value(rc, "topic")
+	topic := rc.ParamOrQuery("topic")
 	records := s.snapshotMessages()
 	rows := make([]row, 0, len(records))
 	for _, record := range records {
@@ -358,7 +354,7 @@ func clearRetained(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	topic := reqparam.Value(rc, "topic")
+	topic := rc.ParamOrQuery("topic")
 	if err := validateTopic(topic); err != nil {
 		return nil, err
 	}
@@ -388,7 +384,7 @@ func publishMessage(rc *plugin.RequestContext) (any, error) {
 	}
 	topic := strings.TrimSpace(req.Topic)
 	if topic == "" {
-		topic = reqparam.Value(rc, "topic")
+		topic = rc.ParamOrQuery("topic")
 	}
 	if err := validateTopic(topic); err != nil {
 		return nil, err
@@ -478,9 +474,9 @@ func subscribeStream(rc *plugin.RequestContext, client plugin.ClientStream) erro
 	}
 	// A topic-scoped panel supplies "topic"; the connection-level panel's
 	// selector supplies "filter".
-	filter := reqparam.Value(rc, "filter")
+	filter := rc.ParamOrQuery("filter")
 	if filter == "" {
-		filter = reqparam.Value(rc, "topic")
+		filter = rc.ParamOrQuery("topic")
 	}
 	if filter == "" {
 		filter = defaultObserveFilter
@@ -488,7 +484,7 @@ func subscribeStream(rc *plugin.RequestContext, client plugin.ClientStream) erro
 	if err := validateFilter(filter); err != nil {
 		return err
 	}
-	qos, err := parseQoS(reqparam.Value(rc, "qos"), 0)
+	qos, err := parseQoS(rc.ParamOrQuery("qos"), 0)
 	if err != nil {
 		return err
 	}
@@ -595,7 +591,7 @@ func listEMQXSubscriptions(rc *plugin.RequestContext) (any, error) {
 	}
 	query := url.Values{}
 	// The client scope belongs on every page of the walk, not only the first.
-	if clientID := reqparam.Value(rc, "clientid"); clientID != "" {
+	if clientID := rc.ParamOrQuery("clientid"); clientID != "" {
 		query.Set("clientid", clientID)
 	}
 	page, err := emqxPage(rc, client, "/subscriptions", query, decorateSubscription)
@@ -663,7 +659,7 @@ func emqxClientOverview(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	clientID := reqparam.Value(rc, "clientid")
+	clientID := rc.ParamOrQuery("clientid")
 	if clientID == "" {
 		return nil, fmt.Errorf("%w: client id is required", plugin.ErrInvalidInput)
 	}
@@ -682,7 +678,7 @@ func kickEMQXClient(rc *plugin.RequestContext) (any, error) {
 	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
-	clientID := reqparam.Value(rc, "clientid")
+	clientID := rc.ParamOrQuery("clientid")
 	if clientID == "" {
 		return nil, fmt.Errorf("%w: client id is required", plugin.ErrInvalidInput)
 	}

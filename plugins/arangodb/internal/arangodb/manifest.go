@@ -1,7 +1,6 @@
 package arangodb
 
 import (
-	"github.com/charlesng35/shellcn-contrib/shared/lucide"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -50,11 +49,11 @@ func tree() []plugin.TreeGroup {
 	clusterRef := plugin.ResourceIdentity{Kind: kindCluster, Name: "overview", UID: "overview"}
 	return []plugin.TreeGroup{
 		{
-			Key: "databases", Label: "Databases", Icon: lucide.Icon("database"),
+			Key: "databases", Label: "Databases", Icon: plugin.Lucide("database"),
 			Source: plugin.DataSource{RouteID: rid("tree.databases")}, ResourceKind: kindDatabase,
 		},
-		{Key: "cluster", Label: "Cluster & server", Icon: lucide.Icon("server"), Ref: &clusterRef},
-		{Key: "saved", Label: "Saved AQL", Icon: lucide.Icon("bookmark"), ResourceKind: kindSavedQuery},
+		{Key: "cluster", Label: "Cluster & server", Icon: plugin.Lucide("server"), Ref: &clusterRef},
+		{Key: "saved", Label: "Saved AQL", Icon: plugin.Lucide("bookmark"), ResourceKind: kindSavedQuery},
 	}
 }
 
@@ -93,17 +92,17 @@ func databaseResource() plugin.ResourceType {
 			Header: plugin.HeaderSpec{Title: "${resource.name}"},
 			Tabs: []plugin.Panel{
 				{
-					Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail,
+					Key: "overview", Label: "Overview", Icon: plugin.Lucide("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: rid("database.read"), Params: databaseParams()},
 					Config: databaseOverviewConfig(),
 				},
 				{
-					Key: "metrics", Label: "Metrics", Icon: lucide.Icon("activity"), Type: plugin.PanelMetrics,
+					Key: "metrics", Label: "Metrics", Icon: plugin.Lucide("activity"), Type: plugin.PanelMetrics,
 					Source: &plugin.DataSource{RouteID: rid("database.metrics"), Method: plugin.MethodWS, Params: databaseParams()},
 					Config: databaseMetricsConfig(),
 				},
 				{
-					Key: "collections", Label: "Collections", Icon: lucide.Icon("table"), Type: plugin.PanelTable,
+					Key: "collections", Label: "Collections", Icon: plugin.Lucide("table"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("collections.list"), Params: databaseParams()},
 					Config: plugin.TableConfig{
 						Columns: collectionColumns(), ActionIDs: []string{rid("collection.create")},
@@ -112,7 +111,7 @@ func databaseResource() plugin.ResourceType {
 					},
 				},
 				{
-					Key: "graphs", Label: "Graphs", Icon: lucide.Icon("workflow"), Type: plugin.PanelTable,
+					Key: "graphs", Label: "Graphs", Icon: plugin.Lucide("workflow"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("graphs.list"), Params: databaseParams()},
 					Config: plugin.TableConfig{
 						Columns: graphColumns(), ActionIDs: []string{rid("graph.create")},
@@ -121,7 +120,7 @@ func databaseResource() plugin.ResourceType {
 					},
 				},
 				{
-					Key: "views", Label: "Search views", Icon: lucide.Icon("search"), Type: plugin.PanelTable,
+					Key: "views", Label: "Search views", Icon: plugin.Lucide("search"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("views.list"), Params: databaseParams()},
 					Config: plugin.TableConfig{
 						Columns: viewColumns(), ActionIDs: []string{rid("view.create")},
@@ -130,7 +129,7 @@ func databaseResource() plugin.ResourceType {
 					},
 				},
 				{
-					Key: "analyzers", Label: "Analyzers", Icon: lucide.Icon("scan-text"), Type: plugin.PanelTable,
+					Key: "analyzers", Label: "Analyzers", Icon: plugin.Lucide("scan-text"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("analyzers.list"), Params: databaseParams()},
 					Config: plugin.TableConfig{
 						Columns: analyzerColumns(), ActionIDs: []string{rid("analyzer.create")},
@@ -139,7 +138,7 @@ func databaseResource() plugin.ResourceType {
 					},
 				},
 				{
-					Key: "foxx", Label: "Foxx", Icon: lucide.Icon("boxes"), Type: plugin.PanelTable,
+					Key: "foxx", Label: "Foxx", Icon: plugin.Lucide("boxes"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("foxx.list"), Params: databaseParams()},
 					Config: plugin.TableConfig{
 						Columns: foxxColumns(), DefaultSort: &plugin.SortKey{Field: "mount"},
@@ -148,17 +147,17 @@ func databaseResource() plugin.ResourceType {
 					},
 				},
 				{
-					Key: "schema", Label: "Schema map", Icon: lucide.Icon("share-2"), Type: plugin.PanelGraph,
+					Key: "schema", Label: "Schema map", Icon: plugin.Lucide("share-2"), Type: plugin.PanelGraph,
 					Source: &plugin.DataSource{RouteID: rid("database.schema"), Params: databaseParams()},
 					Config: plugin.GraphConfig{Layout: plugin.GraphLayoutGrid, FitView: true},
 				},
 				{
-					Key: "aql", Label: "AQL", Icon: lucide.Icon("square-terminal"), Type: plugin.PanelQueryEditor,
+					Key: "aql", Label: "AQL", Icon: plugin.Lucide("square-terminal"), Type: plugin.PanelQueryEditor,
 					Source: &plugin.DataSource{RouteID: rid("query"), Method: plugin.MethodWS, Params: databaseParams()},
 					Config: queryEditorConfig(databaseInitialAQL, databaseParams()),
 				},
 				{
-					Key: "slow", Label: "Slow AQL", Icon: lucide.Icon("history"), Type: plugin.PanelTimeline,
+					Key: "slow", Label: "Slow AQL", Icon: plugin.Lucide("history"), Type: plugin.PanelTimeline,
 					Source: &plugin.DataSource{RouteID: rid("queries.slow"), Params: databaseParams()},
 					Config: plugin.TimelineConfig{
 						TimestampField: "started", TitleField: "state", BodyField: "query",
@@ -167,7 +166,7 @@ func databaseResource() plugin.ResourceType {
 					},
 				},
 				{
-					Key: "saved", Label: "Saved AQL", Icon: lucide.Icon("bookmark"), Type: plugin.PanelTable,
+					Key: "saved", Label: "Saved AQL", Icon: plugin.Lucide("bookmark"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("saved.list")},
 					Config: plugin.TableConfig{
 						Columns: savedColumns(), ActionIDs: []string{rid("saved.create")},
@@ -194,17 +193,17 @@ func collectionResource() plugin.ResourceType {
 			Header: plugin.HeaderSpec{Title: "${resource.name}", StatusField: "status", Severities: collectionStatusSeverities},
 			Tabs: []plugin.Panel{
 				{
-					Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail,
+					Key: "overview", Label: "Overview", Icon: plugin.Lucide("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: rid("collection.read"), Params: params},
 					Config: collectionOverviewConfig(),
 				},
 				{
-					Key: "documents", Label: "Documents", Icon: lucide.Icon("file-json"), Type: plugin.PanelTable,
+					Key: "documents", Label: "Documents", Icon: plugin.Lucide("file-json"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("documents.list"), Params: params},
 					Config: documentsTableConfig(params),
 				},
 				{
-					Key: "indexes", Label: "Indexes", Icon: lucide.Icon("list-tree"), Type: plugin.PanelTable,
+					Key: "indexes", Label: "Indexes", Icon: plugin.Lucide("list-tree"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("indexes.list"), Params: params},
 					Config: plugin.TableConfig{
 						Columns: indexColumns(), ActionIDs: []string{rid("index.create")},
@@ -213,12 +212,12 @@ func collectionResource() plugin.ResourceType {
 					},
 				},
 				{
-					Key: "metrics", Label: "Metrics", Icon: lucide.Icon("activity"), Type: plugin.PanelMetrics,
+					Key: "metrics", Label: "Metrics", Icon: plugin.Lucide("activity"), Type: plugin.PanelMetrics,
 					Source: &plugin.DataSource{RouteID: rid("collection.metrics"), Method: plugin.MethodWS, Params: params},
 					Config: collectionMetricsConfig(),
 				},
 				{
-					Key: "shards", Label: "Shards", Icon: lucide.Icon("layers"), Type: plugin.PanelTable,
+					Key: "shards", Label: "Shards", Icon: plugin.Lucide("layers"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("collection.shards"), Params: params},
 					Config: plugin.TableConfig{
 						Columns: shardColumns(), DefaultSort: &plugin.SortKey{Field: "shard"},
@@ -226,7 +225,7 @@ func collectionResource() plugin.ResourceType {
 					},
 				},
 				{
-					Key: "schema", Label: "Validation", Icon: lucide.Icon("shield-check"), Type: plugin.PanelCodeEditor,
+					Key: "schema", Label: "Validation", Icon: plugin.Lucide("shield-check"), Type: plugin.PanelCodeEditor,
 					Source: &plugin.DataSource{RouteID: rid("collection.schema.read"), Params: params},
 					Config: plugin.CodeEditorConfig{
 						Language: "json", SaveRouteID: rid("collection.schema.update"),
@@ -234,7 +233,7 @@ func collectionResource() plugin.ResourceType {
 					},
 				},
 				{
-					Key: "aql", Label: "AQL", Icon: lucide.Icon("square-terminal"), Type: plugin.PanelQueryEditor,
+					Key: "aql", Label: "AQL", Icon: plugin.Lucide("square-terminal"), Type: plugin.PanelQueryEditor,
 					Source: &plugin.DataSource{RouteID: rid("query"), Method: plugin.MethodWS, Params: map[string]string{"database": "${resource.namespace}"}},
 					Config: queryEditorConfig(collectionInitialAQL, map[string]string{"database": "${resource.namespace}"}),
 				},
@@ -257,22 +256,22 @@ func graphResource() plugin.ResourceType {
 			Header: plugin.HeaderSpec{Title: "${resource.name}"},
 			Tabs: []plugin.Panel{
 				{
-					Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail,
+					Key: "overview", Label: "Overview", Icon: plugin.Lucide("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: rid("graph.read"), Params: params},
 					Config: graphOverviewConfig(),
 				},
 				{
-					Key: "explorer", Label: "Explorer", Icon: lucide.Icon("git-fork"), Type: plugin.PanelGraph,
+					Key: "explorer", Label: "Explorer", Icon: plugin.Lucide("git-fork"), Type: plugin.PanelGraph,
 					Source: &plugin.DataSource{RouteID: rid("graph.explore"), Params: params},
 					Config: plugin.GraphConfig{FitView: true, ExpandRouteID: rid("graph.expand"), ExpandParam: "node"},
 				},
 				{
-					Key: "topology", Label: "Topology", Icon: lucide.Icon("scan"), Type: plugin.PanelCanvas,
+					Key: "topology", Label: "Topology", Icon: plugin.Lucide("scan"), Type: plugin.PanelCanvas,
 					Source: &plugin.DataSource{RouteID: rid("graph.topology"), Method: plugin.MethodWS, Params: params},
 					Config: topologyCanvasConfig(),
 				},
 				{
-					Key: "edges", Label: "Edge definitions", Icon: lucide.Icon("git-branch"), Type: plugin.PanelTable,
+					Key: "edges", Label: "Edge definitions", Icon: plugin.Lucide("git-branch"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("graph.edges"), Params: params},
 					Config: plugin.TableConfig{
 						Columns: edgeDefinitionColumns(), DefaultSort: &plugin.SortKey{Field: "collection"},
@@ -280,7 +279,7 @@ func graphResource() plugin.ResourceType {
 					},
 				},
 				{
-					Key: "vertices", Label: "Vertex collections", Icon: lucide.Icon("circle-dot"), Type: plugin.PanelTable,
+					Key: "vertices", Label: "Vertex collections", Icon: plugin.Lucide("circle-dot"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("graph.vertices"), Params: params},
 					Config: plugin.TableConfig{
 						Columns: vertexCollectionColumns(), DefaultSort: &plugin.SortKey{Field: "name"},
@@ -288,7 +287,7 @@ func graphResource() plugin.ResourceType {
 					},
 				},
 				{
-					Key: "aql", Label: "AQL", Icon: lucide.Icon("square-terminal"), Type: plugin.PanelQueryEditor,
+					Key: "aql", Label: "AQL", Icon: plugin.Lucide("square-terminal"), Type: plugin.PanelQueryEditor,
 					Source: &plugin.DataSource{RouteID: rid("query"), Method: plugin.MethodWS, Params: map[string]string{"database": "${resource.namespace}"}},
 					Config: queryEditorConfig(graphInitialAQL, map[string]string{"database": "${resource.namespace}"}),
 				},
@@ -311,12 +310,12 @@ func viewResource() plugin.ResourceType {
 			Header: plugin.HeaderSpec{Title: "${resource.name}", StatusField: "type", Severities: viewTypeSeverities},
 			Tabs: []plugin.Panel{
 				{
-					Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail,
+					Key: "overview", Label: "Overview", Icon: plugin.Lucide("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: rid("view.read"), Params: params},
 					Config: viewOverviewConfig(),
 				},
 				{
-					Key: "links", Label: "Links", Icon: lucide.Icon("link"), Type: plugin.PanelTable,
+					Key: "links", Label: "Links", Icon: plugin.Lucide("link"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("view.links"), Params: params},
 					Config: plugin.TableConfig{
 						Columns: viewLinkColumns(), DefaultSort: &plugin.SortKey{Field: "collection"},
@@ -324,7 +323,7 @@ func viewResource() plugin.ResourceType {
 					},
 				},
 				{
-					Key: "definition", Label: "Definition", Icon: lucide.Icon("braces"), Type: plugin.PanelCodeEditor,
+					Key: "definition", Label: "Definition", Icon: plugin.Lucide("braces"), Type: plugin.PanelCodeEditor,
 					Source: &plugin.DataSource{RouteID: rid("view.definition"), Params: params},
 					Config: plugin.CodeEditorConfig{
 						Language: "json", SaveRouteID: rid("view.update"),
@@ -349,7 +348,7 @@ func analyzerResource() plugin.ResourceType {
 			Header: plugin.HeaderSpec{Title: "${resource.name}"},
 			Tabs: []plugin.Panel{
 				{
-					Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail,
+					Key: "overview", Label: "Overview", Icon: plugin.Lucide("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: rid("analyzer.read"), Params: namedParams("analyzer")},
 					Config: plugin.ObjectDetailConfig{RawToggle: true, Sections: []plugin.ObjectDetailSection{{
 						Title: "Analyzer",
@@ -382,12 +381,12 @@ func foxxResource() plugin.ResourceType {
 			Header: plugin.HeaderSpec{Title: "${resource.name}"},
 			Tabs: []plugin.Panel{
 				{
-					Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail,
+					Key: "overview", Label: "Overview", Icon: plugin.Lucide("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: rid("foxx.read"), Params: params},
 					Config: foxxOverviewConfig(),
 				},
 				{
-					Key: "routes", Label: "Routes", Icon: lucide.Icon("route"), Type: plugin.PanelTable,
+					Key: "routes", Label: "Routes", Icon: plugin.Lucide("route"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("foxx.routes"), Params: params},
 					Config: plugin.TableConfig{
 						Columns: foxxRouteColumns(), DefaultSort: &plugin.SortKey{Field: "path"},
@@ -395,7 +394,7 @@ func foxxResource() plugin.ResourceType {
 					},
 				},
 				{
-					Key: "configuration", Label: "Configuration", Icon: lucide.Icon("sliders-horizontal"), Type: plugin.PanelTable,
+					Key: "configuration", Label: "Configuration", Icon: plugin.Lucide("sliders-horizontal"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("foxx.configuration"), Params: params},
 					Config: plugin.TableConfig{
 						Columns: foxxSettingColumns(), DefaultSort: &plugin.SortKey{Field: "name"},
@@ -403,7 +402,7 @@ func foxxResource() plugin.ResourceType {
 					},
 				},
 				{
-					Key: "dependencies", Label: "Dependencies", Icon: lucide.Icon("package"), Type: plugin.PanelTable,
+					Key: "dependencies", Label: "Dependencies", Icon: plugin.Lucide("package"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("foxx.dependencies"), Params: params},
 					Config: plugin.TableConfig{
 						Columns: foxxSettingColumns(), DefaultSort: &plugin.SortKey{Field: "name"},
@@ -411,7 +410,7 @@ func foxxResource() plugin.ResourceType {
 					},
 				},
 				{
-					Key: "readme", Label: "Readme", Icon: lucide.Icon("book-open"), Type: plugin.PanelCodeEditor,
+					Key: "readme", Label: "Readme", Icon: plugin.Lucide("book-open"), Type: plugin.PanelCodeEditor,
 					Source: &plugin.DataSource{RouteID: rid("foxx.readme"), Params: params},
 					Config: plugin.CodeEditorConfig{Language: "markdown"},
 				},
@@ -436,12 +435,12 @@ func clusterResource() plugin.ResourceType {
 			Header: plugin.HeaderSpec{Title: "ArangoDB deployment", StatusField: "status", Severities: serverStatusSeverities},
 			Tabs: []plugin.Panel{
 				{
-					Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail,
+					Key: "overview", Label: "Overview", Icon: plugin.Lucide("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: rid("cluster.read")},
 					Config: clusterOverviewConfig(),
 				},
 				{
-					Key: "servers", Label: "Servers", Icon: lucide.Icon("server"), Type: plugin.PanelTable,
+					Key: "servers", Label: "Servers", Icon: plugin.Lucide("server"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("cluster.servers")},
 					Config: plugin.TableConfig{
 						Columns: serverColumns(), DefaultSort: &plugin.SortKey{Field: "short_name"},
@@ -450,7 +449,7 @@ func clusterResource() plugin.ResourceType {
 					},
 				},
 				{
-					Key: "metrics", Label: "Metrics", Icon: lucide.Icon("activity"), Type: plugin.PanelMetrics,
+					Key: "metrics", Label: "Metrics", Icon: plugin.Lucide("activity"), Type: plugin.PanelMetrics,
 					Source: &plugin.DataSource{RouteID: rid("cluster.metrics"), Method: plugin.MethodWS},
 					Config: clusterMetricsConfig(),
 				},
@@ -472,7 +471,7 @@ func aqlQueryResource() plugin.ResourceType {
 			Header: plugin.HeaderSpec{Title: "${resource.name}", StatusField: "state", Severities: queryStateSeverities},
 			Tabs: []plugin.Panel{
 				{
-					Key: "overview", Label: "Query", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail,
+					Key: "overview", Label: "Query", Icon: plugin.Lucide("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: rid("query.read"), Params: map[string]string{"id": "${resource.uid}"}},
 					Config: aqlQueryOverviewConfig(),
 				},
@@ -495,7 +494,7 @@ func savedQueryResource() plugin.ResourceType {
 			Header: plugin.HeaderSpec{Title: "${resource.name}"},
 			Tabs: []plugin.Panel{
 				{
-					Key: "overview", Label: "Query", Icon: lucide.Icon("bookmark"), Type: plugin.PanelObjectDetail,
+					Key: "overview", Label: "Query", Icon: plugin.Lucide("bookmark"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: rid("saved.read"), Params: map[string]string{"id": "${resource.uid}"}},
 					Config: plugin.ObjectDetailConfig{Sections: []plugin.ObjectDetailSection{{
 						Title: "Saved AQL",
@@ -517,11 +516,11 @@ func savedQueryResource() plugin.ResourceType {
 func actions() []plugin.Action {
 	return []plugin.Action{
 		{
-			ID: rid("database.create"), Label: "Create database", Icon: lucide.Icon("plus"), RouteID: rid("database.create"),
+			ID: rid("database.create"), Label: "Create database", Icon: plugin.Lucide("plus"), RouteID: rid("database.create"),
 			OnSuccess: &plugin.ActionSuccess{Navigate: plugin.NavigateList},
 		},
 		{
-			ID: rid("database.drop"), Label: "Drop database", Icon: lucide.Icon("trash-2"), RouteID: rid("database.drop"),
+			ID: rid("database.drop"), Label: "Drop database", Icon: plugin.Lucide("trash-2"), RouteID: rid("database.drop"),
 			Params: databaseParams(), Target: "database ${resource.name}", Confirm: true, Bulk: true,
 			ConfirmText: "Drop this database with every collection, graph, view and Foxx service inside it. This cannot be undone.",
 			VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "system", Op: plugin.OpNeq, Value: true}}},
@@ -529,17 +528,17 @@ func actions() []plugin.Action {
 		},
 
 		{
-			ID: rid("collection.create"), Label: "Create collection", Icon: lucide.Icon("plus"), RouteID: rid("collection.create"),
+			ID: rid("collection.create"), Label: "Create collection", Icon: plugin.Lucide("plus"), RouteID: rid("collection.create"),
 			Params: databaseParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "collections"},
 		},
 		{
-			ID: rid("collection.truncate"), Label: "Truncate", Icon: lucide.Icon("eraser"), RouteID: rid("collection.truncate"),
+			ID: rid("collection.truncate"), Label: "Truncate", Icon: plugin.Lucide("eraser"), RouteID: rid("collection.truncate"),
 			Params: namedParams("collection"), Target: "collection ${resource.name} in ${resource.namespace}", Confirm: true, Group: "Danger zone",
 			ConfirmText: "Delete every document in this collection. Indexes and the collection itself are kept.",
 			OnSuccess:   &plugin.ActionSuccess{SelectTab: "documents"},
 		},
 		{
-			ID: rid("collection.drop"), Label: "Drop collection", Icon: lucide.Icon("trash-2"), RouteID: rid("collection.drop"),
+			ID: rid("collection.drop"), Label: "Drop collection", Icon: plugin.Lucide("trash-2"), RouteID: rid("collection.drop"),
 			Params: namedParams("collection"), Target: "collection ${resource.name} in ${resource.namespace}", Confirm: true, Bulk: true, Group: "Danger zone",
 			ConfirmText: "Drop this collection and every document and index it holds. This cannot be undone.",
 			VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "system", Op: plugin.OpNeq, Value: true}}},
@@ -547,11 +546,11 @@ func actions() []plugin.Action {
 		},
 
 		{
-			ID: rid("index.create"), Label: "Create index", Icon: lucide.Icon("plus"), RouteID: rid("index.create"),
+			ID: rid("index.create"), Label: "Create index", Icon: plugin.Lucide("plus"), RouteID: rid("index.create"),
 			Params: namedParams("collection"), OnSuccess: &plugin.ActionSuccess{SelectTab: "indexes"},
 		},
 		{
-			ID: rid("index.delete"), Label: "Drop index", Icon: lucide.Icon("trash"), RouteID: rid("index.delete"),
+			ID: rid("index.delete"), Label: "Drop index", Icon: plugin.Lucide("trash"), RouteID: rid("index.delete"),
 			Params: map[string]string{"database": "${record.database}", "collection": "${record.collection}", "index": "${record.name}"},
 			Target: "index ${record.name} on ${record.collection}", ConfirmPhrase: "${record.name}",
 			Confirm: true, Bulk: true,
@@ -560,7 +559,7 @@ func actions() []plugin.Action {
 		},
 
 		{
-			ID: rid("document.edit"), Label: "Edit JSON", Icon: lucide.Icon("file-json"), RouteID: rid("document.read"),
+			ID: rid("document.edit"), Label: "Edit JSON", Icon: plugin.Lucide("file-json"), RouteID: rid("document.read"),
 			Params:      documentRowParams(),
 			EnabledWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: rowScopedField, Op: plugin.OpEq, Value: true}}},
 			Open:        plugin.OpenDialog, Panel: plugin.PanelCodeEditor,
@@ -575,68 +574,68 @@ func actions() []plugin.Action {
 		},
 
 		{
-			ID: rid("graph.create"), Label: "Create graph", Icon: lucide.Icon("plus"), RouteID: rid("graph.create"),
+			ID: rid("graph.create"), Label: "Create graph", Icon: plugin.Lucide("plus"), RouteID: rid("graph.create"),
 			Params: databaseParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "graphs"},
 		},
 		{
-			ID: rid("graph.drop"), Label: "Drop graph", Icon: lucide.Icon("trash-2"), RouteID: rid("graph.drop"),
+			ID: rid("graph.drop"), Label: "Drop graph", Icon: plugin.Lucide("trash-2"), RouteID: rid("graph.drop"),
 			Params: namedParams("graph"), Target: "graph ${resource.name} in ${resource.namespace}", Confirm: true, Bulk: true,
 			ConfirmText: "Drop this named graph definition. Vertex and edge collections are kept.",
 			OnSuccess:   &plugin.ActionSuccess{Navigate: plugin.NavigateList},
 		},
 
 		{
-			ID: rid("view.create"), Label: "Create view", Icon: lucide.Icon("plus"), RouteID: rid("view.create"),
+			ID: rid("view.create"), Label: "Create view", Icon: plugin.Lucide("plus"), RouteID: rid("view.create"),
 			Params: databaseParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "views"},
 		},
 		{
-			ID: rid("view.drop"), Label: "Drop view", Icon: lucide.Icon("trash-2"), RouteID: rid("view.drop"),
+			ID: rid("view.drop"), Label: "Drop view", Icon: plugin.Lucide("trash-2"), RouteID: rid("view.drop"),
 			Params: namedParams("view"), Target: "view ${resource.name} in ${resource.namespace}", Confirm: true, Bulk: true,
 			ConfirmText: "Drop this search view. Its index is deleted and SEARCH queries against it will fail.",
 			OnSuccess:   &plugin.ActionSuccess{Navigate: plugin.NavigateList},
 		},
 
 		{
-			ID: rid("analyzer.create"), Label: "Create analyzer", Icon: lucide.Icon("plus"), RouteID: rid("analyzer.create"),
+			ID: rid("analyzer.create"), Label: "Create analyzer", Icon: plugin.Lucide("plus"), RouteID: rid("analyzer.create"),
 			Params: databaseParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "analyzers"},
 		},
 		{
-			ID: rid("analyzer.delete"), Label: "Delete analyzer", Icon: lucide.Icon("trash-2"), RouteID: rid("analyzer.delete"),
+			ID: rid("analyzer.delete"), Label: "Delete analyzer", Icon: plugin.Lucide("trash-2"), RouteID: rid("analyzer.delete"),
 			Params: namedParams("analyzer"), Target: "analyzer ${resource.name} in ${resource.namespace}", Confirm: true, Bulk: true,
 			ConfirmText: "Delete this analyzer. Views that reference it stop indexing until they are updated.",
 			OnSuccess:   &plugin.ActionSuccess{Navigate: plugin.NavigateList},
 		},
 
 		{
-			ID: rid("foxx.development"), Label: "Development mode", Icon: lucide.Icon("hammer"), RouteID: rid("foxx.development"),
+			ID: rid("foxx.development"), Label: "Development mode", Icon: plugin.Lucide("hammer"), RouteID: rid("foxx.development"),
 			Params:    map[string]string{"service": "${resource.uid}"},
 			OnSuccess: &plugin.ActionSuccess{SelectTab: "overview"},
 		},
 		{
-			ID: rid("foxx.uninstall"), Label: "Uninstall service", Icon: lucide.Icon("trash-2"), RouteID: rid("foxx.uninstall"),
+			ID: rid("foxx.uninstall"), Label: "Uninstall service", Icon: plugin.Lucide("trash-2"), RouteID: rid("foxx.uninstall"),
 			Params: map[string]string{"service": "${resource.uid}"}, Target: "service ${resource.name} in ${resource.namespace}", Confirm: true, Bulk: true,
 			ConfirmText: "Uninstall this Foxx service and run its teardown script. Collections it created may be removed.",
 			OnSuccess:   &plugin.ActionSuccess{Navigate: plugin.NavigateList},
 		},
 
 		{
-			ID: rid("query.kill"), Label: "Kill query", Icon: lucide.Icon("octagon-x"), RouteID: rid("query.kill"),
+			ID: rid("query.kill"), Label: "Kill query", Icon: plugin.Lucide("octagon-x"), RouteID: rid("query.kill"),
 			Params: map[string]string{"id": "${resource.uid}"}, Target: "query ${resource.name} in ${resource.namespace}", Confirm: true, Bulk: true,
 			ConfirmText: "Kill this running AQL query. Partial writes from a modifying query are rolled back.",
 		},
 		{
-			ID: rid("queries.slow.clear"), Label: "Clear slow AQL log", Icon: lucide.Icon("eraser"), RouteID: rid("queries.slow.clear"),
+			ID: rid("queries.slow.clear"), Label: "Clear slow AQL log", Icon: plugin.Lucide("eraser"), RouteID: rid("queries.slow.clear"),
 			Params: databaseParams(), Target: "slow AQL log of ${resource.name}", Confirm: true, Group: "Danger zone",
 			ConfirmText: "Clear the recorded slow AQL queries for this database.",
 			OnSuccess:   &plugin.ActionSuccess{SelectTab: "slow"},
 		},
 
 		{
-			ID: rid("saved.create"), Label: "Save AQL", Icon: lucide.Icon("bookmark-plus"), RouteID: rid("saved.create"),
+			ID: rid("saved.create"), Label: "Save AQL", Icon: plugin.Lucide("bookmark-plus"), RouteID: rid("saved.create"),
 			OnSuccess: &plugin.ActionSuccess{Navigate: plugin.NavigateList},
 		},
 		{
-			ID: rid("saved.delete"), Label: "Delete saved AQL", Icon: lucide.Icon("trash-2"), RouteID: rid("saved.delete"),
+			ID: rid("saved.delete"), Label: "Delete saved AQL", Icon: plugin.Lucide("trash-2"), RouteID: rid("saved.delete"),
 			Params: map[string]string{"id": "${resource.uid}"}, Target: "saved query ${resource.name}", Confirm: true, Bulk: true,
 			ConfirmText: "Delete this saved query.",
 			OnSuccess:   &plugin.ActionSuccess{Navigate: plugin.NavigateList},

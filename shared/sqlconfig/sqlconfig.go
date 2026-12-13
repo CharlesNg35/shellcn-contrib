@@ -8,11 +8,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/configschema"
-	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/dbcred"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
+	"github.com/charlesng35/shellcn/sdk/plugin/fields"
 )
 
 // MaxConnections caps any connection pool.
@@ -70,25 +69,15 @@ func Endpoint(cfg plugin.ConnectConfig, defaultPort int) (string, int, error) {
 	return host, port, nil
 }
 
-// Bounded reads a positive integer setting clamped to [low, high]; a missing or
-// non-positive value yields fallback.
-func Bounded(cfg plugin.ConnectConfig, key string, fallback, low, high int) int {
-	value, ok := cfg.Int(key)
-	if !ok || value <= 0 {
-		value = fallback
-	}
-	return min(max(value, low), high)
-}
-
 // ParseBehavior reads the safety settings. Writes are blocked and destructive
 // statements need confirmation unless the connection says otherwise.
 func ParseBehavior(cfg plugin.ConnectConfig, l Limits) Behavior {
 	return Behavior{
-		ReadOnly:       configval.Bool(cfg.Config["read_only"], true),
-		RequireConfirm: configval.Bool(cfg.Config["require_destructive_confirmation"], true),
-		QueryTimeout:   configval.Duration(cfg.Config["query_timeout"], l.Timeout),
-		RowLimit:       Bounded(cfg, "row_limit", l.RowLimit, 1, plugin.MaxPageLimit),
-		MaxConns:       Bounded(cfg, "max_connections", l.MaxConns, 1, MaxConnections),
+		ReadOnly:       cfg.BoolOr("read_only", true),
+		RequireConfirm: cfg.BoolOr("require_destructive_confirmation", true),
+		QueryTimeout:   cfg.Duration("query_timeout", l.Timeout),
+		RowLimit:       cfg.IntIn("row_limit", l.RowLimit, 1, plugin.MaxPageLimit),
+		MaxConns:       cfg.IntIn("max_connections", l.MaxConns, 1, MaxConnections),
 		RedactPatterns: sqldb.ParsePatterns(cfg.String("redact_columns"), sqldb.DefaultRedactColumnPatterns()),
 	}
 }
@@ -105,16 +94,16 @@ type Safety struct {
 
 // Group returns the "Safety" settings group.
 func (s Safety) Group() plugin.Group {
-	fields := []plugin.Field{
-		configschema.ReadOnlyField(s.ReadOnlyHelp),
+	group := []plugin.Field{
+		fields.ReadOnlyToggle(s.ReadOnlyHelp),
 		{Key: "require_destructive_confirmation", Label: "Confirm destructive statements", Type: plugin.FieldToggle, Default: true, Help: s.ConfirmHelp},
 		{Key: "query_timeout", Label: "Query timeout", Type: plugin.FieldDuration, Default: s.Limits.Timeout.String(), Help: s.TimeoutHelp},
 		{Key: "row_limit", Label: "Row limit", Type: plugin.FieldNumber, Default: s.Limits.RowLimit, Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 1}, {Type: plugin.ValidatorMax, Value: plugin.MaxPageLimit}}},
 		{Key: "max_connections", Label: "Pool size", Type: plugin.FieldNumber, Default: s.Limits.MaxConns, Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 1}, {Type: plugin.ValidatorMax, Value: MaxConnections}}},
 	}
-	fields = append(fields, s.Extra...)
-	fields = append(fields, plugin.Field{Key: "redact_columns", Label: "Redacted columns", Type: plugin.FieldTextarea, Help: "Comma or newline separated regular expressions for result columns that must be masked."})
-	return plugin.Group{Name: "Safety", Fields: fields}
+	group = append(group, s.Extra...)
+	group = append(group, plugin.Field{Key: "redact_columns", Label: "Redacted columns", Type: plugin.FieldTextarea, Help: "Comma or newline separated regular expressions for result columns that must be masked."})
+	return plugin.Group{Name: "Safety", Fields: group}
 }
 
 // CertAuth describes password, stored-password, or client-certificate
@@ -139,7 +128,7 @@ func (a CertAuth) Group() plugin.Group {
 		usernameAuth = plugin.Condition{AnyOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: AuthPassword}, {Field: "auth", Op: plugin.OpEq, Value: AuthClientCert}, {Field: AuthCertField, Op: plugin.OpNotEmpty}}}
 	}
 	credentialAuth := plugin.Condition{AnyOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: AuthCredential}, {Field: CredentialIDField, Op: plugin.OpNotEmpty}}}
-	fields := []plugin.Field{
+	group := []plugin.Field{
 		{Key: "auth", Label: "Authentication", Type: plugin.FieldSelect, Required: true, Default: AuthPassword, Options: []plugin.Option{
 			{Label: "Password", Value: AuthPassword},
 			{Label: "Stored password", Value: AuthCredential},
@@ -154,18 +143,19 @@ func (a CertAuth) Group() plugin.Group {
 		}, VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: AuthClientCert}}}, Help: a.CertHelp},
 		{Key: "password", Label: "Password", Type: plugin.FieldPassword, Secret: true, VisibleWhen: &passwordAuth},
 	}
-	return plugin.Group{Name: "Authentication", Fields: append(fields, a.Extra...)}
+	return plugin.Group{Name: "Authentication", Fields: append(group, a.Extra...)}
 }
 
 // TLSGroup returns the "TLS" settings group; the optional mTLS certificate is
 // offered while TLS is on and certificate authentication is not.
 func (a CertAuth) TLSGroup(clientCertHelp string) plugin.Group {
-	optionalClientCertificate := plugin.Condition{AllOf: []plugin.Rule{{Field: "tls_mode", Op: plugin.OpNeq, Value: "disable"}, {Field: "auth", Op: plugin.OpNeq, Value: AuthClientCert}}}
-	return configschema.TLSGroup(
-		configschema.TLSModeField(configschema.TLSMode{RequireLabel: "Require encryption"}),
-		configschema.CACertificateField(configschema.CACertificate{Help: "PEM CA bundle used for verify-ca and verify-full.", VisibleWhen: configschema.TLSVerifiedAnyOf()}),
-		configschema.ClientCertificateField(ClientCertField, a.Protocol, clientCertHelp, &optionalClientCertificate),
-	)
+	group := fields.TLSGroup(ClientCertField, a.Protocol)
+	group.Fields[2].Help = clientCertHelp
+	group.Fields[2].VisibleWhen = &plugin.Condition{AllOf: []plugin.Rule{
+		{Field: fields.TLSMode, Op: plugin.OpNeq, Value: plugin.TLSDisable},
+		{Field: fields.Auth, Op: plugin.OpNeq, Value: AuthClientCert},
+	}}
+	return group
 }
 
 // Credentials is the parsed authentication and TLS material.
@@ -181,7 +171,7 @@ type Credentials struct {
 // Parse resolves the authentication settings, inline or from stored
 // credentials.
 func (a CertAuth) Parse(cfg plugin.ConnectConfig) (Credentials, error) {
-	tlsMode := configval.String(cfg.String("tls_mode"), "disable")
+	tlsMode := cfg.StringOr("tls_mode", "disable")
 	auth := dbcred.ApplyPasswordCredential(cfg, cfg.String("username"), cfg.String("password"))
 	out := Credentials{
 		Username:          auth.Username,

@@ -10,12 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/lucide"
-
-	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/jsontext"
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
-	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
 	"github.com/charlesng35/shellcn-contrib/shared/restroute"
 	"github.com/charlesng35/shellcn-contrib/shared/searchrest"
 	"github.com/charlesng35/shellcn-contrib/shared/searchstream"
@@ -155,7 +151,7 @@ var (
 )
 
 func documentPath(rc *plugin.RequestContext) string {
-	return pathDocument(reqparam.Value(rc, "collection"), reqparam.Value(rc, "id"))
+	return pathDocument(rc.ParamOrQuery("collection"), rc.ParamOrQuery("id"))
 }
 
 func overview(rc *plugin.RequestContext) (any, error) {
@@ -182,7 +178,7 @@ func treeCollections(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	page := res.(plugin.Page[row])
-	nodes := treenode.Leaves(page.Items, "collection", "collection:", lucide.Icon("database"))
+	nodes := treenode.Leaves(page.Items, "collection", "collection:", plugin.Lucide("database"))
 	return plugin.Page[plugin.TreeNode]{Items: nodes, Total: page.Total}, nil
 }
 
@@ -259,7 +255,7 @@ func updateCollection(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	var out row
-	err = s.client.Do(rc.Ctx, http.MethodPatch, pathCollection(reqparam.Value(rc, "collection")), nil, req.Schema, &out)
+	err = s.client.Do(rc.Ctx, http.MethodPatch, pathCollection(rc.ParamOrQuery("collection")), nil, req.Schema, &out)
 	return out, err
 }
 
@@ -268,7 +264,7 @@ func listDocuments(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	collection := reqparam.Value(rc, "collection")
+	collection := rc.ParamOrQuery("collection")
 	q := url.Values{"q": []string{"*"}, "page": []string{pageCursor(req.Cursor)}, "per_page": []string{strconv.Itoa(min(req.Limit, s.opts.PageLimit))}}
 	if filter := req.Search(); filter != "" {
 		q.Set("q", filter)
@@ -305,7 +301,7 @@ func upsertDocument(rc *plugin.RequestContext) (any, error) {
 		action = "upsert"
 	}
 	var out row
-	err = s.client.Do(rc.Ctx, http.MethodPost, pathCollection(reqparam.Value(rc, "collection"))+"/documents", url.Values{"action": []string{action}}, req.Document, &out)
+	err = s.client.Do(rc.Ctx, http.MethodPost, pathCollection(rc.ParamOrQuery("collection"))+"/documents", url.Values{"action": []string{action}}, req.Document, &out)
 	return out, err
 }
 
@@ -325,7 +321,7 @@ func updateDocument(rc *plugin.RequestContext) (any, error) {
 		return nil, fmt.Errorf("%w: document content must be valid JSON", plugin.ErrInvalidInput)
 	}
 	var out row
-	if err := s.client.Do(rc.Ctx, http.MethodPatch, pathDocument(reqparam.Value(rc, "collection"), reqparam.Value(rc, "id")), nil, doc, &out); err != nil {
+	if err := s.client.Do(rc.Ctx, http.MethodPatch, pathDocument(rc.ParamOrQuery("collection"), rc.ParamOrQuery("id")), nil, doc, &out); err != nil {
 		return nil, err
 	}
 	return jsontext.Editor(out)
@@ -346,7 +342,7 @@ func importDocuments(rc *plugin.RequestContext) (any, error) {
 	if req.Action == "" {
 		req.Action = "upsert"
 	}
-	data, err := s.client.Raw(rc.Ctx, http.MethodPost, pathCollection(reqparam.Value(rc, "collection"))+"/documents/import", url.Values{"action": []string{req.Action}, "return_id": []string{"true"}}, "text/plain", []byte(req.Documents))
+	data, err := s.client.Raw(rc.Ctx, http.MethodPost, pathCollection(rc.ParamOrQuery("collection"))+"/documents/import", url.Values{"action": []string{req.Action}, "return_id": []string{"true"}}, "text/plain", []byte(req.Documents))
 	if err != nil {
 		return nil, err
 	}
@@ -358,7 +354,7 @@ func exportDocuments(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	data, err := s.client.Raw(rc.Ctx, http.MethodGet, pathCollection(reqparam.Value(rc, "collection"))+"/documents/export", nil, "", nil)
+	data, err := s.client.Raw(rc.Ctx, http.MethodGet, pathCollection(rc.ParamOrQuery("collection"))+"/documents/export", nil, "", nil)
 	if err != nil {
 		return nil, err
 	}
@@ -371,7 +367,7 @@ func treeAliases(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	page := res.(plugin.Page[row])
-	nodes := treenode.Leaves(page.Items, "alias", "alias:", lucide.Icon("tag"))
+	nodes := treenode.Leaves(page.Items, "alias", "alias:", plugin.Lucide("tag"))
 	return plugin.Page[plugin.TreeNode]{Items: nodes, Total: page.Total}, nil
 }
 
@@ -470,7 +466,7 @@ func treeKeys(rc *plugin.RequestContext) (any, error) {
 	for _, item := range page.Items {
 		name := fmt.Sprint(item["id"])
 		ref := plugin.ResourceIdentity{Kind: "key", Name: name, UID: name}
-		nodes = append(nodes, plugin.TreeNode{Key: "key:" + name, Label: name + " " + fmt.Sprint(item["description"]), Icon: lucide.Icon("key-round"), Ref: &ref, Leaf: true})
+		nodes = append(nodes, plugin.TreeNode{Key: "key:" + name, Label: name + " " + fmt.Sprint(item["description"]), Icon: plugin.Lucide("key-round"), Ref: &ref, Leaf: true})
 	}
 	return plugin.Page[plugin.TreeNode]{Items: nodes, Total: page.Total}, nil
 }
@@ -514,7 +510,7 @@ func searchDocuments(ctx context.Context, s *Session, collection string, query u
 		hit, _ := item.(map[string]any)
 		doc, _ := hit["document"].(map[string]any)
 		id := fmt.Sprint(doc["id"])
-		textMatch, _ := configval.Number(hit["text_match"])
+		textMatch, _ := hit["text_match"].(float64)
 		rows = append(rows, row{
 			"_collection": collection,
 			"_id":         id,
@@ -524,7 +520,7 @@ func searchDocuments(ctx context.Context, s *Session, collection string, query u
 			"ref":         plugin.ResourceIdentity{Kind: "document", Namespace: collection, Name: id, UID: collection + "/" + id},
 		})
 	}
-	found, _ := configval.Number(out["found"])
+	found, _ := out["found"].(float64)
 	return searchResult{Rows: rows, Total: int64(found)}, nil
 }
 
@@ -556,7 +552,7 @@ func searchStream(rc *plugin.RequestContext, client plugin.ClientStream) error {
 		return err
 	}
 	return searchstream.ServeJSON(rc, client, func(ctx context.Context, body map[string]any) (sqldb.QueryResult, error) {
-		return executeSearch(ctx, s, reqparam.Value(rc, "collection"), body)
+		return executeSearch(ctx, s, rc.ParamOrQuery("collection"), body)
 	})
 }
 

@@ -6,13 +6,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/charlesng35/shellcn-contrib/shared/lucide"
-
 	"github.com/hashicorp/nomad/api"
 
-	"github.com/charlesng35/shellcn-contrib/shared/configval"
-	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
-	"github.com/charlesng35/shellcn-contrib/shared/sessions"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -180,20 +175,20 @@ func deploymentPauseSchema() *plugin.Schema {
 }
 
 func nomadSession(rc *plugin.RequestContext) (*Session, error) {
-	return sessions.As[*Session](rc.Session, plugin.ErrInvalidInput)
+	return plugin.SessionAs[*Session](rc.Session, nil)
 }
 
 func writableSession(rc *plugin.RequestContext) (*Session, error) {
-	return sessions.As[*Session](rc.Session, plugin.ErrInvalidInput, ensureWritable)
+	return plugin.SessionAs[*Session](rc.Session, nil, ensureWritable)
 }
 
 // listNamespace resolves the namespace a listing runs in: a resource-scoped "ns"
 // wins, then the workspace namespace picker, then the connection default.
 func listNamespace(rc *plugin.RequestContext, s *Session) string {
-	if v := reqparam.Value(rc, "ns"); v != "" {
+	if v := rc.ParamOrQuery("ns"); v != "" {
 		return v
 	}
-	if v := reqparam.Value(rc, "namespace"); v != "" {
+	if v := rc.ParamOrQuery("namespace"); v != "" {
 		return v
 	}
 	return s.opts.Namespace
@@ -219,14 +214,14 @@ func (s *Session) objectQuery(rc *plugin.RequestContext) *api.QueryOptions {
 }
 
 func regionOf(rc *plugin.RequestContext, s *Session) string {
-	if v := reqparam.Value(rc, "region"); v != "" {
+	if v := rc.ParamOrQuery("region"); v != "" {
 		return v
 	}
 	return s.opts.Region
 }
 
 func requiredParam(rc *plugin.RequestContext, name, label string) (string, error) {
-	value := reqparam.Value(rc, name)
+	value := rc.ParamOrQuery(name)
 	if value == "" {
 		return "", fmt.Errorf("%w: %s is required", plugin.ErrInvalidInput, label)
 	}
@@ -449,7 +444,7 @@ func treeNamespaces(rc *plugin.RequestContext) (any, error) {
 		nodes = append(nodes, plugin.TreeNode{
 			Key:            "namespace:" + name,
 			Label:          name,
-			Icon:           lucide.Icon("folder"),
+			Icon:           plugin.Lucide("folder"),
 			ChildrenSource: &plugin.DataSource{RouteID: "nomad.tree.jobs", Params: map[string]string{"ns": name}},
 		})
 	}
@@ -468,7 +463,7 @@ func treeJobs(rc *plugin.RequestContext) (any, error) {
 		nodes = append(nodes, plugin.TreeNode{
 			Key:            "job:" + ref.UID,
 			Label:          fmt.Sprint(item["name"]),
-			Icon:           lucide.Icon("briefcase"),
+			Icon:           plugin.Lucide("briefcase"),
 			Ref:            &ref,
 			ChildrenSource: &plugin.DataSource{RouteID: "nomad.tree.groups", Params: map[string]string{"ns": ns, "job": id}},
 			Data:           map[string]any{"status": item["status"], "type": item["type"]},
@@ -482,7 +477,7 @@ func treeGroups(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	ns, jobID := objectNamespace(rc, s), reqparam.Value(rc, "job")
+	ns, jobID := objectNamespace(rc, s), rc.ParamOrQuery("job")
 	job, err := s.job(rc)
 	if err != nil {
 		return nil, err
@@ -501,7 +496,7 @@ func treeGroups(rc *plugin.RequestContext) (any, error) {
 		nodes = append(nodes, plugin.TreeNode{
 			Key:          "group:" + ns + "/" + jobID + "/" + name,
 			Label:        name,
-			Icon:         lucide.Icon("layers"),
+			Icon:         plugin.Lucide("layers"),
 			Leaf:         true,
 			ResourceKind: "allocation",
 			ListParams:   map[string]string{"ns": ns, "job": jobID, "group": name},
@@ -910,28 +905,28 @@ func listAllocations(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	q := s.listQuery(rc)
-	group := reqparam.Value(rc, "group")
+	group := rc.ParamOrQuery("group")
 	switch {
-	case reqparam.Value(rc, "deployment") != "":
-		stubs, _, err := s.client.Deployments().Allocations(reqparam.Value(rc, "deployment"), s.objectQuery(rc))
+	case rc.ParamOrQuery("deployment") != "":
+		stubs, _, err := s.client.Deployments().Allocations(rc.ParamOrQuery("deployment"), s.objectQuery(rc))
 		if err != nil {
 			return nil, nomadErr(err)
 		}
 		return staticPage(rc, allocStubRows(stubs, group))
-	case reqparam.Value(rc, "eval") != "":
-		stubs, _, err := s.client.Evaluations().Allocations(reqparam.Value(rc, "eval"), s.objectQuery(rc))
+	case rc.ParamOrQuery("eval") != "":
+		stubs, _, err := s.client.Evaluations().Allocations(rc.ParamOrQuery("eval"), s.objectQuery(rc))
 		if err != nil {
 			return nil, nomadErr(err)
 		}
 		return staticPage(rc, allocStubRows(stubs, group))
-	case reqparam.Value(rc, "job") != "":
-		stubs, _, err := s.client.Jobs().Allocations(reqparam.Value(rc, "job"), true, s.objectQuery(rc))
+	case rc.ParamOrQuery("job") != "":
+		stubs, _, err := s.client.Jobs().Allocations(rc.ParamOrQuery("job"), true, s.objectQuery(rc))
 		if err != nil {
 			return nil, nomadErr(err)
 		}
 		return staticPage(rc, allocStubRows(stubs, group))
-	case reqparam.Value(rc, "node") != "":
-		allocs, _, err := s.client.Nodes().Allocations(reqparam.Value(rc, "node"), q)
+	case rc.ParamOrQuery("node") != "":
+		allocs, _, err := s.client.Nodes().Allocations(rc.ParamOrQuery("node"), q)
 		if err != nil {
 			return nil, nomadErr(err)
 		}
@@ -1143,7 +1138,7 @@ func drainNode(rc *plugin.RequestContext) (any, error) {
 	if err := rc.Bind(&req); err != nil {
 		return nil, err
 	}
-	deadline, err := configval.OptionalDuration(req.Deadline, "deadline", "1h")
+	deadline, err := plugin.ParseOptionalDuration(req.Deadline, "deadline")
 	if err != nil {
 		return nil, err
 	}
@@ -1205,7 +1200,7 @@ func listDeployments(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if jobID := reqparam.Value(rc, "job"); jobID != "" {
+	if jobID := rc.ParamOrQuery("job"); jobID != "" {
 		deployments, _, err := s.client.Jobs().Deployments(jobID, true, s.objectQuery(rc))
 		if err != nil {
 			return nil, nomadErr(err)
@@ -1302,7 +1297,7 @@ func listEvaluations(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if jobID := reqparam.Value(rc, "job"); jobID != "" {
+	if jobID := rc.ParamOrQuery("job"); jobID != "" {
 		evals, _, err := s.client.Jobs().Evaluations(jobID, s.objectQuery(rc))
 		if err != nil {
 			return nil, nomadErr(err)
@@ -1374,7 +1369,7 @@ func listHostVolumes(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	return s.pageTokens(rc, s.listQuery(rc), func(q *api.QueryOptions) ([]row, string, error) {
-		volumes, meta, err := s.client.HostVolumes().List(&api.HostVolumeListRequest{NodeID: reqparam.Value(rc, "node")}, q)
+		volumes, meta, err := s.client.HostVolumes().List(&api.HostVolumeListRequest{NodeID: rc.ParamOrQuery("node")}, q)
 		if err != nil {
 			return nil, "", err
 		}

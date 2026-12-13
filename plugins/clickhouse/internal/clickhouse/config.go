@@ -9,7 +9,6 @@ import (
 	clickhousedriver "github.com/ClickHouse/clickhouse-go/v2"
 
 	"github.com/charlesng35/shellcn-contrib/shared/sqlconfig"
-	"github.com/charlesng35/shellcn-contrib/shared/tlsconf"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -52,12 +51,12 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 }
 
 func driverOptions(opts options, netTransport plugin.NetTransport) (*clickhousedriver.Options, error) {
-	tlsConfig, err := tlsconf.Config(tlsconf.Options{
+	tlsConfig, err := plugin.TLSSettings{
 		Mode:              opts.TLSMode,
 		Host:              opts.Host,
 		CACertificate:     opts.CACertificate,
 		ClientCertificate: opts.ClientCertificate,
-	})
+	}.Config()
 	if err != nil {
 		return nil, err
 	}
@@ -83,6 +82,6 @@ func driverOptions(opts options, netTransport plugin.NetTransport) (*clickhoused
 		ClientInfo: clickhousedriver.ClientInfo{Products: []struct {
 			Name    string
 			Version string
-		}{{Name: opts.ApplicationName, Version: "0.1.0"}}},
+		}{{Name: opts.ApplicationName, Version: version}}},
 	}, nil
 }

@@ -5,6 +5,7 @@ import "github.com/charlesng35/shellcn/sdk/plugin"
 // Spec is what differs between sandbox plugins' manifests.
 type Spec struct {
 	Name         string
+	Version      string
 	Title        string
 	Description  string
 	IconSVG      string
@@ -29,7 +30,7 @@ func Manifest(s Spec) plugin.Manifest {
 	return plugin.Manifest{
 		APIVersion:          plugin.CurrentAPIVersion,
 		Name:                s.Name,
-		Version:             "0.1.0",
+		Version:             s.Version,
 		Title:               s.Title,
 		Description:         s.Description,
 		Icon:                plugin.Icon{Type: plugin.IconSVG, Value: s.IconSVG},
@@ -57,7 +58,7 @@ func webProxyPanel(p Panel) plugin.Panel {
 	return plugin.Panel{
 		Key:   p.Key,
 		Label: p.Label,
-		Icon:  plugin.Icon{Type: plugin.IconLucide, Value: p.Icon},
+		Icon:  plugin.Lucide(p.Icon),
 		Type:  plugin.PanelWebProxy,
 		Config: plugin.WebProxyConfig{
 			Path:          p.Path,

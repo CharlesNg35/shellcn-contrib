@@ -12,7 +12,6 @@ import (
 
 	"github.com/charlesng35/shellcn-contrib/shared/jsontext"
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
-	"github.com/charlesng35/shellcn-contrib/shared/readonly"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -281,7 +280,7 @@ func documentMutation(rc *plugin.RequestContext) (*Session, string, string, sqld
 		return nil, "", "", sqldb.RowMutation{}, err
 	}
 	if s.opts.ReadOnly {
-		return nil, "", "", sqldb.RowMutation{}, readonly.ErrReadOnly
+		return nil, "", "", sqldb.RowMutation{}, plugin.ErrReadOnly
 	}
 	var mutation sqldb.RowMutation
 	if err := rc.Bind(&mutation); err != nil {

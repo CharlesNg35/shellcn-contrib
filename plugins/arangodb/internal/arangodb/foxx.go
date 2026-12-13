@@ -1,6 +1,7 @@
 package arangodb
 
 import (
+	"cmp"
 	"context"
 	"maps"
 	"slices"
@@ -9,9 +10,7 @@ import (
 
 	driver "github.com/arangodb/go-driver/v2/arangodb"
 
-	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/deref"
-	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -35,7 +34,7 @@ func foxxList(rc *plugin.RequestContext) (any, error) {
 		mount := deref.Value(service.Mount)
 		rows = append(rows, row{
 			"mount":       mount,
-			"name":        configval.String(deref.Value(service.Name), mount),
+			"name":        cmp.Or(strings.TrimSpace(deref.Value(service.Name)), mount),
 			"database":    database,
 			"version":     deref.Value(service.Version),
 			"development": deref.Value(service.Development),
@@ -61,7 +60,7 @@ func foxxRead(rc *plugin.RequestContext) (any, error) {
 	out := row{
 		"mount":       mount,
 		"database":    database,
-		"name":        configval.String(deref.Value(service.Name), mount),
+		"name":        cmp.Or(strings.TrimSpace(deref.Value(service.Name)), mount),
 		"version":     deref.Value(service.Version),
 		"development": deref.Value(service.Development),
 		"legacy":      deref.Value(service.Legacy),
@@ -244,7 +243,7 @@ func foxxScope(rc *plugin.RequestContext) (*Session, string, string, error) {
 	if err != nil {
 		return nil, "", "", err
 	}
-	if id := strings.TrimSpace(reqparam.Value(rc, "service")); id != "" {
+	if id := strings.TrimSpace(rc.ParamOrQuery("service")); id != "" {
 		parts, err := decodeID(id, 3)
 		if err != nil {
 			return nil, "", "", err
@@ -263,7 +262,7 @@ func foxxScope(rc *plugin.RequestContext) (*Session, string, string, error) {
 	if err != nil {
 		return nil, "", "", err
 	}
-	mount, err := safeMount(reqparam.Value(rc, "mount"))
+	mount, err := safeMount(rc.ParamOrQuery("mount"))
 	if err != nil {
 		return nil, "", "", err
 	}

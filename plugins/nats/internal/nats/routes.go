@@ -8,14 +8,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/charlesng35/shellcn-contrib/shared/lucide"
-
 	natsclient "github.com/nats-io/nats.go"
 
-	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
-	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
-	"github.com/charlesng35/shellcn-contrib/shared/sessions"
 	"github.com/charlesng35/shellcn-contrib/shared/treenode"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -86,11 +81,11 @@ func publishSchema() *plugin.Schema {
 }
 
 func natsSession(rc *plugin.RequestContext) (*Session, error) {
-	return sessions.As[*Session](rc.Session, plugin.ErrInvalidInput)
+	return plugin.SessionAs[*Session](rc.Session, nil)
 }
 
 func writableSession(rc *plugin.RequestContext) (*Session, error) {
-	return sessions.As[*Session](rc.Session, plugin.ErrInvalidInput, ensureWritable)
+	return plugin.SessionAs[*Session](rc.Session, nil, ensureWritable)
 }
 
 func overview(rc *plugin.RequestContext) (any, error) {
@@ -129,7 +124,7 @@ func treeStreams(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	nodes := treenode.Leaves(page.Items, "stream", "stream:", lucide.Icon("waves"))
+	nodes := treenode.Leaves(page.Items, "stream", "stream:", plugin.Lucide("waves"))
 	return plugin.Page[plugin.TreeNode]{Items: nodes, NextCursor: page.NextCursor, Total: page.Total}, nil
 }
 
@@ -168,7 +163,7 @@ func streamOverview(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	info, err := s.js.StreamInfo(reqparam.Value(rc, "stream"))
+	info, err := s.js.StreamInfo(rc.ParamOrQuery("stream"))
 	if err != nil {
 		return nil, natsErr(err)
 	}
@@ -195,7 +190,7 @@ func createStream(rc *plugin.RequestContext) (any, error) {
 	if req.Storage == "memory" {
 		storage = natsclient.MemoryStorage
 	}
-	_, err = s.js.AddStream(&natsclient.StreamConfig{Name: req.Name, Subjects: configval.List(req.Subjects), Storage: storage, Replicas: req.Replicas, MaxMsgs: req.MaxMsgs, MaxBytes: req.MaxBytes})
+	_, err = s.js.AddStream(&natsclient.StreamConfig{Name: req.Name, Subjects: plugin.SplitList(req.Subjects), Storage: storage, Replicas: req.Replicas, MaxMsgs: req.MaxMsgs, MaxBytes: req.MaxBytes})
 	return actionResult{OK: err == nil}, natsErr(err)
 }
 
@@ -212,7 +207,7 @@ func updateStream(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	name := reqparam.Value(rc, "stream")
+	name := rc.ParamOrQuery("stream")
 	if name == "" {
 		return nil, fmt.Errorf("%w: stream name is required", plugin.ErrInvalidInput)
 	}
@@ -237,7 +232,7 @@ func updateStream(rc *plugin.RequestContext) (any, error) {
 func applyStreamUpdate(current natsclient.StreamConfig, req streamUpdateRequest) (natsclient.StreamConfig, error) {
 	cfg := current
 	if req.Subjects != nil {
-		subjects := configval.List(*req.Subjects)
+		subjects := plugin.SplitList(*req.Subjects)
 		if len(subjects) == 0 {
 			return natsclient.StreamConfig{}, fmt.Errorf("%w: at least one subject is required", plugin.ErrInvalidInput)
 		}
@@ -256,7 +251,7 @@ func applyStreamUpdate(current natsclient.StreamConfig, req streamUpdateRequest)
 		cfg.MaxBytes = *req.MaxBytes
 	}
 	if req.MaxAge != nil {
-		age, err := configval.OptionalDuration(*req.MaxAge, "max_age", "24h")
+		age, err := plugin.ParseOptionalDuration(*req.MaxAge, "max_age")
 		if err != nil {
 			return natsclient.StreamConfig{}, err
 		}
@@ -270,7 +265,7 @@ func purgeStream(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	err = s.js.PurgeStream(reqparam.Value(rc, "stream"))
+	err = s.js.PurgeStream(rc.ParamOrQuery("stream"))
 	return actionResult{OK: err == nil}, natsErr(err)
 }
 
@@ -279,7 +274,7 @@ func deleteStream(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	err = s.js.DeleteStream(reqparam.Value(rc, "stream"))
+	err = s.js.DeleteStream(rc.ParamOrQuery("stream"))
 	return actionResult{OK: err == nil}, natsErr(err)
 }
 
@@ -291,7 +286,7 @@ func listConsumers(rc *plugin.RequestContext) (any, error) {
 	ctx, cancel := context.WithCancel(rc.Ctx)
 	defer cancel()
 	budget := paging.ScanBudget(rc, scanLimit)
-	stream := reqparam.Value(rc, "stream")
+	stream := rc.ParamOrQuery("stream")
 	streams := []string{stream}
 	truncated := false
 	if stream == "" {
@@ -332,7 +327,7 @@ func consumerOverview(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	info, err := s.js.ConsumerInfo(reqparam.Value(rc, "stream"), reqparam.Value(rc, "consumer"))
+	info, err := s.js.ConsumerInfo(rc.ParamOrQuery("stream"), rc.ParamOrQuery("consumer"))
 	if err != nil {
 		return nil, natsErr(err)
 	}
@@ -359,7 +354,7 @@ func createConsumer(rc *plugin.RequestContext) (any, error) {
 	case "none":
 		ack = natsclient.AckNonePolicy
 	}
-	_, err = s.js.AddConsumer(reqparam.Value(rc, "stream"), &natsclient.ConsumerConfig{Durable: req.Name, Name: req.Name, FilterSubject: req.FilterSubject, AckPolicy: ack})
+	_, err = s.js.AddConsumer(rc.ParamOrQuery("stream"), &natsclient.ConsumerConfig{Durable: req.Name, Name: req.Name, FilterSubject: req.FilterSubject, AckPolicy: ack})
 	return actionResult{OK: err == nil}, natsErr(err)
 }
 
@@ -368,7 +363,7 @@ func deleteConsumer(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	err = s.js.DeleteConsumer(reqparam.Value(rc, "stream"), reqparam.Value(rc, "consumer"))
+	err = s.js.DeleteConsumer(rc.ParamOrQuery("stream"), rc.ParamOrQuery("consumer"))
 	return actionResult{OK: err == nil}, natsErr(err)
 }
 
@@ -377,7 +372,7 @@ func listMessages(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	info, err := s.js.StreamInfo(reqparam.Value(rc, "stream"))
+	info, err := s.js.StreamInfo(rc.ParamOrQuery("stream"))
 	if err != nil {
 		return nil, natsErr(err)
 	}
@@ -453,7 +448,7 @@ func deleteMessage(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: invalid sequence", plugin.ErrInvalidInput)
 	}
-	err = s.js.DeleteMsg(reqparam.Value(rc, "stream"), seq)
+	err = s.js.DeleteMsg(rc.ParamOrQuery("stream"), seq)
 	return actionResult{OK: err == nil}, natsErr(err)
 }
 

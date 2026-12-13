@@ -10,14 +10,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/lucide"
-
 	"github.com/aws/aws-sdk-go-v2/aws"
 	awss3 "github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 	smithy "github.com/aws/smithy-go"
 
-	"github.com/charlesng35/shellcn-contrib/shared/sessions"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -43,7 +40,7 @@ func routeID(protocol, suffix string) string {
 // the account's buckets here.
 func BucketTab(protocol string) plugin.Panel {
 	return plugin.Panel{
-		Key: "buckets", Label: "Buckets", Icon: lucide.Icon("database"),
+		Key: "buckets", Label: "Buckets", Icon: plugin.Lucide("database"),
 		Type:   plugin.PanelTable,
 		Source: &plugin.DataSource{RouteID: routeID(protocol, "buckets.list")},
 		Config: plugin.TableConfig{
@@ -71,9 +68,9 @@ func bucketColumns() []plugin.Column {
 
 func Actions(protocol string) []plugin.Action {
 	return []plugin.Action{
-		{ID: routeID(protocol, "bucket.create"), Label: "Create bucket", Icon: lucide.Icon("plus"), RouteID: routeID(protocol, "bucket.create")},
-		{ID: routeID(protocol, "bucket.delete"), Label: "Delete", Icon: lucide.Icon("trash-2"), RouteID: routeID(protocol, "bucket.delete"), Params: bucketParams(), Target: "bucket ${record.name}", Confirm: true, ConfirmText: "Delete this bucket? The bucket must be empty.", Bulk: true},
-		{ID: routeID(protocol, "bucket.versioning.set"), Label: "Set versioning", Icon: lucide.Icon("history"), RouteID: routeID(protocol, "bucket.versioning.set"), Params: bucketParams()},
+		{ID: routeID(protocol, "bucket.create"), Label: "Create bucket", Icon: plugin.Lucide("plus"), RouteID: routeID(protocol, "bucket.create")},
+		{ID: routeID(protocol, "bucket.delete"), Label: "Delete", Icon: plugin.Lucide("trash-2"), RouteID: routeID(protocol, "bucket.delete"), Params: bucketParams(), Target: "bucket ${record.name}", Confirm: true, ConfirmText: "Delete this bucket? The bucket must be empty.", Bulk: true},
+		{ID: routeID(protocol, "bucket.versioning.set"), Label: "Set versioning", Icon: plugin.Lucide("history"), RouteID: routeID(protocol, "bucket.versioning.set"), Params: bucketParams()},
 	}
 }
 
@@ -402,11 +399,9 @@ func presignResult(url, method string, expiry time.Duration) map[string]any {
 	}
 }
 
-var errNoSession = fmt.Errorf("%w: object store session unavailable", plugin.ErrUnavailable)
-
 // adminClient unwraps the request's session to the bucket-scoped client.
 func adminClient(rc *plugin.RequestContext) (*Client, error) {
-	s, err := sessions.As[*Session](rc.Session, errNoSession)
+	s, err := plugin.SessionAs[*Session](rc.Session, nil)
 	if err != nil {
 		return nil, err
 	}

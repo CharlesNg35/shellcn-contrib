@@ -1,6 +1,7 @@
 package clickhouse
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -13,7 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 	"github.com/charlesng35/shellcn/sdk/plugintest"
@@ -414,10 +414,10 @@ func configFromDSN(t *testing.T, raw string) map[string]any {
 	return map[string]any{
 		"host":      u.Hostname(),
 		"port":      port,
-		"database":  configval.String(strings.TrimPrefix(u.Path, "/"), "default"),
-		"username":  configval.String(u.User.Username(), "default"),
+		"database":  cmp.Or(strings.TrimSpace(strings.TrimPrefix(u.Path, "/")), "default"),
+		"username":  cmp.Or(strings.TrimSpace(u.User.Username()), "default"),
 		"password":  password,
-		"tls_mode":  configval.String(u.Query().Get("tls"), "disable"),
+		"tls_mode":  cmp.Or(strings.TrimSpace(u.Query().Get("tls")), "disable"),
 		"read_only": false,
 	}
 }

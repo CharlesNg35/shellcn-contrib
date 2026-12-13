@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/dbcred"
 	"github.com/charlesng35/shellcn-contrib/shared/searchrest"
 	"github.com/charlesng35/shellcn/sdk/plugin"
@@ -63,7 +62,7 @@ func AuthGroup(m AuthModes) plugin.Group {
 
 // ParseAuth resolves the Authorization header the AuthGroup settings select.
 func ParseAuth(cfg plugin.ConnectConfig, m AuthModes) (searchrest.Auth, error) {
-	auth := configval.String(cfg.Config["auth"], "none")
+	auth := cfg.StringOr("auth", "none")
 	switch auth {
 	case "none":
 		return searchrest.Auth{}, nil

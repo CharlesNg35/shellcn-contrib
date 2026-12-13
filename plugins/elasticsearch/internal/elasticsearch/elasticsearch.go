@@ -11,6 +11,7 @@ const elasticsearchIconSVG = `<svg viewBox="0 0 128 128"xmlns=http://www.w3.org/
 func New() plugin.Plugin {
 	return escompat.New(escompat.Provider{
 		Protocol:    "elasticsearch",
+		Version:     "0.2.0",
 		Title:       "Elasticsearch",
 		Description: "Elasticsearch cockpit with cluster health, indices, mappings, settings, shards, documents, JSON DSL search, and document/index operations.",
 		DefaultURL:  "http://localhost:9200",

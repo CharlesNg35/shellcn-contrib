@@ -9,15 +9,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/lucide"
-
 	driver "github.com/neo4j/neo4j-go-driver/v6/neo4j"
 
-	"github.com/charlesng35/shellcn-contrib/shared/auditresult"
 	"github.com/charlesng35/shellcn-contrib/shared/jsontext"
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
-	"github.com/charlesng35/shellcn-contrib/shared/readonly"
-	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
+	"github.com/charlesng35/shellcn-contrib/shared/publicerr"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn-contrib/shared/treenode"
 	"github.com/charlesng35/shellcn/sdk/plugin"
@@ -92,7 +88,7 @@ func databasesTree(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	page := res.(plugin.Page[row])
-	nodes := treenode.Leaves(page.Items, "database", "database:", lucide.Icon("database"))
+	nodes := treenode.Leaves(page.Items, "database", "database:", plugin.Lucide("database"))
 	return plugin.Page[plugin.TreeNode]{Items: nodes, NextCursor: page.NextCursor, Total: page.Total}, nil
 }
 
@@ -182,7 +178,7 @@ func (c catalogue) tree(rc *plugin.RequestContext) (any, error) {
 	nodes := make([]plugin.TreeNode, 0, len(page.Items))
 	for _, item := range page.Items {
 		ref := c.ref(fmt.Sprint(item["database"]), fmt.Sprint(item["name"]))
-		nodes = append(nodes, plugin.TreeNode{Key: c.kind + ":" + ref.UID, Label: ref.Name, Icon: lucide.Icon(c.icon), Ref: &ref, Leaf: true})
+		nodes = append(nodes, plugin.TreeNode{Key: c.kind + ":" + ref.UID, Label: ref.Name, Icon: plugin.Lucide(c.icon), Ref: &ref, Leaf: true})
 	}
 	return plugin.Page[plugin.TreeNode]{Items: nodes, NextCursor: page.NextCursor, Total: page.Total}, nil
 }
@@ -600,7 +596,7 @@ func nodesList(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	db := databaseName(rc)
-	label := reqparam.Value(rc, "label")
+	label := rc.ParamOrQuery("label")
 	skip := cursorOffset(page.Cursor)
 	query := "MATCH (n"
 	if label != "" {
@@ -716,7 +712,7 @@ func nodeRelationships(rc *plugin.RequestContext) (any, error) {
 
 func relationshipsList(rc *plugin.RequestContext) (any, error) {
 	db := databaseName(rc)
-	typ := reqparam.Value(rc, "type")
+	typ := rc.ParamOrQuery("type")
 	query := "MATCH ()-[r"
 	if typ != "" {
 		query += ":" + quoteCypherName(typ)
@@ -776,7 +772,7 @@ func relationshipTypeGraph(rc *plugin.RequestContext) (any, error) {
 // nodeGraph returns a node's immediate neighbourhood for click-to-expand: the
 // clicked node id is the element id carried by the graph node payload.
 func nodeGraph(rc *plugin.RequestContext) (any, error) {
-	id := strings.TrimSpace(reqparam.Value(rc, "node"))
+	id := strings.TrimSpace(rc.ParamOrQuery("node"))
 	if id == "" {
 		return nil, fmt.Errorf("%w: node is required", plugin.ErrInvalidInput)
 	}
@@ -927,9 +923,10 @@ func queryStream(rc *plugin.RequestContext, stream plugin.ClientStream) error {
 		}
 		result, err := executeCypher(stream.Context(), s, db, req)
 		params := sqldb.AuditParams(sqldb.QueryAudit{Query: req.Query, Statements: []string{req.Query}, Confirmed: req.Confirm, ReadOnlyMode: s.opts.ReadOnly, RequiresReview: cypherNeedsReview(req.Query), RowCount: result.RowCount, ElapsedMS: result.ElapsedMS})
-		rc.Audit(queryAuditResult(err), params, err)
+		message, audit := publicerr.Audited(err, params)
+		rc.Audit(queryAuditResult(err), audit, err)
 		if err != nil {
-			payload := map[string]any{"error": err.Error()}
+			payload := map[string]any{"error": message}
 			var confirmErr confirmationError
 			if errors.As(err, &confirmErr) {
 				payload["requiresConfirmation"] = true
@@ -1096,9 +1093,9 @@ func setPropertiesQuery(varName, match, id string, props map[string]any) (string
 }
 
 func ensureWritable(s *Session) error {
-	return readonly.Check(s.opts.ReadOnly)
+	return plugin.CheckWritable(s.opts.ReadOnly)
 }
 
 func queryAuditResult(err error) plugin.AuditResult {
-	return auditresult.For(err, auditresult.As[confirmationError])
+	return plugin.AuditResultFor(err, plugin.ErrorAs[confirmationError])
 }

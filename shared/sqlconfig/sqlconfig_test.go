@@ -25,7 +25,7 @@ func TestEndpoint(t *testing.T) {
 func TestParseBehavior(t *testing.T) {
 	l := Limits{Timeout: time.Second, RowLimit: 10, MaxConns: 2}
 	b := ParseBehavior(cfg(map[string]any{"max_connections": 99, "row_limit": -1}), l)
-	if !b.ReadOnly || !b.RequireConfirm || b.QueryTimeout != time.Second || b.RowLimit != 10 || b.MaxConns != MaxConnections || len(b.RedactPatterns) == 0 {
+	if !b.ReadOnly || !b.RequireConfirm || b.QueryTimeout != time.Second || b.RowLimit != 1 || b.MaxConns != MaxConnections || len(b.RedactPatterns) == 0 {
 		t.Fatalf("behavior %+v", b)
 	}
 	g := Safety{Limits: l, Extra: []plugin.Field{{Key: "extra"}}}.Group()

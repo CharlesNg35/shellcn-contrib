@@ -15,6 +15,7 @@ import (
 
 	"github.com/charlesng35/shellcn-contrib/shared/decimals"
 	"github.com/charlesng35/shellcn-contrib/shared/jsontext"
+	"github.com/charlesng35/shellcn-contrib/shared/publicerr"
 	"github.com/charlesng35/shellcn-contrib/shared/searchrest"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -94,16 +95,18 @@ func queryStream(rc *plugin.RequestContext, client plugin.ClientStream) error {
 		}
 		body, err := queryBody(frame, ns)
 		if err != nil {
-			rc.Audit(plugin.AuditDenied, queryAudit(name, ns, body), err)
-			if encErr := enc.Encode(row{"error": err.Error()}); encErr != nil {
+			message, audit := publicerr.Audited(err, queryAudit(name, ns, body))
+			rc.Audit(plugin.AuditDenied, audit, err)
+			if encErr := enc.Encode(row{"error": message}); encErr != nil {
 				return encErr
 			}
 			continue
 		}
 		result, err := s.queryVectors(rc.Ctx, index, body)
 		if err != nil {
-			rc.Audit(plugin.AuditError, queryAudit(name, ns, body), err)
-			if encErr := enc.Encode(row{"error": err.Error()}); encErr != nil {
+			message, audit := publicerr.Audited(err, queryAudit(name, ns, body))
+			rc.Audit(plugin.AuditError, audit, err)
+			if encErr := enc.Encode(row{"error": message}); encErr != nil {
 				return encErr
 			}
 			continue

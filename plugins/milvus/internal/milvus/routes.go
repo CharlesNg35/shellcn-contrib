@@ -9,7 +9,6 @@ import (
 	"github.com/milvus-io/milvus/client/v2/milvusclient"
 
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
-	"github.com/charlesng35/shellcn-contrib/shared/readonly"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -118,7 +117,7 @@ func writableClient(rc *plugin.RequestContext) (*Session, *milvusclient.Client, 
 		return nil, nil, err
 	}
 	if s.opts.ReadOnly {
-		return nil, nil, readonly.ErrReadOnly
+		return nil, nil, plugin.ErrReadOnly
 	}
 	c, err := s.clientFor(rc.Ctx, rc.Param("database"))
 	if err != nil {

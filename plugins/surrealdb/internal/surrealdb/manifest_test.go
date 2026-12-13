@@ -199,7 +199,7 @@ func TestSessionResolvesThroughBorrowedHandle(t *testing.T) {
 	}
 
 	other := plugin.NewRequestContext(t.Context(), plugin.User{ID: "u"}, borrowedHandle{}, nil, nil, nil)
-	if _, err := dbClient(other); !errors.Is(err, plugin.ErrInvalidInput) {
-		t.Fatalf("foreign session: err = %v, want invalid input", err)
+	if _, err := dbClient(other); !errors.Is(err, plugin.ErrSessionUnavailable) {
+		t.Fatalf("foreign session: err = %v, want session unavailable", err)
 	}
 }

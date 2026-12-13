@@ -11,11 +11,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/charlesng35/shellcn-contrib/shared/lucide"
-
 	"github.com/hashicorp/consul/api"
 
-	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -52,7 +49,7 @@ func kvPutSchema() *plugin.Schema {
 // kvPrefix resolves the prefix a request addresses and keeps it inside the
 // connection's configured KV root.
 func (s *Session) kvPrefix(rc *plugin.RequestContext) (string, error) {
-	raw := reqparam.Value(rc, "prefix")
+	raw := rc.ParamOrQuery("prefix")
 	if raw == "" || raw == kvRootToken {
 		return s.opts.KVPrefix, nil
 	}
@@ -95,10 +92,10 @@ func kvTree(rc *plugin.RequestContext) (any, error) {
 		return nil, consulErr(err)
 	}
 	nodes := make([]plugin.TreeNode, 0, len(keys)+1)
-	if reqparam.Value(rc, "prefix") == "" {
+	if rc.ParamOrQuery("prefix") == "" {
 		label := rootLabel(prefix)
 		nodes = append(nodes, plugin.TreeNode{
-			Key: "kv:root", Label: label, Icon: lucide.Icon("folder-root"), Leaf: true,
+			Key: "kv:root", Label: label, Icon: plugin.Lucide("folder-root"), Leaf: true,
 			Ref:  &plugin.ResourceIdentity{Kind: kindKV, Name: label, UID: kvRootToken},
 			Data: map[string]any{"prefix": prefix},
 		})
@@ -114,7 +111,7 @@ func kvTree(rc *plugin.RequestContext) (any, error) {
 		folders++
 		label := strings.TrimSuffix(strings.TrimPrefix(key, prefix), "/")
 		nodes = append(nodes, plugin.TreeNode{
-			Key: "kv:" + key, Label: label, Icon: lucide.Icon("folder"),
+			Key: "kv:" + key, Label: label, Icon: plugin.Lucide("folder"),
 			Ref:            &plugin.ResourceIdentity{Kind: kindKV, Name: label, UID: key},
 			ChildrenSource: &plugin.DataSource{RouteID: rid("kv.tree"), Params: map[string]string{"prefix": key}},
 			Data:           map[string]any{"prefix": key},
@@ -210,7 +207,7 @@ func kvRead(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	key, err := s.scopedKey(reqparam.Value(rc, "key"))
+	key, err := s.scopedKey(rc.ParamOrQuery("key"))
 	if err != nil {
 		return nil, err
 	}
@@ -250,7 +247,7 @@ func kvWrite(rc *plugin.RequestContext) (any, error) {
 	if err := rc.Bind(&body); err != nil {
 		return nil, err
 	}
-	raw := reqparam.Value(rc, "key")
+	raw := rc.ParamOrQuery("key")
 	if raw == "" {
 		raw = body.Key
 	}
@@ -314,7 +311,7 @@ func kvDelete(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	key, err := s.scopedKey(reqparam.Value(rc, "key"))
+	key, err := s.scopedKey(rc.ParamOrQuery("key"))
 	if err != nil {
 		return nil, err
 	}

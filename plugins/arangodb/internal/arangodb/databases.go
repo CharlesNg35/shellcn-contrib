@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/charlesng35/shellcn-contrib/shared/lucide"
-
 	driver "github.com/arangodb/go-driver/v2/arangodb"
 
 	"github.com/charlesng35/shellcn/sdk/plugin"
@@ -186,7 +184,7 @@ func treeDatabases(rc *plugin.RequestContext) (any, error) {
 		nodes = append(nodes, plugin.TreeNode{
 			Key:   "database:" + name,
 			Label: name,
-			Icon:  lucide.Icon("database"),
+			Icon:  plugin.Lucide("database"),
 			ChildrenSource: &plugin.DataSource{
 				RouteID: rid("tree.database"),
 				Params:  map[string]string{"database": name},
@@ -212,13 +210,13 @@ func treeDatabase(rc *plugin.RequestContext) (any, error) {
 	params := map[string]string{"database": database}
 	ref := plugin.ResourceIdentity{Kind: kindDatabase, Name: database, UID: database}
 	nodes := []plugin.TreeNode{
-		{Key: "database:" + database + ":overview", Label: "Overview", Icon: lucide.Icon("info"), Ref: &ref, Leaf: true},
-		{Key: "database:" + database + ":collections", Label: "Collections", Icon: lucide.Icon("table"), Leaf: true, ResourceKind: kindCollection, ListParams: params},
-		{Key: "database:" + database + ":graphs", Label: "Graphs", Icon: lucide.Icon("workflow"), Leaf: true, ResourceKind: kindGraph, ListParams: params},
-		{Key: "database:" + database + ":views", Label: "Search views", Icon: lucide.Icon("search"), Leaf: true, ResourceKind: kindView, ListParams: params},
-		{Key: "database:" + database + ":analyzers", Label: "Analyzers", Icon: lucide.Icon("scan-text"), Leaf: true, ResourceKind: kindAnalyzer, ListParams: params},
-		{Key: "database:" + database + ":foxx", Label: "Foxx services", Icon: lucide.Icon("boxes"), Leaf: true, ResourceKind: kindFoxx, ListParams: params},
-		{Key: "database:" + database + ":queries", Label: "AQL activity", Icon: lucide.Icon("activity"), Leaf: true, ResourceKind: kindAQLQuery, ListParams: params},
+		{Key: "database:" + database + ":overview", Label: "Overview", Icon: plugin.Lucide("info"), Ref: &ref, Leaf: true},
+		{Key: "database:" + database + ":collections", Label: "Collections", Icon: plugin.Lucide("table"), Leaf: true, ResourceKind: kindCollection, ListParams: params},
+		{Key: "database:" + database + ":graphs", Label: "Graphs", Icon: plugin.Lucide("workflow"), Leaf: true, ResourceKind: kindGraph, ListParams: params},
+		{Key: "database:" + database + ":views", Label: "Search views", Icon: plugin.Lucide("search"), Leaf: true, ResourceKind: kindView, ListParams: params},
+		{Key: "database:" + database + ":analyzers", Label: "Analyzers", Icon: plugin.Lucide("scan-text"), Leaf: true, ResourceKind: kindAnalyzer, ListParams: params},
+		{Key: "database:" + database + ":foxx", Label: "Foxx services", Icon: plugin.Lucide("boxes"), Leaf: true, ResourceKind: kindFoxx, ListParams: params},
+		{Key: "database:" + database + ":queries", Label: "AQL activity", Icon: plugin.Lucide("activity"), Leaf: true, ResourceKind: kindAQLQuery, ListParams: params},
 	}
 	return plugin.Page[plugin.TreeNode]{Items: nodes}, nil
 }

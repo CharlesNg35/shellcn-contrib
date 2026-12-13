@@ -142,7 +142,7 @@ func TestParseOptionsResolvesStoredToken(t *testing.T) {
 
 func TestParseOptionsResolvesAppRoleCredential(t *testing.T) {
 	opts, err := parseOptions(plugin.ConnectConfig{
-		Config: map[string]any{"host": "vault.internal", "auth": authAppRole, "approle_path": "/ci-approle/", "tls_mode": tlsDisable},
+		Config: map[string]any{"host": "vault.internal", "auth": authAppRole, "approle_path": "/ci-approle/", "tls_mode": plugin.TLSDisable},
 		Credentials: plugin.NewResolvedCredentials(plugin.CredentialBinding{
 			Field:      approleCredField,
 			Credential: plugin.ResolvedCredential{Kind: credentialKindAppRole, Values: map[string]string{"role_id": "role-1", "secret_id": "secret-1"}},
@@ -179,17 +179,17 @@ func TestParseOptionsRejectsIncompleteInput(t *testing.T) {
 }
 
 func TestClientTLSConfigRejectsBadCA(t *testing.T) {
-	if _, err := clientTLSConfig(options{TLSMode: tlsVerifyCA, CACertificate: "not-a-pem"}); err == nil {
+	if _, err := clientTLSConfig(options{TLSMode: plugin.TLSVerifyCA, CACertificate: "not-a-pem"}); err == nil {
 		t.Fatal("expected an error for a malformed CA bundle")
 	}
-	cfg, err := clientTLSConfig(options{TLSMode: tlsRequire, Host: "vault.internal"})
+	cfg, err := clientTLSConfig(options{TLSMode: plugin.TLSRequire, Host: "vault.internal"})
 	if err != nil {
 		t.Fatalf("tls config: %v", err)
 	}
 	if !cfg.InsecureSkipVerify {
 		t.Fatal("require mode encrypts without verifying the peer")
 	}
-	if cfg, err := clientTLSConfig(options{TLSMode: tlsDisable}); err != nil || cfg != nil {
+	if cfg, err := clientTLSConfig(options{TLSMode: plugin.TLSDisable}); err != nil || cfg != nil {
 		t.Fatalf("disable mode should not build a TLS config: %v %v", cfg, err)
 	}
 }
@@ -968,7 +968,7 @@ func TestConnectAuthenticatesWithAppRole(t *testing.T) {
 	host, port := hostPort(t, srv)
 	sess, err := connect(context.Background(), plugin.ConnectConfig{
 		Config: map[string]any{
-			"host": host, "port": port, "tls_mode": tlsDisable,
+			"host": host, "port": port, "tls_mode": plugin.TLSDisable,
 			"auth": authAppRole, "approle_path": "approle", "read_only": false,
 		},
 		Credentials: plugin.NewResolvedCredentials(plugin.CredentialBinding{
@@ -996,7 +996,7 @@ func newSession(t *testing.T, srv *httptest.Server) *Session {
 	host, port := hostPort(t, srv)
 	sess, err := connect(context.Background(), plugin.ConnectConfig{
 		Config: map[string]any{
-			"host": host, "port": port, "tls_mode": tlsDisable,
+			"host": host, "port": port, "tls_mode": plugin.TLSDisable,
 			"auth": authToken, "token": "root", "read_only": false, "timeout": "10s",
 		},
 		Net: plugintest.DirectTransport(),

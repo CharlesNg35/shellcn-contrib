@@ -12,7 +12,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/auditresult"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 	surrealdb "github.com/surrealdb/surrealdb.go"
 )
@@ -248,7 +247,7 @@ func queryStream(rc *plugin.RequestContext, client plugin.ClientStream) error {
 }
 
 func auditResult(err error) plugin.AuditResult {
-	return auditresult.For(err, auditresult.As[readOnlyError])
+	return plugin.AuditResultFor(err, plugin.ErrorAs[readOnlyError])
 }
 
 // resultsToGrid converts the last query statement into a column/row grid. A

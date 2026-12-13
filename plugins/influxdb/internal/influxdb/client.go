@@ -12,7 +12,6 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/charlesng35/shellcn-contrib/shared/httperr"
 	"github.com/charlesng35/shellcn-contrib/shared/restconn"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -133,7 +132,7 @@ func httpError(status int, data []byte) error {
 			}
 		}
 	}
-	return httperr.Mapper{Service: "InfluxDB"}.Error(status, message)
+	return plugin.ErrorForHTTPStatus(status, message, nil)
 }
 
 func parseCSVRows(data []byte) ([]row, error) {

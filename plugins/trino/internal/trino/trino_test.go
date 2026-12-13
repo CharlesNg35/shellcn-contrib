@@ -11,7 +11,6 @@ import (
 	"testing"
 
 	"github.com/charlesng35/shellcn-contrib/shared/sqlconfig"
-	"github.com/charlesng35/shellcn-contrib/shared/sqlconsole"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 	"github.com/charlesng35/shellcn/sdk/plugintest"
@@ -320,15 +319,8 @@ func TestQuerySafetyStopsBeforeTheCluster(t *testing.T) {
 	}
 	confirming := &Session{opts: options{Behavior: sqlconfig.Behavior{RequireConfirm: true}}}
 	_, err := executeQueryRequest(context.Background(), confirming, queryScope{}, sqldb.QueryRequest{Query: "call system.runtime.kill_query(query_id => 'x')"})
-	var confirmErr sqlconsole.ConfirmationError
-	if !errors.As(err, &confirmErr) {
+	if !errors.Is(err, plugin.ErrNeedsConfirmation) {
 		t.Fatalf("expected a confirmation challenge, got %v", err)
-	}
-	if got := sqlconsole.AuditResult(err); got != plugin.AuditDenied {
-		t.Fatalf("confirmation should audit as denied, got %s", got)
-	}
-	if got := sqlconsole.AuditResult(nil); got != plugin.AuditAllowed {
-		t.Fatalf("success should audit as allowed, got %s", got)
 	}
 }
 

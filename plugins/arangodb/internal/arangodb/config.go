@@ -7,12 +7,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/configschema"
-	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/dbcred"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
-	"github.com/charlesng35/shellcn-contrib/shared/tlsconf"
 	"github.com/charlesng35/shellcn/sdk/plugin"
+	"github.com/charlesng35/shellcn/sdk/plugin/fields"
 )
 
 const (
@@ -90,18 +88,15 @@ func configSchema() plugin.Schema {
 				Credential: &plugin.CredentialSelector{Kind: plugin.CredentialKindBearerToken, Protocols: []string{protocolName}},
 			},
 		}},
-		configschema.TLSGroup(
-			configschema.TLSModeField(configschema.TLSMode{RequireLabel: "Require (no verification)", Help: "Applies to https:// endpoints."}),
-			configschema.CACertificateField(configschema.CACertificate{Placeholder: true}),
-		),
+		tlsGroup(),
 		{Name: "Safety", Fields: []plugin.Field{
-			configschema.ReadOnlyField("Blocks every mutating route and any AQL containing INSERT, UPDATE, REPLACE, UPSERT or REMOVE."),
+			fields.ReadOnlyToggle("Blocks every mutating route and any AQL containing INSERT, UPDATE, REPLACE, UPSERT or REMOVE."),
 			{
 				Key: "require_write_confirmation", Label: "Confirm writing AQL", Type: plugin.FieldToggle, Default: true,
 				Help: "Requires an explicit confirmation before data-modifying AQL executes.",
 			},
-			configschema.TimeoutField(defaultTimeout.String()),
-			configschema.PageLimitField(defaultPageLimit),
+			fields.Timeout("timeout", "Request timeout", defaultTimeout),
+			fields.Limit("page_limit", "Page limit", defaultPageLimit, plugin.MaxPageLimit),
 			{
 				Key: "traversal_depth", Label: "Graph expand depth", Type: plugin.FieldStepper, Default: defaultDepth, Step: 1,
 				Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 1}, {Type: plugin.ValidatorMax, Value: maxDepth}},
@@ -130,7 +125,7 @@ func parseOptions(cfg plugin.ConnectConfig) (Options, error) {
 		return Options{}, fmt.Errorf("%w: endpoint scheme %q is not supported", plugin.ErrInvalidInput, endpoint.Scheme)
 	}
 
-	database, err := safeDatabaseName(configval.String(cfg.Config["database"], defaultDatabase))
+	database, err := safeDatabaseName(cfg.StringOr("database", defaultDatabase))
 	if err != nil {
 		return Options{}, err
 	}
@@ -139,12 +134,12 @@ func parseOptions(cfg plugin.ConnectConfig) (Options, error) {
 		Endpoint:       strings.TrimRight(endpoint.String(), "/"),
 		Host:           endpoint.Hostname(),
 		Database:       database,
-		Auth:           configval.String(cfg.Config["auth"], authPassword),
-		ReadOnly:       configval.Bool(cfg.Config["read_only"], true),
-		RequireConfirm: configval.Bool(cfg.Config["require_write_confirmation"], true),
-		Timeout:        configval.Duration(cfg.Config["timeout"], defaultTimeout),
-		PageLimit:      configval.Int(cfg.Config["page_limit"], defaultPageLimit, 1, plugin.MaxPageLimit),
-		Depth:          configval.Int(cfg.Config["traversal_depth"], defaultDepth, 1, maxDepth),
+		Auth:           cfg.StringOr("auth", authPassword),
+		ReadOnly:       cfg.BoolOr("read_only", true),
+		RequireConfirm: cfg.BoolOr("require_write_confirmation", true),
+		Timeout:        cfg.Duration("timeout", defaultTimeout),
+		PageLimit:      cfg.IntIn("page_limit", defaultPageLimit, 1, plugin.MaxPageLimit),
+		Depth:          cfg.IntIn("traversal_depth", defaultDepth, 1, maxDepth),
 		RedactPatterns: sqldb.ParsePatterns(cfg.String("redact_attributes"), sqldb.DefaultRedactColumnPatterns()),
 	}
 
@@ -177,11 +172,11 @@ func parseOptions(cfg plugin.ConnectConfig) (Options, error) {
 		return Options{}, fmt.Errorf("%w: unsupported authentication method %q", plugin.ErrInvalidInput, opts.Auth)
 	}
 
-	tlsMode := configval.String(cfg.Config["tls_mode"], "disable")
+	tlsMode := cfg.StringOr("tls_mode", "disable")
 	if endpoint.Scheme == "http" {
 		tlsMode = "disable"
 	}
-	opts.TLSConfig, err = tlsconf.Config(tlsconf.Options{Mode: tlsMode, Host: opts.Host, CACertificate: cfg.String("ca_certificate")})
+	opts.TLSConfig, err = plugin.TLSSettings{Mode: tlsMode, Host: opts.Host, CACertificate: cfg.String("ca_certificate")}.Config()
 	if err != nil {
 		return Options{}, err
 	}
@@ -195,4 +190,10 @@ func connectionURL(raw string) string {
 		return "http://" + raw
 	}
 	return strings.NewReplacer("tcp://", "http://", "ssl://", "https://").Replace(raw)
+}
+
+func tlsGroup() plugin.Group {
+	group := fields.TLSGroup("", "")
+	group.Fields[0].Help = "Applies to https:// endpoints."
+	return group
 }

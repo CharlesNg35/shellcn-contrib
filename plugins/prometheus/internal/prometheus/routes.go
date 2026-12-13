@@ -14,14 +14,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/lucide"
-
-	"github.com/charlesng35/shellcn-contrib/shared/auditresult"
 	"github.com/charlesng35/shellcn-contrib/shared/listtree"
 	"github.com/charlesng35/shellcn-contrib/shared/nested"
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
-	"github.com/charlesng35/shellcn-contrib/shared/querystream"
-	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -29,24 +24,24 @@ import (
 func Routes() []plugin.Route {
 	return []plugin.Route{
 		{ID: rid("overview"), Method: plugin.MethodGet, Path: "/overview", Permission: "prometheus.read", Risk: plugin.RiskSafe, AuditEvent: rid("overview"), Handle: overview},
-		{ID: rid("status.tree"), Method: plugin.MethodGet, Path: "/tree/status", Permission: "prometheus.status.read", Risk: plugin.RiskSafe, AuditEvent: rid("status.tree"), Handle: listtree.Leaves(statusList, "status", "status:", lucide.Icon("activity"))},
+		{ID: rid("status.tree"), Method: plugin.MethodGet, Path: "/tree/status", Permission: "prometheus.status.read", Risk: plugin.RiskSafe, AuditEvent: rid("status.tree"), Handle: listtree.Leaves(statusList, "status", "status:", plugin.Lucide("activity"))},
 		{ID: rid("status.list"), Method: plugin.MethodGet, Path: "/status", Permission: "prometheus.status.read", Risk: plugin.RiskSafe, AuditEvent: rid("status.list"), Handle: statusList},
 		{ID: rid("status.read"), Method: plugin.MethodGet, Path: "/status/{status}", Permission: "prometheus.status.read", Risk: plugin.RiskSafe, AuditEvent: rid("status.read"), Handle: statusRead},
 		{ID: rid("targets.tree"), Method: plugin.MethodGet, Path: "/tree/targets", Permission: "prometheus.targets.read", Risk: plugin.RiskSafe, AuditEvent: rid("targets.tree"), Handle: targetTree},
 		{ID: rid("targets.list"), Method: plugin.MethodGet, Path: "/targets", Permission: "prometheus.targets.read", Risk: plugin.RiskSafe, AuditEvent: rid("targets.list"), Handle: targetList},
 		{ID: rid("target.read"), Method: plugin.MethodGet, Path: "/targets/{target}", Permission: "prometheus.targets.read", Risk: plugin.RiskSafe, AuditEvent: rid("target.read"), Handle: targetRead},
 		{ID: rid("target.metadata"), Method: plugin.MethodGet, Path: "/targets/{target}/metadata", Permission: "prometheus.targets.read", Risk: plugin.RiskSafe, AuditEvent: rid("target.metadata"), Handle: targetMetadata},
-		{ID: rid("alerts.tree"), Method: plugin.MethodGet, Path: "/tree/alerts", Permission: "prometheus.alerts.read", Risk: plugin.RiskSafe, AuditEvent: rid("alerts.tree"), Handle: listtree.Nodes(alertList, uidLeaf("alert", "alertname", lucide.Icon("bell")))},
+		{ID: rid("alerts.tree"), Method: plugin.MethodGet, Path: "/tree/alerts", Permission: "prometheus.alerts.read", Risk: plugin.RiskSafe, AuditEvent: rid("alerts.tree"), Handle: listtree.Nodes(alertList, uidLeaf("alert", "alertname", plugin.Lucide("bell")))},
 		{ID: rid("alerts.list"), Method: plugin.MethodGet, Path: "/alerts", Permission: "prometheus.alerts.read", Risk: plugin.RiskSafe, AuditEvent: rid("alerts.list"), Handle: alertList},
 		{ID: rid("alert.read"), Method: plugin.MethodGet, Path: "/alerts/{alert}", Permission: "prometheus.alerts.read", Risk: plugin.RiskSafe, AuditEvent: rid("alert.read"), Handle: alertRead},
-		{ID: rid("rules.tree"), Method: plugin.MethodGet, Path: "/tree/rules", Permission: "prometheus.rules.read", Risk: plugin.RiskSafe, AuditEvent: rid("rules.tree"), Handle: listtree.Nodes(ruleList, uidLeaf("rule", "name", lucide.Icon("list-checks")))},
+		{ID: rid("rules.tree"), Method: plugin.MethodGet, Path: "/tree/rules", Permission: "prometheus.rules.read", Risk: plugin.RiskSafe, AuditEvent: rid("rules.tree"), Handle: listtree.Nodes(ruleList, uidLeaf("rule", "name", plugin.Lucide("list-checks")))},
 		{ID: rid("rules.list"), Method: plugin.MethodGet, Path: "/rules", Permission: "prometheus.rules.read", Risk: plugin.RiskSafe, AuditEvent: rid("rules.list"), Handle: ruleList},
 		{ID: rid("rule.read"), Method: plugin.MethodGet, Path: "/rules/{rule}", Permission: "prometheus.rules.read", Risk: plugin.RiskSafe, AuditEvent: rid("rule.read"), Handle: ruleRead},
 		{ID: rid("metrics.tree"), Method: plugin.MethodGet, Path: "/tree/metrics", Permission: "prometheus.metrics.read", Risk: plugin.RiskSafe, AuditEvent: rid("metrics.tree"), Handle: metricTree},
 		{ID: rid("metrics.list"), Method: plugin.MethodGet, Path: "/metrics", Permission: "prometheus.metrics.read", Risk: plugin.RiskSafe, AuditEvent: rid("metrics.list"), Handle: metricList},
 		{ID: rid("metric.read"), Method: plugin.MethodGet, Path: "/metrics/{metric}", Permission: "prometheus.metrics.read", Risk: plugin.RiskSafe, AuditEvent: rid("metric.read"), Handle: metricRead},
 		{ID: rid("metric.series"), Method: plugin.MethodGet, Path: "/metrics/{metric}/series", Permission: "prometheus.metrics.read", Risk: plugin.RiskSafe, AuditEvent: rid("metric.series"), Handle: metricSeries},
-		{ID: rid("labels.tree"), Method: plugin.MethodGet, Path: "/tree/labels", Permission: "prometheus.labels.read", Risk: plugin.RiskSafe, AuditEvent: rid("labels.tree"), Handle: listtree.Leaves(labelList, "label", "label:", lucide.Icon("tag"))},
+		{ID: rid("labels.tree"), Method: plugin.MethodGet, Path: "/tree/labels", Permission: "prometheus.labels.read", Risk: plugin.RiskSafe, AuditEvent: rid("labels.tree"), Handle: listtree.Leaves(labelList, "label", "label:", plugin.Lucide("tag"))},
 		{ID: rid("labels.list"), Method: plugin.MethodGet, Path: "/labels", Permission: "prometheus.labels.read", Risk: plugin.RiskSafe, AuditEvent: rid("labels.list"), Handle: labelList},
 		{ID: rid("label.values"), Method: plugin.MethodGet, Path: "/labels/{label}/values", Permission: "prometheus.labels.read", Risk: plugin.RiskSafe, AuditEvent: rid("label.values"), Handle: labelValues},
 		{ID: rid("query"), Method: plugin.MethodWS, Path: "/query", Permission: "prometheus.query.execute", Risk: plugin.RiskSafe, AuditEvent: rid("query"), Stream: queryStream},
@@ -105,7 +100,7 @@ func statusRead(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	name := reqparam.Value(rc, "status")
+	name := rc.ParamOrQuery("status")
 	paths := map[string]string{
 		"buildinfo":   "/api/v1/status/buildinfo",
 		"runtimeinfo": "/api/v1/status/runtimeinfo",
@@ -174,7 +169,7 @@ func requestTargetScope(rc *plugin.RequestContext) targetScope {
 }
 
 func targetRead(rc *plugin.RequestContext) (any, error) {
-	return findByUID(rc, targets, reqparam.Value(rc, "target"), "target")
+	return findByUID(rc, targets, rc.ParamOrQuery("target"), "target")
 }
 
 func targetMetadata(rc *plugin.RequestContext) (any, error) {
@@ -207,7 +202,7 @@ func alertList(rc *plugin.RequestContext) (any, error) {
 }
 
 func alertRead(rc *plugin.RequestContext) (any, error) {
-	return findByUID(rc, alerts, reqparam.Value(rc, "alert"), "alert")
+	return findByUID(rc, alerts, rc.ParamOrQuery("alert"), "alert")
 }
 
 func ruleList(rc *plugin.RequestContext) (any, error) {
@@ -232,7 +227,7 @@ func uidList(rc *plugin.RequestContext, load func(context.Context, *Session) ([]
 }
 
 func ruleRead(rc *plugin.RequestContext) (any, error) {
-	return findByUID(rc, rules, reqparam.Value(rc, "rule"), "rule")
+	return findByUID(rc, rules, rc.ParamOrQuery("rule"), "rule")
 }
 
 func metricTree(rc *plugin.RequestContext) (any, error) {
@@ -240,7 +235,7 @@ func metricTree(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return listtree.PageLeaves(page, "metric", "metric:", lucide.Icon("chart-line")), nil
+	return listtree.PageLeaves(page, "metric", "metric:", plugin.Lucide("chart-line")), nil
 }
 
 func metricsPage(rc *plugin.RequestContext) (plugin.Page[row], error) {
@@ -355,11 +350,11 @@ func metricRead(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	meta, err := metadata(rc.Ctx, s, reqparam.Value(rc, "metric"))
+	meta, err := metadata(rc.Ctx, s, rc.ParamOrQuery("metric"))
 	if err != nil {
 		return nil, err
 	}
-	return row{"metric": reqparam.Value(rc, "metric"), "metadata": meta[reqparam.Value(rc, "metric")]}, nil
+	return row{"metric": rc.ParamOrQuery("metric"), "metadata": meta[rc.ParamOrQuery("metric")]}, nil
 }
 
 func metricSeries(rc *plugin.RequestContext) (any, error) {
@@ -367,7 +362,7 @@ func metricSeries(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	q := url.Values{"match[]": []string{reqparam.Value(rc, "metric")}, "limit": []string{strconv.Itoa(limitFromRequest(rc, s))}}
+	q := url.Values{"match[]": []string{rc.ParamOrQuery("metric")}, "limit": []string{strconv.Itoa(limitFromRequest(rc, s))}}
 	var raw []map[string]string
 	if err := s.client.api(rc.Ctx, http.MethodGet, "/api/v1/series", q, nil, &raw); err != nil {
 		return nil, err
@@ -407,7 +402,7 @@ func labelValues(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	label := reqparam.Value(rc, "label")
+	label := rc.ParamOrQuery("label")
 	fetch := offset + req.Limit + 1
 	q := url.Values{"limit": []string{strconv.Itoa(fetch)}}
 	filter := strings.TrimSpace(rc.Query().Get("filter"))
@@ -486,7 +481,7 @@ func deleteSeries(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	if strings.TrimSpace(req.Match) == "" {
-		req.Match = reqparam.Value(rc, "metric")
+		req.Match = rc.ParamOrQuery("metric")
 	}
 	if req.Match == "" {
 		return nil, fmt.Errorf("%w: a series selector or metric is required", plugin.ErrInvalidInput)
@@ -549,11 +544,12 @@ func queryStream(rc *plugin.RequestContext, client plugin.ClientStream) error {
 	if err != nil {
 		return err
 	}
-	return querystream.Serve(client, func(ctx context.Context, req sqldb.QueryRequest) (any, error) {
-		result, err := executeQuery(ctx, s, req.Query)
-		rc.Audit(auditresult.For(err), map[string]string{"query": req.Query}, err)
-		return result, err
-	}, nil)
+	return plugin.QueryStream[sqldb.QueryRequest]{
+		Query: func(req sqldb.QueryRequest) (string, bool) { return req.Query, req.Confirm },
+		Run: func(ctx context.Context, req sqldb.QueryRequest) (any, error) {
+			return executeQuery(ctx, s, req.Query)
+		},
+	}.Serve(rc, client)
 }
 
 func executeQuery(ctx context.Context, s *Session, raw string) (sqldb.QueryResult, error) {
@@ -870,7 +866,7 @@ func findByUID(rc *plugin.RequestContext, load func(context.Context, *Session) (
 }
 
 func findTarget(rc *plugin.RequestContext) (row, error) {
-	v, err := findByUID(rc, targets, reqparam.Value(rc, "target"), "target")
+	v, err := findByUID(rc, targets, rc.ParamOrQuery("target"), "target")
 	if err != nil {
 		return nil, err
 	}
@@ -911,9 +907,9 @@ func limitFromRequest(rc *plugin.RequestContext, s *Session) int {
 
 func targetIcon(item row) plugin.Icon {
 	if fmt.Sprint(item["health"]) == "up" {
-		return lucide.Icon("circle-check")
+		return plugin.Lucide("circle-check")
 	}
-	return lucide.Icon("circle-alert")
+	return plugin.Lucide("circle-alert")
 }
 
 func labelsSelector(labels map[string]any) string {

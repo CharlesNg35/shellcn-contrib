@@ -11,14 +11,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/charlesng35/shellcn-contrib/shared/lucide"
-
 	"github.com/google/uuid"
 	sf "github.com/snowflakedb/gosnowflake/v2"
 
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
-	"github.com/charlesng35/shellcn-contrib/shared/readonly"
-	"github.com/charlesng35/shellcn-contrib/shared/sessions"
 	"github.com/charlesng35/shellcn-contrib/shared/sqlaction"
 	"github.com/charlesng35/shellcn-contrib/shared/sqlconsole"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
@@ -170,7 +166,7 @@ func snowflakeSession(rc *plugin.RequestContext) (*Session, error) {
 }
 
 func writableSession(rc *plugin.RequestContext) (*Session, error) {
-	return sessions.As[*Session](rc.Session, errNoSession, ensureWritable)
+	return plugin.SessionAs[*Session](rc.Session, nil, ensureWritable)
 }
 
 // ---------------------------------------------------------------- input schemas
@@ -291,7 +287,7 @@ func treeDatabases(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return sqltree.NamedBranches(page, "database", "database:", lucide.Icon("database"), "snowflake.schemas.tree", "database"), nil
+	return sqltree.NamedBranches(page, "database", "database:", plugin.Lucide("database"), "snowflake.schemas.tree", "database"), nil
 }
 
 func treeSchemas(rc *plugin.RequestContext) (any, error) {
@@ -302,7 +298,7 @@ func treeSchemas(rc *plugin.RequestContext) (any, error) {
 	return sqltree.Nodes(page, func(r row) (plugin.TreeNode, bool) {
 		ref, ok := sqltree.Ref(r)
 		database, name := sqlrows.Text(r["database"]), sqlrows.Text(r["name"])
-		return sqltree.Branch("schema:"+ref.UID, name, lucide.Icon("folder-tree"), ref, "snowflake.relations.tree", map[string]string{"database": database, "schema": name}), ok
+		return sqltree.Branch("schema:"+ref.UID, name, plugin.Lucide("folder-tree"), ref, "snowflake.relations.tree", map[string]string{"database": database, "schema": name}), ok
 	}), nil
 }
 
@@ -313,7 +309,7 @@ func treeRelations(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return sqltree.RelationLeaves(page, lucide.Icon("table-2"), lucide.Icon("panel-top")), nil
+	return sqltree.RelationLeaves(page, plugin.Lucide("table-2"), plugin.Lucide("panel-top")), nil
 }
 
 // ------------------------------------------------------------------ catalog
@@ -2433,7 +2429,7 @@ func schemaScopedOverview(rc *plugin.RequestContext, spec func(string) selectSpe
 // ------------------------------------------------------------------ misc
 
 func ensureWritable(s *Session) error {
-	return readonly.Check(s.opts.ReadOnly)
+	return plugin.CheckWritable(s.opts.ReadOnly)
 }
 
 // objectNotFoundCode is Snowflake's "object does not exist, or operation cannot

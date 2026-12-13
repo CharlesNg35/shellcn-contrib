@@ -7,7 +7,7 @@ import (
 )
 
 func TestLeaves(t *testing.T) {
-	icon := plugin.Icon{Type: plugin.IconLucide, Value: "table-2"}
+	icon := plugin.Lucide("table-2")
 	nodes := Leaves([]plugin.TableRow{{"name": "orders"}, {"name": 7}}, "table", "table:", icon)
 	if len(nodes) != 2 {
 		t.Fatalf("nodes = %+v", nodes)

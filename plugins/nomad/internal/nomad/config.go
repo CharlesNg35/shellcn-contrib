@@ -10,11 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/configschema"
-	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/dbcred"
-	"github.com/charlesng35/shellcn-contrib/shared/tlsconf"
 	"github.com/charlesng35/shellcn/sdk/plugin"
+	"github.com/charlesng35/shellcn/sdk/plugin/fields"
 )
 
 const (
@@ -52,23 +50,19 @@ func configSchema() plugin.Schema {
 			{Key: "namespace", Label: "Default namespace", Type: plugin.FieldText, Default: defaultNamespace, Placeholder: defaultNamespace},
 		}},
 		{Name: "Authentication", Fields: []plugin.Field{
-			configschema.AuthSelect("none", []plugin.Option{
+			{Key: fields.Auth, Label: "Authentication", Type: plugin.FieldSelect, Required: true, Default: "none", Options: []plugin.Option{
 				{Label: "None (ACLs disabled)", Value: "none"},
 				{Label: "ACL token", Value: "token"},
 				{Label: "Stored ACL token", Value: "stored_token"},
-			}),
-			{Key: "token", Label: "ACL token", Type: plugin.FieldPassword, Secret: true, VisibleWhen: configschema.AuthIs("token")},
-			configschema.StoredCredentialField(tokenCredentialField, "Stored ACL token", plugin.CredentialKindAPIToken, protocolName, "", configschema.AuthIs("stored_token")),
+			}},
+			{Key: "token", Label: "ACL token", Type: plugin.FieldPassword, Secret: true, VisibleWhen: fields.Equals(fields.Auth, "token")},
+			{Key: tokenCredentialField, Label: "Stored ACL token", Type: plugin.FieldCredentialRef, Required: true, Credential: &plugin.CredentialSelector{Kind: plugin.CredentialKindAPIToken, Protocols: []string{protocolName}}, VisibleWhen: fields.Equals(fields.Auth, "stored_token")},
 		}},
-		configschema.TLSGroup(
-			configschema.TLSModeField(configschema.TLSMode{}),
-			configschema.CACertificateField(configschema.CACertificate{Placeholder: true}),
-			configschema.ClientCertificateField(clientCertCredential, protocolName, "Required when the cluster enforces mutual TLS.", configschema.TLSEnabled()),
-		),
+		fields.TLSGroup(clientCertCredential, protocolName),
 		{Name: "Safety", Fields: []plugin.Field{
-			configschema.ReadOnlyField("Blocks job submit, stop, restart, drain, and every other write."),
+			fields.ReadOnlyToggle("Blocks job submit, stop, restart, drain, and every other write."),
 			{Key: "allow_exec", Label: "Allow allocation exec", Type: plugin.FieldToggle, Default: false, Help: "Opens interactive shells inside running tasks."},
-			configschema.TimeoutField("15s"),
+			fields.Timeout("timeout", "Request timeout", 15*time.Second),
 			{Key: "log_lines", Label: "Log tail size", Type: plugin.FieldNumber, Default: defaultLogLines, Help: "Bytes-equivalent tail depth used when a log stream starts.", Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 1}, {Type: plugin.ValidatorMax, Value: 10000}}},
 			{Key: "scan_limit", Label: "Search scan limit", Type: plugin.FieldNumber, Default: defaultScanLimit, Help: "How many rows one sorted or searched listing walks before it reports a truncated scan.", Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: plugin.MaxPageLimit}, {Type: plugin.ValidatorMax, Value: 20000}}},
 		}},
@@ -87,16 +81,16 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 	opts := options{
 		Address:    strings.TrimRight(parsed.String(), "/"),
 		Host:       hostPort(parsed),
-		Region:     configval.String(cfg.Config["region"], ""),
-		Namespace:  configval.String(cfg.Config["namespace"], defaultNamespace),
-		Timeout:    configval.Duration(cfg.Config["timeout"], defaultTimeout),
-		LogLines:   configval.Int(cfg.Config["log_lines"], defaultLogLines, 1, 10000),
-		ScanLimit:  configval.Int(cfg.Config["scan_limit"], defaultScanLimit, plugin.MaxPageLimit, 20000),
+		Region:     cfg.StringOr("region", ""),
+		Namespace:  cfg.StringOr("namespace", defaultNamespace),
+		Timeout:    cfg.Duration("timeout", defaultTimeout),
+		LogLines:   cfg.IntIn("log_lines", defaultLogLines, 1, 10000),
+		ScanLimit:  cfg.IntIn("scan_limit", defaultScanLimit, plugin.MaxPageLimit, 20000),
 		MetricTick: defaultMetricInterval,
-		ReadOnly:   configval.Bool(cfg.Config["read_only"], true),
-		AllowExec:  configval.Bool(cfg.Config["allow_exec"], false),
+		ReadOnly:   cfg.BoolOr("read_only", true),
+		AllowExec:  cfg.BoolOr("allow_exec", false),
 	}
-	switch auth := configval.String(cfg.Config["auth"], "none"); auth {
+	switch auth := cfg.StringOr("auth", "none"); auth {
 	case "none":
 	case "token":
 		opts.Token = strings.TrimSpace(cfg.String("token"))
@@ -105,12 +99,12 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 	default:
 		return options{}, fmt.Errorf("%w: unsupported authentication mode %q", plugin.ErrInvalidInput, auth)
 	}
-	tlsConfig, err := tlsconf.Config(tlsconf.Options{
-		Mode:              configval.String(cfg.Config["tls_mode"], "disable"),
+	tlsConfig, err := plugin.TLSSettings{
+		Mode:              cfg.StringOr("tls_mode", "disable"),
 		Host:              parsed.Hostname(),
 		CACertificate:     cfg.String("ca_certificate"),
 		ClientCertificate: dbcred.ResolvedClientCertificate(cfg, clientCertCredential),
-	})
+	}.Config()
 	if err != nil {
 		return options{}, err
 	}

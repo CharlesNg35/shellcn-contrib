@@ -19,6 +19,7 @@ type Plugin struct{ wasmapp.App }
 func New() Plugin {
 	return Plugin{wasmapp.App{
 		Name:         "duckdb",
+		Version:      "0.2.0",
 		Title:        "DuckDB",
 		Description:  "Query local Parquet/CSV/JSON files with DuckDB, entirely in the browser. Files are never uploaded.",
 		Icon:         plugin.Icon{Type: plugin.IconSVG, Value: duckdbSvgIcon},

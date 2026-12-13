@@ -42,8 +42,6 @@ func connect(ctx context.Context, cfg plugin.ConnectConfig) (plugin.Session, err
 	return s, nil
 }
 
-var errNoSession = fmt.Errorf("%w: etcd session unavailable", plugin.ErrUnavailable)
-
 func (s *Session) endpoint() string {
 	return net.JoinHostPort(s.opts.Host, strconv.Itoa(s.opts.Port))
 }

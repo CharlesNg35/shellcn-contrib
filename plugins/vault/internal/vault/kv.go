@@ -8,13 +8,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/charlesng35/shellcn-contrib/shared/lucide"
-
 	vaultapi "github.com/hashicorp/vault/api"
 
-	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
-	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -28,7 +24,7 @@ type target struct {
 
 func (c *call) target(rc *plugin.RequestContext, key string) (target, error) {
 	if strings.TrimSpace(key) == "" {
-		key = reqparam.Value(rc, "key")
+		key = rc.ParamOrQuery("key")
 	}
 	m, rel, err := c.session.resolveMount(c.ctx, c.client, c.namespace(), key)
 	if err != nil {
@@ -68,14 +64,14 @@ func listSecrets(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	defer c.cancel()
-	m, err := c.session.mountByPath(c.ctx, c.client, c.namespace(), reqparam.Value(rc, "mount"))
+	m, err := c.session.mountByPath(c.ctx, c.client, c.namespace(), rc.ParamOrQuery("mount"))
 	if err != nil {
 		return nil, err
 	}
 	if m.KVVersion == 0 {
 		return plugin.Page[row]{Items: []row{}, Total: ptr(0)}, nil
 	}
-	prefix := normalizeFolder(reqparam.Value(rc, "path"))
+	prefix := normalizeFolder(rc.ParamOrQuery("path"))
 	paths, truncated, err := c.session.scan(c.ctx, scanKey("secrets", c.namespace(), m.Path, prefix), func(ctx context.Context) ([]string, bool, error) {
 		return walkKeyspace(ctx, c.client, prefix, func(folder string) string { return listPath(m, folder) })
 	})
@@ -102,11 +98,11 @@ func treePaths(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	defer c.cancel()
-	m, err := c.session.mountByPath(c.ctx, c.client, c.namespace(), reqparam.Value(rc, "mount"))
+	m, err := c.session.mountByPath(c.ctx, c.client, c.namespace(), rc.ParamOrQuery("mount"))
 	if err != nil {
 		return nil, err
 	}
-	prefix := normalizeFolder(reqparam.Value(rc, "path"))
+	prefix := normalizeFolder(rc.ParamOrQuery("path"))
 	folders := []string{}
 	if m.KVVersion > 0 {
 		secret, listErr := c.client.Logical().ListWithContext(c.ctx, listPath(m, prefix))
@@ -128,7 +124,7 @@ func treePaths(rc *plugin.RequestContext) (any, error) {
 		nodes = append(nodes, plugin.TreeNode{
 			Key:            "path:" + m.Path + folder,
 			Label:          strings.TrimSuffix(strings.TrimPrefix(folder, prefix), "/"),
-			Icon:           lucide.Icon("folder"),
+			Icon:           plugin.Lucide("folder"),
 			ChildrenSource: &plugin.DataSource{RouteID: "vault.tree.paths", Params: map[string]string{"mount": m.Path, "path": folder}},
 			ResourceKind:   "secret",
 			ListParams:     map[string]string{"mount": m.Path, "path": folder},
@@ -366,7 +362,7 @@ func removeSecret(rc *plugin.RequestContext, purge bool) (any, error) {
 }
 
 func parseVersions(raw string) ([]int, error) {
-	parts := configval.List(raw)
+	parts := plugin.SplitList(raw)
 	if len(parts) == 0 {
 		return nil, fmt.Errorf("%w: at least one version is required", plugin.ErrInvalidInput)
 	}

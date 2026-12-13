@@ -3,7 +3,6 @@ package scylladb
 import (
 	"github.com/gocql/gocql"
 
-	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/cql"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -34,7 +33,7 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 	if err != nil {
 		return options{}, err
 	}
-	return options{Options: base, ShardAwarePort: configval.Bool(cfg.Config["shard_aware_port"], false)}, nil
+	return options{Options: base, ShardAwarePort: cfg.BoolOr("shard_aware_port", false)}, nil
 }
 
 func clusterConfig(opts options, netTransport plugin.NetTransport) (*gocql.ClusterConfig, error) {

@@ -13,6 +13,7 @@ import (
 
 	"github.com/charlesng35/shellcn-contrib/shared/decimals"
 	"github.com/charlesng35/shellcn-contrib/shared/jsontext"
+	"github.com/charlesng35/shellcn-contrib/shared/publicerr"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -77,9 +78,10 @@ func queryStream(rc *plugin.RequestContext, client plugin.ClientStream) error {
 				}
 				continue
 			}
-			rc.Audit(plugin.AuditError, auditParams(frame, col, "error"), err)
+			message, audit := publicerr.Audited(err, auditParams(frame, col, "error"))
+			rc.Audit(plugin.AuditError, audit, err)
 			recordHistory(rc, col, frame.Query, nil, err)
-			if encErr := enc.Encode(row{"error": err.Error()}); encErr != nil {
+			if encErr := enc.Encode(row{"error": message}); encErr != nil {
 				return encErr
 			}
 			continue

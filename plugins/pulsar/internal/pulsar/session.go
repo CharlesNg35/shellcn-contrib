@@ -15,8 +15,6 @@ import (
 	pulsarclient "github.com/apache/pulsar-client-go/pulsar"
 	pulsarlog "github.com/apache/pulsar-client-go/pulsar/log"
 
-	"github.com/charlesng35/shellcn-contrib/shared/httperr"
-	"github.com/charlesng35/shellcn-contrib/shared/readonly"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -196,15 +194,11 @@ func (s *Session) do(req *http.Request) (http.Header, []byte, error) {
 	return resp.Header, data, nil
 }
 
-var adminErrors = httperr.Mapper{Service: "Pulsar admin API", Codes: map[int]error{
-	http.StatusPreconditionFailed: plugin.ErrInvalidInput,
-	http.StatusMethodNotAllowed:   plugin.ErrNotSupported,
-	http.StatusNotImplemented:     plugin.ErrNotSupported,
-}}
+var adminErrorCodes = map[int]error{http.StatusPreconditionFailed: plugin.ErrInvalidInput}
 
 func httpError(status int, data []byte) error {
 	message := reasonOf(data)
-	return adminErrors.Error(status, message)
+	return plugin.ErrorForHTTPStatus(status, message, adminErrorCodes)
 }
 
 func reasonOf(data []byte) string {
@@ -224,5 +218,5 @@ func reasonOf(data []byte) string {
 }
 
 func ensureWritable(s *Session) error {
-	return readonly.Check(s.opts.ReadOnly)
+	return plugin.CheckWritable(s.opts.ReadOnly)
 }

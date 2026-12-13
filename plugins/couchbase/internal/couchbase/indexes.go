@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
+	"github.com/charlesng35/shellcn-contrib/shared/publicerr"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -578,8 +579,9 @@ func advisorStream(rc *plugin.RequestContext, client plugin.ClientStream) error 
 			"statement_type": sqldb.FirstKeyword(statement),
 		}
 		if err != nil {
-			rc.Audit(plugin.AuditError, params, err)
-			if encErr := enc.Encode(map[string]any{"error": err.Error()}); encErr != nil {
+			message, audit := publicerr.Audited(err, params)
+			rc.Audit(plugin.AuditError, audit, err)
+			if encErr := enc.Encode(map[string]any{"error": message}); encErr != nil {
 				return encErr
 			}
 			continue

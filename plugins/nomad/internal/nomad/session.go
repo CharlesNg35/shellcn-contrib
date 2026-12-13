@@ -16,8 +16,6 @@ import (
 	"github.com/gorilla/websocket"
 	"github.com/hashicorp/nomad/api"
 
-	"github.com/charlesng35/shellcn-contrib/shared/httperr"
-	"github.com/charlesng35/shellcn-contrib/shared/readonly"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -397,7 +395,7 @@ func (c *execChannel) Close() error {
 }
 
 func ensureWritable(s *Session) error {
-	return readonly.Check(s.opts.ReadOnly)
+	return plugin.CheckWritable(s.opts.ReadOnly)
 }
 
 func namespaceOrDefault(value, fallback string) string {
@@ -408,7 +406,10 @@ func namespaceOrDefault(value, fallback string) string {
 }
 
 func statusErr(status int, message string) error {
-	return httperr.Mapper{Service: "Nomad API"}.Error(status, message)
+	if err := plugin.ErrorForHTTPStatus(status, message, nil); err != nil {
+		return err
+	}
+	return fmt.Errorf("%w: Nomad API answered %d", plugin.ErrUnavailable, status)
 }
 
 func nomadErr(err error) error {

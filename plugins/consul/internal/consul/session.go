@@ -13,10 +13,6 @@ import (
 
 	"github.com/hashicorp/consul/api"
 
-	"github.com/charlesng35/shellcn-contrib/shared/readonly"
-	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
-	"github.com/charlesng35/shellcn-contrib/shared/sessions"
-	"github.com/charlesng35/shellcn-contrib/shared/tlsconf"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -39,12 +35,12 @@ func connect(ctx context.Context, cfg plugin.ConnectConfig) (plugin.Session, err
 	if cfg.Net == nil {
 		return nil, fmt.Errorf("%w: network transport is required", plugin.ErrUnavailable)
 	}
-	tlsConfig, err := tlsconf.Config(tlsconf.Options{
+	tlsConfig, err := plugin.TLSSettings{
 		Mode:              opts.TLSMode,
 		Host:              opts.Host,
 		CACertificate:     opts.CACertificate,
 		ClientCertificate: opts.ClientCertificate,
-	})
+	}.Config()
 	if err != nil {
 		return nil, err
 	}
@@ -89,8 +85,6 @@ func newClient(opts options, transport *http.Transport, timeout time.Duration) (
 	return client, nil
 }
 
-var errNoSession = fmt.Errorf("%w: consul session unavailable", plugin.ErrUnavailable)
-
 func (s *Session) endpoint() string {
 	return s.opts.scheme() + "://" + net.JoinHostPort(s.opts.Host, strconv.Itoa(s.opts.Port)) + s.opts.PathPrefix
 }
@@ -126,13 +120,13 @@ func (s *Session) ensureOpen() error {
 }
 
 func (s *Session) ensureWritable() error {
-	return readonly.Check(s.opts.ReadOnly)
+	return plugin.CheckWritable(s.opts.ReadOnly)
 }
 
 // datacenter resolves the datacenter scope for one request: the workspace scope
 // filter wins, then the connection default, then the agent's own datacenter.
 func (s *Session) datacenter(rc *plugin.RequestContext) string {
-	if dc := reqparam.Value(rc, "datacenter"); dc != "" {
+	if dc := rc.ParamOrQuery("datacenter"); dc != "" {
 		return dc
 	}
 	return s.opts.Datacenter
@@ -158,15 +152,15 @@ func (s *Session) writeOptions(rc *plugin.RequestContext) *api.WriteOptions {
 }
 
 func session(rc *plugin.RequestContext) (*Session, error) {
-	return sessions.As[*Session](rc.Session, errNoSession, (*Session).ensureOpen)
+	return plugin.SessionAs[*Session](rc.Session, nil, (*Session).ensureOpen)
 }
 
 func writableSession(rc *plugin.RequestContext) (*Session, error) {
-	return sessions.As[*Session](rc.Session, errNoSession, (*Session).ensureOpen, (*Session).ensureWritable)
+	return plugin.SessionAs[*Session](rc.Session, nil, (*Session).ensureOpen, (*Session).ensureWritable)
 }
 
 func requiredParam(rc *plugin.RequestContext, key string) (string, error) {
-	value := reqparam.Value(rc, key)
+	value := rc.ParamOrQuery(key)
 	if value == "" {
 		return "", fmt.Errorf("%w: %s is required", plugin.ErrInvalidInput, key)
 	}

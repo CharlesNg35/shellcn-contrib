@@ -4,12 +4,12 @@ package sqlplugin
 
 import "github.com/charlesng35/shellcn/sdk/plugin"
 
-// Version is the manifest version of the SQL database plugins.
-const Version = "0.1.0"
-
 // Database describes a SQL database plugin.
 type Database struct {
-	Name            string
+	Name string
+	// Version is the plugin's own release version; each plugin is tagged
+	// and released on its own.
+	Version         string
 	Title           string
 	Description     string
 	Icon            plugin.Icon
@@ -29,7 +29,7 @@ func (d Database) Manifest() plugin.Manifest {
 	return plugin.Manifest{
 		APIVersion:          plugin.CurrentAPIVersion,
 		Name:                d.Name,
-		Version:             Version,
+		Version:             d.Version,
 		Title:               d.Title,
 		Description:         d.Description,
 		Icon:                d.Icon,

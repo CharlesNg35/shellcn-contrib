@@ -4,8 +4,6 @@ package trino
 import (
 	"context"
 
-	"github.com/charlesng35/shellcn-contrib/shared/lucide"
-
 	"github.com/charlesng35/shellcn-contrib/shared/sqlplugin"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -19,6 +17,7 @@ const trinoIconSVG = `<svg id="Layer_1" data-name="Layer 1" xmlns="http://www.w3
 func (p *Plugin) Manifest() plugin.Manifest {
 	return sqlplugin.Database{
 		Name:         protocolName,
+		Version:      "0.2.0",
 		Title:        "Trino",
 		Description:  "Trino cockpit with catalogs, schemas, tables and views, bounded data grids, SQL editor with live query stats, cluster nodes, running queries with kill, and session properties.",
 		Icon:         plugin.Icon{Type: plugin.IconSVG, Value: trinoIconSVG},
@@ -39,9 +38,9 @@ func (p *Plugin) Connect(ctx context.Context, cfg plugin.ConnectConfig) (plugin.
 
 func tree() []plugin.TreeGroup {
 	return []plugin.TreeGroup{
-		{Key: "catalogs", Label: "Catalogs", Icon: lucide.Icon("library-big"), Source: plugin.DataSource{RouteID: "trino.catalogs.tree"}, Ref: &plugin.ResourceIdentity{Kind: "cluster", Name: "Cluster", UID: "cluster"}},
-		{Key: "nodes", Label: "Nodes", Icon: lucide.Icon("server"), Source: plugin.DataSource{RouteID: "trino.nodes.tree"}, ResourceKind: "node"},
-		{Key: "queries", Label: "Queries", Icon: lucide.Icon("activity"), Source: plugin.DataSource{RouteID: "trino.queries.tree"}, ResourceKind: "query"},
+		{Key: "catalogs", Label: "Catalogs", Icon: plugin.Lucide("library-big"), Source: plugin.DataSource{RouteID: "trino.catalogs.tree"}, Ref: &plugin.ResourceIdentity{Kind: "cluster", Name: "Cluster", UID: "cluster"}},
+		{Key: "nodes", Label: "Nodes", Icon: plugin.Lucide("server"), Source: plugin.DataSource{RouteID: "trino.nodes.tree"}, ResourceKind: "node"},
+		{Key: "queries", Label: "Queries", Icon: plugin.Lucide("activity"), Source: plugin.DataSource{RouteID: "trino.queries.tree"}, ResourceKind: "query"},
 	}
 }
 
@@ -64,12 +63,12 @@ func clusterResource() plugin.ResourceType {
 		Detail: plugin.DetailView{
 			Header: plugin.HeaderSpec{Title: "Cluster"},
 			Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "trino.cluster.overview"}, Config: clusterDetailConfig()},
-				{Key: "metrics", Label: "Metrics", Icon: lucide.Icon("gauge"), Type: plugin.PanelMetrics, Source: &plugin.DataSource{RouteID: "trino.cluster.metrics", Method: plugin.MethodWS}, Config: metricsConfig()},
-				{Key: "catalogs", Label: "Catalogs", Icon: lucide.Icon("library-big"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "trino.catalogs.list"}, Config: plugin.TableConfig{Columns: catalogColumns(), DefaultSort: &plugin.SortKey{Field: "catalog"}}},
-				{Key: "nodes", Label: "Nodes", Icon: lucide.Icon("server"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "trino.nodes.list"}, Config: plugin.TableConfig{Columns: nodeColumns(), DefaultSort: &plugin.SortKey{Field: "node_id"}}},
-				{Key: "queries", Label: "Queries", Icon: lucide.Icon("activity"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "trino.queries.list"}, Config: plugin.TableConfig{Columns: queryColumns(), RowActionIDs: []string{"trino.query.kill"}, RefreshIntervalMs: 5000}},
-				{Key: "session", Label: "Session", Icon: lucide.Icon("sliders-horizontal"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "trino.session.list"}, Config: plugin.TableConfig{Columns: sessionColumns(), DefaultSort: &plugin.SortKey{Field: "name"}, EmptyText: "No session properties."}},
+				{Key: "overview", Label: "Overview", Icon: plugin.Lucide("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "trino.cluster.overview"}, Config: clusterDetailConfig()},
+				{Key: "metrics", Label: "Metrics", Icon: plugin.Lucide("gauge"), Type: plugin.PanelMetrics, Source: &plugin.DataSource{RouteID: "trino.cluster.metrics", Method: plugin.MethodWS}, Config: metricsConfig()},
+				{Key: "catalogs", Label: "Catalogs", Icon: plugin.Lucide("library-big"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "trino.catalogs.list"}, Config: plugin.TableConfig{Columns: catalogColumns(), DefaultSort: &plugin.SortKey{Field: "catalog"}}},
+				{Key: "nodes", Label: "Nodes", Icon: plugin.Lucide("server"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "trino.nodes.list"}, Config: plugin.TableConfig{Columns: nodeColumns(), DefaultSort: &plugin.SortKey{Field: "node_id"}}},
+				{Key: "queries", Label: "Queries", Icon: plugin.Lucide("activity"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "trino.queries.list"}, Config: plugin.TableConfig{Columns: queryColumns(), RowActionIDs: []string{"trino.query.kill"}, RefreshIntervalMs: 5000}},
+				{Key: "session", Label: "Session", Icon: plugin.Lucide("sliders-horizontal"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "trino.session.list"}, Config: plugin.TableConfig{Columns: sessionColumns(), DefaultSort: &plugin.SortKey{Field: "name"}, EmptyText: "No session properties."}},
 				sqlPanel("SELECT node_version FROM system.runtime.nodes WHERE coordinator;", nil),
 			},
 		},
@@ -88,8 +87,8 @@ func catalogResource() plugin.ResourceType {
 		Detail: plugin.DetailView{
 			Header: plugin.HeaderSpec{Title: "${resource.name}"},
 			Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "trino.catalog.overview", Params: catalogParams()}, Config: catalogDetailConfig()},
-				{Key: "schemas", Label: "Schemas", Icon: lucide.Icon("folder-tree"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "trino.schemas.list", Params: catalogParams()}, Config: plugin.TableConfig{Columns: schemaColumns(), ActionIDs: []string{"trino.schema.create"}, RowActionIDs: []string{"trino.schema.drop"}}},
+				{Key: "overview", Label: "Overview", Icon: plugin.Lucide("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "trino.catalog.overview", Params: catalogParams()}, Config: catalogDetailConfig()},
+				{Key: "schemas", Label: "Schemas", Icon: plugin.Lucide("folder-tree"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "trino.schemas.list", Params: catalogParams()}, Config: plugin.TableConfig{Columns: schemaColumns(), ActionIDs: []string{"trino.schema.create"}, RowActionIDs: []string{"trino.schema.drop"}}},
 				sqlPanel("SHOW SCHEMAS;", catalogParams()),
 			},
 		},
@@ -109,8 +108,8 @@ func schemaResource() plugin.ResourceType {
 		Detail: plugin.DetailView{
 			Header: plugin.HeaderSpec{Title: "${resource.namespace}.${resource.name}"},
 			Tabs: []plugin.Panel{
-				{Key: "tables", Label: "Tables", Icon: lucide.Icon("table-2"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "trino.tables.list", Params: schemaParams()}, Config: plugin.TableConfig{Columns: relationColumns("Table"), ActionIDs: []string{"trino.table.create"}, RowActionIDs: []string{"trino.table.drop"}}},
-				{Key: "views", Label: "Views", Icon: lucide.Icon("panel-top"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "trino.views.list", Params: schemaParams()}, Config: plugin.TableConfig{Columns: relationColumns("View"), RowActionIDs: []string{"trino.view.drop"}}},
+				{Key: "tables", Label: "Tables", Icon: plugin.Lucide("table-2"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "trino.tables.list", Params: schemaParams()}, Config: plugin.TableConfig{Columns: relationColumns("Table"), ActionIDs: []string{"trino.table.create"}, RowActionIDs: []string{"trino.table.drop"}}},
+				{Key: "views", Label: "Views", Icon: plugin.Lucide("panel-top"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "trino.views.list", Params: schemaParams()}, Config: plugin.TableConfig{Columns: relationColumns("View"), RowActionIDs: []string{"trino.view.drop"}}},
 				sqlPanel("SHOW TABLES;", schemaParams()),
 			},
 		},
@@ -129,10 +128,10 @@ func tableResource() plugin.ResourceType {
 		Detail: plugin.DetailView{
 			Header: plugin.HeaderSpec{Title: "${resource.scope}.${resource.namespace}.${resource.name}"},
 			Tabs: []plugin.Panel{
-				{Key: "data", Label: "Data", Icon: lucide.Icon("table-properties"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "trino.table.rows", Params: tableParams()}, Config: dataGridConfig()},
-				{Key: "columns", Label: "Columns", Icon: lucide.Icon("columns-3"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "trino.table.columns", Params: tableParams()}, Config: plugin.TableConfig{Columns: columnColumns()}},
-				{Key: "stats", Label: "Statistics", Icon: lucide.Icon("chart-column"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "trino.table.stats", Params: tableParams()}, Config: plugin.TableConfig{Columns: statsColumns(), EmptyText: "This connector reports no table statistics."}},
-				{Key: "ddl", Label: "DDL", Icon: lucide.Icon("code"), Type: plugin.PanelDocument, Source: &plugin.DataSource{RouteID: "trino.table.ddl", Params: tableParams()}},
+				{Key: "data", Label: "Data", Icon: plugin.Lucide("table-properties"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "trino.table.rows", Params: tableParams()}, Config: dataGridConfig()},
+				{Key: "columns", Label: "Columns", Icon: plugin.Lucide("columns-3"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "trino.table.columns", Params: tableParams()}, Config: plugin.TableConfig{Columns: columnColumns()}},
+				{Key: "stats", Label: "Statistics", Icon: plugin.Lucide("chart-column"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "trino.table.stats", Params: tableParams()}, Config: plugin.TableConfig{Columns: statsColumns(), EmptyText: "This connector reports no table statistics."}},
+				{Key: "ddl", Label: "DDL", Icon: plugin.Lucide("code"), Type: plugin.PanelDocument, Source: &plugin.DataSource{RouteID: "trino.table.ddl", Params: tableParams()}},
 				sqlPanel(`SELECT * FROM "${resource.scope}"."${resource.namespace}"."${resource.name}" LIMIT 100;`, tableParams()),
 			},
 		},
@@ -151,14 +150,14 @@ func viewResource() plugin.ResourceType {
 		Detail: plugin.DetailView{
 			Header: plugin.HeaderSpec{Title: "${resource.scope}.${resource.namespace}.${resource.name}"},
 			Tabs: []plugin.Panel{
-				{Key: "data", Label: "Data", Icon: lucide.Icon("table-properties"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "trino.view.rows", Params: tableParams()}, Config: plugin.TableConfig{
+				{Key: "data", Label: "Data", Icon: plugin.Lucide("table-properties"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "trino.view.rows", Params: tableParams()}, Config: plugin.TableConfig{
 					Exportable:    true,
 					RowClick:      plugin.RowClickNone,
 					EmptyText:     "No rows.",
 					ColumnsSource: &plugin.DataSource{RouteID: "trino.view.columns", Params: tableParams()},
 				}},
-				{Key: "columns", Label: "Columns", Icon: lucide.Icon("columns-3"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "trino.view.columns", Params: tableParams()}, Config: plugin.TableConfig{Columns: columnColumns()}},
-				{Key: "definition", Label: "Definition", Icon: lucide.Icon("code"), Type: plugin.PanelDocument, Source: &plugin.DataSource{RouteID: "trino.view.definition", Params: tableParams()}},
+				{Key: "columns", Label: "Columns", Icon: plugin.Lucide("columns-3"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "trino.view.columns", Params: tableParams()}, Config: plugin.TableConfig{Columns: columnColumns()}},
+				{Key: "definition", Label: "Definition", Icon: plugin.Lucide("code"), Type: plugin.PanelDocument, Source: &plugin.DataSource{RouteID: "trino.view.definition", Params: tableParams()}},
 				sqlPanel(`SELECT * FROM "${resource.scope}"."${resource.namespace}"."${resource.name}" LIMIT 100;`, tableParams()),
 			},
 		},
@@ -173,7 +172,7 @@ func nodeResource() plugin.ResourceType {
 		Detail: plugin.DetailView{
 			Header: plugin.HeaderSpec{Title: "${resource.name}"},
 			Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "trino.node.overview", Params: map[string]string{"node": "${resource.uid}"}}, Config: nodeDetailConfig()},
+				{Key: "overview", Label: "Overview", Icon: plugin.Lucide("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "trino.node.overview", Params: map[string]string{"node": "${resource.uid}"}}, Config: nodeDetailConfig()},
 			},
 		},
 	}
@@ -191,8 +190,8 @@ func queryResource() plugin.ResourceType {
 		Detail: plugin.DetailView{
 			Header: plugin.HeaderSpec{Title: "${resource.name}"},
 			Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "trino.query.overview", Params: map[string]string{"query": "${resource.uid}"}}, Config: queryDetailConfig()},
-				{Key: "sql", Label: "Statement", Icon: lucide.Icon("code"), Type: plugin.PanelDocument, Source: &plugin.DataSource{RouteID: "trino.query.statement", Params: map[string]string{"query": "${resource.uid}"}}},
+				{Key: "overview", Label: "Overview", Icon: plugin.Lucide("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "trino.query.overview", Params: map[string]string{"query": "${resource.uid}"}}, Config: queryDetailConfig()},
+				{Key: "sql", Label: "Statement", Icon: plugin.Lucide("code"), Type: plugin.PanelDocument, Source: &plugin.DataSource{RouteID: "trino.query.statement", Params: map[string]string{"query": "${resource.uid}"}}},
 			},
 		},
 	}
@@ -426,12 +425,12 @@ func queryStateSeverities() map[string]plugin.Severity {
 
 func actions() []plugin.Action {
 	return []plugin.Action{
-		{ID: "trino.schema.create", Label: "Create schema", Icon: lucide.Icon("folder-plus"), RouteID: "trino.schema.create", Params: catalogParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "schemas"}},
-		{ID: "trino.schema.drop", Label: "Drop schema", Icon: lucide.Icon("trash-2"), RouteID: "trino.schema.drop", Params: schemaParams(), Confirm: true, Target: "${resource.namespace}.${resource.name}", ConfirmText: "Drop this schema? Most connectors refuse while it still holds tables or views.", OnSuccess: &plugin.ActionSuccess{Navigate: plugin.NavigateList}, Bulk: true},
-		{ID: "trino.table.create", Label: "Create table", Icon: lucide.Icon("plus"), RouteID: "trino.table.create", Params: schemaParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "tables"}},
-		{ID: "trino.table.rename", Label: "Rename", Icon: lucide.Icon("pencil"), RouteID: "trino.table.rename", Params: tableParams(), OnSuccess: &plugin.ActionSuccess{Navigate: plugin.NavigateList}},
-		{ID: "trino.table.drop", Label: "Drop", Icon: lucide.Icon("trash-2"), RouteID: "trino.table.drop", Params: tableParams(), Confirm: true, Target: "${resource.scope}.${resource.namespace}.${resource.name}", ConfirmText: "Drop this table? The definition and its data are permanently deleted.", Bulk: true},
-		{ID: "trino.view.drop", Label: "Drop", Icon: lucide.Icon("trash-2"), RouteID: "trino.view.drop", Params: tableParams(), Confirm: true, Target: "${resource.scope}.${resource.namespace}.${resource.name}", ConfirmText: "Drop this view?", Bulk: true},
-		{ID: "trino.query.kill", Label: "Kill query", Icon: lucide.Icon("circle-stop"), RouteID: "trino.query.kill", Params: map[string]string{"query": "${resource.uid}"}, Confirm: true, Target: "query ${resource.uid}", ConfirmText: "Kill this query? It is terminated on the coordinator and its client receives an error.", Bulk: true},
+		{ID: "trino.schema.create", Label: "Create schema", Icon: plugin.Lucide("folder-plus"), RouteID: "trino.schema.create", Params: catalogParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "schemas"}},
+		{ID: "trino.schema.drop", Label: "Drop schema", Icon: plugin.Lucide("trash-2"), RouteID: "trino.schema.drop", Params: schemaParams(), Confirm: true, Target: "${resource.namespace}.${resource.name}", ConfirmText: "Drop this schema? Most connectors refuse while it still holds tables or views.", OnSuccess: &plugin.ActionSuccess{Navigate: plugin.NavigateList}, Bulk: true},
+		{ID: "trino.table.create", Label: "Create table", Icon: plugin.Lucide("plus"), RouteID: "trino.table.create", Params: schemaParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "tables"}},
+		{ID: "trino.table.rename", Label: "Rename", Icon: plugin.Lucide("pencil"), RouteID: "trino.table.rename", Params: tableParams(), OnSuccess: &plugin.ActionSuccess{Navigate: plugin.NavigateList}},
+		{ID: "trino.table.drop", Label: "Drop", Icon: plugin.Lucide("trash-2"), RouteID: "trino.table.drop", Params: tableParams(), Confirm: true, Target: "${resource.scope}.${resource.namespace}.${resource.name}", ConfirmText: "Drop this table? The definition and its data are permanently deleted.", Bulk: true},
+		{ID: "trino.view.drop", Label: "Drop", Icon: plugin.Lucide("trash-2"), RouteID: "trino.view.drop", Params: tableParams(), Confirm: true, Target: "${resource.scope}.${resource.namespace}.${resource.name}", ConfirmText: "Drop this view?", Bulk: true},
+		{ID: "trino.query.kill", Label: "Kill query", Icon: plugin.Lucide("circle-stop"), RouteID: "trino.query.kill", Params: map[string]string{"query": "${resource.uid}"}, Confirm: true, Target: "query ${resource.uid}", ConfirmText: "Kill this query? It is terminated on the coordinator and its client receives an error.", Bulk: true},
 	}
 }

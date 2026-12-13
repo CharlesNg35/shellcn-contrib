@@ -8,8 +8,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/charlesng35/shellcn-contrib/shared/lucide"
-
 	"github.com/gocql/gocql"
 
 	"github.com/charlesng35/shellcn-contrib/shared/cql"
@@ -177,7 +175,7 @@ func cqlTypeOptions() []plugin.Option {
 // treeKeyspaces lists keyspaces as expandable branches that drill into their
 // tables and materialized views.
 func treeKeyspaces(rc *plugin.RequestContext) (any, error) {
-	page, tree, err := cql.KeyspaceTree(rc, lucide.Icon("database"), "scylladb.relations.tree", listKeyspaces)
+	page, tree, err := cql.KeyspaceTree(rc, plugin.Lucide("database"), "scylladb.relations.tree", listKeyspaces)
 	if err != nil {
 		return nil, err
 	}
@@ -190,15 +188,15 @@ func treeKeyspaces(rc *plugin.RequestContext) (any, error) {
 // treeRelations lists a keyspace's tables and materialized views as leaves,
 // scoped by the p.keyspace param the parent node supplies.
 func treeRelations(rc *plugin.RequestContext) (any, error) {
-	return cql.RelationsTree(rc, lucide.Icon("table-2"), lucide.Icon("panel-top"), listTables, listViews)
+	return cql.RelationsTree(rc, plugin.Lucide("table-2"), plugin.Lucide("panel-top"), listTables, listViews)
 }
 
 func treeTypes(rc *plugin.RequestContext) (any, error) {
-	return cql.Tree(rc, "type", "name", lucide.Icon("braces"), listTypes)
+	return cql.Tree(rc, "type", "name", plugin.Lucide("braces"), listTypes)
 }
 
 func treeFunctions(rc *plugin.RequestContext) (any, error) {
-	return cql.Tree(rc, "function", "name", lucide.Icon("function-square"), listFunctions)
+	return cql.Tree(rc, "function", "name", plugin.Lucide("function-square"), listFunctions)
 }
 
 func listKeyspaces(rc *plugin.RequestContext) (any, error) {

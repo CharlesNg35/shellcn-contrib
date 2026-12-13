@@ -8,11 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/configschema"
-	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/dbcred"
-	"github.com/charlesng35/shellcn-contrib/shared/tlsconf"
 	"github.com/charlesng35/shellcn/sdk/plugin"
+	"github.com/charlesng35/shellcn/sdk/plugin/fields"
 )
 
 const (
@@ -52,28 +50,24 @@ func configSchema() plugin.Schema {
 			{Key: "namespace", Label: "Default namespace", Type: plugin.FieldText, Default: defaultNamespace, Placeholder: defaultNamespace},
 		}},
 		{Name: "Authentication", Fields: []plugin.Field{
-			configschema.AuthSelect("none", []plugin.Option{
+			{Key: fields.Auth, Label: "Authentication", Type: plugin.FieldSelect, Required: true, Default: "none", Options: []plugin.Option{
 				{Label: "None", Value: "none"},
 				{Label: "JWT token", Value: "token"},
 				{Label: "Stored bearer token", Value: "token_credential"},
 				{Label: "Username and password", Value: "basic"},
 				{Label: "Stored username & password", Value: "basic_credential"},
-			}),
-			{Key: "token", Label: "JWT token", Type: plugin.FieldPassword, Secret: true, Required: true, VisibleWhen: configschema.AuthIs("token")},
-			configschema.StoredCredentialField(tokenCredentialField, "Stored bearer token", plugin.CredentialKindBearerToken, protocolName, "", configschema.AuthIs("token_credential")),
-			{Key: "username", Label: "Username", Type: plugin.FieldText, Required: true, VisibleWhen: configschema.AuthIs("basic")},
-			{Key: "password", Label: "Password", Type: plugin.FieldPassword, Secret: true, Required: true, VisibleWhen: configschema.AuthIs("basic")},
-			configschema.StoredCredentialField(plugin.CredentialRefField, "Stored username & password", plugin.CredentialKindBasicAuth, protocolName, "", configschema.AuthIs("basic_credential")),
+			}},
+			{Key: "token", Label: "JWT token", Type: plugin.FieldPassword, Secret: true, Required: true, VisibleWhen: fields.Equals(fields.Auth, "token")},
+			{Key: tokenCredentialField, Label: "Stored bearer token", Type: plugin.FieldCredentialRef, Required: true, Credential: &plugin.CredentialSelector{Kind: plugin.CredentialKindBearerToken, Protocols: []string{protocolName}}, VisibleWhen: fields.Equals(fields.Auth, "token_credential")},
+			{Key: "username", Label: "Username", Type: plugin.FieldText, Required: true, VisibleWhen: fields.Equals(fields.Auth, "basic")},
+			{Key: "password", Label: "Password", Type: plugin.FieldPassword, Secret: true, Required: true, VisibleWhen: fields.Equals(fields.Auth, "basic")},
+			{Key: plugin.CredentialRefField, Label: "Stored username & password", Type: plugin.FieldCredentialRef, Required: true, Credential: &plugin.CredentialSelector{Kind: plugin.CredentialKindBasicAuth, Protocols: []string{protocolName}}, VisibleWhen: fields.Equals(fields.Auth, "basic_credential")},
 		}},
-		configschema.TLSGroup(
-			configschema.TLSModeField(configschema.TLSMode{}),
-			configschema.CACertificateField(configschema.CACertificate{Placeholder: true}),
-			configschema.ClientCertificateField(clientCertField, protocolName, "Optional mutual-TLS certificate presented to the broker.", configschema.TLSEnabled()),
-		),
+		fields.TLSGroup(clientCertField, protocolName),
 		{Name: "Safety", Fields: []plugin.Field{
-			configschema.ReadOnlyField("Blocks produce, create, cursor changes, and delete operations."),
+			fields.ReadOnlyToggle("Blocks produce, create, cursor changes, and delete operations."),
 			{Key: "include_system_topics", Label: "Show system topics", Type: plugin.FieldToggle, Default: false, Help: "Include the broker's internal topics (transaction, change events, health check) in topic listings."},
-			configschema.TimeoutField("10s"),
+			fields.Timeout("timeout", "Request timeout", 10*time.Second),
 			{
 				Key: "message_limit", Label: "Message page size", Type: plugin.FieldNumber, Default: defaultMessageLimit, Help: "Upper bound on how many messages one browse request reads from a topic.",
 				Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 1}, {Type: plugin.ValidatorMax, Value: plugin.MaxPageLimit}},
@@ -93,15 +87,15 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 	}
 	opts := options{
 		AdminURL:     strings.TrimRight(adminURL.String(), "/"),
-		ServiceURL:   configval.String(cfg.Config["service_url"], defaultServiceURL),
-		Tenant:       configval.String(cfg.Config["tenant"], defaultTenant),
-		Namespace:    configval.String(cfg.Config["namespace"], defaultNamespace),
-		Timeout:      configval.Duration(cfg.Config["timeout"], defaultTimeout),
-		MessageLimit: configval.Int(cfg.Config["message_limit"], defaultMessageLimit, 1, plugin.MaxPageLimit),
-		ReadOnly:     configval.Bool(cfg.Config["read_only"], true),
-		SystemTopics: configval.Bool(cfg.Config["include_system_topics"], false),
+		ServiceURL:   cfg.StringOr("service_url", defaultServiceURL),
+		Tenant:       cfg.StringOr("tenant", defaultTenant),
+		Namespace:    cfg.StringOr("namespace", defaultNamespace),
+		Timeout:      cfg.Duration("timeout", defaultTimeout),
+		MessageLimit: cfg.IntIn("message_limit", defaultMessageLimit, 1, plugin.MaxPageLimit),
+		ReadOnly:     cfg.BoolOr("read_only", true),
+		SystemTopics: cfg.BoolOr("include_system_topics", false),
 	}
-	switch auth := configval.String(cfg.Config["auth"], "none"); auth {
+	switch auth := cfg.StringOr("auth", "none"); auth {
 	case "none":
 	case "token":
 		opts.Token = strings.TrimSpace(cfg.String("token"))
@@ -115,13 +109,13 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 	default:
 		return options{}, fmt.Errorf("%w: unsupported authentication mode %q", plugin.ErrInvalidInput, auth)
 	}
-	tlsMode := configval.String(cfg.Config["tls_mode"], "disable")
-	tlsConfig, err := tlsconf.Config(tlsconf.Options{
+	tlsMode := cfg.StringOr("tls_mode", "disable")
+	tlsConfig, err := plugin.TLSSettings{
 		Mode:              tlsMode,
 		Host:              adminURL.Hostname(),
 		CACertificate:     cfg.String("ca_certificate"),
 		ClientCertificate: dbcred.ResolvedClientCertificate(cfg, clientCertField),
-	})
+	}.Config()
 	if err != nil {
 		return options{}, err
 	}

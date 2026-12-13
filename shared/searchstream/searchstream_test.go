@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"strings"
 	"testing"
@@ -39,15 +40,18 @@ func frames(t *testing.T, s *stream) []map[string]any {
 }
 
 func TestServeJSON(t *testing.T) {
-	var audited []string
+	var audited []map[string]string
 	rc := plugin.NewRequestContext(context.Background(), plugin.User{}, nil, nil, nil, nil).
 		WithAuditHook(func(_ context.Context, _ plugin.AuditResult, params map[string]string, _ error) {
-			audited = append(audited, params["query"])
+			audited = append(audited, params)
 		})
-	s := &stream{Reader: strings.NewReader(`{"query":"{\"q\":1}"}{"query":"not json"}{"query":"{\"fail\":true}"}`)}
+	s := &stream{Reader: strings.NewReader(`{"query":"{\"q\":1}"}{"query":"not json"}{"query":"{\"fail\":true}"}{"query":"{\"boom\":true}"}`)}
 	err := ServeJSON(rc, s, func(_ context.Context, body map[string]any) (sqldb.QueryResult, error) {
-		if body["fail"] == true {
-			return sqldb.QueryResult{}, plugin.ErrUnavailable
+		switch {
+		case body["fail"] == true:
+			return sqldb.QueryResult{}, fmt.Errorf("%w: index is closed", plugin.ErrUnavailable)
+		case body["boom"] == true:
+			return sqldb.QueryResult{}, errors.New("dial tcp 10.0.0.7:9200: connection refused")
 		}
 		return Result(time.Now(), "{}", []string{"id"}, [][]any{{1}}, 1), nil
 	})
@@ -55,10 +59,14 @@ func TestServeJSON(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := frames(t, s)
-	if len(got) != 3 || got[0]["commandTag"] != "SEARCH" || got[1]["error"] != "Query must be a JSON object." || got[2]["error"] == nil {
+	if len(got) != 4 || got[0]["commandTag"] != "SEARCH" || got[1]["error"] != "Query must be a JSON object." || got[2]["error"] != "index is closed" {
 		t.Fatalf("frames = %+v", got)
 	}
-	if len(audited) != 2 {
-		t.Fatalf("audited = %v; a rejected frame must not be audited", audited)
+	internal, _ := got[3]["error"].(string)
+	if !strings.HasPrefix(internal, "Internal Server Error (ref ") || strings.Contains(internal, "10.0.0.7") {
+		t.Fatalf("internal error leaked: %q", internal)
+	}
+	if len(audited) != 4 || audited[3]["ref"] == "" || !strings.Contains(internal, audited[3]["ref"]) {
+		t.Fatalf("audited = %v", audited)
 	}
 }

@@ -16,6 +16,7 @@ func New() VSCode { return VSCode{} }
 func (VSCode) Manifest() plugin.Manifest {
 	return dockersandbox.Manifest(dockersandbox.Spec{
 		Name:         protocolName,
+		Version:      "0.2.0",
 		Title:        "VS Code",
 		Description:  "Agent-hosted Docker sandbox running code-server through a connection-scoped web proxy.",
 		IconSVG:      vscodeSvgIcon,

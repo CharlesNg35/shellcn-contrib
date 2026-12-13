@@ -18,7 +18,6 @@ import (
 	"github.com/gocql/gocql"
 
 	"github.com/charlesng35/shellcn-contrib/shared/cql"
-	"github.com/charlesng35/shellcn-contrib/shared/sqlconsole"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 	"github.com/charlesng35/shellcn/sdk/plugin/canvas"
@@ -234,11 +233,8 @@ func TestQuerySafetyStopsBeforeTheCluster(t *testing.T) {
 		t.Fatalf("expected read-only forbidden error, got %v", err)
 	}
 	_, err = executeQueryRequest(context.Background(), newSession(nil, options{Options: cql.Options[gocql.Consistency]{RequireConfirm: true}}), sqldb.QueryRequest{Query: "truncate events"})
-	if _, ok := errors.AsType[sqlconsole.ConfirmationError](err); !ok {
+	if !errors.Is(err, plugin.ErrNeedsConfirmation) {
 		t.Fatalf("expected confirmation error, got %v", err)
-	}
-	if got := sqlconsole.AuditResult(err); got != plugin.AuditDenied {
-		t.Fatalf("confirmation should audit as denied, got %s", got)
 	}
 	if _, err := executeQueryRequest(context.Background(), newSession(nil, options{}), sqldb.QueryRequest{Query: "  "}); !errors.Is(err, plugin.ErrInvalidInput) {
 		t.Fatalf("empty query should be rejected, got %v", err)

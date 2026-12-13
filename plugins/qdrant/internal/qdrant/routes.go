@@ -12,11 +12,10 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/charlesng35/shellcn-contrib/shared/lucide"
-
 	"github.com/charlesng35/shellcn-contrib/shared/detailscan"
 	"github.com/charlesng35/shellcn-contrib/shared/jsontext"
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
+	"github.com/charlesng35/shellcn-contrib/shared/publicerr"
 	"github.com/charlesng35/shellcn-contrib/shared/restroute"
 	"github.com/charlesng35/shellcn-contrib/shared/selectopts"
 	"github.com/charlesng35/shellcn-contrib/shared/treenode"
@@ -137,7 +136,7 @@ func treeCollections(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	nodes := treenode.Leaves(page.Items, "collection", "collection:", lucide.Icon("database"))
+	nodes := treenode.Leaves(page.Items, "collection", "collection:", plugin.Lucide("database"))
 	return plugin.Page[plugin.TreeNode]{Items: nodes, NextCursor: page.NextCursor, Total: page.Total}, nil
 }
 
@@ -392,7 +391,7 @@ func queryStream(rc *plugin.RequestContext, client plugin.ClientStream) error {
 		}
 		body, err := queryBody(frame)
 		if err != nil {
-			if encErr := enc.Encode(row{"error": err.Error()}); encErr != nil {
+			if encErr := enc.Encode(row{"error": publicerr.Message(err)}); encErr != nil {
 				return encErr
 			}
 			continue
@@ -400,7 +399,7 @@ func queryStream(rc *plugin.RequestContext, client plugin.ClientStream) error {
 		var out any
 		err = qdrantAPI(rc, http.MethodPost, "/collections/"+url.PathEscape(collectionParam(rc))+"/points/query", nil, body, &out)
 		if err != nil {
-			if encErr := enc.Encode(row{"error": err.Error()}); encErr != nil {
+			if encErr := enc.Encode(row{"error": publicerr.Message(err)}); encErr != nil {
 				return encErr
 			}
 			continue

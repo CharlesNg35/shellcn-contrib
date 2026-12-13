@@ -1,7 +1,6 @@
 package sqlplugin
 
 import (
-	"github.com/charlesng35/shellcn-contrib/shared/lucide"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -58,7 +57,7 @@ func (o ObjectResource) Resource() plugin.ResourceType {
 
 // OverviewPanel is the object-detail tab of a resource.
 func OverviewPanel(routeID string, params map[string]string) plugin.Panel {
-	return plugin.Panel{Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: routeID, Params: params}, Config: plugin.ObjectDetailConfig{RawToggle: true}}
+	return plugin.Panel{Key: "overview", Label: "Overview", Icon: plugin.Lucide("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: routeID, Params: params}, Config: plugin.ObjectDetailConfig{RawToggle: true}}
 }
 
 // ConstraintHelp is the help text of the add-constraint form's fields.

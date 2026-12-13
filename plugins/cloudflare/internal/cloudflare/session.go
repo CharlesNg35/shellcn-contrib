@@ -8,8 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/configval"
-	"github.com/charlesng35/shellcn-contrib/shared/sessions"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -84,13 +82,13 @@ func parseOptions(cfg plugin.ConnectConfig) (Options, error) {
 		Endpoint:      strings.TrimRight(u.String(), "/"),
 		AccountID:     strings.TrimSpace(cfg.String("account_id")),
 		ZoneFilter:    strings.TrimSpace(cfg.String("zone_filter")),
-		Timeout:       configval.Duration(cfg.Config["timeout"], defaultTimeout),
-		PageLimit:     configval.IntWithin(cfg.Config["page_limit"], defaultPageLimit, 1, plugin.MaxPageLimit),
-		ReadOnly:      configval.Bool(cfg.Config["read_only"], true),
-		IncludeLegacy: configval.Bool(cfg.Config["include_legacy_firewall"], true),
+		Timeout:       cfg.Duration("timeout", defaultTimeout),
+		PageLimit:     cfg.IntIn("page_limit", defaultPageLimit, 1, plugin.MaxPageLimit),
+		ReadOnly:      cfg.BoolOr("read_only", true),
+		IncludeLegacy: cfg.BoolOr("include_legacy_firewall", true),
 	}
 
-	switch auth := configval.String(cfg.Config["auth"], "stored_token"); auth {
+	switch auth := cfg.StringOr("auth", "stored_token"); auth {
 	case "stored_token":
 		cred, err := cfg.RequiredCredentialFor(credentialField, plugin.CredentialKindAPIToken)
 		if err != nil {
@@ -112,5 +110,5 @@ func parseOptions(cfg plugin.ConnectConfig) (Options, error) {
 }
 
 func cfSession(rc *plugin.RequestContext) (*Session, error) {
-	return sessions.As[*Session](rc.Session, plugin.ErrInvalidInput)
+	return plugin.SessionAs[*Session](rc.Session, nil)
 }

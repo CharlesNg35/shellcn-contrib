@@ -1,7 +1,6 @@
 package sqlplugin
 
 import (
-	"github.com/charlesng35/shellcn-contrib/shared/lucide"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -23,8 +22,8 @@ func (v ViewResource) Resource() plugin.ResourceType {
 		List: plugin.DataSource{RouteID: v.Name + ".views.list"}, Columns: v.Columns,
 		Actions: plugin.ResourceActions{Row: drop, Detail: drop},
 		Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: v.Header}, Tabs: []plugin.Panel{
-			{Key: "data", Label: "Data", Icon: lucide.Icon("table-properties"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: v.Name + ".view.rows", Params: v.Params}},
-			{Key: "definition", Label: "Definition", Icon: lucide.Icon("code"), Type: plugin.PanelDocument, Source: &plugin.DataSource{RouteID: v.Name + ".view.definition", Params: v.Params}},
+			{Key: "data", Label: "Data", Icon: plugin.Lucide("table-properties"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: v.Name + ".view.rows", Params: v.Params}},
+			{Key: "definition", Label: "Definition", Icon: plugin.Lucide("code"), Type: plugin.PanelDocument, Source: &plugin.DataSource{RouteID: v.Name + ".view.definition", Params: v.Params}},
 			v.Query,
 		}},
 	}

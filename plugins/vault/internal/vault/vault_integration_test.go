@@ -186,7 +186,7 @@ func vaultIntegrationConfig(ctx context.Context, t *testing.T) map[string]any {
 	}
 	host, port := splitVaultAddress(t, address)
 	return map[string]any{
-		"host": host, "port": port, "tls_mode": tlsDisable,
+		"host": host, "port": port, "tls_mode": plugin.TLSDisable,
 		"auth": authToken, "token": token, "read_only": false, "timeout": "15s",
 	}
 }
@@ -210,7 +210,7 @@ func startVaultContainer(ctx context.Context, t *testing.T) (string, string) {
 		address = strings.TrimSpace(address[:i])
 	}
 	host, port := splitVaultAddress(t, address)
-	cfg := map[string]any{"host": host, "port": port, "tls_mode": tlsDisable, "auth": authToken, "token": "root", "read_only": false, "timeout": "5s"}
+	cfg := map[string]any{"host": host, "port": port, "tls_mode": plugin.TLSDisable, "auth": authToken, "token": "root", "read_only": false, "timeout": "5s"}
 	deadline := time.Now().Add(60 * time.Second)
 	for {
 		sess, err := connect(ctx, plugin.ConnectConfig{Config: cfg, Net: plugintest.DirectTransport()})

@@ -1,6 +1,7 @@
 package weaviate
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,9 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/lucide"
-
-	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 	"github.com/weaviate/weaviate-go-client/v5/weaviate/fault"
@@ -134,12 +132,12 @@ func overview(rc *plugin.RequestContext) (any, error) {
 		"hostname":    meta.Hostname,
 		"readOnly":    s.opts.ReadOnly,
 		"consistency": s.opts.Consistency,
-		"modules":     moduleNames(meta.Modules),
+		"modules":     nameList(moduleNames(meta.Modules)),
 		"moduleCount": len(moduleNames(meta.Modules)),
 	}
 	if dump, err := s.schema(rc.Ctx); err == nil {
 		out["collections"] = len(dump.Classes)
-		out["vectorizers"] = distinctVectorizers(dump.Classes)
+		out["vectorizers"] = nameList(distinctVectorizers(dump.Classes))
 	}
 	if stats, err := clusterStats(rc); err == nil {
 		out["nodes"] = stats.Nodes
@@ -258,7 +256,7 @@ func treeCollections(rc *plugin.RequestContext) (any, error) {
 		nodes = append(nodes, plugin.TreeNode{
 			Key:   "collection:" + class.Class,
 			Label: class.Class,
-			Icon:  lucide.Icon("layers"),
+			Icon:  plugin.Lucide("layers"),
 			Ref:   &ref,
 			Leaf:  true,
 			Data:  map[string]any{"multiTenancy": multiTenancyEnabled(class), "vectorizer": primaryVectorizer(class)},
@@ -323,8 +321,8 @@ func readCollection(rc *plugin.RequestContext) (any, error) {
 		"name":                 class.Class,
 		"description":          class.Description,
 		"vectorizer":           primaryVectorizer(class),
-		"vectorizers":          classVectorizers(class),
-		"namedVectors":         namedVectorNames(class),
+		"vectorizers":          nameList(classVectorizers(class)),
+		"namedVectors":         nameList(namedVectorNames(class)),
 		"vectorIndexType":      class.VectorIndexType,
 		"distance":             vectorIndexString(class, "distance"),
 		"ef":                   vectorIndexNumber(class, "ef"),
@@ -417,7 +415,7 @@ func createCollection(rc *plugin.RequestContext) (any, error) {
 	class := &models.Class{
 		Class:       name,
 		Description: strings.TrimSpace(req.Description),
-		Vectorizer:  configval.String(req.Vectorizer, "none"),
+		Vectorizer:  cmp.Or(strings.TrimSpace(req.Vectorizer), "none"),
 	}
 	if req.VectorIndexType != "" {
 		class.VectorIndexType = req.VectorIndexType
@@ -813,3 +811,6 @@ func unixMillis(value any) string {
 	}
 	return time.UnixMilli(int64(millis)).UTC().Format(time.RFC3339)
 }
+
+// nameList renders names as the comma-separated text the detail panels show.
+func nameList(names []string) string { return strings.Join(names, ", ") }

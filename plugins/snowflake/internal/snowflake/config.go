@@ -12,7 +12,6 @@ import (
 
 	sf "github.com/snowflakedb/gosnowflake/v2"
 
-	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/dbcred"
 	"github.com/charlesng35/shellcn-contrib/shared/sqlconfig"
 	"github.com/charlesng35/shellcn/sdk/plugin"
@@ -149,7 +148,7 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 	if err != nil {
 		return options{}, fmt.Errorf("%w: database is required", plugin.ErrInvalidInput)
 	}
-	schema, err := optionalIdentifier(configval.String(cfg.String("schema"), defaultSchema))
+	schema, err := optionalIdentifier(cfg.StringOr("schema", defaultSchema))
 	if err != nil {
 		return options{}, err
 	}
@@ -170,8 +169,8 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 		Role:            role,
 		Database:        database,
 		Schema:          schema,
-		HistoryWindow:   sqlconfig.Bounded(cfg, "history_window", defaultHistoryWindow, 1, maxHistoryWindow),
-		MetricsInterval: configval.Duration(cfg.Config["metrics_interval"], defaultMetricsInterval),
+		HistoryWindow:   cfg.IntIn("history_window", defaultHistoryWindow, 1, maxHistoryWindow),
+		MetricsInterval: cfg.Duration("metrics_interval", defaultMetricsInterval),
 		ApplicationName: plugin.DefaultClientName + "_snowflake",
 		Behavior:        sqlconfig.ParseBehavior(cfg, limits),
 	}

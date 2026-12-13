@@ -12,7 +12,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/httperr"
 	"github.com/charlesng35/shellcn-contrib/shared/searchrest"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -243,11 +242,7 @@ func drain(resp *http.Response) {
 	_ = resp.Body.Close()
 }
 
-var couchErrors = httperr.Mapper{Service: "CouchDB", Codes: map[int]error{
-	http.StatusPreconditionFailed: plugin.ErrConflict,
-	http.StatusNotAcceptable:      plugin.ErrInvalidInput,
-	http.StatusNotImplemented:     plugin.ErrNotSupported,
-}}
+var couchErrorCodes = map[int]error{http.StatusNotAcceptable: plugin.ErrInvalidInput}
 
 // httpError turns a CouchDB {"error","reason"} body into an SDK sentinel. Bodies
 // that are not CouchDB-shaped fall back to the shared REST mapping.
@@ -263,7 +258,7 @@ func httpError(status int, data []byte) error {
 	if body.Reason != "" {
 		message += ": " + body.Reason
 	}
-	return couchErrors.Error(status, message)
+	return plugin.ErrorForHTTPStatus(status, message, couchErrorCodes)
 }
 
 // dbPath escapes a database name for use as a URL path segment. CouchDB allows

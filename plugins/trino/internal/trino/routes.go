@@ -9,10 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/lucide"
-
-	"github.com/charlesng35/shellcn-contrib/shared/readonly"
-	"github.com/charlesng35/shellcn-contrib/shared/sessions"
 	"github.com/charlesng35/shellcn-contrib/shared/sqlaction"
 	"github.com/charlesng35/shellcn-contrib/shared/sqlconsole"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
@@ -102,7 +98,7 @@ func trinoSession(rc *plugin.RequestContext) (*Session, error) {
 }
 
 func writableSession(rc *plugin.RequestContext) (*Session, error) {
-	return sessions.As[*Session](rc.Session, errNoSession, ensureWritable)
+	return plugin.SessionAs[*Session](rc.Session, nil, ensureWritable)
 }
 
 func schemaCreateSchema() *plugin.Schema {
@@ -140,7 +136,7 @@ func treeCatalogs(rc *plugin.RequestContext) (any, error) {
 	return sqltree.Nodes(page, func(r row) (plugin.TreeNode, bool) {
 		ref, ok := sqltree.Ref(r)
 		name := fmt.Sprint(r["catalog"])
-		return sqltree.Branch("catalog:"+name, name, lucide.Icon("library-big"), ref, "trino.schemas.tree", map[string]string{"catalog": name}), ok
+		return sqltree.Branch("catalog:"+name, name, plugin.Lucide("library-big"), ref, "trino.schemas.tree", map[string]string{"catalog": name}), ok
 	}), nil
 }
 
@@ -149,7 +145,7 @@ func treeSchemas(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return sqltree.ScopedBranches(page, "schema:", "schema", "catalog", "schema", lucide.Icon("folder-tree"), "trino.relations.tree"), nil
+	return sqltree.ScopedBranches(page, "schema:", "schema", "catalog", "schema", plugin.Lucide("folder-tree"), "trino.relations.tree"), nil
 }
 
 // treeRelations lists a schema's tables and views from one paged query so the
@@ -159,7 +155,7 @@ func treeRelations(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return sqltree.RelationLeaves(page, lucide.Icon("table-2"), lucide.Icon("panel-top")), nil
+	return sqltree.RelationLeaves(page, plugin.Lucide("table-2"), plugin.Lucide("panel-top")), nil
 }
 
 func treeNodes(rc *plugin.RequestContext) (any, error) {
@@ -167,7 +163,7 @@ func treeNodes(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return sqltree.ScopedLeaves(page, "node", "node_id", "", lucide.Icon("server")), nil
+	return sqltree.ScopedLeaves(page, "node", "node_id", "", plugin.Lucide("server")), nil
 }
 
 func treeQueries(rc *plugin.RequestContext) (any, error) {
@@ -175,7 +171,7 @@ func treeQueries(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return sqltree.ScopedLeaves(page, "query", "query_id", "", lucide.Icon("activity")), nil
+	return sqltree.ScopedLeaves(page, "query", "query_id", "", plugin.Lucide("activity")), nil
 }
 
 func listCatalogs(rc *plugin.RequestContext) (any, error) {
@@ -1191,7 +1187,7 @@ func ddlColumn(spec sqldb.ColumnSpec) (string, error) {
 }
 
 func ensureWritable(s *Session) error {
-	return readonly.Check(s.opts.ReadOnly)
+	return plugin.CheckWritable(s.opts.ReadOnly)
 }
 
 func trinoErr(err error) error {

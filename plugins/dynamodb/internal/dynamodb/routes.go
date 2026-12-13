@@ -13,18 +13,14 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/charlesng35/shellcn-contrib/shared/lucide"
-
 	"github.com/aws/aws-sdk-go-v2/aws"
 	awsdynamodb "github.com/aws/aws-sdk-go-v2/service/dynamodb"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
 	smithy "github.com/aws/smithy-go"
 
-	"github.com/charlesng35/shellcn-contrib/shared/auditresult"
 	"github.com/charlesng35/shellcn-contrib/shared/jsontext"
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
-	"github.com/charlesng35/shellcn-contrib/shared/readonly"
-	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
+	"github.com/charlesng35/shellcn-contrib/shared/publicerr"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn-contrib/shared/treenode"
 	"github.com/charlesng35/shellcn/sdk/plugin"
@@ -134,7 +130,7 @@ func tablesTree(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	nodes := treenode.Leaves(page.Items, "table", "table:", lucide.Icon("table-2"))
+	nodes := treenode.Leaves(page.Items, "table", "table:", plugin.Lucide("table-2"))
 	return plugin.Page[plugin.TreeNode]{Items: nodes, NextCursor: page.NextCursor, Total: page.Total}, nil
 }
 
@@ -304,7 +300,7 @@ func tableRead(rc *plugin.RequestContext) (any, error) {
 	}
 	ctx, cancel := requestContext(rc.Ctx, s)
 	defer cancel()
-	desc, err := describeTable(ctx, s, reqparam.Value(rc, "table"))
+	desc, err := describeTable(ctx, s, rc.ParamOrQuery("table"))
 	if err != nil {
 		return nil, err
 	}
@@ -334,7 +330,7 @@ func indexesList(rc *plugin.RequestContext) (any, error) {
 	}
 	ctx, cancel := requestContext(rc.Ctx, s)
 	defer cancel()
-	desc, err := describeTable(ctx, s, reqparam.Value(rc, "table"))
+	desc, err := describeTable(ctx, s, rc.ParamOrQuery("table"))
 	if err != nil {
 		return nil, err
 	}
@@ -348,7 +344,7 @@ func indexRead(rc *plugin.RequestContext) (any, error) {
 	}
 	ctx, cancel := requestContext(rc.Ctx, s)
 	defer cancel()
-	desc, err := describeTable(ctx, s, reqparam.Value(rc, "table"))
+	desc, err := describeTable(ctx, s, rc.ParamOrQuery("table"))
 	if err != nil {
 		return nil, err
 	}
@@ -366,7 +362,7 @@ func itemsList(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	table := reqparam.Value(rc, "table")
+	table := rc.ParamOrQuery("table")
 	ctx, cancel := requestContext(rc.Ctx, s)
 	defer cancel()
 	desc, err := describeTable(ctx, s, table)
@@ -435,7 +431,7 @@ func tagsList(rc *plugin.RequestContext) (any, error) {
 	}
 	ctx, cancel := requestContext(rc.Ctx, s)
 	defer cancel()
-	desc, err := describeTable(ctx, s, reqparam.Value(rc, "table"))
+	desc, err := describeTable(ctx, s, rc.ParamOrQuery("table"))
 	if err != nil {
 		return nil, err
 	}
@@ -460,7 +456,7 @@ func ttlRead(rc *plugin.RequestContext) (any, error) {
 	}
 	ctx, cancel := requestContext(rc.Ctx, s)
 	defer cancel()
-	out, err := s.client.DescribeTimeToLive(ctx, &awsdynamodb.DescribeTimeToLiveInput{TableName: aws.String(reqparam.Value(rc, "table"))})
+	out, err := s.client.DescribeTimeToLive(ctx, &awsdynamodb.DescribeTimeToLiveInput{TableName: aws.String(rc.ParamOrQuery("table"))})
 	if err != nil {
 		return nil, ddbErr(err)
 	}
@@ -481,7 +477,7 @@ func backupsTree(rc *plugin.RequestContext) (any, error) {
 	for _, item := range page.Items {
 		name, arn := fmt.Sprint(item["name"]), fmt.Sprint(item["arn"])
 		ref := plugin.ResourceIdentity{Kind: "backup", Namespace: fmt.Sprint(item["table"]), Name: name, UID: arn}
-		nodes = append(nodes, plugin.TreeNode{Key: "backup:" + arn, Label: name, Icon: lucide.Icon("archive"), Ref: &ref, Leaf: true})
+		nodes = append(nodes, plugin.TreeNode{Key: "backup:" + arn, Label: name, Icon: plugin.Lucide("archive"), Ref: &ref, Leaf: true})
 	}
 	return plugin.Page[plugin.TreeNode]{Items: nodes, NextCursor: page.NextCursor, Total: page.Total}, nil
 }
@@ -498,7 +494,7 @@ func backupsList(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	input := &awsdynamodb.ListBackupsInput{Limit: aws.Int32(int32(page.Limit))}
-	if table := reqparam.Value(rc, "table"); table != "" {
+	if table := rc.ParamOrQuery("table"); table != "" {
 		input.TableName = aws.String(table)
 	}
 	if page.Cursor != "" {
@@ -589,7 +585,7 @@ func tableDelete(rc *plugin.RequestContext) (any, error) {
 	}
 	ctx, cancel := requestContext(rc.Ctx, s)
 	defer cancel()
-	_, err = s.client.DeleteTable(ctx, &awsdynamodb.DeleteTableInput{TableName: aws.String(reqparam.Value(rc, "table"))})
+	_, err = s.client.DeleteTable(ctx, &awsdynamodb.DeleteTableInput{TableName: aws.String(rc.ParamOrQuery("table"))})
 	return actionResult{OK: err == nil}, ddbErr(err)
 }
 
@@ -612,7 +608,7 @@ func itemPut(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	input := &awsdynamodb.PutItemInput{TableName: aws.String(reqparam.Value(rc, "table")), Item: item}
+	input := &awsdynamodb.PutItemInput{TableName: aws.String(rc.ParamOrQuery("table")), Item: item}
 	if strings.TrimSpace(req.ConditionExpression) != "" {
 		input.ConditionExpression = aws.String(strings.TrimSpace(req.ConditionExpression))
 	}
@@ -698,7 +694,7 @@ func gsiCreate(rc *plugin.RequestContext) (any, error) {
 	ctx, cancel := requestContext(rc.Ctx, s)
 	defer cancel()
 	_, err = s.client.UpdateTable(ctx, &awsdynamodb.UpdateTableInput{
-		TableName:                   aws.String(reqparam.Value(rc, "table")),
+		TableName:                   aws.String(rc.ParamOrQuery("table")),
 		AttributeDefinitions:        attrs,
 		GlobalSecondaryIndexUpdates: []types.GlobalSecondaryIndexUpdate{update},
 	})
@@ -716,7 +712,7 @@ func gsiDelete(rc *plugin.RequestContext) (any, error) {
 	ctx, cancel := requestContext(rc.Ctx, s)
 	defer cancel()
 	_, err = s.client.UpdateTable(ctx, &awsdynamodb.UpdateTableInput{
-		TableName: aws.String(reqparam.Value(rc, "table")),
+		TableName: aws.String(rc.ParamOrQuery("table")),
 		GlobalSecondaryIndexUpdates: []types.GlobalSecondaryIndexUpdate{{
 			Delete: &types.DeleteGlobalSecondaryIndexAction{IndexName: aws.String(rc.Param("index"))},
 		}},
@@ -740,7 +736,7 @@ func backupCreate(rc *plugin.RequestContext) (any, error) {
 	}
 	ctx, cancel := requestContext(rc.Ctx, s)
 	defer cancel()
-	out, err := s.client.CreateBackup(ctx, &awsdynamodb.CreateBackupInput{TableName: aws.String(reqparam.Value(rc, "table")), BackupName: aws.String(req.Name)})
+	out, err := s.client.CreateBackup(ctx, &awsdynamodb.CreateBackupInput{TableName: aws.String(rc.ParamOrQuery("table")), BackupName: aws.String(req.Name)})
 	if err != nil {
 		if isUnsupportedLocal(err) {
 			return nil, plugin.ErrNotSupported
@@ -791,7 +787,7 @@ func ttlUpdate(rc *plugin.RequestContext) (any, error) {
 	}
 	ctx, cancel := requestContext(rc.Ctx, s)
 	defer cancel()
-	_, err = s.client.UpdateTimeToLive(ctx, &awsdynamodb.UpdateTimeToLiveInput{TableName: aws.String(reqparam.Value(rc, "table")), TimeToLiveSpecification: spec})
+	_, err = s.client.UpdateTimeToLive(ctx, &awsdynamodb.UpdateTimeToLiveInput{TableName: aws.String(rc.ParamOrQuery("table")), TimeToLiveSpecification: spec})
 	return actionResult{OK: err == nil}, ddbErr(err)
 }
 
@@ -812,9 +808,10 @@ func partiqlStream(rc *plugin.RequestContext, stream plugin.ClientStream) error 
 			Query: req.Query, Statements: sqldb.SplitStatements(req.Query), Confirmed: req.Confirm,
 			ReadOnlyMode: s.opts.ReadOnly, RequiresReview: statementNeedsReview(req.Query),
 		})
-		rc.Audit(queryAuditResult(err), params, err)
+		message, audit := publicerr.Audited(err, params)
+		rc.Audit(queryAuditResult(err), audit, err)
 		if err != nil {
-			payload := map[string]any{"error": err.Error()}
+			payload := map[string]any{"error": message}
 			var confirmErr confirmationError
 			if errors.As(err, &confirmErr) {
 				payload["requiresConfirmation"] = true
@@ -951,7 +948,7 @@ func outsideQuotedText(statement string, index int) bool {
 }
 
 func ensureWritable(s *Session) error {
-	return readonly.Check(s.opts.ReadOnly)
+	return plugin.CheckWritable(s.opts.ReadOnly)
 }
 
 func createTableInput(req struct {
@@ -1252,7 +1249,7 @@ func statementNeedsReview(statement string) bool {
 }
 
 func queryAuditResult(err error) plugin.AuditResult {
-	return auditresult.For(err, auditresult.As[confirmationError])
+	return plugin.AuditResultFor(err, plugin.ErrorAs[confirmationError])
 }
 
 func encodeKeyCursor(key map[string]types.AttributeValue) (string, error) {

@@ -13,7 +13,6 @@ import (
 	"github.com/arangodb/go-driver/v2/connection"
 
 	"github.com/charlesng35/shellcn-contrib/shared/cockpit"
-	"github.com/charlesng35/shellcn-contrib/shared/sessions"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -44,7 +43,7 @@ func New() *Plugin { return &Plugin{} }
 func (p *Plugin) Manifest() plugin.Manifest {
 	return cockpit.DirectTree(plugin.Manifest{
 		Name:        protocolName,
-		Version:     "0.1.0",
+		Version:     "0.2.0",
 		Title:       "ArangoDB",
 		Description: "Multi-model ArangoDB cockpit: databases, collections, document CRUD, AQL console, named-graph explorer, ArangoSearch views, analyzers, Foxx services, and cluster/shard health.",
 		Icon:        plugin.Icon{Type: plugin.IconSVG, Value: arangoIconSVG},
@@ -207,10 +206,8 @@ func authentication(opts Options) (connection.Authentication, error) {
 	}
 }
 
-var errNoSession = fmt.Errorf("%w: session is not an ArangoDB session", plugin.ErrInvalidInput)
-
 func unwrap(sess plugin.Session) (*Session, error) {
-	return sessions.As[*Session](sess, errNoSession)
+	return plugin.SessionAs[*Session](sess, nil)
 }
 
 func session(rc *plugin.RequestContext) (*Session, error) { return unwrap(rc.Session) }

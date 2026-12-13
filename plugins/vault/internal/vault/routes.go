@@ -8,14 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/lucide"
-
 	vaultapi "github.com/hashicorp/vault/api"
 
-	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
-	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
-	"github.com/charlesng35/shellcn-contrib/shared/sessions"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -95,7 +90,7 @@ type call struct {
 }
 
 func begin(rc *plugin.RequestContext, checks ...func(*Session) error) (*call, error) {
-	s, err := sessions.As(rc.Session, errNoSession, checks...)
+	s, err := plugin.SessionAs(rc.Session, nil, checks...)
 	if err != nil {
 		return nil, err
 	}
@@ -362,7 +357,7 @@ func readMount(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	defer c.cancel()
-	m, err := c.session.mountByPath(c.ctx, c.client, c.namespace(), reqparam.Value(rc, "mount"))
+	m, err := c.session.mountByPath(c.ctx, c.client, c.namespace(), rc.ParamOrQuery("mount"))
 	if err != nil {
 		return nil, err
 	}
@@ -390,7 +385,7 @@ func readMountConfig(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	defer c.cancel()
-	m, err := c.session.mountByPath(c.ctx, c.client, c.namespace(), reqparam.Value(rc, "mount"))
+	m, err := c.session.mountByPath(c.ctx, c.client, c.namespace(), rc.ParamOrQuery("mount"))
 	if err != nil {
 		return nil, err
 	}
@@ -447,7 +442,7 @@ func readAuth(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	defer c.cancel()
-	want := strings.Trim(reqparam.Value(rc, "mount"), "/") + "/"
+	want := strings.Trim(rc.ParamOrQuery("mount"), "/") + "/"
 	mounts, err := authMounts(c.ctx, c.client)
 	if err != nil {
 		return nil, err
@@ -471,7 +466,7 @@ func readAuth(rc *plugin.RequestContext) (any, error) {
 		}
 		return out, nil
 	}
-	return nil, fmt.Errorf("%w: auth method %q is not enabled", plugin.ErrNotFound, reqparam.Value(rc, "mount"))
+	return nil, fmt.Errorf("%w: auth method %q is not enabled", plugin.ErrNotFound, rc.ParamOrQuery("mount"))
 }
 
 func treeMounts(rc *plugin.RequestContext) (any, error) {
@@ -501,7 +496,7 @@ func treeMounts(rc *plugin.RequestContext) (any, error) {
 		node := plugin.TreeNode{
 			Key:   "mount:" + path,
 			Label: name,
-			Icon:  lucide.Icon("database"),
+			Icon:  plugin.Lucide("database"),
 			Ref:   &plugin.ResourceIdentity{Kind: "mount", Name: name, UID: path},
 			Leaf:  m.KVVersion == 0,
 			Data:  map[string]any{"type": m.Type, "kv": m.KVVersion > 0},
@@ -538,7 +533,7 @@ func treeAuth(rc *plugin.RequestContext) (any, error) {
 		nodes = append(nodes, plugin.TreeNode{
 			Key:   "auth:" + path,
 			Label: name,
-			Icon:  lucide.Icon("key-round"),
+			Icon:  plugin.Lucide("key-round"),
 			Ref:   &plugin.ResourceIdentity{Kind: "auth", Name: name, UID: path},
 			Leaf:  true,
 		})
@@ -665,7 +660,7 @@ func deletePolicy(rc *plugin.RequestContext) (any, error) {
 }
 
 func policyName(rc *plugin.RequestContext) (string, error) {
-	name := strings.Trim(reqparam.Value(rc, "name"), "/")
+	name := strings.Trim(rc.ParamOrQuery("name"), "/")
 	if name == "" {
 		return "", fmt.Errorf("%w: policy name is required", plugin.ErrInvalidInput)
 	}
@@ -709,7 +704,7 @@ func readToken(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	defer c.cancel()
-	accessor := strings.TrimSpace(reqparam.Value(rc, "accessor"))
+	accessor := strings.TrimSpace(rc.ParamOrQuery("accessor"))
 	if accessor == "" {
 		return nil, fmt.Errorf("%w: token accessor is required", plugin.ErrInvalidInput)
 	}
@@ -764,7 +759,7 @@ func createToken(rc *plugin.RequestContext) (any, error) {
 	}
 	create := &vaultapi.TokenCreateRequest{
 		DisplayName:    strings.TrimSpace(req.DisplayName),
-		Policies:       configval.List(req.Policies),
+		Policies:       plugin.SplitList(req.Policies),
 		TTL:            strings.TrimSpace(req.TTL),
 		ExplicitMaxTTL: strings.TrimSpace(req.ExplicitMaxTTL),
 		NumUses:        req.NumUses,
@@ -797,7 +792,7 @@ func revokeToken(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	defer c.cancel()
-	accessor := strings.TrimSpace(reqparam.Value(rc, "accessor"))
+	accessor := strings.TrimSpace(rc.ParamOrQuery("accessor"))
 	if accessor == "" {
 		return nil, fmt.Errorf("%w: token accessor is required", plugin.ErrInvalidInput)
 	}
@@ -813,7 +808,7 @@ func listLeases(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	defer c.cancel()
-	prefix := normalizeFolder(reqparam.Value(rc, "prefix"))
+	prefix := normalizeFolder(rc.ParamOrQuery("prefix"))
 	ids, truncated, err := c.session.scan(c.ctx, scanKey("leases", c.namespace(), prefix), func(ctx context.Context) ([]string, bool, error) {
 		return walkKeyspace(ctx, c.client, prefix, func(folder string) string { return "sys/leases/lookup/" + folder })
 	})
@@ -835,7 +830,7 @@ func readLease(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	defer c.cancel()
-	id := strings.TrimSpace(reqparam.Value(rc, "lease_id"))
+	id := strings.TrimSpace(rc.ParamOrQuery("lease_id"))
 	if id == "" {
 		return nil, fmt.Errorf("%w: lease id is required", plugin.ErrInvalidInput)
 	}
@@ -855,7 +850,7 @@ func revokeLease(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	defer c.cancel()
-	id := strings.TrimSpace(reqparam.Value(rc, "lease_id"))
+	id := strings.TrimSpace(rc.ParamOrQuery("lease_id"))
 	if id == "" {
 		return nil, fmt.Errorf("%w: lease id is required", plugin.ErrInvalidInput)
 	}
@@ -921,7 +916,7 @@ func readNamespace(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	defer c.cancel()
-	path := normalizeNamespace(reqparam.Value(rc, "path"))
+	path := normalizeNamespace(rc.ParamOrQuery("path"))
 	if path == "" {
 		return nil, fmt.Errorf("%w: namespace path is required", plugin.ErrInvalidInput)
 	}
@@ -989,7 +984,7 @@ func readAudit(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	defer c.cancel()
-	want := strings.Trim(reqparam.Value(rc, "path"), "/") + "/"
+	want := strings.Trim(rc.ParamOrQuery("path"), "/") + "/"
 	devices, err := c.client.Sys().ListAuditWithContext(c.ctx)
 	if err != nil {
 		return nil, vaultErr(err)
@@ -999,7 +994,7 @@ func readAudit(rc *plugin.RequestContext) (any, error) {
 			return auditRow(path, device), nil
 		}
 	}
-	return nil, fmt.Errorf("%w: audit device %q is not enabled", plugin.ErrNotFound, reqparam.Value(rc, "path"))
+	return nil, fmt.Errorf("%w: audit device %q is not enabled", plugin.ErrNotFound, rc.ParamOrQuery("path"))
 }
 
 func auditRow(path string, device *vaultapi.Audit) row {

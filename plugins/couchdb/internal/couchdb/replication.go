@@ -1,6 +1,7 @@
 package couchdb
 
 import (
+	"cmp"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -9,9 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/lucide"
-
-	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -105,7 +103,7 @@ func (s *Session) replicationRows(rc *plugin.RequestContext) ([]row, error) {
 			"continuous":    doc["continuous"] == true,
 			"create_target": doc["create_target"] == true,
 			"owner":         stringOf(doc["owner"]),
-			"state":         configval.String(stringOf(doc["_replication_state"]), "pending"),
+			"state":         cmp.Or(strings.TrimSpace(stringOf(doc["_replication_state"])), "pending"),
 			"error_count":   0,
 			"ref":           replicationRef(entry.ID),
 		}
@@ -118,7 +116,7 @@ func (s *Session) replicationRows(rc *plugin.RequestContext) ([]row, error) {
 }
 
 func (s *Session) mergeSchedulerState(rc *plugin.RequestContext, item row, doc schedulerDoc) {
-	item["state"] = configval.String(doc.State, stringOf(item["state"]))
+	item["state"] = cmp.Or(strings.TrimSpace(doc.State), stringOf(item["state"]))
 	item["error_count"] = doc.ErrorCount
 	item["node"] = doc.Node
 	item["job_id"] = doc.ID
@@ -186,7 +184,7 @@ func treeReplications(rc *plugin.RequestContext) (any, error) {
 		name := stringOf(item["name"])
 		ref := replicationRef(name)
 		nodes = append(nodes, plugin.TreeNode{
-			Key: "replication:" + name, Label: name, Icon: lucide.Icon("refresh-cw"), Ref: &ref, Leaf: true,
+			Key: "replication:" + name, Label: name, Icon: plugin.Lucide("refresh-cw"), Ref: &ref, Leaf: true,
 			Data: map[string]any{"state": item["state"]},
 		})
 	}
@@ -275,7 +273,7 @@ func replicationEvents(rc *plugin.RequestContext) (any, error) {
 	if len(items) == 0 {
 		if doc, err := s.replicationDoc(rc, id); err == nil {
 			when, _ := unixTime(doc["_replication_state_time"])
-			state := configval.String(stringOf(doc["_replication_state"]), "pending")
+			state := cmp.Or(strings.TrimSpace(stringOf(doc["_replication_state"])), "pending")
 			items = append(items, timelineRow(when, state, "Recorded on the _replicator document; the scheduler has no live job for it.",
 				historySeverity(state), replicationRef(id)))
 		}
@@ -443,7 +441,7 @@ func schedulerJobs(rc *plugin.RequestContext) (any, error) {
 	rows := make([]row, 0, len(out.Jobs))
 	for _, job := range out.Jobs {
 		item := row{
-			"id":       configval.String(job.DocID, job.ID),
+			"id":       cmp.Or(strings.TrimSpace(job.DocID), job.ID),
 			"database": job.Database,
 			"source":   s.shortenEndpoint(rc, endpointLabel(job.Source)),
 			"target":   s.shortenEndpoint(rc, endpointLabel(job.Target)),
@@ -462,7 +460,7 @@ func latestHistoryState(history []row) string {
 	if len(history) == 0 {
 		return "running"
 	}
-	return configval.String(stringOf(history[0]["type"]), "running")
+	return cmp.Or(strings.TrimSpace(stringOf(history[0]["type"])), "running")
 }
 
 // shortenEndpoint collapses a URL that points back at this connection into the

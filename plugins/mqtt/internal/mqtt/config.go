@@ -14,11 +14,9 @@ import (
 
 	mqttclient "github.com/eclipse/paho.mqtt.golang"
 
-	"github.com/charlesng35/shellcn-contrib/shared/configschema"
-	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/dbcred"
-	"github.com/charlesng35/shellcn-contrib/shared/tlsconf"
 	"github.com/charlesng35/shellcn/sdk/plugin"
+	"github.com/charlesng35/shellcn/sdk/plugin/fields"
 )
 
 const (
@@ -77,22 +75,19 @@ func configSchema() plugin.Schema {
 			{Key: "keep_alive", Label: "Keep alive", Type: plugin.FieldDuration, Default: "30s"},
 		}},
 		{Name: "Authentication", Fields: []plugin.Field{
-			configschema.AuthSelect("none", []plugin.Option{
+			{Key: fields.Auth, Label: "Authentication", Type: plugin.FieldSelect, Required: true, Default: "none", Options: []plugin.Option{
 				{Label: "None", Value: "none"},
 				{Label: "Username and password", Value: "password"},
 				{Label: "Stored username and password", Value: "stored_password"},
-			}),
-			configschema.UsernameField(configschema.AuthIs("password")),
-			configschema.PasswordField(configschema.AuthIs("password")),
-			configschema.StoredCredentialField(basicCredentialField, "Stored username and password", plugin.CredentialKindBasicAuth, protocolName, "", configschema.AuthIs("stored_password")),
+			}},
+			{Key: "username", Label: "Username", Type: plugin.FieldText, VisibleWhen: fields.Equals(fields.Auth, "password")},
+			{Key: "password", Label: "Password", Type: plugin.FieldPassword, Secret: true, VisibleWhen: fields.Equals(fields.Auth, "password")},
+			{Key: basicCredentialField, Label: "Stored username and password", Type: plugin.FieldCredentialRef, Required: true, Credential: &plugin.CredentialSelector{Kind: plugin.CredentialKindBasicAuth, Protocols: []string{protocolName}}, VisibleWhen: fields.Equals(fields.Auth, "stored_password")},
 		}},
-		configschema.TLSGroup(
-			configschema.TLSModeField(configschema.TLSMode{}),
-			configschema.CACertificateField(configschema.CACertificate{Placeholder: true}),
-		),
+		fields.TLSGroup("", ""),
 		{Name: "Observation", Fields: []plugin.Field{
 			{Key: "observe", Label: "Observe topics", Type: plugin.FieldToggle, Default: true, Help: "Keeps a background subscription so the topic tree, retained snapshot, and recent messages have data."},
-			{Key: "observe_filter", Label: "Observe filter", Type: plugin.FieldText, Default: defaultObserveFilter, Placeholder: "sensors/#", VisibleWhen: configschema.Equals("observe", true)},
+			{Key: "observe_filter", Label: "Observe filter", Type: plugin.FieldText, Default: defaultObserveFilter, Placeholder: "sensors/#", VisibleWhen: fields.Equals("observe", true)},
 			{Key: "sys_metrics", Label: "Collect $SYS metrics", Type: plugin.FieldToggle, Default: true},
 			{Key: "topic_limit", Label: "Topic limit", Type: plugin.FieldNumber, Default: defaultTopicLimit, Help: "Maximum distinct topics held in the observation cache.", Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 1}, {Type: plugin.ValidatorMax, Value: 50000}}},
 			{Key: "message_limit", Label: "Message buffer", Type: plugin.FieldNumber, Default: defaultMessageLimit, Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 1}, {Type: plugin.ValidatorMax, Value: plugin.MaxPageLimit}}},
@@ -104,14 +99,14 @@ func configSchema() plugin.Schema {
 				{Label: "API key", Value: "api_key"},
 				{Label: "Stored API key", Value: "stored_api_key"},
 			}, VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "emqx_url", Op: plugin.OpNotEmpty}}}},
-			{Key: "emqx_api_key", Label: "API key", Type: plugin.FieldText, VisibleWhen: configschema.Equals("emqx_auth", "api_key")},
-			{Key: "emqx_api_secret", Label: "Secret key", Type: plugin.FieldPassword, Secret: true, VisibleWhen: configschema.Equals("emqx_auth", "api_key")},
-			configschema.StoredCredentialField(emqxCredentialField, "Stored API key", plugin.CredentialKindAPIToken, protocolName, "", configschema.Equals("emqx_auth", "stored_api_key")),
+			{Key: "emqx_api_key", Label: "API key", Type: plugin.FieldText, VisibleWhen: fields.Equals("emqx_auth", "api_key")},
+			{Key: "emqx_api_secret", Label: "Secret key", Type: plugin.FieldPassword, Secret: true, VisibleWhen: fields.Equals("emqx_auth", "api_key")},
+			{Key: emqxCredentialField, Label: "Stored API key", Type: plugin.FieldCredentialRef, Required: true, Credential: &plugin.CredentialSelector{Kind: plugin.CredentialKindAPIToken, Protocols: []string{protocolName}}, VisibleWhen: fields.Equals("emqx_auth", "stored_api_key")},
 		}},
 		{Name: "Safety", Fields: []plugin.Field{
-			configschema.ReadOnlyField("Blocks publish, retained-message removal, and client kicks."),
+			fields.ReadOnlyToggle("Blocks publish, retained-message removal, and client kicks."),
 			{Key: "confirm_writes", Label: "Confirm write operations", Type: plugin.FieldToggle, Default: true},
-			configschema.TimeoutField("5s"),
+			fields.Timeout("timeout", "Request timeout", 5*time.Second),
 		}},
 	}}
 }
@@ -128,22 +123,22 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 	opts := options{
 		Address:       net.JoinHostPort(host, strconv.Itoa(port)),
 		Scheme:        "tcp",
-		ClientID:      sessionClientID(configval.String(cfg.Config["client_id"], plugin.DefaultClientName)),
-		CleanSession:  configval.Bool(cfg.Config["clean_session"], true),
-		KeepAlive:     configval.Duration(cfg.Config["keep_alive"], defaultKeepAlive),
-		Timeout:       configval.Duration(cfg.Config["timeout"], defaultTimeout),
-		Observe:       configval.Bool(cfg.Config["observe"], true),
-		ObserveFilter: configval.String(cfg.Config["observe_filter"], defaultObserveFilter),
-		SysMetrics:    configval.Bool(cfg.Config["sys_metrics"], true),
-		TopicLimit:    configval.Int(cfg.Config["topic_limit"], defaultTopicLimit, 1, 50000),
-		MessageLimit:  configval.Int(cfg.Config["message_limit"], defaultMessageLimit, 1, plugin.MaxPageLimit),
-		ReadOnly:      configval.Bool(cfg.Config["read_only"], true),
-		ConfirmWrites: configval.Bool(cfg.Config["confirm_writes"], true),
+		ClientID:      sessionClientID(cfg.StringOr("client_id", plugin.DefaultClientName)),
+		CleanSession:  cfg.BoolOr("clean_session", true),
+		KeepAlive:     cfg.Duration("keep_alive", defaultKeepAlive),
+		Timeout:       cfg.Duration("timeout", defaultTimeout),
+		Observe:       cfg.BoolOr("observe", true),
+		ObserveFilter: cfg.StringOr("observe_filter", defaultObserveFilter),
+		SysMetrics:    cfg.BoolOr("sys_metrics", true),
+		TopicLimit:    cfg.IntIn("topic_limit", defaultTopicLimit, 1, 50000),
+		MessageLimit:  cfg.IntIn("message_limit", defaultMessageLimit, 1, plugin.MaxPageLimit),
+		ReadOnly:      cfg.BoolOr("read_only", true),
+		ConfirmWrites: cfg.BoolOr("confirm_writes", true),
 	}
 	if err := validateFilter(opts.ObserveFilter); err != nil {
 		return options{}, err
 	}
-	switch auth := configval.String(cfg.Config["auth"], "none"); auth {
+	switch auth := cfg.StringOr("auth", "none"); auth {
 	case "none":
 	case "password":
 		opts.Username, opts.Password = cfg.String("username"), cfg.String("password")
@@ -153,12 +148,12 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 	default:
 		return options{}, fmt.Errorf("%w: unsupported authentication mode %q", plugin.ErrInvalidInput, auth)
 	}
-	tlsMode := configval.String(cfg.Config["tls_mode"], "disable")
-	tlsConfig, err := tlsconf.Config(tlsconf.Options{
+	tlsMode := cfg.StringOr("tls_mode", "disable")
+	tlsConfig, err := plugin.TLSSettings{
 		Mode:          tlsMode,
 		Host:          host,
 		CACertificate: cfg.String("ca_certificate"),
-	})
+	}.Config()
 	if err != nil {
 		return options{}, err
 	}
@@ -181,7 +176,7 @@ func parseEMQXOptions(cfg plugin.ConnectConfig, opts *options) error {
 		return fmt.Errorf("%w: EMQX dashboard URL must be an absolute URL", plugin.ErrInvalidInput)
 	}
 	opts.EMQXURL = strings.TrimRight(u.String(), "/")
-	switch mode := configval.String(cfg.Config["emqx_auth"], "none"); mode {
+	switch mode := cfg.StringOr("emqx_auth", "none"); mode {
 	case "none":
 	case "api_key":
 		opts.EMQXKey, opts.EMQXSecret = cfg.String("emqx_api_key"), cfg.String("emqx_api_secret")
@@ -258,10 +253,11 @@ func emqxHTTPClient(cfg plugin.ConnectConfig, opts options) (*http.Client, error
 }
 
 // emqxTLSConfig deliberately does not reuse the broker's TLS config: that one
-// pins ServerName to the broker host and skips verification entirely in
-// "require" mode. The API key rides every management request as basic auth, so
-// verification is only relaxed when the dashboard is the same host the user
-// already chose to trust that way.
+// pins ServerName to the broker host and skips host name verification in
+// "require" and "verify-ca" mode. The API key rides every management request
+// as basic auth, so verification is only relaxed, keeping the broker's chain
+// check, when the dashboard is the same host the user already chose to trust
+// that way.
 func emqxTLSConfig(cfg plugin.ConnectConfig, opts options) (*tls.Config, error) {
 	out := &tls.Config{MinVersion: tls.VersionTLS12}
 	if ca := strings.TrimSpace(cfg.String("ca_certificate")); ca != "" {
@@ -273,6 +269,7 @@ func emqxTLSConfig(cfg plugin.ConnectConfig, opts options) (*tls.Config, error) 
 	}
 	if opts.TLSConfig != nil && opts.TLSConfig.InsecureSkipVerify && sameHost(opts.EMQXURL, opts.Address) {
 		out.InsecureSkipVerify = true //nolint:gosec // inherited only for the broker host the connection already trusts.
+		out.VerifyConnection = opts.TLSConfig.VerifyConnection
 	}
 	return out, nil
 }

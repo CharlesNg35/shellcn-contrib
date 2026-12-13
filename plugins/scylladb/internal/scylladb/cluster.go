@@ -1,6 +1,7 @@
 package scylladb
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -10,11 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/lucide"
-
 	"github.com/gocql/gocql"
 
-	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/cql"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
@@ -137,8 +135,8 @@ FROM system.peers`)
 			f := get(text(r["host_id"]), text(r["peer"]))
 			f.Status = statusCode(text(r["status"]), boolValue(r["up"]))
 			f.Up = boolValue(r["up"])
-			f.DataCenter = configval.String(text(r["dc"]), f.DataCenter)
-			f.Rack = configval.String(text(r["rack"]), f.Rack)
+			f.DataCenter = cmp.Or(strings.TrimSpace(text(r["dc"])), f.DataCenter)
+			f.Rack = cmp.Or(strings.TrimSpace(text(r["rack"])), f.Rack)
 			f.LoadBytes = int64Value(r["load"])
 			f.OwnsPct = floatValue(r["owns"]) * 100
 			if count := intValue(r["tokens"]); count > 0 {
@@ -167,8 +165,8 @@ FROM system.peers`)
 		f.MSBIgnore = features.MSBIgnore()
 		f.ShardingAlgorithm = features.ShardingAlgorithm()
 		f.ShardAwarePort = int(host.ScyllaShardAwarePort())
-		f.DataCenter = configval.String(host.DataCenter(), f.DataCenter)
-		f.Rack = configval.String(host.Rack(), f.Rack)
+		f.DataCenter = cmp.Or(strings.TrimSpace(host.DataCenter()), f.DataCenter)
+		f.Rack = cmp.Or(strings.TrimSpace(host.Rack()), f.Rack)
 		if f.Status == "" {
 			f.Status = statusCode("NORMAL", host.IsUp())
 			f.Up = host.IsUp()
@@ -216,10 +214,10 @@ func text(v any) string {
 }
 
 func applySystemRow(f *nodeFacts, r row) {
-	f.DataCenter = configval.String(text(r["data_center"]), f.DataCenter)
-	f.Rack = configval.String(text(r["rack"]), f.Rack)
-	f.ReleaseVersion = configval.String(text(r["release_version"]), f.ReleaseVersion)
-	f.SchemaVersion = configval.String(text(r["schema_version"]), f.SchemaVersion)
+	f.DataCenter = cmp.Or(strings.TrimSpace(text(r["data_center"])), f.DataCenter)
+	f.Rack = cmp.Or(strings.TrimSpace(text(r["rack"])), f.Rack)
+	f.ReleaseVersion = cmp.Or(strings.TrimSpace(text(r["release_version"])), f.ReleaseVersion)
+	f.SchemaVersion = cmp.Or(strings.TrimSpace(text(r["schema_version"])), f.SchemaVersion)
 	if tokens := parseTokens(cql.Strings(r["tokens"])); len(tokens) > 0 {
 		f.Tokens = tokens
 		f.TokenCount = len(tokens)
@@ -390,7 +388,7 @@ func treeNodes(rc *plugin.RequestContext) (any, error) {
 		nodes = append(nodes, plugin.TreeNode{
 			Key:   "node:" + ref.UID,
 			Label: fmt.Sprintf("%s (%s)", ref.Name, r["data_center"]),
-			Icon:  lucide.Icon("server"),
+			Icon:  plugin.Lucide("server"),
 			Ref:   &ref,
 			Leaf:  true,
 			Data:  map[string]any{"status": r["status"], "shards": r["shards"]},
@@ -443,7 +441,7 @@ func clusterSnapshot(ctx context.Context, s *Session) (row, error) {
 	}
 	item := row{"cluster_name": "ScyllaDB cluster"}
 	if len(local) > 0 {
-		item["cluster_name"] = configval.String(fmt.Sprint(local[0]["cluster_name"]), "ScyllaDB cluster")
+		item["cluster_name"] = cmp.Or(strings.TrimSpace(fmt.Sprint(local[0]["cluster_name"])), "ScyllaDB cluster")
 		item["cql_version"] = local[0]["cql_version"]
 		item["partitioner"] = local[0]["partitioner"]
 		item["release_version"] = local[0]["release_version"]

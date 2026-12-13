@@ -6,7 +6,6 @@ import (
 	driver "github.com/arangodb/go-driver/v2/arangodb"
 
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
-	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -25,7 +24,7 @@ const (
 // databaseParam resolves the target database for a request, defaulting to the
 // database configured on the connection.
 func databaseParam(rc *plugin.RequestContext, s *Session) string {
-	if value := reqparam.Value(rc, "database"); value != "" {
+	if value := rc.ParamOrQuery("database"); value != "" {
 		return value
 	}
 	return s.opts.Database
@@ -40,7 +39,7 @@ func collectionScope(rc *plugin.RequestContext) (*Session, string, string, error
 	if err != nil {
 		return nil, "", "", err
 	}
-	collection, err := safeName(reqparam.Value(rc, "collection"), "collection")
+	collection, err := safeName(rc.ParamOrQuery("collection"), "collection")
 	if err != nil {
 		return nil, "", "", err
 	}
@@ -52,7 +51,7 @@ func documentScope(rc *plugin.RequestContext) (*Session, string, string, string,
 	if err != nil {
 		return nil, "", "", "", err
 	}
-	key, err := safeKey(reqparam.Value(rc, "key"))
+	key, err := safeKey(rc.ParamOrQuery("key"))
 	if err != nil {
 		return nil, "", "", "", err
 	}
@@ -68,7 +67,7 @@ func graphScope(rc *plugin.RequestContext) (*Session, string, string, error) {
 	if err != nil {
 		return nil, "", "", err
 	}
-	name, err := safeName(reqparam.Value(rc, "graph"), "graph")
+	name, err := safeName(rc.ParamOrQuery("graph"), "graph")
 	if err != nil {
 		return nil, "", "", err
 	}
@@ -84,7 +83,7 @@ func viewScope(rc *plugin.RequestContext) (*Session, string, string, error) {
 	if err != nil {
 		return nil, "", "", err
 	}
-	name, err := safeName(reqparam.Value(rc, "view"), "view")
+	name, err := safeName(rc.ParamOrQuery("view"), "view")
 	if err != nil {
 		return nil, "", "", err
 	}

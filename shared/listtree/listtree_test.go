@@ -8,7 +8,7 @@ import (
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
-var icon = plugin.Icon{Type: plugin.IconLucide, Value: "tag"}
+var icon = plugin.Lucide("tag")
 
 func rc() *plugin.RequestContext {
 	return plugin.NewRequestContext(context.Background(), plugin.User{ID: "u"}, nil, nil, nil, nil)

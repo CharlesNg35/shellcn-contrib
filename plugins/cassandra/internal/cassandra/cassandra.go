@@ -4,8 +4,6 @@ package cassandra
 import (
 	"context"
 
-	"github.com/charlesng35/shellcn-contrib/shared/lucide"
-
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -19,7 +17,7 @@ func (p *Plugin) Manifest() plugin.Manifest {
 	return plugin.Manifest{
 		APIVersion:          plugin.CurrentAPIVersion,
 		Name:                profile.Protocol,
-		Version:             "0.1.0",
+		Version:             "0.2.0",
 		Title:               "Cassandra",
 		Description:         "Apache Cassandra cockpit with keyspaces, tables, materialized views, indexes, user-defined types, functions, CQL editor, and safety controls.",
 		Icon:                plugin.Icon{Type: plugin.IconSVG, Value: cassandraIconSVG},
@@ -49,10 +47,10 @@ func objectDetailConfig() plugin.ObjectDetailConfig {
 
 func tree() []plugin.TreeGroup {
 	return []plugin.TreeGroup{
-		{Key: "keyspaces", Label: "Keyspaces", Icon: lucide.Icon("database"), Source: plugin.DataSource{RouteID: "cassandra.keyspaces.tree"}, Ref: &plugin.ResourceIdentity{Kind: "server", Name: "Keyspaces", UID: "server"}},
-		{Key: "types", Label: "Types", Icon: lucide.Icon("braces"), Source: plugin.DataSource{RouteID: "cassandra.types.tree"}, ResourceKind: "type"},
-		{Key: "functions", Label: "Functions", Icon: lucide.Icon("function-square"), Source: plugin.DataSource{RouteID: "cassandra.functions.tree"}, ResourceKind: "function"},
-		{Key: "nodes", Label: "Nodes", Icon: lucide.Icon("server"), Source: plugin.DataSource{RouteID: "cassandra.nodes.tree"}, ResourceKind: "node"},
+		{Key: "keyspaces", Label: "Keyspaces", Icon: plugin.Lucide("database"), Source: plugin.DataSource{RouteID: "cassandra.keyspaces.tree"}, Ref: &plugin.ResourceIdentity{Kind: "server", Name: "Keyspaces", UID: "server"}},
+		{Key: "types", Label: "Types", Icon: plugin.Lucide("braces"), Source: plugin.DataSource{RouteID: "cassandra.types.tree"}, ResourceKind: "type"},
+		{Key: "functions", Label: "Functions", Icon: plugin.Lucide("function-square"), Source: plugin.DataSource{RouteID: "cassandra.functions.tree"}, ResourceKind: "function"},
+		{Key: "nodes", Label: "Nodes", Icon: plugin.Lucide("server"), Source: plugin.DataSource{RouteID: "cassandra.nodes.tree"}, ResourceKind: "node"},
 	}
 }
 
@@ -77,8 +75,8 @@ func serverResource() plugin.ResourceType {
 		Detail: plugin.DetailView{
 			Header: plugin.HeaderSpec{Title: "Keyspaces"},
 			Tabs: []plugin.Panel{
-				{Key: "keyspaces", Label: "Keyspaces", Icon: lucide.Icon("database"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "cassandra.keyspaces.list"}, Config: plugin.TableConfig{ActionIDs: []string{"cassandra.keyspace.create"}}},
-				{Key: "console", Label: "CQL", Icon: lucide.Icon("square-terminal"), Type: plugin.PanelQueryEditor, Source: &plugin.DataSource{RouteID: "cassandra.query", Method: plugin.MethodWS}, Config: queryConfig("SELECT release_version FROM system.local;")},
+				{Key: "keyspaces", Label: "Keyspaces", Icon: plugin.Lucide("database"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "cassandra.keyspaces.list"}, Config: plugin.TableConfig{ActionIDs: []string{"cassandra.keyspace.create"}}},
+				{Key: "console", Label: "CQL", Icon: plugin.Lucide("square-terminal"), Type: plugin.PanelQueryEditor, Source: &plugin.DataSource{RouteID: "cassandra.query", Method: plugin.MethodWS}, Config: queryConfig("SELECT release_version FROM system.local;")},
 			},
 		},
 	}
@@ -102,12 +100,12 @@ func keyspaceResource() plugin.ResourceType {
 			{Key: "views", Label: "Views", Type: plugin.ColumnNumber, Sortable: true},
 		},
 		Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}"}, Tabs: []plugin.Panel{
-			{Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "cassandra.keyspace.overview", Params: map[string]string{"keyspace": "${resource.uid}"}}, Config: objectDetailConfig()},
-			{Key: "tables", Label: "Tables", Icon: lucide.Icon("table-2"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "cassandra.tables.list", Params: map[string]string{"keyspace": "${resource.uid}"}}, Config: plugin.TableConfig{Columns: tableColumns(), ActionIDs: []string{"cassandra.table.create"}, RowActionIDs: []string{"cassandra.table.truncate", "cassandra.table.drop"}}},
-			{Key: "views", Label: "Materialized Views", Icon: lucide.Icon("panel-top"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "cassandra.views.list", Params: map[string]string{"keyspace": "${resource.uid}"}}, Config: plugin.TableConfig{Columns: viewColumns(), RowActionIDs: []string{"cassandra.view.drop"}}},
-			{Key: "types", Label: "Types", Icon: lucide.Icon("braces"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "cassandra.types.list", Params: map[string]string{"keyspace": "${resource.uid}"}}, Config: plugin.TableConfig{Columns: typeColumns(), ActionIDs: []string{"cassandra.type.create"}, RowActionIDs: []string{"cassandra.type.drop"}}},
-			{Key: "functions", Label: "Functions", Icon: lucide.Icon("function-square"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "cassandra.functions.list", Params: map[string]string{"keyspace": "${resource.uid}"}}, Config: plugin.TableConfig{Columns: functionColumns()}},
-			{Key: "query", Label: "CQL", Icon: lucide.Icon("square-terminal"), Type: plugin.PanelQueryEditor, Source: &plugin.DataSource{RouteID: "cassandra.query", Method: plugin.MethodWS}, Config: queryConfig("SELECT release_version FROM system.local;")},
+			{Key: "overview", Label: "Overview", Icon: plugin.Lucide("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "cassandra.keyspace.overview", Params: map[string]string{"keyspace": "${resource.uid}"}}, Config: objectDetailConfig()},
+			{Key: "tables", Label: "Tables", Icon: plugin.Lucide("table-2"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "cassandra.tables.list", Params: map[string]string{"keyspace": "${resource.uid}"}}, Config: plugin.TableConfig{Columns: tableColumns(), ActionIDs: []string{"cassandra.table.create"}, RowActionIDs: []string{"cassandra.table.truncate", "cassandra.table.drop"}}},
+			{Key: "views", Label: "Materialized Views", Icon: plugin.Lucide("panel-top"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "cassandra.views.list", Params: map[string]string{"keyspace": "${resource.uid}"}}, Config: plugin.TableConfig{Columns: viewColumns(), RowActionIDs: []string{"cassandra.view.drop"}}},
+			{Key: "types", Label: "Types", Icon: plugin.Lucide("braces"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "cassandra.types.list", Params: map[string]string{"keyspace": "${resource.uid}"}}, Config: plugin.TableConfig{Columns: typeColumns(), ActionIDs: []string{"cassandra.type.create"}, RowActionIDs: []string{"cassandra.type.drop"}}},
+			{Key: "functions", Label: "Functions", Icon: plugin.Lucide("function-square"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "cassandra.functions.list", Params: map[string]string{"keyspace": "${resource.uid}"}}, Config: plugin.TableConfig{Columns: functionColumns()}},
+			{Key: "query", Label: "CQL", Icon: plugin.Lucide("square-terminal"), Type: plugin.PanelQueryEditor, Source: &plugin.DataSource{RouteID: "cassandra.query", Method: plugin.MethodWS}, Config: queryConfig("SELECT release_version FROM system.local;")},
 		}},
 	}
 }
@@ -122,11 +120,11 @@ func tableResource() plugin.ResourceType {
 			Detail: []string{"cassandra.table.truncate", "cassandra.table.drop"},
 		},
 		Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.namespace}.${resource.name}"}, Tabs: []plugin.Panel{
-			{Key: "data", Label: "Data", Icon: lucide.Icon("table-properties"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "cassandra.table.rows", Params: tableParams()}, Config: dataGridConfig()},
-			{Key: "columns", Label: "Columns", Icon: lucide.Icon("columns-3"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "cassandra.table.columns", Params: tableParams()}, Config: plugin.TableConfig{Columns: columnColumns(), ActionIDs: []string{"cassandra.column.add"}, RowActionIDs: []string{"cassandra.column.drop"}}},
-			{Key: "indexes", Label: "Indexes", Icon: lucide.Icon("list-tree"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "cassandra.table.indexes", Params: tableParams()}, Config: plugin.TableConfig{Columns: indexColumns(), ActionIDs: []string{"cassandra.index.create"}, RowActionIDs: []string{"cassandra.index.drop"}}},
-			{Key: "definition", Label: "Definition", Icon: lucide.Icon("code"), Type: plugin.PanelDocument, Source: &plugin.DataSource{RouteID: "cassandra.table.definition", Params: tableParams()}},
-			{Key: "query", Label: "CQL", Icon: lucide.Icon("square-terminal"), Type: plugin.PanelQueryEditor, Source: &plugin.DataSource{RouteID: "cassandra.query", Method: plugin.MethodWS}, Config: queryConfig("SELECT * FROM \"${resource.namespace}\".\"${resource.name}\" LIMIT 100;")},
+			{Key: "data", Label: "Data", Icon: plugin.Lucide("table-properties"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "cassandra.table.rows", Params: tableParams()}, Config: dataGridConfig()},
+			{Key: "columns", Label: "Columns", Icon: plugin.Lucide("columns-3"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "cassandra.table.columns", Params: tableParams()}, Config: plugin.TableConfig{Columns: columnColumns(), ActionIDs: []string{"cassandra.column.add"}, RowActionIDs: []string{"cassandra.column.drop"}}},
+			{Key: "indexes", Label: "Indexes", Icon: plugin.Lucide("list-tree"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "cassandra.table.indexes", Params: tableParams()}, Config: plugin.TableConfig{Columns: indexColumns(), ActionIDs: []string{"cassandra.index.create"}, RowActionIDs: []string{"cassandra.index.drop"}}},
+			{Key: "definition", Label: "Definition", Icon: plugin.Lucide("code"), Type: plugin.PanelDocument, Source: &plugin.DataSource{RouteID: "cassandra.table.definition", Params: tableParams()}},
+			{Key: "query", Label: "CQL", Icon: plugin.Lucide("square-terminal"), Type: plugin.PanelQueryEditor, Source: &plugin.DataSource{RouteID: "cassandra.query", Method: plugin.MethodWS}, Config: queryConfig("SELECT * FROM \"${resource.namespace}\".\"${resource.name}\" LIMIT 100;")},
 		}},
 	}
 }
@@ -141,9 +139,9 @@ func viewResource() plugin.ResourceType {
 			Detail: []string{"cassandra.view.drop"},
 		},
 		Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.namespace}.${resource.name}"}, Tabs: []plugin.Panel{
-			{Key: "columns", Label: "Columns", Icon: lucide.Icon("columns-3"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "cassandra.table.columns", Params: tableParams()}, Config: plugin.TableConfig{Columns: columnColumns()}},
-			{Key: "definition", Label: "Definition", Icon: lucide.Icon("code"), Type: plugin.PanelDocument, Source: &plugin.DataSource{RouteID: "cassandra.view.definition", Params: tableParams()}},
-			{Key: "query", Label: "CQL", Icon: lucide.Icon("square-terminal"), Type: plugin.PanelQueryEditor, Source: &plugin.DataSource{RouteID: "cassandra.query", Method: plugin.MethodWS}, Config: queryConfig("SELECT * FROM \"${resource.namespace}\".\"${resource.name}\" LIMIT 100;")},
+			{Key: "columns", Label: "Columns", Icon: plugin.Lucide("columns-3"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "cassandra.table.columns", Params: tableParams()}, Config: plugin.TableConfig{Columns: columnColumns()}},
+			{Key: "definition", Label: "Definition", Icon: plugin.Lucide("code"), Type: plugin.PanelDocument, Source: &plugin.DataSource{RouteID: "cassandra.view.definition", Params: tableParams()}},
+			{Key: "query", Label: "CQL", Icon: plugin.Lucide("square-terminal"), Type: plugin.PanelQueryEditor, Source: &plugin.DataSource{RouteID: "cassandra.query", Method: plugin.MethodWS}, Config: queryConfig("SELECT * FROM \"${resource.namespace}\".\"${resource.name}\" LIMIT 100;")},
 		}},
 	}
 }
@@ -158,7 +156,7 @@ func typeResource() plugin.ResourceType {
 			Detail: []string{"cassandra.type.drop"},
 		},
 		Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.namespace}.${resource.name}"}, Tabs: []plugin.Panel{
-			{Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "cassandra.type.overview", Params: map[string]string{"keyspace": "${resource.namespace}", "name": "${resource.name}"}}, Config: objectDetailConfig()},
+			{Key: "overview", Label: "Overview", Icon: plugin.Lucide("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "cassandra.type.overview", Params: map[string]string{"keyspace": "${resource.namespace}", "name": "${resource.name}"}}, Config: objectDetailConfig()},
 		}},
 	}
 }
@@ -169,7 +167,7 @@ func functionResource() plugin.ResourceType {
 		List:    plugin.DataSource{RouteID: "cassandra.functions.list"},
 		Columns: functionColumns(),
 		Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.namespace}.${resource.name}"}, Tabs: []plugin.Panel{
-			{Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "cassandra.function.overview", Params: map[string]string{"id": "${resource.uid}"}}, Config: objectDetailConfig()},
+			{Key: "overview", Label: "Overview", Icon: plugin.Lucide("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "cassandra.function.overview", Params: map[string]string{"id": "${resource.uid}"}}, Config: objectDetailConfig()},
 		}},
 	}
 }
@@ -180,7 +178,7 @@ func nodeResource() plugin.ResourceType {
 		List:    plugin.DataSource{RouteID: "cassandra.nodes.list"},
 		Columns: []plugin.Column{{Key: "address", Label: "Address", Sortable: true}, {Key: "data_center", Label: "Datacenter", Sortable: true}, {Key: "rack", Label: "Rack"}, {Key: "release_version", Label: "Version"}, {Key: "schema_version", Label: "Schema"}},
 		Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}"}, Tabs: []plugin.Panel{
-			{Key: "overview", Label: "Overview", Icon: lucide.Icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "cassandra.node.overview", Params: map[string]string{"address": "${resource.uid}"}}, Config: objectDetailConfig()},
+			{Key: "overview", Label: "Overview", Icon: plugin.Lucide("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "cassandra.node.overview", Params: map[string]string{"address": "${resource.uid}"}}, Config: objectDetailConfig()},
 		}},
 	}
 }
@@ -246,17 +244,17 @@ func functionColumns() []plugin.Column {
 
 func actions() []plugin.Action {
 	return []plugin.Action{
-		{ID: "cassandra.keyspace.create", Label: "Create keyspace", Icon: lucide.Icon("plus"), RouteID: "cassandra.keyspace.create"},
-		{ID: "cassandra.keyspace.drop", Label: "Drop", Icon: lucide.Icon("trash-2"), RouteID: "cassandra.keyspace.drop", Params: map[string]string{"keyspace": "${resource.uid}"}, Target: "keyspace ${resource.name}", Confirm: true, ConfirmText: "Drop this keyspace? Every table, view, type, and all data within it will be permanently deleted.", Bulk: true},
-		{ID: "cassandra.type.create", Label: "Create type", Icon: lucide.Icon("plus"), RouteID: "cassandra.type.create", Params: map[string]string{"keyspace": "${resource.uid}"}, OnSuccess: &plugin.ActionSuccess{SelectTab: "types"}},
-		{ID: "cassandra.type.drop", Label: "Drop", Icon: lucide.Icon("trash-2"), RouteID: "cassandra.type.drop", Params: map[string]string{"keyspace": "${resource.namespace}", "name": "${resource.name}"}, Target: "${resource.namespace}.${resource.name}", Confirm: true, ConfirmText: "Drop this type? Tables and columns that use it must already be gone.", Bulk: true},
-		{ID: "cassandra.table.create", Label: "Create table", Icon: lucide.Icon("plus"), RouteID: "cassandra.table.create", Params: map[string]string{"keyspace": "${resource.uid}"}, OnSuccess: &plugin.ActionSuccess{SelectTab: "tables"}},
-		{ID: "cassandra.column.add", Label: "Add column", Icon: lucide.Icon("columns-3"), RouteID: "cassandra.column.add", Params: tableParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "columns"}},
-		{ID: "cassandra.column.drop", Label: "Drop column", Icon: lucide.Icon("trash"), RouteID: "cassandra.column.drop", Params: map[string]string{"keyspace": "${record.keyspace}", "table": "${record.table}", "name": "${record.column_name}"}, Target: "column ${record.column_name} of ${record.keyspace}.${record.table}", Confirm: true, ConfirmText: "Drop this column? Its data is permanently removed.", OnSuccess: &plugin.ActionSuccess{SelectTab: "columns"}, Bulk: true},
-		{ID: "cassandra.index.create", Label: "Create index", Icon: lucide.Icon("plus"), RouteID: "cassandra.index.create", Params: tableParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "indexes"}},
-		{ID: "cassandra.index.drop", Label: "Drop index", Icon: lucide.Icon("trash"), RouteID: "cassandra.index.drop", Params: map[string]string{"keyspace": "${record.keyspace}", "table": "${record.table}", "name": "${record.index_name}"}, Target: "index ${record.keyspace}.${record.index_name}", Confirm: true, ConfirmText: "Drop this index?", OnSuccess: &plugin.ActionSuccess{SelectTab: "indexes"}, Bulk: true},
-		{ID: "cassandra.table.truncate", Label: "Truncate", Icon: lucide.Icon("trash"), RouteID: "cassandra.table.truncate", Params: tableParams(), Target: "${resource.namespace}.${resource.name}", Confirm: true, ConfirmText: "Truncate this table? Every partition and row will be deleted.", Bulk: true},
-		{ID: "cassandra.table.drop", Label: "Drop", Icon: lucide.Icon("trash-2"), RouteID: "cassandra.table.drop", Params: tableParams(), Target: "${resource.namespace}.${resource.name}", Confirm: true, ConfirmText: "Drop this table? The table definition and data will be permanently deleted.", Bulk: true},
-		{ID: "cassandra.view.drop", Label: "Drop", Icon: lucide.Icon("trash-2"), RouteID: "cassandra.view.drop", Params: map[string]string{"keyspace": "${resource.namespace}", "view": "${resource.name}"}, Target: "${resource.namespace}.${resource.name}", Confirm: true, ConfirmText: "Drop this materialized view?", Bulk: true},
+		{ID: "cassandra.keyspace.create", Label: "Create keyspace", Icon: plugin.Lucide("plus"), RouteID: "cassandra.keyspace.create"},
+		{ID: "cassandra.keyspace.drop", Label: "Drop", Icon: plugin.Lucide("trash-2"), RouteID: "cassandra.keyspace.drop", Params: map[string]string{"keyspace": "${resource.uid}"}, Target: "keyspace ${resource.name}", Confirm: true, ConfirmText: "Drop this keyspace? Every table, view, type, and all data within it will be permanently deleted.", Bulk: true},
+		{ID: "cassandra.type.create", Label: "Create type", Icon: plugin.Lucide("plus"), RouteID: "cassandra.type.create", Params: map[string]string{"keyspace": "${resource.uid}"}, OnSuccess: &plugin.ActionSuccess{SelectTab: "types"}},
+		{ID: "cassandra.type.drop", Label: "Drop", Icon: plugin.Lucide("trash-2"), RouteID: "cassandra.type.drop", Params: map[string]string{"keyspace": "${resource.namespace}", "name": "${resource.name}"}, Target: "${resource.namespace}.${resource.name}", Confirm: true, ConfirmText: "Drop this type? Tables and columns that use it must already be gone.", Bulk: true},
+		{ID: "cassandra.table.create", Label: "Create table", Icon: plugin.Lucide("plus"), RouteID: "cassandra.table.create", Params: map[string]string{"keyspace": "${resource.uid}"}, OnSuccess: &plugin.ActionSuccess{SelectTab: "tables"}},
+		{ID: "cassandra.column.add", Label: "Add column", Icon: plugin.Lucide("columns-3"), RouteID: "cassandra.column.add", Params: tableParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "columns"}},
+		{ID: "cassandra.column.drop", Label: "Drop column", Icon: plugin.Lucide("trash"), RouteID: "cassandra.column.drop", Params: map[string]string{"keyspace": "${record.keyspace}", "table": "${record.table}", "name": "${record.column_name}"}, Target: "column ${record.column_name} of ${record.keyspace}.${record.table}", Confirm: true, ConfirmText: "Drop this column? Its data is permanently removed.", OnSuccess: &plugin.ActionSuccess{SelectTab: "columns"}, Bulk: true},
+		{ID: "cassandra.index.create", Label: "Create index", Icon: plugin.Lucide("plus"), RouteID: "cassandra.index.create", Params: tableParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "indexes"}},
+		{ID: "cassandra.index.drop", Label: "Drop index", Icon: plugin.Lucide("trash"), RouteID: "cassandra.index.drop", Params: map[string]string{"keyspace": "${record.keyspace}", "table": "${record.table}", "name": "${record.index_name}"}, Target: "index ${record.keyspace}.${record.index_name}", Confirm: true, ConfirmText: "Drop this index?", OnSuccess: &plugin.ActionSuccess{SelectTab: "indexes"}, Bulk: true},
+		{ID: "cassandra.table.truncate", Label: "Truncate", Icon: plugin.Lucide("trash"), RouteID: "cassandra.table.truncate", Params: tableParams(), Target: "${resource.namespace}.${resource.name}", Confirm: true, ConfirmText: "Truncate this table? Every partition and row will be deleted.", Bulk: true},
+		{ID: "cassandra.table.drop", Label: "Drop", Icon: plugin.Lucide("trash-2"), RouteID: "cassandra.table.drop", Params: tableParams(), Target: "${resource.namespace}.${resource.name}", Confirm: true, ConfirmText: "Drop this table? The table definition and data will be permanently deleted.", Bulk: true},
+		{ID: "cassandra.view.drop", Label: "Drop", Icon: plugin.Lucide("trash-2"), RouteID: "cassandra.view.drop", Params: map[string]string{"keyspace": "${resource.namespace}", "view": "${resource.name}"}, Target: "${resource.namespace}.${resource.name}", Confirm: true, ConfirmText: "Drop this materialized view?", Bulk: true},
 	}
 }

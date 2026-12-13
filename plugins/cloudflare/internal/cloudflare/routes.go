@@ -14,9 +14,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/lucide"
-
-	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -70,7 +67,7 @@ func routes() []plugin.Route {
 }
 
 func assetRoute(rc *plugin.RequestContext) (any, error) {
-	name := path.Clean(strings.TrimPrefix(reqparam.Value(rc, "path"), "/"))
+	name := path.Clean(strings.TrimPrefix(rc.ParamOrQuery("path"), "/"))
 	if name == "." || strings.Contains(name, "..") {
 		return nil, plugin.ErrInvalidInput
 	}
@@ -540,7 +537,7 @@ func fetchList(ctx context.Context, s *Session, apiPath string, q url.Values, li
 // zoneScopedList lists suffix under the selected zone, or under every zone
 // when none is selected.
 func zoneScopedList(rc *plugin.RequestContext, suffix string, q url.Values, mapRow func(r row, zone, zoneName string) row) (any, error) {
-	zone := reqparam.Value(rc, "zone")
+	zone := rc.ParamOrQuery("zone")
 	if zone == "" {
 		return aggregateZoneList(rc, func(zoneID string) string {
 			return "/zones/" + url.PathEscape(zoneID) + suffix
@@ -781,7 +778,7 @@ func ensureLegacyEnabled(rc *plugin.RequestContext) error {
 }
 
 func requiredParam(rc *plugin.RequestContext, key string) string {
-	v := reqparam.Value(rc, key)
+	v := rc.ParamOrQuery(key)
 	if v == "" {
 		return "_"
 	}
@@ -789,7 +786,7 @@ func requiredParam(rc *plugin.RequestContext, key string) string {
 }
 
 func accountID(rc *plugin.RequestContext) string {
-	if v := reqparam.Value(rc, "account"); v != "" {
+	if v := rc.ParamOrQuery("account"); v != "" {
 		return v
 	}
 	s, err := cfSession(rc)
@@ -808,7 +805,7 @@ func treeFromPage(page plugin.Page[row], kind, iconName string) plugin.Page[plug
 	for _, item := range page.Items {
 		id := text(item, "id")
 		name := text(item, "name")
-		nodes = append(nodes, plugin.TreeNode{Key: kind + ":" + id, Label: name, Icon: lucide.Icon(iconName), Ref: &plugin.ResourceIdentity{Kind: kind, Name: name, UID: id}, Leaf: true})
+		nodes = append(nodes, plugin.TreeNode{Key: kind + ":" + id, Label: name, Icon: plugin.Lucide(iconName), Ref: &plugin.ResourceIdentity{Kind: kind, Name: name, UID: id}, Leaf: true})
 	}
 	return plugin.Page[plugin.TreeNode]{Items: nodes, NextCursor: page.NextCursor, Total: page.Total}
 }

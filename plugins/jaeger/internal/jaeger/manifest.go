@@ -1,7 +1,6 @@
 package jaeger
 
 import (
-	"github.com/charlesng35/shellcn-contrib/shared/lucide"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -13,8 +12,8 @@ func objectDetailConfig() plugin.ObjectDetailConfig {
 
 func tree() []plugin.TreeGroup {
 	return []plugin.TreeGroup{
-		{Key: "overview", Label: "Overview", Icon: lucide.Icon("layout-dashboard"), Ref: &plugin.ResourceIdentity{Kind: "server", Name: "Jaeger", UID: "server"}},
-		{Key: "services", Label: "Services", Icon: lucide.Icon("boxes"), Source: plugin.DataSource{RouteID: rid("services.tree")}, ResourceKind: "service"},
+		{Key: "overview", Label: "Overview", Icon: plugin.Lucide("layout-dashboard"), Ref: &plugin.ResourceIdentity{Kind: "server", Name: "Jaeger", UID: "server"}},
+		{Key: "services", Label: "Services", Icon: plugin.Lucide("boxes"), Source: plugin.DataSource{RouteID: rid("services.tree")}, ResourceKind: "service"},
 	}
 }
 
@@ -23,24 +22,24 @@ func resources() []plugin.ResourceType {
 		{
 			Kind: "server", Title: "Jaeger", List: plugin.DataSource{RouteID: rid("overview")},
 			Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}"}, Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Overview", Icon: lucide.Icon("layout-dashboard"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid("overview")}, Config: objectDetailConfig()},
-				{Key: "services", Label: "Services", Icon: lucide.Icon("boxes"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("services.list")}, Config: plugin.TableConfig{Columns: serviceColumns(), Exportable: true}},
+				{Key: "overview", Label: "Overview", Icon: plugin.Lucide("layout-dashboard"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid("overview")}, Config: objectDetailConfig()},
+				{Key: "services", Label: "Services", Icon: plugin.Lucide("boxes"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("services.list")}, Config: plugin.TableConfig{Columns: serviceColumns(), Exportable: true}},
 			}},
 		},
 		{
 			Kind: "service", Title: "Services", List: plugin.DataSource{RouteID: rid("services.list")},
 			Columns: serviceColumns(),
 			Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}"}, Tabs: []plugin.Panel{
-				{Key: "operations", Label: "Operations", Icon: lucide.Icon("workflow"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("operations.list"), Params: serviceParams()}, Config: plugin.TableConfig{Columns: operationColumns(), Exportable: true}},
-				{Key: "traces", Label: "Traces", Icon: lucide.Icon("git-branch"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("traces.list"), Params: serviceParams()}, Config: plugin.TableConfig{Columns: traceColumns(), Exportable: true}},
+				{Key: "operations", Label: "Operations", Icon: plugin.Lucide("workflow"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("operations.list"), Params: serviceParams()}, Config: plugin.TableConfig{Columns: operationColumns(), Exportable: true}},
+				{Key: "traces", Label: "Traces", Icon: plugin.Lucide("git-branch"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("traces.list"), Params: serviceParams()}, Config: plugin.TableConfig{Columns: traceColumns(), Exportable: true}},
 			}},
 		},
 		{
 			Kind: "trace", Title: "Traces", List: plugin.DataSource{RouteID: rid("traces.list")},
 			Columns: traceColumns(),
 			Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}"}, Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Trace", Icon: lucide.Icon("git-branch"), Type: plugin.PanelDocument, Source: &plugin.DataSource{RouteID: rid("trace.read"), Params: traceParams()}},
-				{Key: "spans", Label: "Spans", Icon: lucide.Icon("list-tree"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("spans.list"), Params: traceParams()}, Config: plugin.TableConfig{Columns: spanColumns(), Exportable: true}},
+				{Key: "overview", Label: "Trace", Icon: plugin.Lucide("git-branch"), Type: plugin.PanelDocument, Source: &plugin.DataSource{RouteID: rid("trace.read"), Params: traceParams()}},
+				{Key: "spans", Label: "Spans", Icon: plugin.Lucide("list-tree"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("spans.list"), Params: traceParams()}, Config: plugin.TableConfig{Columns: spanColumns(), Exportable: true}},
 			}},
 		},
 	}

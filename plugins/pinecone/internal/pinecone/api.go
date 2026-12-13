@@ -1,13 +1,13 @@
 package pinecone
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/http"
 	"net/url"
 	"strings"
 
-	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/decimals"
 	"github.com/charlesng35/shellcn-contrib/shared/searchrest"
 	"github.com/charlesng35/shellcn-contrib/shared/vecmath"
@@ -99,14 +99,14 @@ func (i indexInfo) row() row {
 		"ref":                 i.ref(),
 		"name":                i.Name,
 		"metric":              i.Metric,
-		"vector_type":         configval.String(i.VectorType, "dense"),
+		"vector_type":         cmp.Or(strings.TrimSpace(i.VectorType), "dense"),
 		"host":                i.Host,
 		"private_host":        i.PrivateHost,
 		"deployment":          i.deployment(),
 		"location":            i.location(),
-		"state":               configval.String(i.Status.State, "Unknown"),
+		"state":               cmp.Or(strings.TrimSpace(i.Status.State), "Unknown"),
 		"ready":               i.Status.Ready,
-		"deletion_protection": configval.String(i.DeletionProtection, "disabled"),
+		"deletion_protection": cmp.Or(strings.TrimSpace(i.DeletionProtection), "disabled"),
 		"tags":                i.Tags,
 		"dimension":           0,
 	}
@@ -150,7 +150,7 @@ func (c collectionInfo) row() row {
 		"ref":          plugin.ResourceIdentity{Kind: "collection", Name: c.Name, UID: c.Name},
 		"name":         c.Name,
 		"size":         c.Size,
-		"status":       configval.String(c.Status, "Unknown"),
+		"status":       cmp.Or(strings.TrimSpace(c.Status), "Unknown"),
 		"dimension":    c.Dimension,
 		"vector_count": c.VectorCount,
 		"environment":  c.Environment,

@@ -18,6 +18,7 @@ func New() Notebook { return Notebook{} }
 func (Notebook) Manifest() plugin.Manifest {
 	return dockersandbox.Manifest(dockersandbox.Spec{
 		Name:         protocolName,
+		Version:      "0.2.0",
 		Title:        "Notebook",
 		Description:  "Agent-hosted Docker sandbox running JupyterLab through a connection-scoped web proxy.",
 		IconSVG:      IconSvg,

@@ -98,12 +98,8 @@ func TestQuerySafetyStopsBeforeNetwork(t *testing.T) {
 		t.Fatalf("expected read-only forbidden error, got %v", err)
 	}
 	_, err = executeQuery(context.Background(), &Session{opts: Options{Mode: modeV3, ConfirmWrites: true, QueryLanguage: "sql"}}, "metrics", sqldb.QueryRequest{Query: "drop table cpu"})
-	var confirmErr confirmationError
-	if !errors.As(err, &confirmErr) {
+	if !errors.Is(err, plugin.ErrNeedsConfirmation) {
 		t.Fatalf("expected confirmation error, got %v", err)
-	}
-	if got := queryAuditResult(err); got != plugin.AuditDenied {
-		t.Fatalf("confirmation should audit as denied, got %s", got)
 	}
 }
 

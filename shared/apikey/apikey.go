@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/dbcred"
 	"github.com/charlesng35/shellcn-contrib/shared/searchrest"
 	"github.com/charlesng35/shellcn/sdk/plugin"
@@ -36,7 +35,7 @@ type Spec struct {
 
 // Key returns the API key the selected mode yields ("" for None).
 func (s Spec) Key(cfg plugin.ConnectConfig) (string, error) {
-	mode := configval.String(cfg.Config["auth"], s.Modes[0])
+	mode := cfg.StringOr("auth", s.Modes[0])
 	if !slices.Contains(s.Modes, mode) {
 		return "", fmt.Errorf("%w: unsupported authentication mode %q", plugin.ErrInvalidInput, mode)
 	}

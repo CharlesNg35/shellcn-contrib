@@ -11,12 +11,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/configschema"
-	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/dbcred"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
-	"github.com/charlesng35/shellcn-contrib/shared/tlsconf"
 	"github.com/charlesng35/shellcn/sdk/plugin"
+	"github.com/charlesng35/shellcn/sdk/plugin/fields"
 )
 
 const (
@@ -96,15 +94,11 @@ func Schema(p Profile, groups []plugin.Group, safety ...plugin.Field) plugin.Sch
 			}, VisibleWhen: &credentialAuth, Help: "Reusable " + p.Product + " password. The credential identity can also supply the username."},
 			{Key: "password", Label: "Password", Type: plugin.FieldPassword, Secret: true, VisibleWhen: &passwordAuth},
 		}},
-		configschema.TLSGroup(
-			configschema.TLSModeField(configschema.TLSMode{RequireLabel: "Require encryption"}),
-			configschema.CACertificateField(configschema.CACertificate{Help: "PEM CA bundle used for verify-ca and verify-full.", VisibleWhen: configschema.TLSVerifiedAnyOf()}),
-			configschema.ClientCertificateField(ClientCertField, p.Protocol, "Optional PEM containing the client certificate and private key for mTLS.", configschema.TLSEnabled()),
-		),
+		fields.TLSGroup(ClientCertField, p.Protocol),
 	}
 	out = append(out, groups...)
 	safetyFields := []plugin.Field{
-		configschema.ReadOnlyField("Blocks INSERT, UPDATE, DELETE, BATCH, DDL, TRUNCATE, and privilege changes."),
+		fields.ReadOnlyToggle("Blocks INSERT, UPDATE, DELETE, BATCH, DDL, TRUNCATE, and privilege changes."),
 		{Key: "require_destructive_confirmation", Label: "Confirm destructive statements", Type: plugin.FieldToggle, Default: true, Help: "Requires explicit confirmation before writes, DDL, batches, truncates, and privilege changes execute."},
 		{Key: "query_timeout", Label: "Query timeout", Type: plugin.FieldDuration, Default: DefaultTimeout.String()},
 		{Key: "page_size", Label: "Page size", Type: plugin.FieldNumber, Default: DefaultPageSize, Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 1}, {Type: plugin.ValidatorMax, Value: plugin.MaxPageLimit}}},
@@ -152,12 +146,12 @@ func ParseOptions[C any](cfg plugin.ConnectConfig, p Profile, parseConsistency f
 	default:
 		return out, fmt.Errorf("%w: unsupported authentication method", plugin.ErrInvalidInput)
 	}
-	consistencyName := configval.String(cfg.String("consistency"), DefaultConsistency)
+	consistencyName := cfg.StringOr("consistency", DefaultConsistency)
 	consistency, err := parseConsistency(consistencyName)
 	if err != nil {
 		return out, fmt.Errorf("%w: unsupported consistency %q", plugin.ErrInvalidInput, consistencyName)
 	}
-	tlsMode := configval.String(cfg.String("tls_mode"), "disable")
+	tlsMode := cfg.StringOr("tls_mode", "disable")
 	clientCertificate := dbcred.ResolvedClientCertificate(cfg, ClientCertField)
 	if clientCertificate != "" && tlsMode == "disable" {
 		return out, fmt.Errorf("%w: client certificate requires TLS", plugin.ErrInvalidInput)
@@ -173,12 +167,12 @@ func ParseOptions[C any](cfg plugin.ConnectConfig, p Profile, parseConsistency f
 		TLSMode:           tlsMode,
 		CACertificate:     cfg.String("ca_certificate"),
 		ClientCertificate: clientCertificate,
-		ReadOnly:          configval.Bool(cfg.Config["read_only"], true),
-		RequireConfirm:    configval.Bool(cfg.Config["require_destructive_confirmation"], true),
-		QueryTimeout:      configval.Duration(cfg.Config["query_timeout"], DefaultTimeout),
-		PageSize:          clampInt(cfg, "page_size", DefaultPageSize, plugin.MaxPageLimit),
-		RowLimit:          clampInt(cfg, "row_limit", DefaultRowLimit, plugin.MaxPageLimit),
-		NumConns:          clampInt(cfg, "connections_per_host", p.DefaultConns, p.MaxConns),
+		ReadOnly:          cfg.BoolOr("read_only", true),
+		RequireConfirm:    cfg.BoolOr("require_destructive_confirmation", true),
+		QueryTimeout:      cfg.Duration("query_timeout", DefaultTimeout),
+		PageSize:          cfg.IntIn("page_size", DefaultPageSize, 1, plugin.MaxPageLimit),
+		RowLimit:          cfg.IntIn("row_limit", DefaultRowLimit, 1, plugin.MaxPageLimit),
+		NumConns:          cfg.IntIn("connections_per_host", p.DefaultConns, 1, p.MaxConns),
 		RedactPatterns:    sqldb.ParsePatterns(cfg.String("redact_columns"), sqldb.DefaultRedactColumnPatterns()),
 	}, nil
 }
@@ -199,25 +193,17 @@ func (o Options[C]) Addresses() []string {
 // TLSConfig is the client TLS config, or nil when TLS is disabled. The first
 // contact point is the verified server name.
 func (o Options[C]) TLSConfig() (*tls.Config, error) {
-	return tlsconf.Config(tlsconf.Options{
+	return plugin.TLSSettings{
 		Mode:              o.TLSMode,
 		Host:              firstHost(o.Hosts),
 		CACertificate:     o.CACertificate,
 		ClientCertificate: o.ClientCertificate,
-	})
+	}.Config()
 }
 
 // VerifyHostname reports whether the driver must also verify the server name.
 func (o Options[C]) VerifyHostname() bool {
 	return o.TLSMode == "verify-full"
-}
-
-func clampInt(cfg plugin.ConnectConfig, key string, fallback, maxValue int) int {
-	value, ok := cfg.Int(key)
-	if !ok || value <= 0 {
-		return fallback
-	}
-	return min(value, maxValue)
 }
 
 func parseHosts(raw string) []string {

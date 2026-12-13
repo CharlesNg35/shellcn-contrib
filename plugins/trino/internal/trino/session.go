@@ -13,9 +13,7 @@ import (
 
 	trinodriver "github.com/trinodb/trino-go-client/trino"
 
-	"github.com/charlesng35/shellcn-contrib/shared/sessions"
 	"github.com/charlesng35/shellcn-contrib/shared/sqlconsole"
-	"github.com/charlesng35/shellcn-contrib/shared/tlsconf"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -71,12 +69,12 @@ func httpClientFor(opts options, transport plugin.NetTransport) (*http.Client, s
 	if upstream, rt, ok := transport.HTTP(); ok && rt != nil {
 		return &http.Client{Transport: withAuth(rt, opts)}, strings.TrimSpace(upstream), nil
 	}
-	tlsConfig, err := tlsconf.Config(tlsconf.Options{
+	tlsConfig, err := plugin.TLSSettings{
 		Mode:              opts.TLSMode,
 		Host:              opts.Host,
 		CACertificate:     opts.CACertificate,
 		ClientCertificate: opts.ClientCertificate,
-	})
+	}.Config()
 	if err != nil {
 		return nil, "", err
 	}
@@ -120,10 +118,8 @@ func (t *authTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	return t.base.RoundTrip(out)
 }
 
-var errNoSession = fmt.Errorf("%w: Trino session unavailable", plugin.ErrUnavailable)
-
 func unwrap(sess plugin.Session) (*Session, error) {
-	return sessions.As[*Session](sess, errNoSession)
+	return plugin.SessionAs[*Session](sess, nil)
 }
 
 func (s *Session) HealthCheck(ctx context.Context) error {

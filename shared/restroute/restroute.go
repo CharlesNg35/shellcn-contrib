@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"net/url"
 
-	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
 	"github.com/charlesng35/shellcn-contrib/shared/searchrest"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -35,7 +34,7 @@ type Ack struct {
 // Under is prefix followed by the escaped request parameter param.
 func Under(prefix, param string) Path {
 	return func(rc *plugin.RequestContext) string {
-		return prefix + url.PathEscape(reqparam.Value(rc, param))
+		return prefix + url.PathEscape(rc.ParamOrQuery(param))
 	}
 }
 

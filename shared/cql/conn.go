@@ -4,7 +4,6 @@ import (
 	"context"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/readonly"
 	"github.com/charlesng35/shellcn-contrib/shared/sqlconsole"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
@@ -73,7 +72,7 @@ func (c *Conn[D, Q, C, I]) OpenChannel(context.Context, plugin.ChannelRequest) (
 }
 
 func (c *Conn[D, Q, C, I]) Writable() error {
-	return readonly.Check(c.Opts.ReadOnly)
+	return plugin.CheckWritable(c.Opts.ReadOnly)
 }
 
 // Exec runs a statement under the query timeout at the session consistency.

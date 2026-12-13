@@ -8,7 +8,6 @@ import (
 	"net/url"
 	"testing"
 
-	"github.com/charlesng35/shellcn-contrib/shared/readonly"
 	"github.com/charlesng35/shellcn-contrib/shared/searchrest"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -19,7 +18,7 @@ type session struct {
 }
 
 func (s *session) REST() *searchrest.Client { return s.client }
-func (s *session) Writable() error          { return readonly.Check(s.readOnly) }
+func (s *session) Writable() error          { return plugin.CheckWritable(s.readOnly) }
 
 func fixture(t *testing.T, readOnly bool) (Resolver[*session], *[]string) {
 	t.Helper()
@@ -65,10 +64,10 @@ func TestHandlers(t *testing.T) {
 func TestWritesRefusedWhenReadOnly(t *testing.T) {
 	resolve, calls := fixture(t, true)
 	rc := request(nil, nil)
-	if _, err := Write(resolve, http.MethodPost, Fixed("/x"))(rc); !errors.Is(err, readonly.ErrReadOnly) {
+	if _, err := Write(resolve, http.MethodPost, Fixed("/x"))(rc); !errors.Is(err, plugin.ErrReadOnly) {
 		t.Fatalf("write err = %v", err)
 	}
-	if _, err := Discard(resolve, http.MethodDelete, Fixed("/x"))(rc); !errors.Is(err, readonly.ErrReadOnly) {
+	if _, err := Discard(resolve, http.MethodDelete, Fixed("/x"))(rc); !errors.Is(err, plugin.ErrReadOnly) {
 		t.Fatalf("discard err = %v", err)
 	}
 	if len(*calls) != 0 {

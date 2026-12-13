@@ -14,7 +14,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/httperr"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -155,5 +154,5 @@ func HTTPError(status int, data []byte) error {
 			}
 		}
 	}
-	return httperr.Mapper{Service: "search API"}.Error(status, message)
+	return plugin.ErrorForHTTPStatus(status, message, nil)
 }

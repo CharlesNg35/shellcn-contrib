@@ -3,7 +3,6 @@
 package searchui
 
 import (
-	"github.com/charlesng35/shellcn-contrib/shared/lucide"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -31,8 +30,8 @@ func Documents(d DocumentResource) plugin.ResourceType {
 			Detail: []string{d.RouteID("document.delete")},
 		},
 		Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.namespace}/${resource.name}"}, DefaultTab: "editor", Tabs: []plugin.Panel{
-			{Key: "document", Label: "Document", Icon: lucide.Icon("file-json"), Type: plugin.PanelDocument, Source: &plugin.DataSource{RouteID: d.RouteID("document.read"), Params: d.Params()}},
-			{Key: "editor", Label: "Editor", Icon: lucide.Icon("code"), Type: plugin.PanelCodeEditor, Source: &plugin.DataSource{RouteID: d.RouteID("document.read"), Params: d.Params()}, Config: plugin.CodeEditorConfig{
+			{Key: "document", Label: "Document", Icon: plugin.Lucide("file-json"), Type: plugin.PanelDocument, Source: &plugin.DataSource{RouteID: d.RouteID("document.read"), Params: d.Params()}},
+			{Key: "editor", Label: "Editor", Icon: plugin.Lucide("code"), Type: plugin.PanelCodeEditor, Source: &plugin.DataSource{RouteID: d.RouteID("document.read"), Params: d.Params()}, Config: plugin.CodeEditorConfig{
 				Language: "json", SaveRouteID: d.RouteID("document.update"), SaveMethod: d.SaveMethod, SaveParams: d.Params(), RefreshField: d.RefreshField,
 			}},
 		}},

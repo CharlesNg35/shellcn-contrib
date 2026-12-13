@@ -1,6 +1,7 @@
 package couchbase
 
 import (
+	"cmp"
 	"context"
 	"encoding/base64"
 	"fmt"
@@ -8,7 +9,6 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 	"github.com/charlesng35/shellcn/sdk/plugin/webproxy"
@@ -153,7 +153,7 @@ func remotesList(rc *plugin.RequestContext) (any, error) {
 			"username":   remote.Username,
 			"status":     status,
 			"secure":     remote.SecureType != "" || remote.DemandEncr,
-			"encryption": configval.String(remote.SecureType, "none"),
+			"encryption": cmp.Or(strings.TrimSpace(remote.SecureType), "none"),
 		})
 	}
 	return paging.Rows(rc, rows)

@@ -6,12 +6,11 @@ import (
 	"time"
 
 	"github.com/charlesng35/shellcn-contrib/shared/cockpit"
-	"github.com/charlesng35/shellcn-contrib/shared/configschema"
 	"github.com/charlesng35/shellcn-contrib/shared/manifestbase"
 	"github.com/charlesng35/shellcn-contrib/shared/restconn"
 	"github.com/charlesng35/shellcn-contrib/shared/searchrest"
-	"github.com/charlesng35/shellcn-contrib/shared/sessions"
 	"github.com/charlesng35/shellcn/sdk/plugin"
+	"github.com/charlesng35/shellcn/sdk/plugin/fields"
 )
 
 const (
@@ -39,7 +38,7 @@ func New() plugin.Plugin { return Plugin{} }
 
 func (Plugin) Manifest() plugin.Manifest {
 	return cockpit.DirectTree(plugin.Manifest{
-		Version:      "0.1.0",
+		Version:      "0.2.0",
 		Name:         protocolName,
 		Title:        "Jaeger",
 		Description:  "Jaeger tracing cockpit with services, operations, trace search, and trace detail inspection.",
@@ -92,14 +91,14 @@ func configSchema() plugin.Schema {
 			{Key: "endpoint", Label: "Endpoint", Type: plugin.FieldText, Required: true, Default: "http://localhost:16686", Placeholder: "https://jaeger-query.example.internal"},
 		}},
 		restconn.AuthGroup(authModes),
-		configschema.TLSGroup(),
+		fields.TLSGroup("", ""),
 		{Name: "Query", Fields: []plugin.Field{
-			configschema.TimeoutField("15s"),
+			fields.Timeout("timeout", "Request timeout", 15*time.Second),
 			{Key: "page_limit", Label: "Trace search limit", Type: plugin.FieldNumber, Default: defaultPageLimit, Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 1}, {Type: plugin.ValidatorMax, Value: plugin.MaxPageLimit}}},
 		}},
 	}}
 }
 
 func unwrap(sess plugin.Session) (*Session, error) {
-	return sessions.As[*Session](sess, plugin.ErrInvalidInput)
+	return plugin.SessionAs[*Session](sess, nil)
 }

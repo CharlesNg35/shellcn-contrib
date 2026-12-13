@@ -165,7 +165,7 @@ func listing(rows ...row) func(*plugin.RequestContext) (any, error) {
 }
 
 func TestTrees(t *testing.T) {
-	icon := plugin.Icon{Type: plugin.IconLucide, Value: "braces"}
+	icon := plugin.Lucide("braces")
 	res, err := Tree(paramRC(nil, nil), "type", "name", icon, listing(
 		row{"name": "address", "keyspace": "shop", "ref": plugin.ResourceIdentity{Kind: "type", UID: "shop.address"}},
 		row{"name": "orphan"},

@@ -10,7 +10,6 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/charlesng35/shellcn-contrib/shared/httperr"
 	"github.com/charlesng35/shellcn-contrib/shared/jsonlist"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -139,5 +138,5 @@ func rabbitHTTPError(status int, data []byte) error {
 	if message == "" {
 		message = strings.TrimSpace(string(data))
 	}
-	return httperr.Mapper{Service: "RabbitMQ API"}.Error(status, message)
+	return plugin.ErrorForHTTPStatus(status, message, nil)
 }
