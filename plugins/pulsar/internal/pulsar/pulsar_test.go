@@ -1242,3 +1242,43 @@ func (m *adminMock) writeMessage(w http.ResponseWriter, position string) {
 	w.Header().Set("X-Pulsar-PROPERTY", `{"seq":"`+position+`"}`)
 	_, _ = w.Write([]byte("payload-" + position))
 }
+
+func TestWideDeletesAreCriticalAndUnloadIsPrivileged(t *testing.T) {
+	routes := map[string]plugin.Route{}
+	for _, r := range New().Routes() {
+		routes[r.ID] = r
+	}
+	critical := map[string]bool{
+		"pulsar.tenant.delete": true, "pulsar.namespace.delete": true, "pulsar.topic.delete": true,
+		"pulsar.topic.schema.delete": true, "pulsar.subscription.clear": true,
+	}
+	for id, r := range routes {
+		if r.Critical != critical[id] {
+			t.Errorf("%s: critical = %v, want %v", id, r.Critical, critical[id])
+		}
+	}
+	for _, id := range []string{"pulsar.namespace.unload", "pulsar.topic.unload"} {
+		if routes[id].Risk != plugin.RiskPrivileged {
+			t.Errorf("%s disconnects every client and must be privileged", id)
+		}
+	}
+	for _, a := range actions() {
+		if routes[a.RouteID].Risk != plugin.RiskDestructive && routes[a.RouteID].Risk != plugin.RiskPrivileged {
+			continue
+		}
+		if a.Target == "" {
+			t.Errorf("dangerous action %s must name its target", a.ID)
+		}
+	}
+}
+
+func TestLogFrameKeepsAMessageOnOneTimestampedLine(t *testing.T) {
+	var b strings.Builder
+	at := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	if err := writeLogFrame(&b, at, "id \x1epayload\nsecond\r\nthird"); err != nil {
+		t.Fatal(err)
+	}
+	if got := b.String(); got != "2026-01-02T03:04:05Z id \x1epayload\\nsecond\\r\\nthird\n" {
+		t.Fatalf("unexpected log line %q", got)
+	}
+}

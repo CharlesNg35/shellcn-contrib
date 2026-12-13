@@ -276,7 +276,7 @@ func consumeStream(rc *plugin.RequestContext, client plugin.ClientStream) error 
 	defer consumer.Close()
 
 	ctx := client.Context()
-	if err := writeLogFrame(client, time.Now().UTC(), "Tailing "+ref.String()+" from "+position); err != nil {
+	if err := plugin.WriteLogNotice(client, "Tailing %s from %s", ref.String(), position); err != nil {
 		return err
 	}
 	for {
@@ -320,15 +320,12 @@ func formatMessage(msg pulsarclient.Message) string {
 	return b.String()
 }
 
+var lineBreaks = strings.NewReplacer("\r", `\r`, "\n", `\n`)
+
+// writeLogFrame keeps one message on one line so a multi-line payload cannot
+// pose as several log entries.
 func writeLogFrame(w io.Writer, ts time.Time, line string) error {
-	frame, err := json.Marshal(struct {
-		TS   string `json:"ts,omitempty"`
-		Line string `json:"line"`
-	}{TS: ts.UTC().Format(time.RFC3339), Line: line})
-	if err != nil {
-		return err
-	}
-	_, err = w.Write(frame)
+	_, err := fmt.Fprintf(w, "%s %s\n", ts.UTC().Format(time.RFC3339Nano), lineBreaks.Replace(line))
 	return err
 }
 
