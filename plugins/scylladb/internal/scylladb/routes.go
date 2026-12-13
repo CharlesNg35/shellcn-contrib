@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"maps"
 	"sort"
 	"strconv"
 	"strings"
@@ -463,8 +462,6 @@ func tableRows(rc *plugin.RequestContext) (any, error) {
 	}
 	ctx, cancel := context.WithTimeout(rc.Ctx, s.Opts.QueryTimeout)
 	defer cancel()
-	// Paging is driver page state: a CQL LIMIT would exhaust the query on the
-	// first page and the coordinator would stop handing back a paging state.
 	stmt := fmt.Sprintf("SELECT %s FROM %s", rowProjection(all, partitionKey), sqldb.Qualified(keyspace, table))
 	fetch := func(state []byte) ([]row, []byte, error) {
 		iter := s.DB.Query(stmt).
@@ -479,7 +476,7 @@ func tableRows(rc *plugin.RequestContext) (any, error) {
 		}
 		return page, iter.PageState(), nil
 	}
-	rows, next, err := scanRows(fetch, state, req.Search(), limit, s.Opts.RowLimit)
+	rows, next, err := cql.ScanPages(fetch, state, req.Search(), limit, s.Opts.RowLimit, tokenColumn)
 	if err != nil {
 		return nil, err
 	}
@@ -492,46 +489,6 @@ func tableRows(rc *plugin.RequestContext) (any, error) {
 	}
 	sqlrows.AttachKeys(rows, primaryKey, s.Opts.RedactPatterns)
 	return plugin.Page[row]{Items: rows, NextCursor: cql.EncodePageState(next)}, nil
-}
-
-// scanRows reads one driver page, or - when the grid carries a free-text term -
-// walks pages forward and keeps the rows that match it. CQL cannot LIKE/scan
-// arbitrary columns without per-column indexes, so the term is applied to the
-// rows the scan pulls: it stops on the page boundary past limit matches, at the
-// end of the table, or once budget rows have been read, and the cursor it
-// returns resumes the scan on the next request.
-func scanRows(fetch func(state []byte) ([]row, []byte, error), state []byte, term string, limit, budget int) ([]row, []byte, error) {
-	term = strings.TrimSpace(term)
-	out := []row{}
-	for scanned := 0; ; {
-		page, next, err := fetch(state)
-		if err != nil {
-			return nil, nil, err
-		}
-		out = append(out, matchRows(page, term)...)
-		scanned += len(page)
-		state = next
-		if term == "" || len(state) == 0 || len(out) >= limit || scanned >= budget {
-			return out, state, nil
-		}
-	}
-}
-
-// matchRows keeps the rows a free-text term matches. The projected token is a
-// grid helper rather than table data, so it never matches.
-func matchRows(rows []row, term string) []row {
-	if term == "" {
-		return rows
-	}
-	out := make([]row, 0, len(rows))
-	for _, r := range rows {
-		data := maps.Clone(r)
-		delete(data, tokenColumn)
-		if len(plugin.FilterRows([]row{data}, term)) == 1 {
-			out = append(out, r)
-		}
-	}
-	return out
 }
 
 // rowProjection asks for the partition token alongside the row so the grid can

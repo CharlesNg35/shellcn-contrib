@@ -394,25 +394,28 @@ func tableRows(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	limit := req.Limit
-	if limit > s.Opts.RowLimit {
-		limit = s.Opts.RowLimit
-	}
+	limit := min(req.Limit, s.Opts.RowLimit)
 	state, err := cql.DecodePageState(req.Cursor)
 	if err != nil {
 		return nil, err
 	}
 	ctx, cancel := context.WithTimeout(rc.Ctx, s.Opts.QueryTimeout)
 	defer cancel()
-	// No free-text data filter here: CQL can't LIKE/scan arbitrary columns without
-	// per-column SASI indexes, so the grid's search box is a no-op for CQL data.
-	iter := s.DB.Query(fmt.Sprintf("SELECT * FROM %s LIMIT %d", sqldb.Qualified(keyspace, table), limit)).
-		WithContext(ctx).
-		Consistency(s.Opts.Consistency).
-		PageSize(limit).
-		PageState(state).
-		Iter()
-	rows, err := s.Scan(iter, limit, s.Opts.RedactPatterns)
+	stmt := "SELECT * FROM " + sqldb.Qualified(keyspace, table)
+	fetch := func(state []byte) ([]row, []byte, error) {
+		iter := s.DB.Query(stmt).
+			WithContext(ctx).
+			Consistency(s.Opts.Consistency).
+			PageSize(limit).
+			PageState(state).
+			Iter()
+		page, err := s.Scan(iter, limit, s.Opts.RedactPatterns)
+		if err != nil {
+			return nil, nil, err
+		}
+		return page, iter.PageState(), nil
+	}
+	rows, next, err := cql.ScanPages(fetch, state, req.Search(), limit, s.Opts.RowLimit)
 	if err != nil {
 		return nil, err
 	}
@@ -421,8 +424,7 @@ func tableRows(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	sqlrows.AttachKeys(rows, pk, s.Opts.RedactPatterns)
-	next := cql.EncodePageState(iter.PageState())
-	return plugin.Page[row]{Items: rows, NextCursor: next}, nil
+	return plugin.Page[row]{Items: rows, NextCursor: cql.EncodePageState(next)}, nil
 }
 
 func tableColumnsRoute(rc *plugin.RequestContext) (any, error) {

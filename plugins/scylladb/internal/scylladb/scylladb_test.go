@@ -11,7 +11,6 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -521,57 +520,6 @@ func TestSavedQueryRejectsUnknownScope(t *testing.T) {
 	})).WithStorage(newFakeStorage())
 	if _, err := saveQuery(rc); !errors.Is(err, plugin.ErrInvalidInput) {
 		t.Fatalf("expected invalid input, got %v", err)
-	}
-}
-
-func TestScanRowsWalksPagesForTheGridSearchTerm(t *testing.T) {
-	pages := [][]row{
-		{{"name": "alpha", tokenColumn: int64(11)}, {"name": "beta", tokenColumn: int64(12)}},
-		{{"name": "gamma", tokenColumn: int64(21)}, {"name": "delta", tokenColumn: int64(22)}},
-		{{"name": "match-me", tokenColumn: int64(31)}, {"name": "epsilon", tokenColumn: int64(32)}},
-	}
-	fetch := func(state []byte) ([]row, []byte, error) {
-		at, _ := strconv.Atoi(string(state))
-		next := []byte(nil)
-		if at+1 < len(pages) {
-			next = []byte(strconv.Itoa(at + 1))
-		}
-		return pages[at], next, nil
-	}
-
-	rows, next, err := scanRows(fetch, nil, "", 2, 100)
-	if err != nil {
-		t.Fatalf("scan rows: %v", err)
-	}
-	if len(rows) != 2 || string(next) != "1" {
-		t.Fatalf("an unfiltered scan must read one page: %#v cursor=%q", rows, next)
-	}
-
-	rows, next, err = scanRows(fetch, nil, "match-me", 2, 100)
-	if err != nil {
-		t.Fatalf("scan rows: %v", err)
-	}
-	if len(rows) != 1 || rows[0]["name"] != "match-me" {
-		t.Fatalf("the search term must be honored across pages: %#v", rows)
-	}
-	if len(next) != 0 {
-		t.Fatalf("a scan that reached the end must not hand back a cursor: %q", next)
-	}
-
-	rows, next, err = scanRows(fetch, nil, "match-me", 2, 3)
-	if err != nil {
-		t.Fatalf("scan rows: %v", err)
-	}
-	if len(rows) != 0 || string(next) != "2" {
-		t.Fatalf("the scan budget must stop the walk and resume from a cursor: %#v cursor=%q", rows, next)
-	}
-
-	rows, _, err = scanRows(fetch, nil, "1", 2, 100)
-	if err != nil {
-		t.Fatalf("scan rows: %v", err)
-	}
-	if len(rows) != 0 {
-		t.Fatalf("the hidden token column must not match the search term: %#v", rows)
 	}
 }
 
