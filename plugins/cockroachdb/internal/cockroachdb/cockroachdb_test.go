@@ -329,3 +329,42 @@ func assertColumnsArray(t *testing.T, p plugin.Plugin, routeID string, wantKeys 
 		}
 	}
 }
+
+func TestWideBlastRadiusRoutesAreCritical(t *testing.T) {
+	byID := map[string]plugin.Route{}
+	for _, r := range New().Routes() {
+		byID[r.ID] = r
+	}
+	for _, id := range []string{"cockroachdb.database.drop", "cockroachdb.schema.drop", "cockroachdb.table.truncate", "cockroachdb.table.drop"} {
+		if !byID[id].Critical {
+			t.Errorf("route %q must be critical", id)
+		}
+	}
+	for _, id := range []string{"cockroachdb.view.drop", "cockroachdb.index.drop", "cockroachdb.table.row.delete", "cockroachdb.user.drop"} {
+		if byID[id].Critical {
+			t.Errorf("route %q must not be critical", id)
+		}
+	}
+	if byID["cockroachdb.session.cancel"].Risk != plugin.RiskPrivileged {
+		t.Errorf("ending a session must be privileged, got %q", byID["cockroachdb.session.cancel"].Risk)
+	}
+	if byID["cockroachdb.query.cancel.id"].Risk != plugin.RiskDestructive {
+		t.Errorf("cancelling a query must stay destructive, got %q", byID["cockroachdb.query.cancel.id"].Risk)
+	}
+}
+
+func TestDangerousActionsNameTheirTarget(t *testing.T) {
+	want := map[string]string{
+		"cockroachdb.table.drop":      "${resource.namespace}.${resource.name}",
+		"cockroachdb.view.drop":       "${resource.namespace}.${resource.name}",
+		"cockroachdb.column.drop":     "${record.table}.${record.name}",
+		"cockroachdb.session.cancel":  "session ${resource.name}",
+		"cockroachdb.query.cancel.id": "query ${resource.name}",
+		"cockroachdb.user.grant":      "user ${resource.name}",
+	}
+	for _, a := range New().Manifest().Actions {
+		if target, ok := want[a.ID]; ok && a.Target != target {
+			t.Errorf("action %q target = %q, want %q", a.ID, a.Target, target)
+		}
+	}
+}
