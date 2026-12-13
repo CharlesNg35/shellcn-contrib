@@ -310,3 +310,34 @@ func assertColumnsArray(t *testing.T, p plugin.Plugin, routeID string, wantKeys 
 		}
 	}
 }
+
+func TestWideBlastRadiusRoutesAreCritical(t *testing.T) {
+	critical := map[string]bool{}
+	for _, r := range New().Routes() {
+		critical[r.ID] = r.Critical
+	}
+	for _, id := range []string{"mssql.database.drop", "mssql.schema.drop", "mssql.table.truncate", "mssql.table.drop"} {
+		if !critical[id] {
+			t.Errorf("route %q must be critical", id)
+		}
+	}
+	for _, id := range []string{"mssql.view.drop", "mssql.index.drop", "mssql.table.row.delete", "mssql.user.drop"} {
+		if critical[id] {
+			t.Errorf("route %q must not be critical", id)
+		}
+	}
+}
+
+func TestDangerousActionsNameTheirTarget(t *testing.T) {
+	want := map[string]string{
+		"mssql.table.drop":  "${resource.namespace}.${resource.name}",
+		"mssql.schema.drop": "${resource.namespace}.${resource.name}",
+		"mssql.column.drop": "${record.name}",
+		"mssql.user.grant":  "user ${resource.name} in ${resource.namespace}",
+	}
+	for _, a := range New().Manifest().Actions {
+		if target, ok := want[a.ID]; ok && a.Target != target {
+			t.Errorf("action %q target = %q, want %q", a.ID, a.Target, target)
+		}
+	}
+}
