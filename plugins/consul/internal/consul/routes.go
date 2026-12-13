@@ -32,10 +32,6 @@ const (
 	kindACLRole       = "acl_role"
 )
 
-// secretPlaceholder stands in for material the gateway must never hand to a
-// browser; the value itself never leaves Consul.
-const secretPlaceholder = "hidden by ShellCN"
-
 // maxCheckOutput bounds the last-result text carried in list rows.
 const maxCheckOutput = 2048
 
@@ -95,7 +91,7 @@ func routes() []plugin.Route {
 		writeRoute("intention.delete", plugin.MethodDelete, "/intentions/entry", "intentions.delete", plugin.RiskDestructive, nil, intentionDelete),
 
 		readRoute("acl.tokens.list", "/acl/tokens", "acl.read", aclTokensList),
-		readRoute("acl.token.read", "/acl/tokens/{token}", "acl.read", aclTokenRead),
+		redactedReadRoute("acl.token.read", "/acl/tokens/{token}", "acl.read", aclTokenRead, "secret_id"),
 		readRoute("acl.policies.list", "/acl/policies", "acl.read", aclPoliciesList),
 		readRoute("acl.policy.read", "/acl/policies/{policy}", "acl.read", aclPolicyRead),
 		readRoute("acl.roles.list", "/acl/roles", "acl.read", aclRolesList),
@@ -108,6 +104,12 @@ func readRoute(id, path, permission string, handle plugin.Handler) plugin.Route 
 		ID: rid(id), Method: plugin.MethodGet, Path: path,
 		Permission: rid(permission), Risk: plugin.RiskSafe, AuditEvent: rid(id), Handle: handle,
 	}
+}
+
+func redactedReadRoute(id, path, permission string, handle plugin.Handler, redact ...string) plugin.Route {
+	r := readRoute(id, path, permission, handle)
+	r.Redact = redact
+	return r
 }
 
 func writeRoute(id string, method plugin.Method, path, permission string, risk plugin.RiskLevel, input *plugin.Schema, handle plugin.Handler) plugin.Route {
@@ -1148,7 +1150,7 @@ func aclTokenRead(rc *plugin.RequestContext) (any, error) {
 	out := row{
 		"accessor_id":        token.AccessorID,
 		"description":        token.Description,
-		"secret_id":          secretPlaceholder,
+		"secret_id":          token.SecretID,
 		"local":              token.Local,
 		"auth_method":        token.AuthMethod,
 		"policies":           strings.Join(linkNames(token.Policies), ", "),

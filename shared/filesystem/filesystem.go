@@ -143,6 +143,7 @@ func FilesTab(prefix string, opts ...FilesOption) plugin.Panel {
 			RouteID:   prefix + ".files.upload",
 			FieldName: "files",
 			Multiple:  true,
+			MaxBytes:  plugin.MaxUploadBytes,
 		},
 		Writable: true,
 	}

@@ -744,8 +744,12 @@ func TestACLRoutes(t *testing.T) {
 		}
 	}
 	token := call(t, sess, rid("acl.token.read"), map[string]string{"token": "acc-1"}, nil, nil).(row)
-	if token["secret_id"] != secretPlaceholder {
-		t.Fatalf("token detail must redact the secret: %#v", token["secret_id"])
+	masked, err := plugin.RedactResult(token, sdktest.RouteMap(routes())[rid("acl.token.read")].Redact)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := masked.(map[string]any)["secret_id"]; got != plugin.RedactedValue {
+		t.Fatalf("token detail must redact the secret: %#v", got)
 	}
 	if token["policies"] != "web-read" {
 		t.Fatalf("unexpected token policies: %#v", token)

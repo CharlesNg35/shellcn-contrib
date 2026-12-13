@@ -62,8 +62,8 @@ func TestManifest(t *testing.T) {
 	if cfg.InlineToolbar == nil || *cfg.InlineToolbar {
 		t.Fatalf("expected notebook to disable inline web proxy toolbar, got %+v", cfg.InlineToolbar)
 	}
-	if !hasWebProxyCapability(cfg.Capabilities, plugin.WebProxyCapabilitySameOrigin) {
-		t.Fatal("notebook iframe should request same-origin sandbox capability for JupyterLab")
+	if !hasWebProxyCapability(cfg.Capabilities, plugin.WebProxyCapabilityDownloads) {
+		t.Fatal("notebook iframe should allow downloads")
 	}
 }
 

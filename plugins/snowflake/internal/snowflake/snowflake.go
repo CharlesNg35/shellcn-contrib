@@ -814,7 +814,7 @@ func userOverviewConfig() plugin.ObjectDetailConfig {
 				{Key: "name", Label: "Name", Copy: true},
 				{Key: "login_name", Label: "Login name", Copy: true},
 				{Key: "display_name", Label: "Display name"},
-				{Key: "email", Label: "Email", Redacted: true},
+				{Key: "email", Label: "Email", Copy: true},
 				{Key: "disabled", Label: "Disabled", Type: plugin.ColumnBool},
 				{Key: "must_change_password", Label: "Must change password", Type: plugin.ColumnBool},
 				{Key: "has_rsa_public_key", Label: "Key pair configured", Type: plugin.ColumnBool},

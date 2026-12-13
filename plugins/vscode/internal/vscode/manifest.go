@@ -61,7 +61,6 @@ func (VSCode) Manifest() plugin.Manifest {
 					plugin.WebProxyCapabilityClipboard,
 					plugin.WebProxyCapabilityDownloads,
 					plugin.WebProxyCapabilityFullscreen,
-					plugin.WebProxyCapabilitySameOrigin,
 				},
 				AriaLabel:    "VS Code workspace",
 				Instructions: "Edit the workspace through the connection-scoped editor proxy.",

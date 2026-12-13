@@ -454,7 +454,7 @@ func actions() []plugin.Action {
 func storeSchema() *plugin.Schema {
 	return &plugin.Schema{Groups: []plugin.Group{{Name: "Item", Fields: []plugin.Field{
 		{Key: "key", Label: "Key", Type: plugin.FieldText, Required: true, Default: "${record.key}", Validators: []plugin.Validator{
-			{Type: plugin.ValidatorRegex, Value: `^[^\s\x00]{1,250}$`, Message: "up to 250 bytes, no spaces or control characters"},
+			{Type: plugin.ValidatorRegex, Value: `^[^\x00-\x20\x7f]{1,250}$`, Message: "up to 250 bytes, no spaces or control characters"},
 		}},
 		{Key: "mode", Label: "Mode", Type: plugin.FieldSelect, Required: true, Default: "set", Options: []plugin.Option{
 			{Label: "Set (store unconditionally)", Value: "set"},

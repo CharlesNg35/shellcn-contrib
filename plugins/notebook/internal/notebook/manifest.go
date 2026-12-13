@@ -63,7 +63,6 @@ func (Notebook) Manifest() plugin.Manifest {
 					plugin.WebProxyCapabilityClipboard,
 					plugin.WebProxyCapabilityDownloads,
 					plugin.WebProxyCapabilityFullscreen,
-					plugin.WebProxyCapabilitySameOrigin,
 				},
 				AriaLabel:    "Notebook workspace",
 				Instructions: "Run notebooks through the connection-scoped JupyterLab proxy.",
