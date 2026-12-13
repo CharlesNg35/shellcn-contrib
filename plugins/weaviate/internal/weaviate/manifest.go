@@ -557,7 +557,7 @@ func serverDetailConfig() plugin.ObjectDetailConfig {
 				{Key: "nodesPct", Label: "Healthy nodes", Type: plugin.ColumnPercent, Usage: &plugin.UsageSpec{
 					PercentKey: "nodesPct", UsedKey: "healthyNodes", TotalKey: "nodes",
 					UsedType: plugin.ColumnNumber, TotalType: plugin.ColumnNumber, TotalLabel: "of", Unit: "node(s)",
-					WarnAt: 99, CriticalAt: 60,
+					WarnAt: plugin.Threshold(99), CriticalAt: plugin.Threshold(60), LowerIsWorse: true,
 				}},
 				{Key: "batchQueue", Label: "Batch queue", Type: plugin.ColumnNumber},
 				{Key: "rate", Label: "Import rate", Type: plugin.ColumnNumber},
@@ -693,7 +693,7 @@ func clusterMetricsConfig() plugin.MetricsConfig {
 			Usage: &plugin.UsageSpec{
 				PercentKey: "nodesPct", UsedKey: "healthyNodes", TotalKey: "nodes",
 				UsedType: plugin.ColumnNumber, TotalType: plugin.ColumnNumber, TotalLabel: "of", Unit: "node(s)",
-				WarnAt: 99, CriticalAt: 60,
+				WarnAt: plugin.Threshold(99), CriticalAt: plugin.Threshold(60), LowerIsWorse: true,
 			},
 		}},
 		Series:  []plugin.MetricSeries{{Key: "objects", Label: "Objects"}, {Key: "batchQueue", Label: "Batch queue"}, {Key: "rate", Label: "Import rate", Unit: "obj/s"}},

@@ -353,20 +353,20 @@ func clusterMetricsConfig() plugin.MetricsConfig {
 		Usage: []plugin.MetricUsage{
 			{Key: "memoryPct", Label: "Node memory", Type: plugin.ColumnPercent, Usage: &plugin.UsageSpec{
 				PercentKey: "memoryPct", UsedKey: "memoryUsed", TotalKey: "memoryTotal",
-				UsedType: plugin.ColumnBytes, TotalType: plugin.ColumnBytes, WarnAt: 80, CriticalAt: 95,
+				UsedType: plugin.ColumnBytes, TotalType: plugin.ColumnBytes, WarnAt: plugin.Threshold(80), CriticalAt: plugin.Threshold(95),
 			}},
 			{Key: "cachePct", Label: "Row cache", Type: plugin.ColumnPercent, Usage: &plugin.UsageSpec{
 				PercentKey: "cachePct", UsedKey: "cacheUsed", TotalKey: "cacheTotal",
-				UsedType: plugin.ColumnBytes, TotalType: plugin.ColumnBytes, WarnAt: 85, CriticalAt: 95,
+				UsedType: plugin.ColumnBytes, TotalType: plugin.ColumnBytes, WarnAt: plugin.Threshold(85), CriticalAt: plugin.Threshold(95),
 			}},
 			{Key: "storagePct", Label: "Storage", Type: plugin.ColumnPercent, Usage: &plugin.UsageSpec{
 				PercentKey: "storagePct", UsedKey: "storageUsed", TotalKey: "storageTotal",
-				UsedType: plugin.ColumnBytes, TotalType: plugin.ColumnBytes, WarnAt: 70, CriticalAt: 90,
+				UsedType: plugin.ColumnBytes, TotalType: plugin.ColumnBytes, WarnAt: plugin.Threshold(70), CriticalAt: plugin.Threshold(90),
 			}},
 		},
 		Series: []plugin.MetricSeries{
 			{Key: "cacheHitRate", Label: "Cache hit rate", Unit: "%"},
-			{Key: "memoryPct", Label: "Memory", Unit: "%", WarnAt: 80, CriticalAt: 95},
+			{Key: "memoryPct", Label: "Memory", Unit: "%", WarnAt: plugin.Threshold(80), CriticalAt: plugin.Threshold(95)},
 			{Key: "probeLatencyMs", Label: "Client round-trip", Unit: "ms"},
 			{Key: "coordinatorLatencyMs", Label: "Coordinator latency", Unit: "ms"},
 		},
@@ -481,7 +481,7 @@ func nodeOverviewConfig() plugin.ObjectDetailConfig {
 			typedField("load_bytes", "Load", plugin.ColumnBytes),
 			{Key: "storage_pct", Label: "Storage", Type: plugin.ColumnPercent, Usage: &plugin.UsageSpec{
 				PercentKey: "storage_pct", UsedKey: "storage_used", TotalKey: "storage_total",
-				UsedType: plugin.ColumnBytes, TotalType: plugin.ColumnBytes, WarnAt: 70, CriticalAt: 90,
+				UsedType: plugin.ColumnBytes, TotalType: plugin.ColumnBytes, WarnAt: plugin.Threshold(70), CriticalAt: plugin.Threshold(90),
 			}},
 			typedField("tablets_allocated", "Tablets", plugin.ColumnNumber),
 		}},

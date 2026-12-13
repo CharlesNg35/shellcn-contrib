@@ -732,7 +732,7 @@ func warehouseOverviewConfig() plugin.ObjectDetailConfig {
 				Fields: []plugin.ObjectDetailField{
 					{Key: "cluster_pct", Label: "Clusters started", Type: plugin.ColumnPercent, Usage: &plugin.UsageSpec{
 						PercentKey: "cluster_pct", UsedKey: "started_clusters", TotalKey: "max_clusters",
-						UsedType: plugin.ColumnNumber, TotalType: plugin.ColumnNumber, TotalLabel: "of", Unit: "cluster(s)", WarnAt: 70, CriticalAt: 90,
+						UsedType: plugin.ColumnNumber, TotalType: plugin.ColumnNumber, TotalLabel: "of", Unit: "cluster(s)", WarnAt: plugin.Threshold(70), CriticalAt: plugin.Threshold(90),
 					}},
 					{Key: "running", Label: "Running queries", Type: plugin.ColumnNumber},
 					{Key: "queued", Label: "Queued queries", Type: plugin.ColumnNumber},
@@ -971,7 +971,7 @@ func warehouseMetricsConfig() plugin.MetricsConfig {
 		Usage: []plugin.MetricUsage{
 			{Key: "clusterPct", Label: "Cluster capacity", Type: plugin.ColumnPercent, Usage: &plugin.UsageSpec{
 				PercentKey: "clusterPct", UsedKey: "startedClusters", TotalKey: "maxClusters",
-				UsedType: plugin.ColumnNumber, TotalType: plugin.ColumnNumber, TotalLabel: "of", Unit: "cluster(s)", WarnAt: 70, CriticalAt: 90,
+				UsedType: plugin.ColumnNumber, TotalType: plugin.ColumnNumber, TotalLabel: "of", Unit: "cluster(s)", WarnAt: plugin.Threshold(70), CriticalAt: plugin.Threshold(90),
 			}},
 		},
 		Series: []plugin.MetricSeries{

@@ -483,15 +483,15 @@ func nodeSections() []plugin.ObjectDetailSection {
 		}},
 		{Title: "Capacity", Fields: []plugin.ObjectDetailField{
 			{Key: "cpuPercent", Label: "CPU usage", Type: plugin.ColumnPercent, Usage: &plugin.UsageSpec{
-				PercentKey: "cpuPercent", TotalKey: "cpu", TotalType: plugin.ColumnNumber, TotalLabel: "of", Unit: "MHz", WarnAt: 75, CriticalAt: 90,
+				PercentKey: "cpuPercent", TotalKey: "cpu", TotalType: plugin.ColumnNumber, TotalLabel: "of", Unit: "MHz", WarnAt: plugin.Threshold(75), CriticalAt: plugin.Threshold(90),
 			}},
 			{Key: "memoryPercent", Label: "Memory usage", Type: plugin.ColumnPercent, Usage: &plugin.UsageSpec{
 				PercentKey: "memoryPercent", UsedKey: "memoryUsed", TotalKey: "memoryTotal",
-				UsedType: plugin.ColumnBytes, TotalType: plugin.ColumnBytes, WarnAt: 80, CriticalAt: 95,
+				UsedType: plugin.ColumnBytes, TotalType: plugin.ColumnBytes, WarnAt: plugin.Threshold(80), CriticalAt: plugin.Threshold(95),
 			}},
 			{Key: "diskPercent", Label: "Alloc disk usage", Type: plugin.ColumnPercent, Usage: &plugin.UsageSpec{
 				PercentKey: "diskPercent", UsedKey: "diskUsed", TotalKey: "diskTotal",
-				UsedType: plugin.ColumnBytes, TotalType: plugin.ColumnBytes, WarnAt: 80, CriticalAt: 95,
+				UsedType: plugin.ColumnBytes, TotalType: plugin.ColumnBytes, WarnAt: plugin.Threshold(80), CriticalAt: plugin.Threshold(95),
 			}},
 			{Key: "memory", Label: "Schedulable memory (MB)", Type: plugin.ColumnNumber},
 			{Key: "disk", Label: "Schedulable disk (MB)", Type: plugin.ColumnNumber},
@@ -518,7 +518,7 @@ func deploymentSections() []plugin.ObjectDetailSection {
 		{Title: "Progress", Fields: []plugin.ObjectDetailField{
 			{Key: "progress", Label: "Healthy allocations", Type: plugin.ColumnPercent, Usage: &plugin.UsageSpec{
 				PercentKey: "progress", UsedKey: "healthy", TotalKey: "desired",
-				UsedType: plugin.ColumnNumber, TotalType: plugin.ColumnNumber, TotalLabel: "of", Unit: "allocation(s)", WarnAt: 50, CriticalAt: 25,
+				UsedType: plugin.ColumnNumber, TotalType: plugin.ColumnNumber, TotalLabel: "of", Unit: "allocation(s)", WarnAt: plugin.Threshold(50), CriticalAt: plugin.Threshold(25), LowerIsWorse: true,
 			}},
 			{Key: "placed", Label: "Placed", Type: plugin.ColumnNumber},
 			{Key: "unhealthy", Label: "Unhealthy", Type: plugin.ColumnNumber},
@@ -781,11 +781,11 @@ func resources() []plugin.ResourceType {
 							Usage: []plugin.MetricUsage{
 								{Key: "cpuPercent", Label: "CPU usage", Type: plugin.ColumnPercent, Usage: &plugin.UsageSpec{
 									PercentKey: "cpuPercent", UsedKey: "cpuUsed", TotalKey: "cpuTotal",
-									UsedType: plugin.ColumnNumber, TotalType: plugin.ColumnNumber, TotalLabel: "of", Unit: "MHz", WarnAt: 75, CriticalAt: 90,
+									UsedType: plugin.ColumnNumber, TotalType: plugin.ColumnNumber, TotalLabel: "of", Unit: "MHz", WarnAt: plugin.Threshold(75), CriticalAt: plugin.Threshold(90),
 								}},
 								{Key: "memoryPercent", Label: "Memory usage", Type: plugin.ColumnPercent, Usage: &plugin.UsageSpec{
 									PercentKey: "memoryPercent", UsedKey: "memoryUsed", TotalKey: "memoryTotal",
-									UsedType: plugin.ColumnBytes, TotalType: plugin.ColumnBytes, WarnAt: 80, CriticalAt: 95,
+									UsedType: plugin.ColumnBytes, TotalType: plugin.ColumnBytes, WarnAt: plugin.Threshold(80), CriticalAt: plugin.Threshold(95),
 								}},
 							},
 							Series:  usageSeries(),
@@ -822,15 +822,15 @@ func resources() []plugin.ResourceType {
 							Usage: []plugin.MetricUsage{
 								{Key: "cpuPercent", Label: "CPU usage", Type: plugin.ColumnPercent, Usage: &plugin.UsageSpec{
 									PercentKey: "cpuPercent", UsedKey: "cpuUsed", TotalKey: "cpuTotal",
-									UsedType: plugin.ColumnNumber, TotalType: plugin.ColumnNumber, TotalLabel: "of", Unit: "MHz", WarnAt: 75, CriticalAt: 90,
+									UsedType: plugin.ColumnNumber, TotalType: plugin.ColumnNumber, TotalLabel: "of", Unit: "MHz", WarnAt: plugin.Threshold(75), CriticalAt: plugin.Threshold(90),
 								}},
 								{Key: "memoryPercent", Label: "Memory usage", Type: plugin.ColumnPercent, Usage: &plugin.UsageSpec{
 									PercentKey: "memoryPercent", UsedKey: "memoryUsed", TotalKey: "memoryTotal",
-									UsedType: plugin.ColumnBytes, TotalType: plugin.ColumnBytes, WarnAt: 80, CriticalAt: 95,
+									UsedType: plugin.ColumnBytes, TotalType: plugin.ColumnBytes, WarnAt: plugin.Threshold(80), CriticalAt: plugin.Threshold(95),
 								}},
 								{Key: "diskPercent", Label: "Alloc disk usage", Type: plugin.ColumnPercent, Usage: &plugin.UsageSpec{
 									PercentKey: "diskPercent", UsedKey: "diskUsed", TotalKey: "diskTotal",
-									UsedType: plugin.ColumnBytes, TotalType: plugin.ColumnBytes, WarnAt: 80, CriticalAt: 95,
+									UsedType: plugin.ColumnBytes, TotalType: plugin.ColumnBytes, WarnAt: plugin.Threshold(80), CriticalAt: plugin.Threshold(95),
 								}},
 							},
 							Series:  usageSeries(),
@@ -912,7 +912,7 @@ func resources() []plugin.ResourceType {
 
 func usageSeries() []plugin.MetricSeries {
 	return []plugin.MetricSeries{
-		{Key: "cpuPercent", Label: "CPU", Unit: "%", WarnAt: 75, CriticalAt: 90},
-		{Key: "memoryPercent", Label: "Memory", Unit: "%", WarnAt: 80, CriticalAt: 95},
+		{Key: "cpuPercent", Label: "CPU", Unit: "%", WarnAt: plugin.Threshold(75), CriticalAt: plugin.Threshold(90)},
+		{Key: "memoryPercent", Label: "Memory", Unit: "%", WarnAt: plugin.Threshold(80), CriticalAt: plugin.Threshold(95)},
 	}
 }

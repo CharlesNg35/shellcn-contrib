@@ -252,12 +252,12 @@ func metricsConfig() plugin.MetricsConfig {
 			{Key: "memoryPct", Label: "Cache memory", Type: plugin.ColumnPercent, Usage: &plugin.UsageSpec{
 				PercentKey: "memoryPct", UsedKey: "memoryUsed", TotalKey: "memoryTotal",
 				UsedType: plugin.ColumnBytes, TotalType: plugin.ColumnBytes, TotalLabel: "of",
-				WarnAt: 80, CriticalAt: 95,
+				WarnAt: plugin.Threshold(80), CriticalAt: plugin.Threshold(95),
 			}},
 			{Key: "connectionsPct", Label: "Connection slots", Type: plugin.ColumnPercent, Usage: &plugin.UsageSpec{
 				PercentKey: "connectionsPct", UsedKey: "connectionsUsed", TotalKey: "connectionsTotal",
 				UsedType: plugin.ColumnNumber, TotalType: plugin.ColumnNumber, TotalLabel: "of", Unit: "connection(s)",
-				WarnAt: 75, CriticalAt: 90,
+				WarnAt: plugin.Threshold(75), CriticalAt: plugin.Threshold(90),
 			}},
 		},
 		Series: []plugin.MetricSeries{
@@ -294,12 +294,12 @@ func overviewDetail() plugin.ObjectDetailConfig {
 				{Key: "memoryPct", Label: "Cache memory", Type: plugin.ColumnPercent, Usage: &plugin.UsageSpec{
 					PercentKey: "memoryPct", UsedKey: "bytes", TotalKey: "limitMaxBytes",
 					UsedType: plugin.ColumnBytes, TotalType: plugin.ColumnBytes, TotalLabel: "of",
-					WarnAt: 80, CriticalAt: 95,
+					WarnAt: plugin.Threshold(80), CriticalAt: plugin.Threshold(95),
 				}},
 				{Key: "wastedPct", Label: "Chunk slack", Type: plugin.ColumnPercent, Usage: &plugin.UsageSpec{
 					PercentKey: "wastedPct", UsedKey: "wastedBytes", TotalKey: "bytes",
 					UsedType: plugin.ColumnBytes, TotalType: plugin.ColumnBytes, TotalLabel: "of",
-					WarnAt: 20, CriticalAt: 40,
+					WarnAt: plugin.Threshold(20), CriticalAt: plugin.Threshold(40),
 				}},
 				{Key: "totalMalloced", Label: "Slab pages allocated", Type: plugin.ColumnBytes},
 				{Key: "activeSlabs", Label: "Active slab classes", Type: plugin.ColumnNumber},
@@ -341,7 +341,7 @@ func overviewDetail() plugin.ObjectDetailConfig {
 				{Key: "connectionsPct", Label: "Connection slots", Type: plugin.ColumnPercent, Usage: &plugin.UsageSpec{
 					PercentKey: "connectionsPct", UsedKey: "currConnections", TotalKey: "maxConnections",
 					UsedType: plugin.ColumnNumber, TotalType: plugin.ColumnNumber, TotalLabel: "of", Unit: "connection(s)",
-					WarnAt: 75, CriticalAt: 90,
+					WarnAt: plugin.Threshold(75), CriticalAt: plugin.Threshold(90),
 				}},
 				{Key: "totalConnections", Label: "Connections since start", Type: plugin.ColumnNumber},
 				{Key: "rejectedConnections", Label: "Rejected connections", Type: plugin.ColumnNumber},

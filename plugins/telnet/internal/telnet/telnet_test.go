@@ -28,10 +28,10 @@ func TestManifestExposesTerminalRecording(t *testing.T) {
 	if len(m.CredentialKinds) != 0 {
 		t.Fatalf("telnet should not declare credentials: %+v", m.CredentialKinds)
 	}
-	if len(m.Tabs) != 1 || m.Tabs[0].Type != plugin.PanelTerminalGrid || m.Tabs[0].Source.RouteID != "telnet.shell" {
+	if len(m.Tabs) != 1 || m.Tabs[0].Type != plugin.PanelTerminal || m.Tabs[0].Source.RouteID != "telnet.shell" {
 		t.Fatalf("terminal tab not wired to telnet.shell: %+v", m.Tabs)
 	}
-	if cfg, ok := m.Tabs[0].Config.(plugin.TerminalGridConfig); !ok || cfg.MaxPanes != 6 || cfg.DefaultPanes != 1 || !cfg.Zoom || !cfg.Search {
+	if cfg, ok := m.Tabs[0].Config.(plugin.TerminalConfig); !ok || cfg.MaxPanes != 6 || !cfg.Zoom || !cfg.Search {
 		t.Fatalf("terminal grid config not declared: %+v", m.Tabs[0].Config)
 	}
 	if len(m.Streams) != 1 || m.Streams[0].Kind != plugin.StreamTerminal || m.Streams[0].RouteID != "telnet.shell" {

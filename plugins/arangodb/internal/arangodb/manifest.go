@@ -822,7 +822,7 @@ func collectionMetricsConfig() plugin.MetricsConfig {
 			Usage: &plugin.UsageSpec{
 				PercentKey: "cachePct", UsedKey: "cacheUsed", TotalKey: "cacheSize",
 				UsedType: plugin.ColumnBytes, TotalType: plugin.ColumnBytes,
-				TotalLabel: "of", WarnAt: 80, CriticalAt: 95,
+				TotalLabel: "of", WarnAt: plugin.Threshold(80), CriticalAt: plugin.Threshold(95),
 			},
 		}},
 		Series: []plugin.MetricSeries{
@@ -931,7 +931,7 @@ func clusterOverviewConfig() plugin.ObjectDetailConfig {
 					Usage: &plugin.UsageSpec{
 						PercentKey: "servers_percent", UsedKey: "servers_good", TotalKey: "servers_total",
 						UsedType: plugin.ColumnNumber, TotalType: plugin.ColumnNumber,
-						TotalLabel: "of", Unit: "server(s)", WarnAt: 99, CriticalAt: 60,
+						TotalLabel: "of", Unit: "server(s)", WarnAt: plugin.Threshold(99), CriticalAt: plugin.Threshold(60), LowerIsWorse: true,
 					},
 				},
 				{Key: "coordinators", Label: "Coordinators", Type: plugin.ColumnNumber},
@@ -966,7 +966,7 @@ func clusterMetricsConfig() plugin.MetricsConfig {
 			Usage: &plugin.UsageSpec{
 				PercentKey: "serversPct", UsedKey: "serversGood", TotalKey: "serversTotal",
 				UsedType: plugin.ColumnNumber, TotalType: plugin.ColumnNumber,
-				TotalLabel: "of", Unit: "server(s)", WarnAt: 99, CriticalAt: 60,
+				TotalLabel: "of", Unit: "server(s)", WarnAt: plugin.Threshold(99), CriticalAt: plugin.Threshold(60), LowerIsWorse: true,
 			},
 		}},
 		Series:  []plugin.MetricSeries{{Key: "serversPct", Label: "Healthy servers", Unit: "%"}},

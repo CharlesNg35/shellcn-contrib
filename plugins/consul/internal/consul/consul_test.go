@@ -771,7 +771,7 @@ func TestACLRoutes(t *testing.T) {
 		}
 	}
 	token := call(t, sess, rid("acl.token.read"), map[string]string{"token": "acc-1"}, nil, nil).(row)
-	masked, err := plugin.RedactResult(token, sdktest.RouteMap(routes())[rid("acl.token.read")].Redact)
+	masked, err := plugin.RedactResult(token, sdktest.RouteMap(routes())[rid("acl.token.read")].Redaction())
 	if err != nil {
 		t.Fatal(err)
 	}

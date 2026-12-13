@@ -536,15 +536,15 @@ func clusterSections() []plugin.ObjectDetailSection {
 		{Title: "Capacity", Fields: []plugin.ObjectDetailField{
 			{Key: "quotaPct", Label: "Bucket RAM quota", Type: plugin.ColumnPercent, Usage: &plugin.UsageSpec{
 				PercentKey: "quotaPct", UsedKey: "quotaUsed", TotalKey: "quotaTotal",
-				UsedType: plugin.ColumnBytes, TotalType: plugin.ColumnBytes, WarnAt: 80, CriticalAt: 95,
+				UsedType: plugin.ColumnBytes, TotalType: plugin.ColumnBytes, WarnAt: plugin.Threshold(80), CriticalAt: plugin.Threshold(95),
 			}},
 			{Key: "ramPct", Label: "Node memory", Type: plugin.ColumnPercent, Usage: &plugin.UsageSpec{
 				PercentKey: "ramPct", UsedKey: "ramUsed", TotalKey: "ramTotal",
-				UsedType: plugin.ColumnBytes, TotalType: plugin.ColumnBytes, WarnAt: 85, CriticalAt: 95,
+				UsedType: plugin.ColumnBytes, TotalType: plugin.ColumnBytes, WarnAt: plugin.Threshold(85), CriticalAt: plugin.Threshold(95),
 			}},
 			{Key: "diskPct", Label: "Disk", Type: plugin.ColumnPercent, Usage: &plugin.UsageSpec{
 				PercentKey: "diskPct", UsedKey: "diskUsed", TotalKey: "diskTotal",
-				UsedType: plugin.ColumnBytes, TotalType: plugin.ColumnBytes, WarnAt: 80, CriticalAt: 92,
+				UsedType: plugin.ColumnBytes, TotalType: plugin.ColumnBytes, WarnAt: plugin.Threshold(80), CriticalAt: plugin.Threshold(92),
 			}},
 			{Key: "data_memory_quota", Label: "Data service quota", Type: plugin.ColumnNumber},
 			{Key: "index_memory_quota", Label: "Index service quota", Type: plugin.ColumnNumber},
@@ -577,17 +577,17 @@ func clusterMetricsConfig() plugin.MetricsConfig {
 		Usage: []plugin.MetricUsage{
 			{Key: "quotaPct", Label: "Bucket RAM quota", Type: plugin.ColumnPercent, Usage: &plugin.UsageSpec{
 				PercentKey: "quotaPct", UsedKey: "quotaUsed", TotalKey: "quotaTotal",
-				UsedType: plugin.ColumnBytes, TotalType: plugin.ColumnBytes, WarnAt: 80, CriticalAt: 95,
+				UsedType: plugin.ColumnBytes, TotalType: plugin.ColumnBytes, WarnAt: plugin.Threshold(80), CriticalAt: plugin.Threshold(95),
 			}},
 			{Key: "diskPct", Label: "Disk", Type: plugin.ColumnPercent, Usage: &plugin.UsageSpec{
 				PercentKey: "diskPct", UsedKey: "diskUsed", TotalKey: "diskTotal",
-				UsedType: plugin.ColumnBytes, TotalType: plugin.ColumnBytes, WarnAt: 80, CriticalAt: 92,
+				UsedType: plugin.ColumnBytes, TotalType: plugin.ColumnBytes, WarnAt: plugin.Threshold(80), CriticalAt: plugin.Threshold(92),
 			}},
 		},
 		Series: []plugin.MetricSeries{
 			{Key: "opsPerSec", Label: "Ops/s"},
-			{Key: "cpuPct", Label: "CPU", Unit: "%", WarnAt: 80, CriticalAt: 95},
-			{Key: "quotaPct", Label: "RAM quota", Unit: "%", WarnAt: 80, CriticalAt: 95},
+			{Key: "cpuPct", Label: "CPU", Unit: "%", WarnAt: plugin.Threshold(80), CriticalAt: plugin.Threshold(95)},
+			{Key: "quotaPct", Label: "RAM quota", Unit: "%", WarnAt: plugin.Threshold(80), CriticalAt: plugin.Threshold(95)},
 		},
 		History: 60,
 	}
@@ -689,7 +689,7 @@ func bucketSections() []plugin.ObjectDetailSection {
 		{Title: "Capacity", Fields: []plugin.ObjectDetailField{
 			{Key: "quotaPct", Label: "RAM quota", Type: plugin.ColumnPercent, Usage: &plugin.UsageSpec{
 				PercentKey: "quotaPct", UsedKey: "memUsed", TotalKey: "quotaTotal",
-				UsedType: plugin.ColumnBytes, TotalType: plugin.ColumnBytes, WarnAt: 80, CriticalAt: 95,
+				UsedType: plugin.ColumnBytes, TotalType: plugin.ColumnBytes, WarnAt: plugin.Threshold(80), CriticalAt: plugin.Threshold(95),
 			}},
 			{Key: "diskUsed", Label: "Disk used", Type: plugin.ColumnBytes},
 			{Key: "dataUsed", Label: "Data size", Type: plugin.ColumnBytes},
@@ -724,7 +724,7 @@ func bucketMetricsConfig() plugin.MetricsConfig {
 		Usage: []plugin.MetricUsage{
 			{Key: "quotaPct", Label: "RAM quota", Type: plugin.ColumnPercent, Usage: &plugin.UsageSpec{
 				PercentKey: "quotaPct", UsedKey: "quotaUsed", TotalKey: "quotaTotal",
-				UsedType: plugin.ColumnBytes, TotalType: plugin.ColumnBytes, WarnAt: 80, CriticalAt: 95,
+				UsedType: plugin.ColumnBytes, TotalType: plugin.ColumnBytes, WarnAt: plugin.Threshold(80), CriticalAt: plugin.Threshold(95),
 			}},
 		},
 		Series: []plugin.MetricSeries{

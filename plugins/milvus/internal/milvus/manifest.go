@@ -287,7 +287,7 @@ func partitionResource() plugin.ResourceType {
 							{Key: "collection", Label: "Collection", Copy: true},
 							{Key: "state", Label: "Load state", Type: plugin.ColumnBadge, Severities: loadSeverities},
 							{Key: "load_progress", Label: "Load progress", Type: plugin.ColumnPercent, Usage: &plugin.UsageSpec{
-								PercentKey: "load_progress", TotalLabel: "of", Unit: "%", WarnAt: 0, CriticalAt: 0,
+								PercentKey: "load_progress", TotalLabel: "of", Unit: "%", WarnAt: plugin.Threshold(0), CriticalAt: plugin.Threshold(0),
 							}},
 							{Key: "entities", Label: "Entities", Type: plugin.ColumnNumber},
 						},
@@ -641,7 +641,7 @@ func clusterMetrics() plugin.MetricsConfig {
 			Usage: &plugin.UsageSpec{
 				PercentKey: "loaded_pct", UsedKey: "loaded_collections", TotalKey: "collections",
 				UsedType: plugin.ColumnNumber, TotalType: plugin.ColumnNumber, TotalLabel: "of", Unit: "collection(s)",
-				WarnAt: 0, CriticalAt: 0,
+				WarnAt: plugin.Threshold(0), CriticalAt: plugin.Threshold(0),
 			},
 		}},
 		Series:  []plugin.MetricSeries{{Key: "entities", Label: "Entities"}, {Key: "loaded_pct", Label: "Loaded", Unit: "%"}},

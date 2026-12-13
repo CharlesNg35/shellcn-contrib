@@ -550,7 +550,7 @@ func metricsConfig() plugin.MetricsConfig {
 		},
 		Usage: []plugin.MetricUsage{{
 			Key: "fullnessPct", Label: "Index fullness", Type: plugin.ColumnPercent,
-			Usage: &plugin.UsageSpec{PercentKey: "fullnessPct", WarnAt: 80, CriticalAt: 95},
+			Usage: &plugin.UsageSpec{PercentKey: "fullnessPct", WarnAt: plugin.Threshold(80), CriticalAt: plugin.Threshold(95)},
 		}},
 		Series: []plugin.MetricSeries{
 			{Key: "vectors", Label: "Records"},

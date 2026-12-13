@@ -508,7 +508,7 @@ func collectionMetricsConfig() plugin.MetricsConfig {
 			Usage: &plugin.UsageSpec{
 				PercentKey: "indexPct", UsedKey: "indexedOps", TotalKey: "totalOps",
 				UsedType: plugin.ColumnNumber, TotalType: plugin.ColumnNumber,
-				TotalLabel: "of", Unit: "ops", WarnAt: 90, CriticalAt: 99,
+				TotalLabel: "of", Unit: "ops", WarnAt: plugin.Threshold(90), CriticalAt: plugin.Threshold(99),
 			},
 		}},
 		Series: []plugin.MetricSeries{

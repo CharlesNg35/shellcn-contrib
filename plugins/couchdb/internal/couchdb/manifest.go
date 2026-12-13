@@ -409,7 +409,7 @@ func metricsConfig() plugin.MetricsConfig {
 			Usage: &plugin.UsageSpec{
 				PercentKey: "memPct", UsedKey: "memUsed", TotalKey: "memTotal",
 				UsedType: plugin.ColumnBytes, TotalType: plugin.ColumnBytes,
-				TotalLabel: "of", WarnAt: 80, CriticalAt: 95,
+				TotalLabel: "of", WarnAt: plugin.Threshold(80), CriticalAt: plugin.Threshold(95),
 			},
 		}},
 		Series: []plugin.MetricSeries{
@@ -471,7 +471,7 @@ func databaseResource() plugin.ResourceType {
 									Usage: &plugin.UsageSpec{
 										PercentKey: "fragmentation", UsedKey: "data_size", TotalKey: "disk_size",
 										UsedType: plugin.ColumnBytes, TotalType: plugin.ColumnBytes,
-										TotalLabel: "of", WarnAt: 40, CriticalAt: 70,
+										TotalLabel: "of", WarnAt: plugin.Threshold(40), CriticalAt: plugin.Threshold(70),
 									},
 								},
 								{Key: "disk_size", Label: "File size", Type: plugin.ColumnBytes},
@@ -800,7 +800,7 @@ func nodeResource() plugin.ResourceType {
 								Usage: &plugin.UsageSpec{
 									PercentKey: "memory_pct", UsedKey: "memory_used", TotalKey: "memory_total",
 									UsedType: plugin.ColumnBytes, TotalType: plugin.ColumnBytes,
-									TotalLabel: "of", WarnAt: 80, CriticalAt: 95,
+									TotalLabel: "of", WarnAt: plugin.Threshold(80), CriticalAt: plugin.Threshold(95),
 								},
 							}}},
 						},
