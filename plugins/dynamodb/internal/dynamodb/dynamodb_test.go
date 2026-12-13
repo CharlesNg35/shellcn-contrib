@@ -282,3 +282,31 @@ func fieldMap(schema plugin.Schema) map[string]bool {
 }
 
 func strptr(s string) *string { return &s }
+
+func TestWideBlastRadiusRoutesAreCritical(t *testing.T) {
+	critical := map[string]bool{}
+	for _, r := range New().Routes() {
+		critical[r.ID] = r.Critical
+	}
+	for _, id := range []string{rid("table.delete"), rid("gsi.delete"), rid("backup.delete")} {
+		if !critical[id] {
+			t.Errorf("route %q must be critical", id)
+		}
+	}
+	if critical[rid("item.delete")] {
+		t.Error("deleting one item must not be critical")
+	}
+}
+
+func TestDangerousActionsNameTheirTarget(t *testing.T) {
+	want := map[string]string{
+		rid("gsi.delete"):    "${resource.namespace}.${resource.name}",
+		rid("backup.delete"): "backup ${resource.name} of ${resource.namespace}",
+		rid("item.delete"):   "item ${resource.name} in ${resource.namespace}",
+	}
+	for _, a := range New().Manifest().Actions {
+		if target, ok := want[a.ID]; ok && a.Target != target {
+			t.Errorf("action %q target = %q, want %q", a.ID, a.Target, target)
+		}
+	}
+}
