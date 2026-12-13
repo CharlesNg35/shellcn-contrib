@@ -221,6 +221,11 @@ plugin=$(select_plugin "${plugins[@]}")
 version=$(select_version "$plugin")
 tag="${plugin}-v${version}"
 
+manifest_version=$("$(dirname "$0")/manifests.sh" "$plugin" | cut -f4)
+if [ "$manifest_version" != "$version" ]; then
+  fail "${plugin} declares Version \"${manifest_version}\" in its manifest; set it to ${version} and commit before tagging"
+fi
+
 if tag_exists_local "$tag"; then
   fail "tag already exists locally: ${tag}"
 fi

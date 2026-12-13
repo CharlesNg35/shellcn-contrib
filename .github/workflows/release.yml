@@ -50,6 +50,18 @@ jobs:
             echo "tag=${tag}"
           } >> "$GITHUB_OUTPUT"
 
+      - name: Check the manifest version matches the tag
+        env:
+          GONOSUMDB: github.com/charlesng35/shellcn,github.com/charlesng35/shellcn/sdk
+        run: |
+          plugin="${{ steps.release.outputs.plugin }}"
+          version="${{ steps.release.outputs.version }}"
+          manifest=$(./scripts/manifests.sh "$plugin" | cut -f4)
+          if [ "$manifest" != "$version" ]; then
+            echo "::error::${plugin} declares Version \"${manifest}\" in its manifest but the release is ${version}; bump the manifest first"
+            exit 1
+          fi
+
       - name: Cross-compile
         shell: bash
         env:
@@ -57,9 +69,7 @@ jobs:
         run: |
           set -euo pipefail
           plugin="${{ steps.release.outputs.plugin }}"
-          version="${{ steps.release.outputs.version }}"
           name="shellcn-plugin-${plugin}"
-          ldflags="-s -w -X main.version=${version}"
           mkdir -p dist
 
           targets=(
@@ -77,7 +87,7 @@ jobs:
             ext=""
             [ "${goos}" = "windows" ] && ext=".exe"
             CGO_ENABLED=0 GOOS="${goos}" GOARCH="${goarch}" \
-              go -C "plugins/${plugin}" build -trimpath -ldflags "${ldflags}" \
+              go -C "plugins/${plugin}" build -trimpath -ldflags "-s -w" \
               -o "../../dist/${name}-${goos}-${goarch}${ext}" "./cmd/${name}"
           done
 
