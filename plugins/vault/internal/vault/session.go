@@ -13,6 +13,9 @@ import (
 
 	vaultapi "github.com/hashicorp/vault/api"
 
+	"github.com/charlesng35/shellcn-contrib/shared/httperr"
+	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
+	"github.com/charlesng35/shellcn-contrib/shared/sessions"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -174,7 +177,7 @@ func (s *Session) ensureOpen() error {
 // namespaceFor resolves the effective Vault namespace for one request: the
 // workspace scope selector wins, otherwise the connection's own namespace.
 func (s *Session) namespaceFor(rc *plugin.RequestContext) string {
-	if ns := normalizeNamespace(param(rc, "namespace")); ns != "" {
+	if ns := normalizeNamespace(reqparam.Value(rc, "namespace")); ns != "" {
 		return ns
 	}
 	return s.opts.Namespace
@@ -315,17 +318,10 @@ func kvVersion(out *vaultapi.MountOutput) int {
 	}
 }
 
+var errNoSession = fmt.Errorf("%w: vault session unavailable", plugin.ErrUnavailable)
+
 func unwrap(sess plugin.Session) (*Session, error) {
-	if s, ok := sess.(*Session); ok {
-		return s, nil
-	}
-	// rc.Session may be the core's borrowed handle around the live session.
-	if h, ok := sess.(interface{ Session() plugin.Session }); ok {
-		if s, ok := h.Session().(*Session); ok {
-			return s, nil
-		}
-	}
-	return nil, fmt.Errorf("%w: vault session unavailable", plugin.ErrUnavailable)
+	return sessions.As[*Session](sess, errNoSession)
 }
 
 func ensureWritable(s *Session) error {
@@ -353,6 +349,11 @@ func vaultMessage(err error) string {
 	return err.Error()
 }
 
+var vaultErrors = httperr.Mapper{Service: "vault", Codes: map[int]error{
+	http.StatusMethodNotAllowed: plugin.ErrNotSupported,
+	http.StatusNotImplemented:   plugin.ErrNotSupported,
+}}
+
 func vaultErr(err error) error {
 	if err == nil {
 		return nil
@@ -366,21 +367,7 @@ func vaultErr(err error) error {
 	var respErr *vaultapi.ResponseError
 	if errors.As(err, &respErr) {
 		message := vaultMessage(err)
-		switch respErr.StatusCode {
-		case http.StatusBadRequest, http.StatusUnprocessableEntity:
-			return fmt.Errorf("%w: %s", plugin.ErrInvalidInput, message)
-		case http.StatusUnauthorized:
-			return fmt.Errorf("%w: %s", plugin.ErrUnauthorized, message)
-		case http.StatusForbidden:
-			return fmt.Errorf("%w: %s", plugin.ErrForbidden, message)
-		case http.StatusNotFound:
-			return fmt.Errorf("%w: %s", plugin.ErrNotFound, message)
-		case http.StatusMethodNotAllowed, http.StatusNotImplemented:
-			return fmt.Errorf("%w: %s", plugin.ErrNotSupported, message)
-		case http.StatusConflict:
-			return fmt.Errorf("%w: %s", plugin.ErrConflict, message)
-		}
-		return fmt.Errorf("%w: vault returned %d: %s", plugin.ErrUnavailable, respErr.StatusCode, message)
+		return vaultErrors.Error(respErr.StatusCode, message)
 	}
 	return fmt.Errorf("%w: %v", plugin.ErrUnavailable, err)
 }

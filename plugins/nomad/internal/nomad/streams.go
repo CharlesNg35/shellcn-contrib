@@ -10,6 +10,7 @@ import (
 
 	"github.com/hashicorp/nomad/api"
 
+	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -36,7 +37,7 @@ func streamAllocLogs(rc *plugin.RequestContext, client plugin.ClientStream) erro
 }
 
 func streamAllocExec(rc *plugin.RequestContext, client plugin.ClientStream) error {
-	auditParams := map[string]string{"alloc": param(rc, "alloc"), "task": param(rc, "task")}
+	auditParams := map[string]string{"alloc": reqparam.Value(rc, "alloc"), "task": reqparam.Value(rc, "task")}
 	ch, err := rc.Session.OpenChannel(rc.Ctx, plugin.ChannelRequest{Kind: plugin.StreamTerminal, Params: streamParams(rc)})
 	if err != nil {
 		rc.Audit(plugin.AuditDenied, auditParams, err)
@@ -62,7 +63,7 @@ func streamParams(rc *plugin.RequestContext) map[string]string {
 		out = map[string]string{}
 	}
 	for _, name := range []string{"ns", "alloc", "task", "type", "tail", "command", "cols", "rows"} {
-		if value := param(rc, name); value != "" {
+		if value := reqparam.Value(rc, name); value != "" {
 			out[name] = value
 		}
 	}
@@ -229,7 +230,7 @@ func watchResources(rc *plugin.RequestContext, client plugin.ClientStream) error
 	if err != nil {
 		return err
 	}
-	kind := param(rc, "kind")
+	kind := reqparam.Value(rc, "kind")
 	topic, ok := watchTopics[kind]
 	if !ok {
 		return fmt.Errorf("%w: %q has no change feed", plugin.ErrNotSupported, kind)

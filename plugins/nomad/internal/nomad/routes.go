@@ -9,6 +9,7 @@ import (
 
 	"github.com/hashicorp/nomad/api"
 
+	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -179,22 +180,13 @@ func nomadSession(rc *plugin.RequestContext) (*Session, error) {
 	return unwrap(rc.Session)
 }
 
-// param reads a renderer-supplied value from either the resolved route params or
-// the p.* query args a stream source carries.
-func param(rc *plugin.RequestContext, name string) string {
-	if v := strings.TrimSpace(rc.Param(name)); v != "" {
-		return v
-	}
-	return strings.TrimSpace(rc.Query().Get("p." + name))
-}
-
 // listNamespace resolves the namespace a listing runs in: a resource-scoped "ns"
 // wins, then the workspace namespace picker, then the connection default.
 func listNamespace(rc *plugin.RequestContext, s *Session) string {
-	if v := param(rc, "ns"); v != "" {
+	if v := reqparam.Value(rc, "ns"); v != "" {
 		return v
 	}
-	if v := param(rc, "namespace"); v != "" {
+	if v := reqparam.Value(rc, "namespace"); v != "" {
 		return v
 	}
 	return s.opts.Namespace
@@ -220,14 +212,14 @@ func (s *Session) objectQuery(rc *plugin.RequestContext) *api.QueryOptions {
 }
 
 func regionOf(rc *plugin.RequestContext, s *Session) string {
-	if v := param(rc, "region"); v != "" {
+	if v := reqparam.Value(rc, "region"); v != "" {
 		return v
 	}
 	return s.opts.Region
 }
 
 func requiredParam(rc *plugin.RequestContext, name, label string) (string, error) {
-	value := param(rc, name)
+	value := reqparam.Value(rc, name)
 	if value == "" {
 		return "", fmt.Errorf("%w: %s is required", plugin.ErrInvalidInput, label)
 	}
@@ -941,28 +933,28 @@ func listAllocations(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	q := s.listQuery(rc)
-	group := param(rc, "group")
+	group := reqparam.Value(rc, "group")
 	switch {
-	case param(rc, "deployment") != "":
-		stubs, _, err := s.client.Deployments().Allocations(param(rc, "deployment"), s.objectQuery(rc))
+	case reqparam.Value(rc, "deployment") != "":
+		stubs, _, err := s.client.Deployments().Allocations(reqparam.Value(rc, "deployment"), s.objectQuery(rc))
 		if err != nil {
 			return nil, nomadErr(err)
 		}
 		return staticPage(rc, allocStubRows(stubs, group))
-	case param(rc, "eval") != "":
-		stubs, _, err := s.client.Evaluations().Allocations(param(rc, "eval"), s.objectQuery(rc))
+	case reqparam.Value(rc, "eval") != "":
+		stubs, _, err := s.client.Evaluations().Allocations(reqparam.Value(rc, "eval"), s.objectQuery(rc))
 		if err != nil {
 			return nil, nomadErr(err)
 		}
 		return staticPage(rc, allocStubRows(stubs, group))
-	case param(rc, "job") != "":
-		stubs, _, err := s.client.Jobs().Allocations(param(rc, "job"), true, s.objectQuery(rc))
+	case reqparam.Value(rc, "job") != "":
+		stubs, _, err := s.client.Jobs().Allocations(reqparam.Value(rc, "job"), true, s.objectQuery(rc))
 		if err != nil {
 			return nil, nomadErr(err)
 		}
 		return staticPage(rc, allocStubRows(stubs, group))
-	case param(rc, "node") != "":
-		allocs, _, err := s.client.Nodes().Allocations(param(rc, "node"), q)
+	case reqparam.Value(rc, "node") != "":
+		allocs, _, err := s.client.Nodes().Allocations(reqparam.Value(rc, "node"), q)
 		if err != nil {
 			return nil, nomadErr(err)
 		}
@@ -1270,7 +1262,7 @@ func listDeployments(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if jobID := param(rc, "job"); jobID != "" {
+	if jobID := reqparam.Value(rc, "job"); jobID != "" {
 		deployments, _, err := s.client.Jobs().Deployments(jobID, true, s.objectQuery(rc))
 		if err != nil {
 			return nil, nomadErr(err)
@@ -1378,7 +1370,7 @@ func listEvaluations(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if jobID := param(rc, "job"); jobID != "" {
+	if jobID := reqparam.Value(rc, "job"); jobID != "" {
 		evals, _, err := s.client.Jobs().Evaluations(jobID, s.objectQuery(rc))
 		if err != nil {
 			return nil, nomadErr(err)
@@ -1458,7 +1450,7 @@ func listHostVolumes(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	return s.pageTokens(rc, s.listQuery(rc), func(q *api.QueryOptions) ([]row, string, error) {
-		volumes, meta, err := s.client.HostVolumes().List(&api.HostVolumeListRequest{NodeID: param(rc, "node")}, q)
+		volumes, meta, err := s.client.HostVolumes().List(&api.HostVolumeListRequest{NodeID: reqparam.Value(rc, "node")}, q)
 		if err != nil {
 			return nil, "", err
 		}

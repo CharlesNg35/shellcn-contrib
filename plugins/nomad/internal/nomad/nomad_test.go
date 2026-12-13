@@ -896,37 +896,6 @@ func TestListQueryCarriesScope(t *testing.T) {
 	}
 }
 
-func TestParamFallsBackToStreamQueryArgs(t *testing.T) {
-	rc := plugin.NewRequestContext(context.Background(), plugin.User{}, nil, nil, url.Values{"p.alloc": {testAlloc}}, nil)
-	if got := param(rc, "alloc"); got != testAlloc {
-		t.Fatalf("stream param: got %q", got)
-	}
-}
-
-func TestCursorRoundTrip(t *testing.T) {
-	encoded := encodeCursor(cursor{Token: "abc"})
-	if encoded == "" {
-		t.Fatal("a real continuation token must encode")
-	}
-	decoded, err := decodeCursor(encoded)
-	if err != nil || decoded.Token != "abc" {
-		t.Fatalf("round trip: %#v %v", decoded, err)
-	}
-	if encodeCursor(cursor{}) != "" {
-		t.Fatal("an exhausted listing must not emit a cursor")
-	}
-	offset, err := decodeCursor("120")
-	if err != nil || offset.Offset != 120 {
-		t.Fatalf("numeric fallback: %#v %v", offset, err)
-	}
-	if _, err := decodeCursor("-1"); err == nil {
-		t.Fatal("negative offsets are invalid")
-	}
-	if _, err := decodeCursor("~~~"); err == nil {
-		t.Fatal("malformed cursors are invalid")
-	}
-}
-
 func TestSliceRowsOrdersBeforeCutting(t *testing.T) {
 	rows := []row{{"name": "c"}, {"name": "a"}, {"name": "b"}}
 	page := sliceRows(rows, plugin.PageRequest{Limit: 2, Sort: []plugin.SortKey{{Field: "name"}}}, 0, false, 100)

@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -13,7 +15,8 @@ import (
 
 	"github.com/hashicorp/consul/api"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
+	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -324,12 +327,16 @@ func catalogTree(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	return treePage([]plugin.TreeNode{
-		{Key: "catalog:services", Label: "Services", Icon: icon("boxes"), ResourceKind: kindService,
-			ChildrenSource: &plugin.DataSource{RouteID: rid("services.tree")}},
+		{
+			Key: "catalog:services", Label: "Services", Icon: icon("boxes"), ResourceKind: kindService,
+			ChildrenSource: &plugin.DataSource{RouteID: rid("services.tree")},
+		},
 		{Key: "catalog:nodes", Label: "Nodes", Icon: icon("server"), Leaf: true, ResourceKind: kindNode},
-		{Key: "catalog:checks", Label: "Health checks", Icon: icon("heart-pulse"), ResourceKind: kindCheck,
+		{
+			Key: "catalog:checks", Label: "Health checks", Icon: icon("heart-pulse"), ResourceKind: kindCheck,
 			ListParams:     map[string]string{"state": api.HealthAny},
-			ChildrenSource: &plugin.DataSource{RouteID: rid("checks.tree")}},
+			ChildrenSource: &plugin.DataSource{RouteID: rid("checks.tree")},
+		},
 	}), nil
 }
 
@@ -429,7 +436,7 @@ func servicesList(rc *plugin.RequestContext) (any, error) {
 		return nil, consulErr(err)
 	}
 	byService, _ := s.healthIndex(rc)
-	tag := paramOrQuery(rc, "tag")
+	tag := reqparam.Value(rc, "tag")
 	rows := make([]row, 0, len(services))
 	for name, tags := range services {
 		if tag != "" && !containsTag(tags, tag) {
@@ -486,8 +493,8 @@ func serviceRead(rc *plugin.RequestContext) (any, error) {
 		"status":     counts.status(),
 		"instances":  len(entries),
 		"nodes":      len(nodes),
-		"kinds":      strings.Join(sortedKeys(kinds), ", "),
-		"tags":       strings.Join(sortedKeys(tags), ", "),
+		"kinds":      strings.Join(slices.Sorted(maps.Keys(kinds)), ", "),
+		"tags":       strings.Join(slices.Sorted(maps.Keys(tags)), ", "),
 		"ports":      joinInts(sortedIntKeys(ports)),
 		"datacenter": entries[0].Node.Datacenter,
 		"meta":       meta,
@@ -498,7 +505,7 @@ func serviceRead(rc *plugin.RequestContext) (any, error) {
 }
 
 func serviceInstances(rc *plugin.RequestContext) (any, error) {
-	s, name, entries, err := serviceEntries(rc, paramOrQuery(rc, "tag"))
+	s, name, entries, err := serviceEntries(rc, reqparam.Value(rc, "tag"))
 	if err != nil {
 		return nil, err
 	}
@@ -763,12 +770,12 @@ func checksList(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	state, err := checkState(paramOrQuery(rc, "state"))
+	state, err := checkState(reqparam.Value(rc, "state"))
 	if err != nil {
 		return nil, err
 	}
 	q := s.query(rc)
-	node, service := paramOrQuery(rc, "node"), paramOrQuery(rc, "service")
+	node, service := reqparam.Value(rc, "node"), reqparam.Value(rc, "service")
 	var (
 		checks api.HealthChecks
 		scoped bool
@@ -1012,7 +1019,7 @@ func intentionsList(rc *plugin.RequestContext) (any, error) {
 		}
 		return nil, consulErr(err)
 	}
-	source, destination := paramOrQuery(rc, "source"), paramOrQuery(rc, "destination")
+	source, destination := reqparam.Value(rc, "source"), reqparam.Value(rc, "destination")
 	rows := make([]row, 0, len(intentions))
 	for _, intention := range intentions {
 		src, dst := intention.SourceString(), intention.DestinationString()
@@ -1321,7 +1328,7 @@ func exactIntention(rc *plugin.RequestContext) (*Session, *api.Intention, string
 // cursor stays valid across requests. The connection's page limit caps the slice
 // on top of the request limit, and the cursor it advertises stays reachable.
 func (s *Session) page(rc *plugin.RequestContext, rows []row) (plugin.Page[row], error) {
-	page, err := broker.PageRows(rc, rows)
+	page, err := paging.Rows(rc, rows)
 	if err != nil {
 		return plugin.Page[row]{}, err
 	}
@@ -1565,15 +1572,6 @@ func sortByKey(rows []row, key string) {
 	sort.SliceStable(rows, func(i, j int) bool {
 		return fmt.Sprint(rows[i][key]) < fmt.Sprint(rows[j][key])
 	})
-}
-
-func sortedKeys(set map[string]bool) []string {
-	out := make([]string, 0, len(set))
-	for key := range set {
-		out = append(out, key)
-	}
-	sort.Strings(out)
-	return out
 }
 
 func sortedIntKeys(set map[int]bool) []int {

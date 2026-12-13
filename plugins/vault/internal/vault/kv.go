@@ -10,7 +10,8 @@ import (
 
 	vaultapi "github.com/hashicorp/vault/api"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
+	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -24,7 +25,7 @@ type target struct {
 
 func (c *call) target(rc *plugin.RequestContext, key string) (target, error) {
 	if strings.TrimSpace(key) == "" {
-		key = param(rc, "key")
+		key = reqparam.Value(rc, "key")
 	}
 	m, rel, err := c.session.resolveMount(c.ctx, c.client, c.namespace(), key)
 	if err != nil {
@@ -64,14 +65,14 @@ func listSecrets(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	defer c.cancel()
-	m, err := c.session.mountByPath(c.ctx, c.client, c.namespace(), param(rc, "mount"))
+	m, err := c.session.mountByPath(c.ctx, c.client, c.namespace(), reqparam.Value(rc, "mount"))
 	if err != nil {
 		return nil, err
 	}
 	if m.KVVersion == 0 {
 		return plugin.Page[row]{Items: []row{}, Total: ptr(0)}, nil
 	}
-	prefix := normalizeFolder(param(rc, "path"))
+	prefix := normalizeFolder(reqparam.Value(rc, "path"))
 	paths, truncated, err := c.session.scan(c.ctx, scanKey("secrets", c.namespace(), m.Path, prefix), func(ctx context.Context) ([]string, bool, error) {
 		return walkKeyspace(ctx, c.client, prefix, func(folder string) string { return listPath(m, folder) })
 	})
@@ -98,11 +99,11 @@ func treePaths(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	defer c.cancel()
-	m, err := c.session.mountByPath(c.ctx, c.client, c.namespace(), param(rc, "mount"))
+	m, err := c.session.mountByPath(c.ctx, c.client, c.namespace(), reqparam.Value(rc, "mount"))
 	if err != nil {
 		return nil, err
 	}
-	prefix := normalizeFolder(param(rc, "path"))
+	prefix := normalizeFolder(reqparam.Value(rc, "path"))
 	folders := []string{}
 	if m.KVVersion > 0 {
 		secret, listErr := c.client.Logical().ListWithContext(c.ctx, listPath(m, prefix))
@@ -430,7 +431,7 @@ func listSecretVersions(rc *plugin.RequestContext) (any, error) {
 		}
 		rows = append(rows, item)
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func versionState(version vaultapi.KVVersionMetadata) string {

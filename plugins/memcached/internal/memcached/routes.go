@@ -9,6 +9,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charlesng35/shellcn-contrib/shared/configval"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
+	"github.com/charlesng35/shellcn-contrib/shared/sessions"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -72,25 +75,11 @@ func routes() []plugin.Route {
 }
 
 func session(rc *plugin.RequestContext) (*Session, error) {
-	s, err := unwrap(rc.Session)
-	if err != nil {
-		return nil, err
-	}
-	if err := s.ensureOpen(); err != nil {
-		return nil, err
-	}
-	return s, nil
+	return sessions.As[*Session](rc.Session, errNoSession, (*Session).ensureOpen)
 }
 
 func writableSession(rc *plugin.RequestContext) (*Session, error) {
-	s, err := session(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := s.ensureWritable(); err != nil {
-		return nil, err
-	}
-	return s, nil
+	return sessions.As[*Session](rc.Session, errNoSession, (*Session).ensureOpen, (*Session).ensureWritable)
 }
 
 func commandContext(rc *plugin.RequestContext, s *Session) (context.Context, context.CancelFunc) {
@@ -187,14 +176,7 @@ func listKeys(rc *plugin.RequestContext) (any, error) {
 	return out, nil
 }
 
-// keysPage is the paged listing plus the crawl cap signal. The embedded page
-// keeps the wire contract (items, nextCursor, total) unchanged; truncated and
-// scanLimit tell the browser the listing stopped at the cap.
-type keysPage struct {
-	plugin.Page[plugin.TableRow]
-	Truncated bool `json:"truncated,omitempty"`
-	ScanLimit int  `json:"scanLimit,omitempty"`
-}
+type keysPage = paging.Capped[plugin.TableRow]
 
 func readKeyRoute(rc *plugin.RequestContext) (any, error) {
 	s, err := session(rc)
@@ -221,7 +203,7 @@ func writeKeyRoute(rc *plugin.RequestContext) (any, error) {
 	if err := rc.Bind(&in); err != nil {
 		return nil, err
 	}
-	key := stringDefault(rc.Param("key"), in.Key)
+	key := configval.String(rc.Param("key"), in.Key)
 	value, err := decodeValue(in.Type, in.Value)
 	if err != nil {
 		return nil, err
@@ -271,7 +253,7 @@ func storeKeyRoute(rc *plugin.RequestContext) (any, error) {
 	ctx, cancel := commandContext(rc, s)
 	defer cancel()
 	req := storeRequest{
-		Key: in.Key, Mode: stringDefault(in.Mode, "set"), Value: value,
+		Key: in.Key, Mode: configval.String(in.Mode, "set"), Value: value,
 		Flags: in.Flags, HasFlags: true, TTL: ttl, HasTTL: true, CAS: in.CAS,
 	}
 	if err := s.store(ctx, req); err != nil {
@@ -700,7 +682,7 @@ func startCrawl(rc *plugin.RequestContext) (any, error) {
 	if err := rc.Bind(&in); err != nil {
 		return nil, err
 	}
-	classes := stringDefault(in.Classes, classScopeAll)
+	classes := configval.String(in.Classes, classScopeAll)
 	if classes != classScopeAll && !validClassList(classes) {
 		return nil, fmt.Errorf("%w: classes must be \"all\" or a comma separated list of slab class ids", plugin.ErrInvalidInput)
 	}
@@ -769,13 +751,9 @@ func pageRows(rc *plugin.RequestContext, rows []plugin.TableRow) (any, error) {
 	if limit <= 0 || limit > plugin.MaxPageLimit {
 		limit = plugin.MaxPageLimit
 	}
-	offset := 0
-	if req.Cursor != "" {
-		parsed, err := strconv.Atoi(req.Cursor)
-		if err != nil || parsed < 0 {
-			return nil, fmt.Errorf("%w: invalid cursor", plugin.ErrInvalidInput)
-		}
-		offset = parsed
+	offset, err := paging.Offset(req.Cursor)
+	if err != nil {
+		return nil, err
 	}
 	total := len(rows)
 	if offset > total {

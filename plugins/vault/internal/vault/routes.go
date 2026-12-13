@@ -10,7 +10,8 @@ import (
 
 	vaultapi "github.com/hashicorp/vault/api"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
+	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -80,14 +81,7 @@ const (
 	maxWalkRequests = 250
 )
 
-// scanPage extends the paged wire contract with the walk-cap signal: truncated
-// tells the browser the walk stopped before the hierarchy ended, so the listing
-// is a bounded prefix of it and the total counts only what was loaded.
-type scanPage struct {
-	plugin.Page[row]
-	Truncated bool `json:"truncated,omitempty"`
-	ScanLimit int  `json:"scanLimit,omitempty"`
-}
+type scanPage = paging.Capped[row]
 
 type call struct {
 	session *Session
@@ -111,25 +105,12 @@ func begin(rc *plugin.RequestContext) (*call, error) {
 
 func (c *call) namespace() string { return c.client.Namespace() }
 
-// param reads a route value from the resolved params, falling back to the "p."
-// query form the grid uses for list requests.
-func param(rc *plugin.RequestContext, name string) string {
-	if v := strings.TrimSpace(rc.Param(name)); v != "" {
-		return v
-	}
-	return strings.TrimSpace(rc.Query().Get("p." + name))
-}
-
 // pageWindow slices one page out of an already filtered and ordered set. The
 // cursor is a plain offset and a next cursor is emitted only when rows remain.
 func pageWindow(req plugin.PageRequest, total int) (int, int, string, error) {
-	start := 0
-	if req.Cursor != "" {
-		parsed, err := strconv.Atoi(req.Cursor)
-		if err != nil || parsed < 0 {
-			return 0, 0, "", fmt.Errorf("%w: invalid cursor", plugin.ErrInvalidInput)
-		}
-		start = parsed
+	start, err := paging.Offset(req.Cursor)
+	if err != nil {
+		return 0, 0, "", err
 	}
 	if start > total {
 		start = total
@@ -368,7 +349,7 @@ func listMounts(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return broker.PageRows(rc, mountRows(mounts, "mount"))
+	return paging.Rows(rc, mountRows(mounts, "mount"))
 }
 
 func readMount(rc *plugin.RequestContext) (any, error) {
@@ -377,7 +358,7 @@ func readMount(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	defer c.cancel()
-	m, err := c.session.mountByPath(c.ctx, c.client, c.namespace(), param(rc, "mount"))
+	m, err := c.session.mountByPath(c.ctx, c.client, c.namespace(), reqparam.Value(rc, "mount"))
 	if err != nil {
 		return nil, err
 	}
@@ -405,7 +386,7 @@ func readMountConfig(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	defer c.cancel()
-	m, err := c.session.mountByPath(c.ctx, c.client, c.namespace(), param(rc, "mount"))
+	m, err := c.session.mountByPath(c.ctx, c.client, c.namespace(), reqparam.Value(rc, "mount"))
 	if err != nil {
 		return nil, err
 	}
@@ -453,7 +434,7 @@ func listAuth(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return broker.PageRows(rc, mountRows(mounts, "auth"))
+	return paging.Rows(rc, mountRows(mounts, "auth"))
 }
 
 func readAuth(rc *plugin.RequestContext) (any, error) {
@@ -462,7 +443,7 @@ func readAuth(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	defer c.cancel()
-	want := strings.Trim(param(rc, "mount"), "/") + "/"
+	want := strings.Trim(reqparam.Value(rc, "mount"), "/") + "/"
 	mounts, err := authMounts(c.ctx, c.client)
 	if err != nil {
 		return nil, err
@@ -486,7 +467,7 @@ func readAuth(rc *plugin.RequestContext) (any, error) {
 		}
 		return out, nil
 	}
-	return nil, fmt.Errorf("%w: auth method %q is not enabled", plugin.ErrNotFound, param(rc, "mount"))
+	return nil, fmt.Errorf("%w: auth method %q is not enabled", plugin.ErrNotFound, reqparam.Value(rc, "mount"))
 }
 
 func treeMounts(rc *plugin.RequestContext) (any, error) {
@@ -689,7 +670,7 @@ func deletePolicy(rc *plugin.RequestContext) (any, error) {
 }
 
 func policyName(rc *plugin.RequestContext) (string, error) {
-	name := strings.Trim(param(rc, "name"), "/")
+	name := strings.Trim(reqparam.Value(rc, "name"), "/")
 	if name == "" {
 		return "", fmt.Errorf("%w: policy name is required", plugin.ErrInvalidInput)
 	}
@@ -733,7 +714,7 @@ func readToken(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	defer c.cancel()
-	accessor := strings.TrimSpace(param(rc, "accessor"))
+	accessor := strings.TrimSpace(reqparam.Value(rc, "accessor"))
 	if accessor == "" {
 		return nil, fmt.Errorf("%w: token accessor is required", plugin.ErrInvalidInput)
 	}
@@ -827,7 +808,7 @@ func revokeToken(rc *plugin.RequestContext) (any, error) {
 	if err := ensureWritable(c.session); err != nil {
 		return nil, err
 	}
-	accessor := strings.TrimSpace(param(rc, "accessor"))
+	accessor := strings.TrimSpace(reqparam.Value(rc, "accessor"))
 	if accessor == "" {
 		return nil, fmt.Errorf("%w: token accessor is required", plugin.ErrInvalidInput)
 	}
@@ -843,7 +824,7 @@ func listLeases(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	defer c.cancel()
-	prefix := normalizeFolder(param(rc, "prefix"))
+	prefix := normalizeFolder(reqparam.Value(rc, "prefix"))
 	ids, truncated, err := c.session.scan(c.ctx, scanKey("leases", c.namespace(), prefix), func(ctx context.Context) ([]string, bool, error) {
 		return walkKeyspace(ctx, c.client, prefix, func(folder string) string { return "sys/leases/lookup/" + folder })
 	})
@@ -865,7 +846,7 @@ func readLease(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	defer c.cancel()
-	id := strings.TrimSpace(param(rc, "lease_id"))
+	id := strings.TrimSpace(reqparam.Value(rc, "lease_id"))
 	if id == "" {
 		return nil, fmt.Errorf("%w: lease id is required", plugin.ErrInvalidInput)
 	}
@@ -888,7 +869,7 @@ func revokeLease(rc *plugin.RequestContext) (any, error) {
 	if err := ensureWritable(c.session); err != nil {
 		return nil, err
 	}
-	id := strings.TrimSpace(param(rc, "lease_id"))
+	id := strings.TrimSpace(reqparam.Value(rc, "lease_id"))
 	if id == "" {
 		return nil, fmt.Errorf("%w: lease id is required", plugin.ErrInvalidInput)
 	}
@@ -954,7 +935,7 @@ func readNamespace(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	defer c.cancel()
-	path := normalizeNamespace(param(rc, "path"))
+	path := normalizeNamespace(reqparam.Value(rc, "path"))
 	if path == "" {
 		return nil, fmt.Errorf("%w: namespace path is required", plugin.ErrInvalidInput)
 	}
@@ -1013,7 +994,7 @@ func listAudit(rc *plugin.RequestContext) (any, error) {
 	for _, path := range paths {
 		rows = append(rows, auditRow(path, devices[path]))
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func readAudit(rc *plugin.RequestContext) (any, error) {
@@ -1022,7 +1003,7 @@ func readAudit(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	defer c.cancel()
-	want := strings.Trim(param(rc, "path"), "/") + "/"
+	want := strings.Trim(reqparam.Value(rc, "path"), "/") + "/"
 	devices, err := c.client.Sys().ListAuditWithContext(c.ctx)
 	if err != nil {
 		return nil, vaultErr(err)
@@ -1032,7 +1013,7 @@ func readAudit(rc *plugin.RequestContext) (any, error) {
 			return auditRow(path, device), nil
 		}
 	}
-	return nil, fmt.Errorf("%w: audit device %q is not enabled", plugin.ErrNotFound, param(rc, "path"))
+	return nil, fmt.Errorf("%w: audit device %q is not enabled", plugin.ErrNotFound, reqparam.Value(rc, "path"))
 }
 
 func auditRow(path string, device *vaultapi.Audit) row {

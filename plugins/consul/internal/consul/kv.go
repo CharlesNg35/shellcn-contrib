@@ -13,6 +13,7 @@ import (
 
 	"github.com/hashicorp/consul/api"
 
+	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -32,8 +33,10 @@ const (
 
 func kvPutSchema() *plugin.Schema {
 	return &plugin.Schema{Groups: []plugin.Group{{Name: "Entry", Fields: []plugin.Field{
-		{Key: "key", Label: "Key", Type: plugin.FieldText, Required: true, Default: "${resource.uid}",
-			Help: "Full key path, for example apps/web/config."},
+		{
+			Key: "key", Label: "Key", Type: plugin.FieldText, Required: true, Default: "${resource.uid}",
+			Help: "Full key path, for example apps/web/config.",
+		},
 		{Key: "value", Label: "Value", Type: plugin.FieldTextarea},
 		{Key: "flags", Label: "Flags", Type: plugin.FieldNumber, Validators: []plugin.Validator{
 			{Type: plugin.ValidatorMin, Value: 0},
@@ -47,7 +50,7 @@ func kvPutSchema() *plugin.Schema {
 // kvPrefix resolves the prefix a request addresses and keeps it inside the
 // connection's configured KV root.
 func (s *Session) kvPrefix(rc *plugin.RequestContext) (string, error) {
-	raw := paramOrQuery(rc, "prefix")
+	raw := reqparam.Value(rc, "prefix")
 	if raw == "" || raw == kvRootToken {
 		return s.opts.KVPrefix, nil
 	}
@@ -90,7 +93,7 @@ func kvTree(rc *plugin.RequestContext) (any, error) {
 		return nil, consulErr(err)
 	}
 	nodes := make([]plugin.TreeNode, 0, len(keys)+1)
-	if paramOrQuery(rc, "prefix") == "" {
+	if reqparam.Value(rc, "prefix") == "" {
 		label := rootLabel(prefix)
 		nodes = append(nodes, plugin.TreeNode{
 			Key: "kv:root", Label: label, Icon: icon("folder-root"), Leaf: true,
@@ -205,7 +208,7 @@ func kvRead(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	key, err := s.scopedKey(paramOrQuery(rc, "key"))
+	key, err := s.scopedKey(reqparam.Value(rc, "key"))
 	if err != nil {
 		return nil, err
 	}
@@ -245,7 +248,7 @@ func kvWrite(rc *plugin.RequestContext) (any, error) {
 	if err := rc.Bind(&body); err != nil {
 		return nil, err
 	}
-	raw := paramOrQuery(rc, "key")
+	raw := reqparam.Value(rc, "key")
 	if raw == "" {
 		raw = body.Key
 	}
@@ -309,7 +312,7 @@ func kvDelete(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	key, err := s.scopedKey(paramOrQuery(rc, "key"))
+	key, err := s.scopedKey(reqparam.Value(rc, "key"))
 	if err != nil {
 		return nil, err
 	}

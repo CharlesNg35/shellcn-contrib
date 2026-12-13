@@ -2,8 +2,6 @@ package etcd
 
 import (
 	"context"
-	"crypto/tls"
-	"crypto/x509"
 	"fmt"
 	"net"
 	"strconv"
@@ -13,7 +11,10 @@ import (
 	clientv3 "go.etcd.io/etcd/client/v3"
 	"google.golang.org/grpc"
 
+	"github.com/charlesng35/shellcn-contrib/shared/configschema"
+	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/dbcred"
+	"github.com/charlesng35/shellcn-contrib/shared/tlsconf"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -47,11 +48,6 @@ type options struct {
 func configSchema() plugin.Schema {
 	passwordAuth := plugin.Condition{AllOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: authPassword}, {Field: credentialIDField, Op: plugin.OpEmpty}}}
 	credentialAuth := plugin.Condition{AnyOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: authCredential}, {Field: credentialIDField, Op: plugin.OpNotEmpty}}}
-	tlsEnabled := plugin.Condition{AllOf: []plugin.Rule{{Field: "tls_mode", Op: plugin.OpNeq, Value: "disable"}}}
-	verifyTLS := plugin.Condition{AnyOf: []plugin.Rule{
-		{Field: "tls_mode", Op: plugin.OpEq, Value: "verify-ca"},
-		{Field: "tls_mode", Op: plugin.OpEq, Value: "verify-full"},
-	}}
 	return plugin.Schema{Groups: []plugin.Group{
 		{Name: "Server", Fields: []plugin.Field{
 			{Key: "host", Label: "Host", Type: plugin.FieldText, Required: true, Placeholder: "etcd.example.internal"},
@@ -69,21 +65,14 @@ func configSchema() plugin.Schema {
 			}, VisibleWhen: &credentialAuth, Help: "Reusable etcd password. The credential identity can also supply the username."},
 			{Key: "password", Label: "Password", Type: plugin.FieldPassword, Secret: true, VisibleWhen: &passwordAuth},
 		}},
-		{Name: "TLS", Fields: []plugin.Field{
-			{Key: "tls_mode", Label: "TLS mode", Type: plugin.FieldSelect, Required: true, Default: "disable", Options: []plugin.Option{
-				{Label: "Disable", Value: "disable"},
-				{Label: "Require encryption", Value: "require"},
-				{Label: "Verify CA", Value: "verify-ca"},
-				{Label: "Verify full", Value: "verify-full"},
-			}},
-			{Key: "ca_certificate", Label: "CA certificate", Type: plugin.FieldTextarea, Secret: true, VisibleWhen: &verifyTLS, Help: "PEM CA bundle used for verify-ca and verify-full."},
-			{Key: clientCertField, Label: "Client certificate", Type: plugin.FieldCredentialRef, Credential: &plugin.CredentialSelector{
-				Kind: plugin.CredentialKindTLSClientCert, Protocols: []string{protocolName},
-			}, VisibleWhen: &tlsEnabled, Help: "Optional PEM containing the client certificate and private key for mTLS."},
-		}},
+		configschema.TLSGroup(
+			configschema.TLSModeField(configschema.TLSMode{RequireLabel: "Require encryption"}),
+			configschema.CACertificateField(configschema.CACertificate{Help: "PEM CA bundle used for verify-ca and verify-full.", VisibleWhen: configschema.TLSVerifiedAnyOf()}),
+			configschema.ClientCertificateField(clientCertField, protocolName, "Optional PEM containing the client certificate and private key for mTLS.", configschema.TLSEnabled()),
+		),
 		{Name: "Safety", Fields: []plugin.Field{
-			{Key: "read_only", Label: "Read-only mode", Type: plugin.FieldToggle, Default: true, Help: "Blocks writes, deletes, lease and RBAC changes, and maintenance operations."},
-			{Key: "timeout", Label: "Request timeout", Type: plugin.FieldDuration, Default: defaultTimeout.String()},
+			configschema.ReadOnlyField("Blocks writes, deletes, lease and RBAC changes, and maintenance operations."),
+			configschema.TimeoutField(defaultTimeout.String()),
 			{Key: "page_limit", Label: "Key page size", Type: plugin.FieldNumber, Default: defaultPageLimit, Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 10}, {Type: plugin.ValidatorMax, Value: plugin.MaxPageLimit}}},
 			{Key: "key_prefix", Label: "Key prefix", Type: plugin.FieldText, Default: defaultKeyPrefix, Help: "Root prefix the key browser lists from."},
 		}},
@@ -110,8 +99,8 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 	default:
 		return options{}, fmt.Errorf("%w: unsupported authentication method", plugin.ErrInvalidInput)
 	}
-	tlsMode := stringDefault(cfg.String("tls_mode"), "disable")
-	pageLimit := intValue(cfg.Config["page_limit"], defaultPageLimit)
+	tlsMode := configval.String(cfg.String("tls_mode"), "disable")
+	pageLimit := configval.PositiveInt(cfg.Config["page_limit"], defaultPageLimit)
 	if pageLimit > plugin.MaxPageLimit {
 		pageLimit = plugin.MaxPageLimit
 	}
@@ -127,15 +116,15 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 		TLSMode:           tlsMode,
 		CACertificate:     cfg.String("ca_certificate"),
 		ClientCertificate: dbcred.ApplyClientCertificateCredential(cfg, clientCertField, "", tlsMode, "").ClientCertificate,
-		ReadOnly:          boolValue(cfg.Config["read_only"], true),
-		Timeout:           durationValue(cfg.Config["timeout"], defaultTimeout),
+		ReadOnly:          configval.Bool(cfg.Config["read_only"], true),
+		Timeout:           configval.Duration(cfg.Config["timeout"], defaultTimeout),
 		PageLimit:         pageLimit,
 		KeyPrefix:         keyPrefix,
 	}, nil
 }
 
 func clientConfig(opts options, netTransport plugin.NetTransport) (clientv3.Config, error) {
-	tlsConfig, err := etcdTLSConfig(opts)
+	tlsConfig, err := tlsconf.Config(tlsconf.Options{Mode: opts.TLSMode, Host: opts.Host, CACertificate: opts.CACertificate, ClientCertificate: opts.ClientCertificate})
 	if err != nil {
 		return clientv3.Config{}, err
 	}
@@ -153,86 +142,4 @@ func clientConfig(opts options, netTransport plugin.NetTransport) (clientv3.Conf
 		TLS:         tlsConfig,
 		DialOptions: []grpc.DialOption{grpc.WithContextDialer(dialer)},
 	}, nil
-}
-
-func etcdTLSConfig(opts options) (*tls.Config, error) {
-	switch opts.TLSMode {
-	case "", "disable":
-		return nil, nil
-	case "require", "verify-ca", "verify-full":
-	default:
-		return nil, fmt.Errorf("%w: unsupported TLS mode %q", plugin.ErrInvalidInput, opts.TLSMode)
-	}
-	cfg := &tls.Config{MinVersion: tls.VersionTLS12}
-	if opts.TLSMode == "require" {
-		cfg.InsecureSkipVerify = true //nolint:gosec // explicit TLS mode matching sslmode=require semantics.
-	}
-	if opts.TLSMode == "verify-full" {
-		cfg.ServerName = opts.Host
-	}
-	if opts.CACertificate != "" {
-		pool := x509.NewCertPool()
-		if !pool.AppendCertsFromPEM([]byte(opts.CACertificate)) {
-			return nil, fmt.Errorf("%w: CA certificate is not valid PEM", plugin.ErrInvalidInput)
-		}
-		cfg.RootCAs = pool
-	}
-	if opts.ClientCertificate != "" {
-		cert, err := tls.X509KeyPair([]byte(opts.ClientCertificate), []byte(opts.ClientCertificate))
-		if err != nil {
-			return nil, fmt.Errorf("%w: client certificate credential must contain certificate and private key PEM", plugin.ErrInvalidInput)
-		}
-		cfg.Certificates = []tls.Certificate{cert}
-	}
-	return cfg, nil
-}
-
-func boolValue(v any, def bool) bool {
-	if b, ok := v.(bool); ok {
-		return b
-	}
-	return def
-}
-
-func intValue(v any, def int) int {
-	switch n := v.(type) {
-	case int:
-		if n > 0 {
-			return n
-		}
-	case int64:
-		if n > 0 {
-			return int(n)
-		}
-	case float64:
-		if n > 0 {
-			return int(n)
-		}
-	}
-	return def
-}
-
-func durationValue(v any, def time.Duration) time.Duration {
-	switch t := v.(type) {
-	case string:
-		if d, err := time.ParseDuration(strings.TrimSpace(t)); err == nil && d > 0 {
-			return d
-		}
-	case float64:
-		if t > 0 {
-			return time.Duration(t) * time.Second
-		}
-	case int:
-		if t > 0 {
-			return time.Duration(t) * time.Second
-		}
-	}
-	return def
-}
-
-func stringDefault(v, def string) string {
-	if strings.TrimSpace(v) == "" {
-		return def
-	}
-	return strings.TrimSpace(v)
 }

@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charlesng35/shellcn-contrib/shared/configschema"
+	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/dbcred"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -76,11 +78,6 @@ func configSchema() plugin.Schema {
 		{Field: "auth", Op: plugin.OpEq, Value: authCredential},
 		{Field: credentialIDField, Op: plugin.OpNotEmpty},
 	}}
-	tlsEnabled := plugin.Condition{AllOf: []plugin.Rule{{Field: "tls_mode", Op: plugin.OpNeq, Value: "disable"}}}
-	verifyTLS := plugin.Condition{AnyOf: []plugin.Rule{
-		{Field: "tls_mode", Op: plugin.OpEq, Value: "verify-ca"},
-		{Field: "tls_mode", Op: plugin.OpEq, Value: "verify-full"},
-	}}
 	return plugin.Schema{Groups: []plugin.Group{
 		{Name: "Server", Fields: []plugin.Field{
 			{Key: "host", Label: "Host", Type: plugin.FieldText, Required: true, Placeholder: "cache.example.internal"},
@@ -100,20 +97,13 @@ func configSchema() plugin.Schema {
 				Kind: plugin.CredentialKindDBPassword, Protocols: []string{protocolName},
 			}, VisibleWhen: &credentialAuth, Help: "Reusable credential; its stored username is used as the memcached auth token username."},
 		}},
-		{Name: "TLS", Fields: []plugin.Field{
-			{Key: "tls_mode", Label: "TLS mode", Type: plugin.FieldSelect, Required: true, Default: "disable", Options: []plugin.Option{
-				{Label: "Disable", Value: "disable"},
-				{Label: "Require encryption", Value: "require"},
-				{Label: "Verify CA", Value: "verify-ca"},
-				{Label: "Verify full", Value: "verify-full"},
-			}, Help: "Requires memcached built and started with --enable-ssl."},
-			{Key: "ca_certificate", Label: "CA certificate", Type: plugin.FieldTextarea, Secret: true, VisibleWhen: &verifyTLS, Help: "PEM CA bundle used for verify-ca and verify-full."},
-			{Key: clientCertField, Label: "Client certificate", Type: plugin.FieldCredentialRef, Credential: &plugin.CredentialSelector{
-				Kind: plugin.CredentialKindTLSClientCert, Protocols: []string{protocolName},
-			}, VisibleWhen: &tlsEnabled, Help: "Optional PEM containing the client certificate and private key for mTLS."},
-		}},
+		configschema.TLSGroup(
+			configschema.TLSModeField(configschema.TLSMode{RequireLabel: "Require encryption", Help: "Requires memcached built and started with --enable-ssl."}),
+			configschema.CACertificateField(configschema.CACertificate{Help: "PEM CA bundle used for verify-ca and verify-full.", VisibleWhen: configschema.TLSVerifiedAnyOf()}),
+			configschema.ClientCertificateField(clientCertField, protocolName, "Optional PEM containing the client certificate and private key for mTLS.", configschema.TLSEnabled()),
+		),
 		{Name: "Safety", Fields: []plugin.Field{
-			{Key: "read_only", Label: "Read-only mode", Type: plugin.FieldToggle, Default: true, Help: "Blocks stores, deletes, flushes, and every runtime tuning command."},
+			configschema.ReadOnlyField("Blocks stores, deletes, flushes, and every runtime tuning command."),
 			{Key: "timeout", Label: "Command timeout", Type: plugin.FieldDuration, Default: defaultTimeout.String()},
 			{Key: "idle_conns", Label: "Idle connections", Type: plugin.FieldNumber, Default: defaultIdleConns, Validators: []plugin.Validator{
 				{Type: plugin.ValidatorMin, Value: 1}, {Type: plugin.ValidatorMax, Value: 64},
@@ -173,7 +163,7 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 		return options{}, fmt.Errorf("%w: unsupported authentication method", plugin.ErrInvalidInput)
 	}
 
-	tlsMode := stringDefault(cfg.String("tls_mode"), "disable")
+	tlsMode := configval.String(cfg.String("tls_mode"), "disable")
 	certMaterial := dbcred.ApplyClientCertificateCredential(cfg, clientCertField, "", tlsMode, "")
 
 	opts := options{
@@ -184,13 +174,13 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 		TLSMode:           certMaterial.TLSMode,
 		CACertificate:     cfg.String("ca_certificate"),
 		ClientCertificate: certMaterial.ClientCertificate,
-		ReadOnly:          boolValue(cfg.Config["read_only"], true),
-		Timeout:           durationValue(cfg.Config["timeout"], defaultTimeout),
-		IdleConns:         clampInt(intValue(cfg.Config["idle_conns"], defaultIdleConns), 1, 64),
-		PageLimit:         clampInt(intValue(cfg.Config["page_limit"], defaultPageLimit), 10, plugin.MaxPageLimit),
-		ScanLimit:         clampInt(intValue(cfg.Config["scan_limit"], defaultScanLimit), 100, 200000),
-		ValueLimit:        clampInt(intValue(cfg.Config["value_limit"], defaultValueLimit), 1024, 4*1024*1024),
-		EventBuffer:       clampInt(intValue(cfg.Config["event_buffer"], defaultEventBuffer), 50, 5000),
+		ReadOnly:          configval.Bool(cfg.Config["read_only"], true),
+		Timeout:           configval.Duration(cfg.Config["timeout"], defaultTimeout),
+		IdleConns:         clampInt(configval.PositiveInt(cfg.Config["idle_conns"], defaultIdleConns), 1, 64),
+		PageLimit:         clampInt(configval.PositiveInt(cfg.Config["page_limit"], defaultPageLimit), 10, plugin.MaxPageLimit),
+		ScanLimit:         clampInt(configval.PositiveInt(cfg.Config["scan_limit"], defaultScanLimit), 100, 200000),
+		ValueLimit:        clampInt(configval.PositiveInt(cfg.Config["value_limit"], defaultValueLimit), 1024, 4*1024*1024),
+		EventBuffer:       clampInt(configval.PositiveInt(cfg.Config["event_buffer"], defaultEventBuffer), 50, 5000),
 		WatchStreams:      parseWatchStreams(cfg.Config["watch_streams"]),
 	}
 	if _, err := tlsConfig(opts); err != nil {
@@ -301,31 +291,6 @@ func tlsConfig(opts options) (*tls.Config, error) {
 	return cfg, nil
 }
 
-func boolValue(v any, def bool) bool {
-	if b, ok := v.(bool); ok {
-		return b
-	}
-	return def
-}
-
-func intValue(v any, def int) int {
-	switch n := v.(type) {
-	case int:
-		if n > 0 {
-			return n
-		}
-	case int64:
-		if n > 0 {
-			return int(n)
-		}
-	case float64:
-		if n > 0 {
-			return int(n)
-		}
-	}
-	return def
-}
-
 func clampInt(v, lo, hi int) int {
 	switch {
 	case v < lo:
@@ -335,29 +300,4 @@ func clampInt(v, lo, hi int) int {
 	default:
 		return v
 	}
-}
-
-func durationValue(v any, def time.Duration) time.Duration {
-	switch t := v.(type) {
-	case string:
-		if d, err := time.ParseDuration(strings.TrimSpace(t)); err == nil && d > 0 {
-			return d
-		}
-	case float64:
-		if t > 0 {
-			return time.Duration(t) * time.Second
-		}
-	case int:
-		if t > 0 {
-			return time.Duration(t) * time.Second
-		}
-	}
-	return def
-}
-
-func stringDefault(v, def string) string {
-	if strings.TrimSpace(v) == "" {
-		return def
-	}
-	return strings.TrimSpace(v)
 }

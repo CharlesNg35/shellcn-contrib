@@ -13,6 +13,8 @@ import (
 
 	clientv3 "go.etcd.io/etcd/client/v3"
 
+	"github.com/charlesng35/shellcn-contrib/shared/readonly"
+	"github.com/charlesng35/shellcn-contrib/shared/sessions"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -85,14 +87,7 @@ func routes() []plugin.Route {
 }
 
 func etcdSession(rc *plugin.RequestContext) (*Session, error) {
-	s, err := unwrap(rc.Session)
-	if err != nil {
-		return nil, err
-	}
-	if err := s.ensureOpen(); err != nil {
-		return nil, err
-	}
-	return s, nil
+	return sessions.As[*Session](rc.Session, errNoSession, (*Session).ensureOpen)
 }
 
 func commandContext(parent context.Context, s *Session) (context.Context, context.CancelFunc) {
@@ -100,10 +95,7 @@ func commandContext(parent context.Context, s *Session) (context.Context, contex
 }
 
 func ensureWritable(s *Session) error {
-	if s.opts.ReadOnly {
-		return fmt.Errorf("%w: read-only mode blocks write operations", plugin.ErrForbidden)
-	}
-	return nil
+	return readonly.Check(s.opts.ReadOnly)
 }
 
 func statusRoute(rc *plugin.RequestContext) (any, error) {

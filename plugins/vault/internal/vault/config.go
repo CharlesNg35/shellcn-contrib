@@ -9,7 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/configschema"
+	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/dbcred"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -52,10 +53,6 @@ func configSchema() plugin.Schema {
 	inlineToken := plugin.Condition{AllOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: authToken}}}
 	storedToken := plugin.Condition{AllOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: authTokenCredential}}}
 	approle := plugin.Condition{AllOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: authAppRole}}}
-	tlsVerified := plugin.Condition{AnyOf: []plugin.Rule{
-		{Field: "tls_mode", Op: plugin.OpEq, Value: tlsVerifyCA},
-		{Field: "tls_mode", Op: plugin.OpEq, Value: tlsVerifyFull},
-	}}
 	return plugin.Schema{Groups: []plugin.Group{
 		{Name: "Server", Fields: []plugin.Field{
 			{Key: "host", Label: "Host", Type: plugin.FieldText, Required: true, Placeholder: "vault.example.internal"},
@@ -77,18 +74,13 @@ func configSchema() plugin.Schema {
 			}, VisibleWhen: &approle, Help: "Reusable AppRole role ID and secret ID; the plugin logs in at connect time."},
 			{Key: "approle_path", Label: "AppRole mount", Type: plugin.FieldText, Default: defaultAppRolePath, VisibleWhen: &approle, Help: "Auth mount path the AppRole method is enabled at."},
 		}},
-		{Name: "TLS", Fields: []plugin.Field{
-			{Key: "tls_mode", Label: "TLS mode", Type: plugin.FieldSelect, Required: true, Default: tlsVerifyFull, Options: []plugin.Option{
-				{Label: "Disable (http)", Value: tlsDisable},
-				{Label: "Require encryption", Value: tlsRequire},
-				{Label: "Verify CA", Value: tlsVerifyCA},
-				{Label: "Verify full", Value: tlsVerifyFull},
-			}},
-			{Key: "ca_certificate", Label: "CA certificate", Type: plugin.FieldTextarea, Secret: true, VisibleWhen: &tlsVerified, Help: "PEM CA bundle used for verify-ca and verify-full."},
-		}},
+		configschema.TLSGroup(
+			configschema.TLSModeField(configschema.TLSMode{Default: tlsVerifyFull, DisableLabel: "Disable (http)", RequireLabel: "Require encryption"}),
+			configschema.CACertificateField(configschema.CACertificate{Help: "PEM CA bundle used for verify-ca and verify-full.", VisibleWhen: configschema.TLSVerifiedAnyOf()}),
+		),
 		{Name: "Safety", Fields: []plugin.Field{
-			{Key: "read_only", Label: "Read-only mode", Type: plugin.FieldToggle, Default: true, Help: "Blocks secret writes, policy changes, token creation, and every revoke or destroy operation."},
-			{Key: "timeout", Label: "Request timeout", Type: plugin.FieldDuration, Default: defaultTimeout.String()},
+			configschema.ReadOnlyField("Blocks secret writes, policy changes, token creation, and every revoke or destroy operation."),
+			configschema.TimeoutField(defaultTimeout.String()),
 		}},
 	}}
 }
@@ -105,7 +97,7 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 	if port < 1 || port > 65535 {
 		return options{}, fmt.Errorf("%w: port must be between 1 and 65535", plugin.ErrInvalidInput)
 	}
-	tlsMode := broker.StringValue(cfg.Config, "tls_mode", tlsVerifyFull)
+	tlsMode := configval.String(cfg.Config["tls_mode"], tlsVerifyFull)
 	switch tlsMode {
 	case tlsDisable, tlsRequire, tlsVerifyCA, tlsVerifyFull:
 	default:
@@ -118,10 +110,10 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 		TLSMode:       tlsMode,
 		CACertificate: cfg.String("ca_certificate"),
 		Namespace:     normalizeNamespace(cfg.String("namespace")),
-		AuthMethod:    broker.StringValue(cfg.Config, "auth", authTokenCredential),
-		AppRolePath:   strings.Trim(broker.StringValue(cfg.Config, "approle_path", defaultAppRolePath), "/"),
-		ReadOnly:      broker.BoolValue(cfg.Config, "read_only", true),
-		Timeout:       broker.DurationValue(cfg.Config, "timeout", defaultTimeout),
+		AuthMethod:    configval.String(cfg.Config["auth"], authTokenCredential),
+		AppRolePath:   strings.Trim(configval.String(cfg.Config["approle_path"], defaultAppRolePath), "/"),
+		ReadOnly:      configval.Bool(cfg.Config["read_only"], true),
+		Timeout:       configval.Duration(cfg.Config["timeout"], defaultTimeout),
 	}
 	switch opts.AuthMethod {
 	case authToken:

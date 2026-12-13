@@ -13,7 +13,10 @@ import (
 
 	"github.com/hashicorp/consul/api"
 
-	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
+	"github.com/charlesng35/shellcn-contrib/shared/readonly"
+	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
+	"github.com/charlesng35/shellcn-contrib/shared/sessions"
+	"github.com/charlesng35/shellcn-contrib/shared/tlsconf"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -36,7 +39,7 @@ func connect(ctx context.Context, cfg plugin.ConnectConfig) (plugin.Session, err
 	if cfg.Net == nil {
 		return nil, fmt.Errorf("%w: network transport is required", plugin.ErrUnavailable)
 	}
-	tlsConfig, err := sqldb.TLSConfig(sqldb.TLSOptions{
+	tlsConfig, err := tlsconf.Config(tlsconf.Options{
 		Mode:              opts.TLSMode,
 		Host:              opts.Host,
 		CACertificate:     opts.CACertificate,
@@ -86,20 +89,7 @@ func newClient(opts options, transport *http.Transport, timeout time.Duration) (
 	return client, nil
 }
 
-func unwrap(sess plugin.Session) (*Session, error) {
-	if s, ok := sess.(*Session); ok {
-		return s, nil
-	}
-	type sessionGetter interface {
-		Session() plugin.Session
-	}
-	if h, ok := sess.(sessionGetter); ok {
-		if s, ok := h.Session().(*Session); ok {
-			return s, nil
-		}
-	}
-	return nil, fmt.Errorf("%w: consul session unavailable", plugin.ErrUnavailable)
-}
+var errNoSession = fmt.Errorf("%w: consul session unavailable", plugin.ErrUnavailable)
 
 func (s *Session) endpoint() string {
 	return s.opts.scheme() + "://" + net.JoinHostPort(s.opts.Host, strconv.Itoa(s.opts.Port)) + s.opts.PathPrefix
@@ -136,16 +126,13 @@ func (s *Session) ensureOpen() error {
 }
 
 func (s *Session) ensureWritable() error {
-	if s.opts.ReadOnly {
-		return fmt.Errorf("%w: read-only mode blocks write operations", plugin.ErrForbidden)
-	}
-	return nil
+	return readonly.Check(s.opts.ReadOnly)
 }
 
 // datacenter resolves the datacenter scope for one request: the workspace scope
 // filter wins, then the connection default, then the agent's own datacenter.
 func (s *Session) datacenter(rc *plugin.RequestContext) string {
-	if dc := paramOrQuery(rc, "datacenter"); dc != "" {
+	if dc := reqparam.Value(rc, "datacenter"); dc != "" {
 		return dc
 	}
 	return s.opts.Datacenter
@@ -171,38 +158,15 @@ func (s *Session) writeOptions(rc *plugin.RequestContext) *api.WriteOptions {
 }
 
 func session(rc *plugin.RequestContext) (*Session, error) {
-	s, err := unwrap(rc.Session)
-	if err != nil {
-		return nil, err
-	}
-	if err := s.ensureOpen(); err != nil {
-		return nil, err
-	}
-	return s, nil
+	return sessions.As[*Session](rc.Session, errNoSession, (*Session).ensureOpen)
 }
 
 func writableSession(rc *plugin.RequestContext) (*Session, error) {
-	s, err := session(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := s.ensureWritable(); err != nil {
-		return nil, err
-	}
-	return s, nil
-}
-
-// paramOrQuery reads a renderer-supplied param, falling back to the `p.<name>`
-// query form the generic grid uses for list panels.
-func paramOrQuery(rc *plugin.RequestContext, key string) string {
-	if value := strings.TrimSpace(rc.Param(key)); value != "" {
-		return value
-	}
-	return strings.TrimSpace(rc.Query().Get("p." + key))
+	return sessions.As[*Session](rc.Session, errNoSession, (*Session).ensureOpen, (*Session).ensureWritable)
 }
 
 func requiredParam(rc *plugin.RequestContext, key string) (string, error) {
-	value := paramOrQuery(rc, key)
+	value := reqparam.Value(rc, key)
 	if value == "" {
 		return "", fmt.Errorf("%w: %s is required", plugin.ErrInvalidInput, key)
 	}
