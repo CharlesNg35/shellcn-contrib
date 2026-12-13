@@ -11,7 +11,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
+	"github.com/charlesng35/shellcn-contrib/shared/readonly"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -120,13 +121,9 @@ func listPaged(rc *plugin.RequestContext, s *Session, apiPath, columns string) (
 	if err != nil {
 		return plugin.Page[row]{}, err
 	}
-	offset := 0
-	if req.Cursor != "" {
-		parsed, convErr := strconv.Atoi(req.Cursor)
-		if convErr != nil || parsed < 0 {
-			return plugin.Page[row]{}, fmt.Errorf("%w: invalid cursor", plugin.ErrInvalidInput)
-		}
-		offset = parsed
+	offset, err := paging.Offset(req.Cursor)
+	if err != nil {
+		return plugin.Page[row]{}, err
 	}
 	size := min(req.Limit, managementPageSize)
 	number := offset/size + 1
@@ -153,7 +150,7 @@ func listPaged(rc *plugin.RequestContext, s *Session, apiPath, columns string) (
 	}
 	if !out.Paginated {
 		// Broker ignored the page window; fall back to slicing what it sent.
-		return broker.PageRows(rc, out.Items)
+		return paging.Rows(rc, out.Items)
 	}
 	items := out.Items
 	if skip := offset - (number-1)*size; skip > 0 {
@@ -254,7 +251,7 @@ func queueMessages(rc *plugin.RequestContext) (any, error) {
 	if err := s.post(rc.Ctx, "/api/queues/"+apiVHost(vhostParam(rc))+"/"+apiName(rc.Param("queue"))+"/get", body, &rows); err != nil {
 		return nil, err
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func createQueue(rc *plugin.RequestContext) (any, error) {
@@ -414,7 +411,7 @@ func bindingRequest(rc *plugin.RequestContext, path string) (any, error) {
 		}
 		r["spec"] = spec.encode()
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 type bindingSpec struct {
@@ -518,7 +515,7 @@ func listConsumers(rc *plugin.RequestContext) (any, error) {
 	if err := s.get(rc.Ctx, "/api/queues/"+apiVHost(vhost)+"/"+apiName(queue)+"?columns=consumer_details", &out); err != nil {
 		return nil, err
 	}
-	return broker.PageRows(rc, out.ConsumerDetails)
+	return paging.Rows(rc, out.ConsumerDetails)
 }
 
 func publishMessage(rc *plugin.RequestContext) (any, error) {
@@ -607,8 +604,5 @@ func nonNilMap(in map[string]any) map[string]any {
 }
 
 func ensureWritable(s *Session) error {
-	if s.opts.ReadOnly {
-		return fmt.Errorf("%w: connection is read-only", plugin.ErrForbidden)
-	}
-	return nil
+	return readonly.Check(s.opts.ReadOnly)
 }

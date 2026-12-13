@@ -16,6 +16,7 @@ import (
 
 	mqttclient "github.com/eclipse/paho.mqtt.golang"
 
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn-contrib/shared/plugintest"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 	sdktest "github.com/charlesng35/shellcn/sdk/plugintest"
@@ -824,14 +825,14 @@ func TestScanBudgetCoversTheRequestedPage(t *testing.T) {
 }
 
 func TestCursorOffset(t *testing.T) {
-	if offset, err := cursorOffset(""); err != nil || offset != 0 {
+	if offset, err := paging.Offset(""); err != nil || offset != 0 {
 		t.Fatalf("empty cursor: %d %v", offset, err)
 	}
-	if offset, err := cursorOffset("150"); err != nil || offset != 150 {
+	if offset, err := paging.Offset("150"); err != nil || offset != 150 {
 		t.Fatalf("numeric cursor: %d %v", offset, err)
 	}
 	for _, cursor := range []string{"-1", "abc"} {
-		if _, err := cursorOffset(cursor); !errors.Is(err, plugin.ErrInvalidInput) {
+		if _, err := paging.Offset(cursor); !errors.Is(err, plugin.ErrInvalidInput) {
 			t.Fatalf("cursor %q: %v", cursor, err)
 		}
 	}
@@ -1186,6 +1187,7 @@ func streamRoute(t *testing.T) plugin.StreamHandler {
 	t.Helper()
 	return routeByID(t, "mqtt.subscribe").Stream
 }
+
 func routeByID(t *testing.T, id string) plugin.Route {
 	t.Helper()
 	return sdktest.RouteMap(New().Routes())[id]

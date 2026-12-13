@@ -18,7 +18,8 @@ import (
 
 	mqttclient "github.com/eclipse/paho.mqtt.golang"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
+	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -78,15 +79,6 @@ func mqttSession(rc *plugin.RequestContext) (*Session, error) {
 	return unwrap(rc.Session)
 }
 
-// paramValue reads a route param, falling back to the renderer's query form for
-// params a route path does not carry as a placeholder.
-func paramValue(rc *plugin.RequestContext, name string) string {
-	if v := strings.TrimSpace(rc.Param(name)); v != "" {
-		return v
-	}
-	return strings.TrimSpace(rc.Query().Get("p." + name))
-}
-
 // scanLimit caps how far a listing walks a paginated backend, so a sorted or
 // searched list cannot turn one 50-row page into thousands of round trips
 // against a large cluster.
@@ -103,19 +95,9 @@ type scanPage struct {
 	Note        string `json:"note,omitempty"`
 }
 
-// pageScan slices one page out of a bounded walk. A capped walk reports
-// truncated instead of a total, because the total it could offer would be the
-// cap rather than the backend's real count.
 func pageScan(rc *plugin.RequestContext, rows []row, truncated bool, budget int) (scanPage, error) {
-	page, err := broker.PageRows(rc, rows)
-	if err != nil {
-		return scanPage{}, err
-	}
-	out := scanPage{Page: page}
-	if truncated {
-		out.Page.Total, out.Truncated, out.ScanLimit = nil, true, budget
-	}
-	return out, nil
+	page, err := paging.CappedRows(rc, rows, truncated, budget)
+	return scanPage{Page: page.Page, Truncated: page.Truncated, ScanLimit: page.ScanLimit}, err
 }
 
 // scanBudget is how far one request walks: scanLimit, but never short of the end
@@ -126,24 +108,11 @@ func scanBudget(rc *plugin.RequestContext) int {
 	if err != nil {
 		return scanLimit
 	}
-	offset, err := cursorOffset(req.Cursor)
+	offset, err := paging.Offset(req.Cursor)
 	if err != nil {
 		return scanLimit
 	}
 	return max(scanLimit, offset+req.Limit+1)
-}
-
-// cursorOffset decodes the absolute row offset broker.PageRows emits, which is
-// also what the grid falls back to when it derives a cursor itself.
-func cursorOffset(cursor string) (int, error) {
-	if cursor == "" {
-		return 0, nil
-	}
-	offset, err := strconv.Atoi(cursor)
-	if err != nil || offset < 0 {
-		return 0, fmt.Errorf("%w: invalid cursor", plugin.ErrInvalidInput)
-	}
-	return offset, nil
 }
 
 func overview(rc *plugin.RequestContext) (any, error) {
@@ -197,7 +166,7 @@ func listSys(rc *plugin.RequestContext) (any, error) {
 	}
 	// No resource ref: $SYS topics are cached separately, so a row that claimed to
 	// be a topic resource would open a detail view the topic route cannot serve.
-	return broker.PageRows(rc, topicRows(s.snapshotSys(), false))
+	return paging.Rows(rc, topicRows(s.snapshotSys(), false))
 }
 
 func listTopics(rc *plugin.RequestContext) (any, error) {
@@ -205,7 +174,7 @@ func listTopics(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return broker.PageRows(rc, topicRows(s.snapshotTopics(), true))
+	return paging.Rows(rc, topicRows(s.snapshotTopics(), true))
 }
 
 func listRetained(rc *plugin.RequestContext) (any, error) {
@@ -220,7 +189,7 @@ func listRetained(rc *plugin.RequestContext) (any, error) {
 			retained = append(retained, state)
 		}
 	}
-	return broker.PageRows(rc, topicRows(retained, true))
+	return paging.Rows(rc, topicRows(retained, true))
 }
 
 func topicRows(states []topicState, resourceRef bool) []row {
@@ -252,7 +221,7 @@ func treeTopics(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	prefix := paramValue(rc, "prefix")
+	prefix := reqparam.Value(rc, "prefix")
 	base := ""
 	if prefix != "" {
 		base = prefix + "/"
@@ -292,7 +261,7 @@ func treeTopics(rc *plugin.RequestContext) (any, error) {
 	slices.SortFunc(rows, func(a, b row) int {
 		return strings.Compare(fmt.Sprint(a["segment"]), fmt.Sprint(b["segment"]))
 	})
-	page, err := broker.PageRows(rc, rows)
+	page, err := paging.Rows(rc, rows)
 	if err != nil {
 		return nil, err
 	}
@@ -323,7 +292,7 @@ func topicOverview(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	topic := paramValue(rc, "topic")
+	topic := reqparam.Value(rc, "topic")
 	if topic == "" {
 		return nil, fmt.Errorf("%w: topic is required", plugin.ErrInvalidInput)
 	}
@@ -349,7 +318,7 @@ func listMessages(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	topic := paramValue(rc, "topic")
+	topic := reqparam.Value(rc, "topic")
 	records := s.snapshotMessages()
 	rows := make([]row, 0, len(records))
 	for _, record := range records {
@@ -367,7 +336,7 @@ func listMessages(rc *plugin.RequestContext) (any, error) {
 			"encoding": record.Encoding,
 		})
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func clearMessages(rc *plugin.RequestContext) (any, error) {
@@ -400,7 +369,7 @@ func clearRetained(rc *plugin.RequestContext) (any, error) {
 	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
-	topic := paramValue(rc, "topic")
+	topic := reqparam.Value(rc, "topic")
 	if err := validateTopic(topic); err != nil {
 		return nil, err
 	}
@@ -433,7 +402,7 @@ func publishMessage(rc *plugin.RequestContext) (any, error) {
 	}
 	topic := strings.TrimSpace(req.Topic)
 	if topic == "" {
-		topic = paramValue(rc, "topic")
+		topic = reqparam.Value(rc, "topic")
 	}
 	if err := validateTopic(topic); err != nil {
 		return nil, err
@@ -523,9 +492,9 @@ func subscribeStream(rc *plugin.RequestContext, client plugin.ClientStream) erro
 	}
 	// A topic-scoped panel supplies "topic"; the connection-level panel's
 	// selector supplies "filter".
-	filter := paramValue(rc, "filter")
+	filter := reqparam.Value(rc, "filter")
 	if filter == "" {
-		filter = paramValue(rc, "topic")
+		filter = reqparam.Value(rc, "topic")
 	}
 	if filter == "" {
 		filter = defaultObserveFilter
@@ -533,7 +502,7 @@ func subscribeStream(rc *plugin.RequestContext, client plugin.ClientStream) erro
 	if err := validateFilter(filter); err != nil {
 		return err
 	}
-	qos, err := parseQoS(paramValue(rc, "qos"), 0)
+	qos, err := parseQoS(reqparam.Value(rc, "qos"), 0)
 	if err != nil {
 		return err
 	}
@@ -640,7 +609,7 @@ func listEMQXSubscriptions(rc *plugin.RequestContext) (any, error) {
 	}
 	query := url.Values{}
 	// The client scope belongs on every page of the walk, not only the first.
-	if clientID := paramValue(rc, "clientid"); clientID != "" {
+	if clientID := reqparam.Value(rc, "clientid"); clientID != "" {
 		query.Set("clientid", clientID)
 	}
 	page, err := emqxPage(rc, client, "/subscriptions", query, decorateSubscription)
@@ -708,7 +677,7 @@ func emqxClientOverview(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	clientID := paramValue(rc, "clientid")
+	clientID := reqparam.Value(rc, "clientid")
 	if clientID == "" {
 		return nil, fmt.Errorf("%w: client id is required", plugin.ErrInvalidInput)
 	}
@@ -727,7 +696,7 @@ func kickEMQXClient(rc *plugin.RequestContext) (any, error) {
 	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
-	clientID := paramValue(rc, "clientid")
+	clientID := reqparam.Value(rc, "clientid")
 	if clientID == "" {
 		return nil, fmt.Errorf("%w: client id is required", plugin.ErrInvalidInput)
 	}

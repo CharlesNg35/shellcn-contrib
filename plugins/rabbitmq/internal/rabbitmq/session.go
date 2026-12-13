@@ -10,6 +10,8 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/charlesng35/shellcn-contrib/shared/httperr"
+	"github.com/charlesng35/shellcn-contrib/shared/sessions"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -139,32 +141,9 @@ func rabbitHTTPError(status int, data []byte) error {
 	if message == "" {
 		message = strings.TrimSpace(string(data))
 	}
-	if message == "" {
-		message = http.StatusText(status)
-	}
-	switch status {
-	case http.StatusNotFound:
-		return fmt.Errorf("%w: %s", plugin.ErrNotFound, message)
-	case http.StatusConflict:
-		return fmt.Errorf("%w: %s", plugin.ErrConflict, message)
-	case http.StatusUnauthorized:
-		return fmt.Errorf("%w: %s", plugin.ErrUnauthorized, message)
-	case http.StatusForbidden:
-		return fmt.Errorf("%w: %s", plugin.ErrForbidden, message)
-	default:
-		return fmt.Errorf("%w: RabbitMQ API returned %d: %s", plugin.ErrUnavailable, status, message)
-	}
+	return httperr.Mapper{Service: "RabbitMQ API"}.Error(status, message)
 }
 
 func unwrap(sess plugin.Session) (*Session, error) {
-	if s, ok := sess.(*Session); ok {
-		return s, nil
-	}
-	// rc.Session is the core's borrowed Handle, which exposes the live session.
-	if h, ok := sess.(interface{ Session() plugin.Session }); ok {
-		if s, ok := h.Session().(*Session); ok {
-			return s, nil
-		}
-	}
-	return nil, plugin.ErrInvalidInput
+	return sessions.As[*Session](sess, plugin.ErrInvalidInput)
 }

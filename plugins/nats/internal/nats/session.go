@@ -7,6 +7,8 @@ import (
 
 	natsclient "github.com/nats-io/nats.go"
 
+	"github.com/charlesng35/shellcn-contrib/shared/readonly"
+	"github.com/charlesng35/shellcn-contrib/shared/sessions"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -68,23 +70,11 @@ func (s *Session) Close() error {
 }
 
 func unwrap(sess plugin.Session) (*Session, error) {
-	if s, ok := sess.(*Session); ok {
-		return s, nil
-	}
-	// rc.Session is the core's borrowed Handle, which exposes the live session.
-	if h, ok := sess.(interface{ Session() plugin.Session }); ok {
-		if s, ok := h.Session().(*Session); ok {
-			return s, nil
-		}
-	}
-	return nil, plugin.ErrInvalidInput
+	return sessions.As[*Session](sess, plugin.ErrInvalidInput)
 }
 
 func ensureWritable(s *Session) error {
-	if s.opts.ReadOnly {
-		return fmt.Errorf("%w: connection is read-only", plugin.ErrForbidden)
-	}
-	return nil
+	return readonly.Check(s.opts.ReadOnly)
 }
 
 func stringsJoin(in []string) string {

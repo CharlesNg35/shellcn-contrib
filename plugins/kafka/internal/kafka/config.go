@@ -11,8 +11,10 @@ import (
 	"github.com/IBM/sarama"
 
 	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/configschema"
+	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/dbcred"
-	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
+	"github.com/charlesng35/shellcn-contrib/shared/tlsconf"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -54,19 +56,11 @@ func configSchema() plugin.Schema {
 				Kind: plugin.CredentialKindBasicAuth, Protocols: []string{protocolName},
 			}, VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: "credential"}}}},
 		}},
-		{Name: "TLS", Fields: []plugin.Field{
-			{Key: "tls_mode", Label: "TLS mode", Type: plugin.FieldSelect, Required: true, Default: "disable", Options: []plugin.Option{
-				{Label: "Disable", Value: "disable"},
-				{Label: "Require", Value: "require"},
-				{Label: "Verify CA", Value: "verify-ca"},
-				{Label: "Verify full", Value: "verify-full"},
-			}},
-			{Key: "ca_certificate", Label: "CA certificate", Type: plugin.FieldTextarea, Secret: true, VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "tls_mode", Op: plugin.OpIn, Value: []any{"verify-ca", "verify-full"}}}}},
-		}},
+		configschema.TLSGroup(),
 		{Name: "Safety", Fields: []plugin.Field{
-			{Key: "read_only", Label: "Read-only mode", Type: plugin.FieldToggle, Default: true, Help: "Blocks produce, create, delete, and offset changes."},
+			configschema.ReadOnlyField("Blocks produce, create, delete, and offset changes."),
 			{Key: "confirm_writes", Label: "Confirm write operations", Type: plugin.FieldToggle, Default: true},
-			{Key: "timeout", Label: "Request timeout", Type: plugin.FieldDuration, Default: "8s"},
+			configschema.TimeoutField("8s"),
 			{Key: "message_limit", Label: "Message limit", Type: plugin.FieldNumber, Default: defaultMessageLimit, Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 1}, {Type: plugin.ValidatorMax, Value: plugin.MaxPageLimit}}},
 		}},
 	}}
@@ -79,13 +73,13 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 	}
 	opts := options{
 		Brokers:       addrs,
-		ClientID:      broker.StringValue(cfg.Config, "client_id", plugin.DefaultClientName),
-		Timeout:       broker.DurationValue(cfg.Config, "timeout", defaultTimeout),
-		MessageLimit:  broker.IntValue(cfg.Config, "message_limit", defaultMessageLimit, 1, plugin.MaxPageLimit),
-		ReadOnly:      broker.BoolValue(cfg.Config, "read_only", true),
-		ConfirmWrites: broker.BoolValue(cfg.Config, "confirm_writes", true),
+		ClientID:      configval.String(cfg.Config["client_id"], plugin.DefaultClientName),
+		Timeout:       configval.Duration(cfg.Config["timeout"], defaultTimeout),
+		MessageLimit:  configval.Int(cfg.Config["message_limit"], defaultMessageLimit, 1, plugin.MaxPageLimit),
+		ReadOnly:      configval.Bool(cfg.Config["read_only"], true),
+		ConfirmWrites: configval.Bool(cfg.Config["confirm_writes"], true),
 	}
-	auth := broker.StringValue(cfg.Config, "auth", "none")
+	auth := configval.String(cfg.Config["auth"], "none")
 	switch auth {
 	case "none":
 	case "plain", "credential":
@@ -99,8 +93,8 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 	if i := strings.LastIndex(host, ":"); i > 0 {
 		host = host[:i]
 	}
-	tlsConfig, err := sqldb.TLSConfig(sqldb.TLSOptions{
-		Mode:          broker.StringValue(cfg.Config, "tls_mode", "disable"),
+	tlsConfig, err := tlsconf.Config(tlsconf.Options{
+		Mode:          configval.String(cfg.Config["tls_mode"], "disable"),
 		Host:          host,
 		CACertificate: cfg.String("ca_certificate"),
 	})

@@ -12,7 +12,9 @@ import (
 
 	"github.com/IBM/sarama"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
+	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
+	"github.com/charlesng35/shellcn-contrib/shared/treenode"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -106,7 +108,7 @@ func overview(rc *plugin.RequestContext) (any, error) {
 
 // pageSnapshot slices one page out of a cached sweep.
 func pageSnapshot(rc *plugin.RequestContext, snap *listSnapshot) (plugin.Page[row], error) {
-	return broker.PageRows(rc, snap.page())
+	return paging.Rows(rc, snap.page())
 }
 
 func treeTopics(rc *plugin.RequestContext) (any, error) {
@@ -114,12 +116,7 @@ func treeTopics(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	nodes := make([]plugin.TreeNode, 0, len(page.Items))
-	for _, item := range page.Items {
-		name := fmt.Sprint(item["name"])
-		ref := plugin.ResourceIdentity{Kind: "topic", Name: name, UID: name}
-		nodes = append(nodes, plugin.TreeNode{Key: "topic:" + name, Label: name, Icon: icon("radio-tower"), Ref: &ref, Leaf: true})
-	}
+	nodes := treenode.Leaves(page.Items, "topic", "topic:", icon("radio-tower"))
 	return plugin.Page[plugin.TreeNode]{Items: nodes, NextCursor: page.NextCursor, Total: page.Total}, nil
 }
 
@@ -128,12 +125,7 @@ func treeGroups(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	nodes := make([]plugin.TreeNode, 0, len(page.Items))
-	for _, item := range page.Items {
-		name := fmt.Sprint(item["name"])
-		ref := plugin.ResourceIdentity{Kind: "consumer_group", Name: name, UID: name}
-		nodes = append(nodes, plugin.TreeNode{Key: "group:" + name, Label: name, Icon: icon("users"), Ref: &ref, Leaf: true})
-	}
+	nodes := treenode.Leaves(page.Items, "consumer_group", "group:", icon("users"))
 	return plugin.Page[plugin.TreeNode]{Items: nodes, NextCursor: page.NextCursor, Total: page.Total}, nil
 }
 
@@ -154,7 +146,7 @@ func listTopics(rc *plugin.RequestContext) (any, error) {
 }
 
 func topicOverview(rc *plugin.RequestContext) (any, error) {
-	topic := topicParam(rc)
+	topic := reqparam.Value(rc, "topic")
 	meta, err := describeTopic(rc, topic)
 	if err != nil {
 		return nil, err
@@ -167,7 +159,7 @@ func listPartitions(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	topic := topicParam(rc)
+	topic := reqparam.Value(rc, "topic")
 	partitions, err := s.client.Partitions(topic)
 	if err != nil {
 		return nil, kafkaErr(err)
@@ -185,7 +177,7 @@ func listPartitions(rc *plugin.RequestContext) (any, error) {
 		}
 		rows = append(rows, row{"partition": p, "leader": leaderID, "oldest_offset": oldest, "newest_offset": newest, "replicas": replicas, "isr": isr})
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func topicConfig(rc *plugin.RequestContext) (any, error) {
@@ -193,7 +185,7 @@ func topicConfig(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	entries, err := s.admin.DescribeConfig(sarama.ConfigResource{Type: sarama.TopicResource, Name: topicParam(rc)})
+	entries, err := s.admin.DescribeConfig(sarama.ConfigResource{Type: sarama.TopicResource, Name: reqparam.Value(rc, "topic")})
 	if err != nil {
 		return nil, kafkaErr(err)
 	}
@@ -205,7 +197,7 @@ func topicConfig(rc *plugin.RequestContext) (any, error) {
 		}
 		rows = append(rows, row{"name": e.Name, "value": value, "default": e.Default, "read_only": e.ReadOnly, "sensitive": e.Sensitive})
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func listMessages(rc *plugin.RequestContext) (any, error) {
@@ -221,11 +213,11 @@ func listMessages(rc *plugin.RequestContext) (any, error) {
 	if limit > s.opts.MessageLimit {
 		limit = s.opts.MessageLimit
 	}
-	rows, err := readRecentMessages(s, topicParam(rc), limit)
+	rows, err := readRecentMessages(s, reqparam.Value(rc, "topic"), limit)
 	if err != nil {
 		return nil, err
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func createTopic(rc *plugin.RequestContext) (any, error) {
@@ -297,7 +289,7 @@ func alterTopicConfig(rc *plugin.RequestContext) (any, error) {
 	entries := map[string]sarama.IncrementalAlterConfigsEntry{
 		req.Key: {Operation: sarama.IncrementalAlterConfigsOperationSet, Value: &value},
 	}
-	err = s.admin.IncrementalAlterConfig(sarama.TopicResource, topicParam(rc), entries, false)
+	err = s.admin.IncrementalAlterConfig(sarama.TopicResource, reqparam.Value(rc, "topic"), entries, false)
 	return actionResult{OK: err == nil}, kafkaErr(err)
 }
 
@@ -315,7 +307,7 @@ func addPartitions(rc *plugin.RequestContext) (any, error) {
 	if err := rc.Bind(&req); err != nil {
 		return nil, err
 	}
-	topic := topicParam(rc)
+	topic := reqparam.Value(rc, "topic")
 	current, err := s.client.Partitions(topic)
 	if err != nil {
 		return nil, kafkaErr(err)
@@ -336,7 +328,7 @@ func deleteTopic(rc *plugin.RequestContext) (any, error) {
 	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
-	err = s.admin.DeleteTopic(topicParam(rc))
+	err = s.admin.DeleteTopic(reqparam.Value(rc, "topic"))
 	s.dropSnapshots()
 	return actionResult{OK: err == nil}, kafkaErr(err)
 }
@@ -375,7 +367,7 @@ func produceMessage(rc *plugin.RequestContext) (any, error) {
 		return nil, kafkaErr(err)
 	}
 	defer func() { _ = producer.Close() }()
-	msg := &sarama.ProducerMessage{Topic: topicParam(rc), Key: sarama.ByteEncoder([]byte(req.Key)), Value: sarama.ByteEncoder(value)}
+	msg := &sarama.ProducerMessage{Topic: reqparam.Value(rc, "topic"), Key: sarama.ByteEncoder([]byte(req.Key)), Value: sarama.ByteEncoder(value)}
 	if req.Partition != nil {
 		msg.Partition = *req.Partition
 	}
@@ -407,7 +399,7 @@ func groupsPage(rc *plugin.RequestContext) (plugin.Page[row], error) {
 		return plugin.Page[row]{}, err
 	}
 	if describedFirst(req) {
-		return broker.PageRows(rc, describeGroups(s, snap.page()))
+		return paging.Rows(rc, describeGroups(s, snap.page()))
 	}
 	page, err := pageSnapshot(rc, snap)
 	if err != nil {
@@ -463,7 +455,7 @@ func groupOverview(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	descs, err := s.admin.DescribeConsumerGroups([]string{groupParam(rc)})
+	descs, err := s.admin.DescribeConsumerGroups([]string{reqparam.Value(rc, "group")})
 	if err != nil {
 		return nil, kafkaErr(err)
 	}
@@ -479,7 +471,7 @@ func groupOffsets(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	resp, err := s.admin.ListConsumerGroupOffsets(groupParam(rc), nil)
+	resp, err := s.admin.ListConsumerGroupOffsets(reqparam.Value(rc, "group"), nil)
 	if err != nil {
 		return nil, kafkaErr(err)
 	}
@@ -511,7 +503,7 @@ func groupOffsets(rc *plugin.RequestContext) (any, error) {
 		}
 		r["newest_offset"], r["lag"] = high, lag
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 type partitionKey struct {
@@ -565,7 +557,7 @@ func deleteGroup(rc *plugin.RequestContext) (any, error) {
 	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
-	err = s.admin.DeleteConsumerGroup(groupParam(rc))
+	err = s.admin.DeleteConsumerGroup(reqparam.Value(rc, "group"))
 	s.dropSnapshots()
 	return actionResult{OK: err == nil}, kafkaErr(err)
 }
@@ -597,7 +589,7 @@ func resetGroupOffsets(rc *plugin.RequestContext) (any, error) {
 	if req.Target == "latest" {
 		mark = sarama.OffsetNewest
 	}
-	group := groupParam(rc)
+	group := reqparam.Value(rc, "group")
 	committed, err := s.admin.ListConsumerGroupOffsets(group, nil)
 	if err != nil {
 		return nil, kafkaErr(err)
@@ -712,20 +704,6 @@ func kafkaMessageRow(msg *sarama.ConsumerMessage) row {
 		headers[string(h.Key)] = string(h.Value)
 	}
 	return row{"partition": msg.Partition, "offset": msg.Offset, "timestamp": msg.Timestamp, "key": string(msg.Key), "value": string(msg.Value), "headers": headers}
-}
-
-func topicParam(rc *plugin.RequestContext) string {
-	if v := strings.TrimSpace(rc.Param("topic")); v != "" {
-		return v
-	}
-	return strings.TrimSpace(rc.Query().Get("p.topic"))
-}
-
-func groupParam(rc *plugin.RequestContext) string {
-	if v := strings.TrimSpace(rc.Param("group")); v != "" {
-		return v
-	}
-	return strings.TrimSpace(rc.Query().Get("p.group"))
 }
 
 func kafkaErr(err error) error {

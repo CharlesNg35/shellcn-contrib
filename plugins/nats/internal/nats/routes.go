@@ -11,7 +11,9 @@ import (
 
 	natsclient "github.com/nats-io/nats.go"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
+	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
+	"github.com/charlesng35/shellcn-contrib/shared/treenode"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -113,28 +115,7 @@ func overview(rc *plugin.RequestContext) (any, error) {
 // account, and the unscoped consumer listing is an N*M walk on top of that.
 const scanLimit = 1000
 
-// scanPage embeds the unchanged paged wire contract and adds the walk cap
-// signal: truncated and scanLimit tell the browser the walk stopped at the cap.
-type scanPage struct {
-	plugin.Page[row]
-	Truncated bool `json:"truncated,omitempty"`
-	ScanLimit int  `json:"scanLimit,omitempty"`
-}
-
-// pageScan slices one page out of a bounded walk. A capped walk reports
-// truncated instead of a total, because the total it could offer would be the
-// cap rather than the account's real count.
-func pageScan(rc *plugin.RequestContext, rows []row, truncated bool, budget int) (scanPage, error) {
-	page, err := broker.PageRows(rc, rows)
-	if err != nil {
-		return scanPage{}, err
-	}
-	out := scanPage{Page: page}
-	if truncated {
-		out.Page.Total, out.Truncated, out.ScanLimit = nil, true, budget
-	}
-	return out, nil
-}
+type scanPage = paging.Capped[row]
 
 // scanBudget is how far one request walks: scanLimit, but never short of the end
 // of the page being asked for, so a deep page keeps walking instead of stopping
@@ -156,12 +137,7 @@ func treeStreams(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	nodes := make([]plugin.TreeNode, 0, len(page.Items))
-	for _, item := range page.Items {
-		name := fmt.Sprint(item["name"])
-		ref := plugin.ResourceIdentity{Kind: "stream", Name: name, UID: name}
-		nodes = append(nodes, plugin.TreeNode{Key: "stream:" + name, Label: name, Icon: icon("waves"), Ref: &ref, Leaf: true})
-	}
+	nodes := treenode.Leaves(page.Items, "stream", "stream:", icon("waves"))
 	return plugin.Page[plugin.TreeNode]{Items: nodes, NextCursor: page.NextCursor, Total: page.Total}, nil
 }
 
@@ -188,7 +164,7 @@ func streamsPage(rc *plugin.RequestContext) (scanPage, error) {
 		rows = append(rows, streamRow(info))
 	}
 	sort.Slice(rows, func(i, j int) bool { return fmt.Sprint(rows[i]["name"]) < fmt.Sprint(rows[j]["name"]) })
-	return pageScan(rc, rows, truncated, budget)
+	return paging.CappedRows(rc, rows, truncated, budget)
 }
 
 func listStreams(rc *plugin.RequestContext) (any, error) {
@@ -200,7 +176,7 @@ func streamOverview(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	info, err := s.js.StreamInfo(streamParam(rc))
+	info, err := s.js.StreamInfo(reqparam.Value(rc, "stream"))
 	if err != nil {
 		return nil, natsErr(err)
 	}
@@ -250,7 +226,7 @@ func updateStream(rc *plugin.RequestContext) (any, error) {
 	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
-	name := streamParam(rc)
+	name := reqparam.Value(rc, "stream")
 	if name == "" {
 		return nil, fmt.Errorf("%w: stream name is required", plugin.ErrInvalidInput)
 	}
@@ -326,7 +302,7 @@ func purgeStream(rc *plugin.RequestContext) (any, error) {
 	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
-	err = s.js.PurgeStream(streamParam(rc))
+	err = s.js.PurgeStream(reqparam.Value(rc, "stream"))
 	return actionResult{OK: err == nil}, natsErr(err)
 }
 
@@ -338,7 +314,7 @@ func deleteStream(rc *plugin.RequestContext) (any, error) {
 	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
-	err = s.js.DeleteStream(streamParam(rc))
+	err = s.js.DeleteStream(reqparam.Value(rc, "stream"))
 	return actionResult{OK: err == nil}, natsErr(err)
 }
 
@@ -350,7 +326,7 @@ func listConsumers(rc *plugin.RequestContext) (any, error) {
 	ctx, cancel := context.WithCancel(rc.Ctx)
 	defer cancel()
 	budget := scanBudget(rc)
-	stream := streamParam(rc)
+	stream := reqparam.Value(rc, "stream")
 	streams := []string{stream}
 	truncated := false
 	if stream == "" {
@@ -383,7 +359,7 @@ func listConsumers(rc *plugin.RequestContext) (any, error) {
 			}
 		}
 	}
-	return pageScan(rc, rows, truncated, budget)
+	return paging.CappedRows(rc, rows, truncated, budget)
 }
 
 func consumerOverview(rc *plugin.RequestContext) (any, error) {
@@ -391,7 +367,7 @@ func consumerOverview(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	info, err := s.js.ConsumerInfo(streamParam(rc), consumerParam(rc))
+	info, err := s.js.ConsumerInfo(reqparam.Value(rc, "stream"), reqparam.Value(rc, "consumer"))
 	if err != nil {
 		return nil, natsErr(err)
 	}
@@ -421,7 +397,7 @@ func createConsumer(rc *plugin.RequestContext) (any, error) {
 	case "none":
 		ack = natsclient.AckNonePolicy
 	}
-	_, err = s.js.AddConsumer(streamParam(rc), &natsclient.ConsumerConfig{Durable: req.Name, Name: req.Name, FilterSubject: req.FilterSubject, AckPolicy: ack})
+	_, err = s.js.AddConsumer(reqparam.Value(rc, "stream"), &natsclient.ConsumerConfig{Durable: req.Name, Name: req.Name, FilterSubject: req.FilterSubject, AckPolicy: ack})
 	return actionResult{OK: err == nil}, natsErr(err)
 }
 
@@ -433,7 +409,7 @@ func deleteConsumer(rc *plugin.RequestContext) (any, error) {
 	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
-	err = s.js.DeleteConsumer(streamParam(rc), consumerParam(rc))
+	err = s.js.DeleteConsumer(reqparam.Value(rc, "stream"), reqparam.Value(rc, "consumer"))
 	return actionResult{OK: err == nil}, natsErr(err)
 }
 
@@ -442,7 +418,7 @@ func listMessages(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	info, err := s.js.StreamInfo(streamParam(rc))
+	info, err := s.js.StreamInfo(reqparam.Value(rc, "stream"))
 	if err != nil {
 		return nil, natsErr(err)
 	}
@@ -466,7 +442,7 @@ func listMessages(rc *plugin.RequestContext) (any, error) {
 		}
 		rows = append(rows, messageRow(info.Config.Name, msg))
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func publishMessage(rc *plugin.RequestContext) (any, error) {
@@ -524,7 +500,7 @@ func deleteMessage(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: invalid sequence", plugin.ErrInvalidInput)
 	}
-	err = s.js.DeleteMsg(streamParam(rc), seq)
+	err = s.js.DeleteMsg(reqparam.Value(rc, "stream"), seq)
 	return actionResult{OK: err == nil}, natsErr(err)
 }
 
@@ -564,20 +540,6 @@ func messageRow(stream string, msg *natsclient.RawStreamMsg) row {
 		"headers":  headers,
 		"data":     string(msg.Data),
 	}
-}
-
-func streamParam(rc *plugin.RequestContext) string {
-	if v := strings.TrimSpace(rc.Param("stream")); v != "" {
-		return v
-	}
-	return strings.TrimSpace(rc.Query().Get("p.stream"))
-}
-
-func consumerParam(rc *plugin.RequestContext) string {
-	if v := strings.TrimSpace(rc.Param("consumer")); v != "" {
-		return v
-	}
-	return strings.TrimSpace(rc.Query().Get("p.consumer"))
 }
 
 func splitSubjects(raw string) []string {

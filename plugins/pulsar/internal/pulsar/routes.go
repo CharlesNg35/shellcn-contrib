@@ -9,7 +9,9 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
+	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
+	"github.com/charlesng35/shellcn-contrib/shared/sessions"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -136,8 +138,10 @@ func resetCursorSchema() *plugin.Schema {
 			{Label: "Latest (drop the backlog)", Value: positionLatest},
 			{Label: "A point in time", Value: "time"},
 		}},
-		{Key: "age", Label: "How far back", Type: plugin.FieldDuration, Default: "1h", Help: "Used when resetting to a point in time; the cursor moves to now minus this duration.",
-			VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "target", Op: plugin.OpEq, Value: "time"}}}},
+		{
+			Key: "age", Label: "How far back", Type: plugin.FieldDuration, Default: "1h", Help: "Used when resetting to a point in time; the cursor moves to now minus this duration.",
+			VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "target", Op: plugin.OpEq, Value: "time"}}},
+		},
 	}}}}
 }
 
@@ -163,24 +167,15 @@ func pulsarSession(rc *plugin.RequestContext) (*Session, error) {
 	return unwrap(rc.Session)
 }
 
-// param reads a renderer-supplied value from the resolved route params, falling
-// back to the raw p.<name> query the gateway builds them from.
-func param(rc *plugin.RequestContext, name string) string {
-	if v := strings.TrimSpace(rc.Param(name)); v != "" {
-		return v
-	}
-	return strings.TrimSpace(rc.Query().Get("p." + name))
-}
-
 func scopeTenant(rc *plugin.RequestContext, s *Session) string {
-	if v := param(rc, "tenant"); v != "" {
+	if v := reqparam.Value(rc, "tenant"); v != "" {
 		return v
 	}
 	return s.opts.Tenant
 }
 
 func scopeNamespace(rc *plugin.RequestContext, s *Session) string {
-	if v := param(rc, "namespace"); v != "" {
+	if v := reqparam.Value(rc, "namespace"); v != "" {
 		return v
 	}
 	return s.opts.Namespace
@@ -326,7 +321,7 @@ func tenantsPage(rc *plugin.RequestContext, withDetail bool) (plugin.Page[row], 
 	for _, name := range names {
 		rows = append(rows, row{"name": name, "ref": tenantRef(name)})
 	}
-	page, err := broker.PageRows(rc, rows)
+	page, err := paging.Rows(rc, rows)
 	if err != nil {
 		return plugin.Page[row]{}, err
 	}
@@ -417,7 +412,7 @@ func updateTenant(rc *plugin.RequestContext) (any, error) {
 	if err := rc.Bind(&req); err != nil {
 		return nil, err
 	}
-	tenant, err := simpleName("tenant", param(rc, "tenant"))
+	tenant, err := simpleName("tenant", reqparam.Value(rc, "tenant"))
 	if err != nil {
 		return nil, err
 	}
@@ -435,7 +430,7 @@ func deleteTenant(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	tenant, err := simpleName("tenant", param(rc, "tenant"))
+	tenant, err := simpleName("tenant", reqparam.Value(rc, "tenant"))
 	if err != nil {
 		return nil, err
 	}
@@ -468,7 +463,7 @@ func namespacesPage(rc *plugin.RequestContext, withPolicies bool) (plugin.Page[r
 		}
 		rows = append(rows, row{"name": short, "tenant": tenant, "ref": namespaceRef(tenant, short)})
 	}
-	page, err := broker.PageRows(rc, rows)
+	page, err := paging.Rows(rc, rows)
 	if err != nil {
 		return plugin.Page[row]{}, err
 	}
@@ -548,7 +543,7 @@ func createNamespace(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	tenant, err := simpleName("tenant", param(rc, "tenant"))
+	tenant, err := simpleName("tenant", reqparam.Value(rc, "tenant"))
 	if err != nil {
 		return nil, err
 	}
@@ -632,7 +627,7 @@ func listClusters(rc *plugin.RequestContext) (any, error) {
 	for _, name := range names {
 		rows = append(rows, row{"name": name, "value": name, "label": name, "ref": clusterRef(name)})
 	}
-	page, err := broker.PageRows(rc, rows)
+	page, err := paging.Rows(rc, rows)
 	if err != nil {
 		return nil, err
 	}
@@ -651,7 +646,7 @@ func readCluster(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	cluster, err := simpleName("cluster", param(rc, "cluster"))
+	cluster, err := simpleName("cluster", reqparam.Value(rc, "cluster"))
 	if err != nil {
 		return nil, err
 	}
@@ -690,7 +685,7 @@ func listBrokers(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	cluster, err := s.localCluster(rc.Ctx, param(rc, "cluster"))
+	cluster, err := s.localCluster(rc.Ctx, reqparam.Value(rc, "cluster"))
 	if err != nil {
 		return nil, err
 	}
@@ -716,7 +711,7 @@ func listBrokers(rc *plugin.RequestContext) (any, error) {
 			"ref":     brokerRef(cluster, id),
 		})
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func readBroker(rc *plugin.RequestContext) (any, error) {
@@ -724,11 +719,11 @@ func readBroker(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	cluster, err := s.localCluster(rc.Ctx, param(rc, "cluster"))
+	cluster, err := s.localCluster(rc.Ctx, reqparam.Value(rc, "cluster"))
 	if err != nil {
 		return nil, err
 	}
-	id := strings.TrimSpace(param(rc, "broker"))
+	id := strings.TrimSpace(reqparam.Value(rc, "broker"))
 	if id == "" {
 		return nil, fmt.Errorf("%w: broker is required", plugin.ErrInvalidInput)
 	}
@@ -747,14 +742,7 @@ func readBroker(rc *plugin.RequestContext) (any, error) {
 }
 
 func writableSession(rc *plugin.RequestContext) (*Session, error) {
-	s, err := pulsarSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	return s, nil
+	return sessions.As[*Session](rc.Session, plugin.ErrInvalidInput, ensureWritable)
 }
 
 // writableNamespace resolves a mutation target from its route params alone. A
@@ -766,11 +754,11 @@ func writableNamespace(rc *plugin.RequestContext) (*Session, string, string, err
 	if err != nil {
 		return nil, "", "", err
 	}
-	tenant, err := simpleName("tenant", param(rc, "tenant"))
+	tenant, err := simpleName("tenant", reqparam.Value(rc, "tenant"))
 	if err != nil {
 		return nil, "", "", err
 	}
-	namespace, err := simpleName("namespace", param(rc, "namespace"))
+	namespace, err := simpleName("namespace", reqparam.Value(rc, "namespace"))
 	if err != nil {
 		return nil, "", "", err
 	}

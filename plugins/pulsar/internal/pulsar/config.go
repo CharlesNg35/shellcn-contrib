@@ -8,9 +8,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/configschema"
+	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/dbcred"
-	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
+	"github.com/charlesng35/shellcn-contrib/shared/tlsconf"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -71,26 +72,19 @@ func configSchema() plugin.Schema {
 				Kind: plugin.CredentialKindBasicAuth, Protocols: []string{protocolName},
 			}, VisibleWhen: authIs("basic_credential")},
 		}},
-		{Name: "TLS", Fields: []plugin.Field{
-			{Key: "tls_mode", Label: "TLS mode", Type: plugin.FieldSelect, Required: true, Default: "disable", Options: []plugin.Option{
-				{Label: "Disable", Value: "disable"},
-				{Label: "Require", Value: "require"},
-				{Label: "Verify CA", Value: "verify-ca"},
-				{Label: "Verify full", Value: "verify-full"},
-			}},
-			{Key: "ca_certificate", Label: "CA certificate", Type: plugin.FieldTextarea, Secret: true, Placeholder: "-----BEGIN CERTIFICATE-----",
-				VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "tls_mode", Op: plugin.OpIn, Value: []any{"verify-ca", "verify-full"}}}}},
-			{Key: clientCertField, Label: "Client certificate", Type: plugin.FieldCredentialRef, Credential: &plugin.CredentialSelector{
-				Kind: plugin.CredentialKindTLSClientCert, Protocols: []string{protocolName},
-			}, Help: "Optional mutual-TLS certificate presented to the broker.",
-				VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "tls_mode", Op: plugin.OpNeq, Value: "disable"}}}},
-		}},
+		configschema.TLSGroup(
+			configschema.TLSModeField(configschema.TLSMode{}),
+			configschema.CACertificateField(configschema.CACertificate{Placeholder: true}),
+			configschema.ClientCertificateField(clientCertField, protocolName, "Optional mutual-TLS certificate presented to the broker.", configschema.TLSEnabled()),
+		),
 		{Name: "Safety", Fields: []plugin.Field{
-			{Key: "read_only", Label: "Read-only mode", Type: plugin.FieldToggle, Default: true, Help: "Blocks produce, create, cursor changes, and delete operations."},
+			configschema.ReadOnlyField("Blocks produce, create, cursor changes, and delete operations."),
 			{Key: "include_system_topics", Label: "Show system topics", Type: plugin.FieldToggle, Default: false, Help: "Include the broker's internal topics (transaction, change events, health check) in topic listings."},
-			{Key: "timeout", Label: "Request timeout", Type: plugin.FieldDuration, Default: "10s"},
-			{Key: "message_limit", Label: "Message page size", Type: plugin.FieldNumber, Default: defaultMessageLimit, Help: "Upper bound on how many messages one browse request reads from a topic.",
-				Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 1}, {Type: plugin.ValidatorMax, Value: plugin.MaxPageLimit}}},
+			configschema.TimeoutField("10s"),
+			{
+				Key: "message_limit", Label: "Message page size", Type: plugin.FieldNumber, Default: defaultMessageLimit, Help: "Upper bound on how many messages one browse request reads from a topic.",
+				Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 1}, {Type: plugin.ValidatorMax, Value: plugin.MaxPageLimit}},
+			},
 		}},
 	}}
 }
@@ -106,15 +100,15 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 	}
 	opts := options{
 		AdminURL:     strings.TrimRight(adminURL.String(), "/"),
-		ServiceURL:   broker.StringValue(cfg.Config, "service_url", defaultServiceURL),
-		Tenant:       broker.StringValue(cfg.Config, "tenant", defaultTenant),
-		Namespace:    broker.StringValue(cfg.Config, "namespace", defaultNamespace),
-		Timeout:      broker.DurationValue(cfg.Config, "timeout", defaultTimeout),
-		MessageLimit: broker.IntValue(cfg.Config, "message_limit", defaultMessageLimit, 1, plugin.MaxPageLimit),
-		ReadOnly:     broker.BoolValue(cfg.Config, "read_only", true),
-		SystemTopics: broker.BoolValue(cfg.Config, "include_system_topics", false),
+		ServiceURL:   configval.String(cfg.Config["service_url"], defaultServiceURL),
+		Tenant:       configval.String(cfg.Config["tenant"], defaultTenant),
+		Namespace:    configval.String(cfg.Config["namespace"], defaultNamespace),
+		Timeout:      configval.Duration(cfg.Config["timeout"], defaultTimeout),
+		MessageLimit: configval.Int(cfg.Config["message_limit"], defaultMessageLimit, 1, plugin.MaxPageLimit),
+		ReadOnly:     configval.Bool(cfg.Config["read_only"], true),
+		SystemTopics: configval.Bool(cfg.Config["include_system_topics"], false),
 	}
-	switch auth := broker.StringValue(cfg.Config, "auth", "none"); auth {
+	switch auth := configval.String(cfg.Config["auth"], "none"); auth {
 	case "none":
 	case "token":
 		opts.Token = strings.TrimSpace(cfg.String("token"))
@@ -128,8 +122,8 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 	default:
 		return options{}, fmt.Errorf("%w: unsupported authentication mode %q", plugin.ErrInvalidInput, auth)
 	}
-	tlsMode := broker.StringValue(cfg.Config, "tls_mode", "disable")
-	tlsConfig, err := sqldb.TLSConfig(sqldb.TLSOptions{
+	tlsMode := configval.String(cfg.Config["tls_mode"], "disable")
+	tlsConfig, err := tlsconf.Config(tlsconf.Options{
 		Mode:              tlsMode,
 		Host:              adminURL.Hostname(),
 		CACertificate:     cfg.String("ca_certificate"),

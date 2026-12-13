@@ -9,9 +9,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/configschema"
+	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/dbcred"
-	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
+	"github.com/charlesng35/shellcn-contrib/shared/tlsconf"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -52,22 +53,14 @@ func configSchema() plugin.Schema {
 				Kind: plugin.CredentialKindBasicAuth, Protocols: []string{protocolName},
 			}, VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: "credential"}}}},
 		}},
-		{Name: "TLS", Fields: []plugin.Field{
-			{Key: "tls_mode", Label: "TLS mode", Type: plugin.FieldSelect, Required: true, Default: "disable", Options: []plugin.Option{
-				{Label: "Disable", Value: "disable"},
-				{Label: "Require", Value: "require"},
-				{Label: "Verify CA", Value: "verify-ca"},
-				{Label: "Verify full", Value: "verify-full"},
-			}},
-			{
-				Key: "ca_certificate", Label: "CA certificate", Type: plugin.FieldTextarea, Secret: true, VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "tls_mode", Op: plugin.OpIn, Value: []any{"verify-ca", "verify-full"}}}},
-				Placeholder: "-----BEGIN CERTIFICATE-----",
-			},
-		}},
+		configschema.TLSGroup(
+			configschema.TLSModeField(configschema.TLSMode{}),
+			configschema.CACertificateField(configschema.CACertificate{Placeholder: true}),
+		),
 		{Name: "Safety", Fields: []plugin.Field{
-			{Key: "read_only", Label: "Read-only mode", Type: plugin.FieldToggle, Default: true, Help: "Blocks publish, create, purge, and delete operations."},
+			configschema.ReadOnlyField("Blocks publish, create, purge, and delete operations."),
 			{Key: "confirm_writes", Label: "Confirm write operations", Type: plugin.FieldToggle, Default: true},
-			{Key: "timeout", Label: "Request timeout", Type: plugin.FieldDuration, Default: "5s"},
+			configschema.TimeoutField("5s"),
 			{Key: "message_limit", Label: "Message limit", Type: plugin.FieldNumber, Default: defaultMessageLimit, Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 1}, {Type: plugin.ValidatorMax, Value: plugin.MaxPageLimit}}},
 		}},
 	}}
@@ -82,14 +75,14 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 	if err != nil || u.Scheme == "" || u.Host == "" {
 		return options{}, fmt.Errorf("%w: management URL must be an absolute URL", plugin.ErrInvalidInput)
 	}
-	auth := broker.StringValue(cfg.Config, "auth", "password")
+	auth := configval.String(cfg.Config["auth"], "password")
 	opts := options{
 		ManagementURL: strings.TrimRight(u.String(), "/"),
-		VHost:         broker.StringValue(cfg.Config, "vhost", "/"),
-		Timeout:       broker.DurationValue(cfg.Config, "timeout", defaultTimeout),
-		MessageLimit:  broker.IntValue(cfg.Config, "message_limit", defaultMessageLimit, 1, plugin.MaxPageLimit),
-		ReadOnly:      broker.BoolValue(cfg.Config, "read_only", true),
-		ConfirmWrites: broker.BoolValue(cfg.Config, "confirm_writes", true),
+		VHost:         configval.String(cfg.Config["vhost"], "/"),
+		Timeout:       configval.Duration(cfg.Config["timeout"], defaultTimeout),
+		MessageLimit:  configval.Int(cfg.Config["message_limit"], defaultMessageLimit, 1, plugin.MaxPageLimit),
+		ReadOnly:      configval.Bool(cfg.Config["read_only"], true),
+		ConfirmWrites: configval.Bool(cfg.Config["confirm_writes"], true),
 	}
 	if opts.VHost == "" {
 		opts.VHost = "/"
@@ -102,8 +95,8 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 	default:
 		return options{}, fmt.Errorf("%w: unsupported authentication mode %q", plugin.ErrInvalidInput, auth)
 	}
-	tlsConfig, err := sqldb.TLSConfig(sqldb.TLSOptions{
-		Mode:          broker.StringValue(cfg.Config, "tls_mode", "disable"),
+	tlsConfig, err := tlsconf.Config(tlsconf.Options{
+		Mode:          configval.String(cfg.Config["tls_mode"], "disable"),
 		Host:          u.Hostname(),
 		CACertificate: cfg.String("ca_certificate"),
 	})

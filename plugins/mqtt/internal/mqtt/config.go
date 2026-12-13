@@ -14,9 +14,10 @@ import (
 
 	mqttclient "github.com/eclipse/paho.mqtt.golang"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/configschema"
+	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/dbcred"
-	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
+	"github.com/charlesng35/shellcn-contrib/shared/tlsconf"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -87,18 +88,10 @@ func configSchema() plugin.Schema {
 				Kind: plugin.CredentialKindBasicAuth, Protocols: []string{protocolName},
 			}, VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: "stored_password"}}}},
 		}},
-		{Name: "TLS", Fields: []plugin.Field{
-			{Key: "tls_mode", Label: "TLS mode", Type: plugin.FieldSelect, Required: true, Default: "disable", Options: []plugin.Option{
-				{Label: "Disable", Value: "disable"},
-				{Label: "Require", Value: "require"},
-				{Label: "Verify CA", Value: "verify-ca"},
-				{Label: "Verify full", Value: "verify-full"},
-			}},
-			{
-				Key: "ca_certificate", Label: "CA certificate", Type: plugin.FieldTextarea, Secret: true, Placeholder: "-----BEGIN CERTIFICATE-----",
-				VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "tls_mode", Op: plugin.OpIn, Value: []any{"verify-ca", "verify-full"}}}},
-			},
-		}},
+		configschema.TLSGroup(
+			configschema.TLSModeField(configschema.TLSMode{}),
+			configschema.CACertificateField(configschema.CACertificate{Placeholder: true}),
+		),
 		{Name: "Observation", Fields: []plugin.Field{
 			{Key: "observe", Label: "Observe topics", Type: plugin.FieldToggle, Default: true, Help: "Keeps a background subscription so the topic tree, retained snapshot, and recent messages have data."},
 			{Key: "observe_filter", Label: "Observe filter", Type: plugin.FieldText, Default: defaultObserveFilter, Placeholder: "sensors/#", VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "observe", Op: plugin.OpEq, Value: true}}}},
@@ -120,9 +113,9 @@ func configSchema() plugin.Schema {
 			}, VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "emqx_auth", Op: plugin.OpEq, Value: "stored_api_key"}}}},
 		}},
 		{Name: "Safety", Fields: []plugin.Field{
-			{Key: "read_only", Label: "Read-only mode", Type: plugin.FieldToggle, Default: true, Help: "Blocks publish, retained-message removal, and client kicks."},
+			configschema.ReadOnlyField("Blocks publish, retained-message removal, and client kicks."),
 			{Key: "confirm_writes", Label: "Confirm write operations", Type: plugin.FieldToggle, Default: true},
-			{Key: "timeout", Label: "Request timeout", Type: plugin.FieldDuration, Default: "5s"},
+			configschema.TimeoutField("5s"),
 		}},
 	}}
 }
@@ -139,22 +132,22 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 	opts := options{
 		Address:       net.JoinHostPort(host, strconv.Itoa(port)),
 		Scheme:        "tcp",
-		ClientID:      sessionClientID(broker.StringValue(cfg.Config, "client_id", plugin.DefaultClientName)),
-		CleanSession:  broker.BoolValue(cfg.Config, "clean_session", true),
-		KeepAlive:     broker.DurationValue(cfg.Config, "keep_alive", defaultKeepAlive),
-		Timeout:       broker.DurationValue(cfg.Config, "timeout", defaultTimeout),
-		Observe:       broker.BoolValue(cfg.Config, "observe", true),
-		ObserveFilter: broker.StringValue(cfg.Config, "observe_filter", defaultObserveFilter),
-		SysMetrics:    broker.BoolValue(cfg.Config, "sys_metrics", true),
-		TopicLimit:    broker.IntValue(cfg.Config, "topic_limit", defaultTopicLimit, 1, 50000),
-		MessageLimit:  broker.IntValue(cfg.Config, "message_limit", defaultMessageLimit, 1, plugin.MaxPageLimit),
-		ReadOnly:      broker.BoolValue(cfg.Config, "read_only", true),
-		ConfirmWrites: broker.BoolValue(cfg.Config, "confirm_writes", true),
+		ClientID:      sessionClientID(configval.String(cfg.Config["client_id"], plugin.DefaultClientName)),
+		CleanSession:  configval.Bool(cfg.Config["clean_session"], true),
+		KeepAlive:     configval.Duration(cfg.Config["keep_alive"], defaultKeepAlive),
+		Timeout:       configval.Duration(cfg.Config["timeout"], defaultTimeout),
+		Observe:       configval.Bool(cfg.Config["observe"], true),
+		ObserveFilter: configval.String(cfg.Config["observe_filter"], defaultObserveFilter),
+		SysMetrics:    configval.Bool(cfg.Config["sys_metrics"], true),
+		TopicLimit:    configval.Int(cfg.Config["topic_limit"], defaultTopicLimit, 1, 50000),
+		MessageLimit:  configval.Int(cfg.Config["message_limit"], defaultMessageLimit, 1, plugin.MaxPageLimit),
+		ReadOnly:      configval.Bool(cfg.Config["read_only"], true),
+		ConfirmWrites: configval.Bool(cfg.Config["confirm_writes"], true),
 	}
 	if err := validateFilter(opts.ObserveFilter); err != nil {
 		return options{}, err
 	}
-	switch auth := broker.StringValue(cfg.Config, "auth", "none"); auth {
+	switch auth := configval.String(cfg.Config["auth"], "none"); auth {
 	case "none":
 	case "password":
 		opts.Username, opts.Password = cfg.String("username"), cfg.String("password")
@@ -164,8 +157,8 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 	default:
 		return options{}, fmt.Errorf("%w: unsupported authentication mode %q", plugin.ErrInvalidInput, auth)
 	}
-	tlsMode := broker.StringValue(cfg.Config, "tls_mode", "disable")
-	tlsConfig, err := sqldb.TLSConfig(sqldb.TLSOptions{
+	tlsMode := configval.String(cfg.Config["tls_mode"], "disable")
+	tlsConfig, err := tlsconf.Config(tlsconf.Options{
 		Mode:          tlsMode,
 		Host:          host,
 		CACertificate: cfg.String("ca_certificate"),
@@ -192,7 +185,7 @@ func parseEMQXOptions(cfg plugin.ConnectConfig, opts *options) error {
 		return fmt.Errorf("%w: EMQX dashboard URL must be an absolute URL", plugin.ErrInvalidInput)
 	}
 	opts.EMQXURL = strings.TrimRight(u.String(), "/")
-	switch mode := broker.StringValue(cfg.Config, "emqx_auth", "none"); mode {
+	switch mode := configval.String(cfg.Config["emqx_auth"], "none"); mode {
 	case "none":
 	case "api_key":
 		opts.EMQXKey, opts.EMQXSecret = cfg.String("emqx_api_key"), cfg.String("emqx_api_secret")
