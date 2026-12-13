@@ -53,7 +53,7 @@ func routes() []plugin.Route {
 		writeRoute("kv.write", plugin.MethodPut, "/kv/entry/{key}", "kv.write", plugin.RiskWrite, nil, kvWrite),
 		writeRoute("kv.put", plugin.MethodPost, "/kv/entry", "kv.write", plugin.RiskWrite, kvPutSchema(), kvPut),
 		writeRoute("kv.delete", plugin.MethodDelete, "/kv/entry/{key}", "kv.delete", plugin.RiskDestructive, nil, kvDelete),
-		writeRoute("kv.tree.delete", plugin.MethodDelete, "/kv/tree", "kv.delete", plugin.RiskDestructive, nil, kvDeleteTree),
+		critical(writeRoute("kv.tree.delete", plugin.MethodDelete, "/kv/tree", "kv.delete", plugin.RiskDestructive, nil, kvDeleteTree)),
 		streamRoute("kv.watch", "/kv/watch", "kv.read", kvWatch),
 
 		readRoute("catalog.tree", "/tree/catalog", "catalog.read", catalogTree),
@@ -87,7 +87,7 @@ func routes() []plugin.Route {
 
 		readRoute("intentions.list", "/intentions", "intentions.read", intentionsList),
 		readRoute("intention.read", "/intentions/entry", "intentions.read", intentionRead),
-		writeRoute("intention.toggle", plugin.MethodPost, "/intentions/toggle", "intentions.write", plugin.RiskWrite, nil, intentionToggle),
+		writeRoute("intention.toggle", plugin.MethodPost, "/intentions/toggle", "intentions.write", plugin.RiskPrivileged, nil, intentionToggle),
 		writeRoute("intention.delete", plugin.MethodDelete, "/intentions/entry", "intentions.delete", plugin.RiskDestructive, nil, intentionDelete),
 
 		readRoute("acl.tokens.list", "/acl/tokens", "acl.read", aclTokensList),
@@ -117,6 +117,11 @@ func writeRoute(id string, method plugin.Method, path, permission string, risk p
 		ID: rid(id), Method: method, Path: path,
 		Permission: rid(permission), Risk: risk, AuditEvent: rid(id), Input: input, Handle: handle,
 	}
+}
+
+func critical(r plugin.Route) plugin.Route {
+	r.Critical = true
+	return r
 }
 
 func streamRoute(id, path, permission string, stream plugin.StreamHandler) plugin.Route {

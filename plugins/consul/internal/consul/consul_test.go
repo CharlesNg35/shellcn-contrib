@@ -66,6 +66,23 @@ func TestKVPanelDeclaresHierarchy(t *testing.T) {
 	t.Fatal("kv resource has no PanelKV tab")
 }
 
+func TestActionConfirmTargets(t *testing.T) {
+	byID := map[string]plugin.Action{}
+	for _, a := range actions() {
+		byID[a.ID] = a
+	}
+	if got := byID[rid("kv.prefix.delete")].Target; got != "KV prefix ${resource.uid}" {
+		t.Errorf("prefix delete target = %q", got)
+	}
+	toggle := byID[rid("intention.toggle")]
+	if toggle.ConfirmPhrase != "${resource.name}" || !strings.Contains(toggle.Target, "${resource.scope}") {
+		t.Errorf("intention toggle must name both services: %+v", toggle)
+	}
+	if !strings.Contains(byID[rid("instance.deregister")].Target, "${resource.namespace}") {
+		t.Error("deregister must name the node")
+	}
+}
+
 func TestRouteContract(t *testing.T) {
 	routeMap := sdktest.RouteMap(routes())
 	for id, route := range routeMap {
@@ -88,9 +105,17 @@ func TestRouteContract(t *testing.T) {
 			t.Errorf("route %s must be destructive, got %q", id, routeMap[id].Risk)
 		}
 	}
-	for _, id := range []string{rid("kv.write"), rid("kv.put"), rid("intention.toggle")} {
+	for _, id := range []string{rid("kv.write"), rid("kv.put")} {
 		if routeMap[id].Risk != plugin.RiskWrite {
 			t.Errorf("route %s must be a write, got %q", id, routeMap[id].Risk)
+		}
+	}
+	if routeMap[rid("intention.toggle")].Risk != plugin.RiskPrivileged {
+		t.Error("flipping an intention changes mesh authorization and must be privileged")
+	}
+	for id, route := range routeMap {
+		if want := id == rid("kv.tree.delete"); route.Critical != want {
+			t.Errorf("route %s: critical = %v, want %v", id, route.Critical, want)
 		}
 	}
 	if routeMap[rid("kv.watch")].Stream == nil {
@@ -846,29 +871,29 @@ func TestKVWatchStreamsChanges(t *testing.T) {
 	if !strings.Contains(string(out), "Watching consul KV prefix apps/") {
 		t.Fatalf("the watch should announce its prefix: %s", out)
 	}
-	if !strings.Contains(string(out), `"line"`) {
-		t.Fatalf("the watch must emit log frames: %s", out)
+	if !strings.Contains(string(out), plugin.LogNoticeMark+"Watching consul KV prefix apps/\n") {
+		t.Fatalf("the watch announcement must be a log notice: %s", out)
+	}
+	if strings.Contains(string(out), `"line"`) {
+		t.Fatalf("the watch must emit plain log lines, not JSON frames: %s", out)
 	}
 }
 
 func TestDescribeChangeReportsDiff(t *testing.T) {
 	known := map[string]bool{"a": true, "b": true}
 	current := map[string]bool{"b": true, "c": true}
-	lines := describeChange(known, current, []string{"b", "c"}, 12, false)
+	lines := describeChange(known, current, []string{"b", "c"}, 12)
 	sort.Strings(lines)
 	if !slices.Equal(lines, []string{"[+] c", "[-] a"}) {
 		t.Fatalf("unexpected diff: %v", lines)
 	}
-	if got := describeChange(nil, current, []string{"b", "c"}, 12, true); !strings.HasPrefix(got[0], "[sync]") {
-		t.Fatalf("the first pass should report a sync line: %v", got)
-	}
-	if got := describeChange(known, nil, []string{"b"}, 20, false); !strings.HasPrefix(got[0], "[index]") {
+	if got := describeChange(known, nil, []string{"b"}, 20); !strings.HasPrefix(got[0], "[index]") {
 		t.Fatalf("an oversized prefix should report index movement: %v", got)
 	}
-	if got := describeChange(nil, current, []string{"b", "c"}, 21, false); !strings.HasPrefix(got[0], "[index]") {
+	if got := describeChange(nil, current, []string{"b", "c"}, 21); !strings.HasPrefix(got[0], "[index]") {
 		t.Fatalf("a prefix that was over the cap should keep reporting index movement: %v", got)
 	}
-	if got := describeChange(known, known, []string{"a", "b"}, 21, false); !strings.HasPrefix(got[0], "[update]") {
+	if got := describeChange(known, known, []string{"a", "b"}, 21); !strings.HasPrefix(got[0], "[update]") {
 		t.Fatalf("a value-only change should report an update: %v", got)
 	}
 }

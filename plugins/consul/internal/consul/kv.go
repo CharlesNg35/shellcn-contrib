@@ -347,7 +347,7 @@ func kvWatch(rc *plugin.RequestContext, client plugin.ClientStream) error {
 		return err
 	}
 	ctx := client.Context()
-	if err := writeLine(client, "Watching consul KV prefix "+rootLabel(prefix)); err != nil {
+	if err := plugin.WriteLogNotice(client, "Watching consul KV prefix %s", rootLabel(prefix)); err != nil {
 		return err
 	}
 	var (
@@ -371,7 +371,7 @@ func kvWatch(rc *plugin.RequestContext, client plugin.ClientStream) error {
 			if ctx.Err() != nil {
 				return nil
 			}
-			if err := writeLine(client, "watch error: "+err.Error()); err != nil {
+			if err := plugin.WriteLogNotice(client, "watch error: %v", err); err != nil {
 				return streamErr(ctx, err)
 			}
 			select {
@@ -401,19 +401,26 @@ func kvWatch(rc *plugin.RequestContext, client plugin.ClientStream) error {
 			continue
 		}
 		current := keySet(keys)
-		for _, line := range describeChange(known, current, keys, next, !synced) {
-			if err := writeLine(client, line); err != nil {
-				return streamErr(ctx, err)
-			}
+		if err := writeChange(client, known, current, keys, next, synced); err != nil {
+			return streamErr(ctx, err)
 		}
 		known, synced, index = current, true, next
 	}
 }
 
-func describeChange(known, current map[string]bool, keys []string, index uint64, first bool) []string {
-	if first {
-		return []string{fmt.Sprintf("[sync] %d key(s) at index %d", len(keys), index)}
+func writeChange(w io.Writer, known, current map[string]bool, keys []string, index uint64, synced bool) error {
+	if !synced {
+		return plugin.WriteLogNotice(w, "%d key(s) at index %d", len(keys), index)
 	}
+	for _, line := range describeChange(known, current, keys, index) {
+		if err := writeLine(w, line); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func describeChange(known, current map[string]bool, keys []string, index uint64) []string {
 	if known == nil || current == nil {
 		return []string{fmt.Sprintf("[index] moved to %d", index)}
 	}
@@ -448,14 +455,7 @@ func keySet(keys []string) map[string]bool {
 }
 
 func writeLine(w io.Writer, line string) error {
-	frame, err := json.Marshal(struct {
-		TS   string `json:"ts,omitempty"`
-		Line string `json:"line"`
-	}{TS: time.Now().UTC().Format(time.RFC3339), Line: line})
-	if err != nil {
-		return err
-	}
-	_, err = w.Write(frame)
+	_, err := fmt.Fprintf(w, "%s %s\n", time.Now().UTC().Format(time.RFC3339), line)
 	return err
 }
 
