@@ -17,6 +17,10 @@ import (
 	"github.com/gocql/gocql"
 	"github.com/google/uuid"
 
+	"github.com/charlesng35/shellcn-contrib/shared/auditresult"
+	"github.com/charlesng35/shellcn-contrib/shared/jsontext"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
+	"github.com/charlesng35/shellcn-contrib/shared/readonly"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -275,7 +279,7 @@ FROM system_schema.keyspaces`, nil)
 		out = append(out, row{
 			"name":            name,
 			"durable_writes":  r["durable_writes"],
-			"replication":     compactJSON(r["replication"]),
+			"replication":     jsontext.Compact(r["replication"]),
 			"tables":          tableCounts[name],
 			"views":           viewCounts[name],
 			"types":           typeCounts[name],
@@ -347,10 +351,10 @@ FROM system_schema.tables`, nil)
 			"bloom_filter_fp_chance": r["bloom_filter_fp_chance"],
 			"default_time_to_live":   r["default_time_to_live"],
 			"speculative_retry":      r["speculative_retry"],
-			"caching":                compactJSON(r["caching"]),
-			"compaction":             compactJSON(r["compaction"]),
+			"caching":                jsontext.Compact(r["caching"]),
+			"compaction":             jsontext.Compact(r["compaction"]),
 			"compaction_strategy":    compactionStrategy(r["compaction"]),
-			"compression":            compactJSON(r["compression"]),
+			"compression":            jsontext.Compact(r["compression"]),
 			"partitions":             totals.Partitions,
 			"estimated_bytes":        totals.Bytes,
 			"ref":                    plugin.ResourceIdentity{Kind: "table", Namespace: ks, Name: name, UID: ks + "." + name},
@@ -754,7 +758,7 @@ WHERE keyspace_name = ? AND table_name = ?`, []any{keyspace, table})
 	}
 	for _, r := range rows {
 		r["target"] = optionValue(r["options"], "target")
-		r["options"] = compactJSON(r["options"])
+		r["options"] = jsontext.Compact(r["options"])
 		r["keyspace"] = keyspace
 		r["table"] = table
 	}
@@ -1616,7 +1620,7 @@ func pageRows(rc *plugin.RequestContext, rows []row) (plugin.Page[row], error) {
 	}
 	rows = plugin.FilterRows(rows, req.Search())
 	sortRows(rows, req.Sort)
-	start, err := offsetCursor(req.Cursor)
+	start, err := paging.Offset(req.Cursor)
 	if err != nil {
 		return plugin.Page[row]{}, err
 	}
@@ -1853,21 +1857,11 @@ func statementsRequireReview(statements []string) bool {
 }
 
 func ensureWritable(s *Session) error {
-	if s.opts.ReadOnly {
-		return fmt.Errorf("%w: read-only mode blocks write actions", plugin.ErrForbidden)
-	}
-	return nil
+	return readonly.Check(s.opts.ReadOnly)
 }
 
 func queryAuditResult(err error) plugin.AuditResult {
-	if err == nil {
-		return plugin.AuditAllowed
-	}
-	var confirmErr confirmationError
-	if errors.As(err, &confirmErr) {
-		return plugin.AuditDenied
-	}
-	return plugin.AuditError
+	return auditresult.For(err, auditresult.As[confirmationError])
 }
 
 func scyllaErr(err error) error {
@@ -1943,17 +1937,6 @@ func numberOf(v any) (float64, bool) {
 	}
 }
 
-func offsetCursor(raw string) (int, error) {
-	if strings.TrimSpace(raw) == "" {
-		return 0, nil
-	}
-	offset, err := strconv.Atoi(raw)
-	if err != nil || offset < 0 {
-		return 0, fmt.Errorf("%w: invalid cursor", plugin.ErrInvalidInput)
-	}
-	return offset, nil
-}
-
 func encodeCursor(state []byte) string {
 	if len(state) == 0 {
 		return ""
@@ -1984,17 +1967,6 @@ func redactRow(r row, patterns []string) {
 			r[key] = sqldb.RedactedValue
 		}
 	}
-}
-
-func compactJSON(value any) string {
-	if value == nil {
-		return ""
-	}
-	b, err := json.Marshal(value)
-	if err != nil {
-		return fmt.Sprint(value)
-	}
-	return string(b)
 }
 
 // cqlMapLiteral renders a schema option map back as the CQL map literal the

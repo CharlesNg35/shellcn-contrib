@@ -12,6 +12,7 @@ import (
 
 	"github.com/gocql/gocql"
 
+	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -133,8 +134,8 @@ FROM system.peers`, nil)
 			f := get(text(r["host_id"]), text(r["peer"]))
 			f.Status = statusCode(text(r["status"]), boolValue(r["up"]))
 			f.Up = boolValue(r["up"])
-			f.DataCenter = stringDefault(text(r["dc"]), f.DataCenter)
-			f.Rack = stringDefault(text(r["rack"]), f.Rack)
+			f.DataCenter = configval.String(text(r["dc"]), f.DataCenter)
+			f.Rack = configval.String(text(r["rack"]), f.Rack)
 			f.LoadBytes = int64Value(r["load"])
 			f.OwnsPct = floatValue(r["owns"]) * 100
 			if count := intValue(r["tokens"]); count > 0 {
@@ -163,8 +164,8 @@ FROM system.peers`, nil)
 		f.MSBIgnore = features.MSBIgnore()
 		f.ShardingAlgorithm = features.ShardingAlgorithm()
 		f.ShardAwarePort = int(host.ScyllaShardAwarePort())
-		f.DataCenter = stringDefault(host.DataCenter(), f.DataCenter)
-		f.Rack = stringDefault(host.Rack(), f.Rack)
+		f.DataCenter = configval.String(host.DataCenter(), f.DataCenter)
+		f.Rack = configval.String(host.Rack(), f.Rack)
 		if f.Status == "" {
 			f.Status = statusCode("NORMAL", host.IsUp())
 			f.Up = host.IsUp()
@@ -212,10 +213,10 @@ func text(v any) string {
 }
 
 func applySystemRow(f *nodeFacts, r row) {
-	f.DataCenter = stringDefault(text(r["data_center"]), f.DataCenter)
-	f.Rack = stringDefault(text(r["rack"]), f.Rack)
-	f.ReleaseVersion = stringDefault(text(r["release_version"]), f.ReleaseVersion)
-	f.SchemaVersion = stringDefault(text(r["schema_version"]), f.SchemaVersion)
+	f.DataCenter = configval.String(text(r["data_center"]), f.DataCenter)
+	f.Rack = configval.String(text(r["rack"]), f.Rack)
+	f.ReleaseVersion = configval.String(text(r["release_version"]), f.ReleaseVersion)
+	f.SchemaVersion = configval.String(text(r["schema_version"]), f.SchemaVersion)
 	if tokens := parseTokens(stringSlice(r["tokens"])); len(tokens) > 0 {
 		f.Tokens = tokens
 		f.TokenCount = len(tokens)
@@ -439,7 +440,7 @@ func clusterSnapshot(ctx context.Context, s *Session) (row, error) {
 	}
 	item := row{"cluster_name": "ScyllaDB cluster"}
 	if len(local) > 0 {
-		item["cluster_name"] = stringDefault(fmt.Sprint(local[0]["cluster_name"]), "ScyllaDB cluster")
+		item["cluster_name"] = configval.String(fmt.Sprint(local[0]["cluster_name"]), "ScyllaDB cluster")
 		item["cql_version"] = local[0]["cql_version"]
 		item["partitioner"] = local[0]["partitioner"]
 		item["release_version"] = local[0]["release_version"]
