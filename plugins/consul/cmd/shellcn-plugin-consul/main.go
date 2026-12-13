@@ -1,3 +1,4 @@
+// Command shellcn-plugin-consul runs the Consul plugin.
 package main
 
 import (

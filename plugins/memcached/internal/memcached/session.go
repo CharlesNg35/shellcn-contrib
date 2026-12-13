@@ -60,21 +60,6 @@ func connect(ctx context.Context, cfg plugin.ConnectConfig) (plugin.Session, err
 	return s, nil
 }
 
-func unwrap(sess plugin.Session) (*Session, error) {
-	if s, ok := sess.(*Session); ok {
-		return s, nil
-	}
-	type sessionGetter interface {
-		Session() plugin.Session
-	}
-	if h, ok := sess.(sessionGetter); ok {
-		if s, ok := h.Session().(*Session); ok {
-			return s, nil
-		}
-	}
-	return nil, fmt.Errorf("%w: memcached session unavailable", plugin.ErrUnavailable)
-}
-
 func (s *Session) HealthCheck(ctx context.Context) error {
 	if err := s.ensureOpen(); err != nil {
 		return err
@@ -112,10 +97,7 @@ func (s *Session) ensureOpen() error {
 }
 
 func (s *Session) ensureWritable() error {
-	if s.opts.ReadOnly {
-		return fmt.Errorf("%w: read-only mode blocks write operations", plugin.ErrForbidden)
-	}
-	return nil
+	return plugin.CheckWritable(s.opts.ReadOnly)
 }
 
 // withAdmin borrows a raw connection, runs fn, and retires the connection when

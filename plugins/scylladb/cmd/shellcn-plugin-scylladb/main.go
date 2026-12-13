@@ -1,3 +1,4 @@
+// Command shellcn-plugin-scylladb runs the ScyllaDB plugin.
 package main
 
 import (

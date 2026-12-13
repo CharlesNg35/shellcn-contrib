@@ -11,7 +11,9 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/decimals"
+	"github.com/charlesng35/shellcn-contrib/shared/deref"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -31,7 +33,7 @@ func Routes() []plugin.Route {
 
 		{ID: rid("databases.list"), Method: plugin.MethodGet, Path: "/databases", Permission: "chroma.databases.read", Risk: plugin.RiskSafe, AuditEvent: rid("databases.list"), Handle: databasesList},
 		{ID: rid("database.create"), Method: plugin.MethodPost, Path: "/databases", Permission: "chroma.databases.write", Risk: plugin.RiskWrite, AuditEvent: rid("database.create"), Input: nameSchema("Database", "Database name"), Handle: databaseCreate},
-		{ID: rid("database.delete"), Method: plugin.MethodDelete, Path: "/tenants/{tenant}/databases/{database}", Permission: "chroma.databases.delete", Risk: plugin.RiskDestructive, AuditEvent: rid("database.delete"), Handle: databaseDelete},
+		{ID: rid("database.delete"), Method: plugin.MethodDelete, Path: "/tenants/{tenant}/databases/{database}", Permission: "chroma.databases.delete", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: rid("database.delete"), Handle: databaseDelete},
 
 		{ID: rid("collections.list"), Method: plugin.MethodGet, Path: "/collections", Permission: "chroma.collections.read", Risk: plugin.RiskSafe, AuditEvent: rid("collections.list"), Handle: collectionsList},
 		{ID: rid("collection.read"), Method: plugin.MethodGet, Path: "/collections/{collection}", Permission: "chroma.collections.read", Risk: plugin.RiskSafe, AuditEvent: rid("collection.read"), Handle: collectionRead},
@@ -39,7 +41,7 @@ func Routes() []plugin.Route {
 		{ID: rid("collection.metrics"), Method: plugin.MethodWS, Path: "/collections/{collection}/metrics", Permission: "chroma.collections.read", Risk: plugin.RiskSafe, AuditEvent: rid("collection.metrics"), Stream: collectionMetrics},
 		{ID: rid("collection.create"), Method: plugin.MethodPost, Path: "/collections", Permission: "chroma.collections.write", Risk: plugin.RiskWrite, AuditEvent: rid("collection.create"), Input: collectionCreateSchema(), Handle: collectionCreate},
 		{ID: rid("collection.update"), Method: plugin.MethodPut, Path: "/collections/{collection}", Permission: "chroma.collections.write", Risk: plugin.RiskWrite, AuditEvent: rid("collection.update"), Input: collectionUpdateSchema(), Handle: collectionUpdate},
-		{ID: rid("collection.delete"), Method: plugin.MethodDelete, Path: "/collections/{collection}", Permission: "chroma.collections.delete", Risk: plugin.RiskDestructive, AuditEvent: rid("collection.delete"), Handle: collectionDelete},
+		{ID: rid("collection.delete"), Method: plugin.MethodDelete, Path: "/collections/{collection}", Permission: "chroma.collections.delete", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: rid("collection.delete"), Handle: collectionDelete},
 
 		{ID: rid("records.list"), Method: plugin.MethodGet, Path: "/collections/{collection}/records", Permission: "chroma.records.read", Risk: plugin.RiskSafe, AuditEvent: rid("records.list"), Handle: recordsList},
 		{ID: rid("record.read"), Method: plugin.MethodGet, Path: "/collections/{collection}/records/{record}", Permission: "chroma.records.read", Risk: plugin.RiskSafe, AuditEvent: rid("record.read"), Handle: recordRead},
@@ -47,6 +49,7 @@ func Routes() []plugin.Route {
 		{ID: rid("records.add"), Method: plugin.MethodPost, Path: "/collections/{collection}/records", Permission: "chroma.records.write", Risk: plugin.RiskWrite, AuditEvent: rid("records.add"), Handle: recordsAdd},
 		{ID: rid("record.update"), Method: plugin.MethodPatch, Path: "/collections/{collection}/records", Permission: "chroma.records.write", Risk: plugin.RiskWrite, AuditEvent: rid("record.update"), Handle: recordUpdate},
 		{ID: rid("records.delete"), Method: plugin.MethodDelete, Path: "/collections/{collection}/records", Permission: "chroma.records.delete", Risk: plugin.RiskDestructive, AuditEvent: rid("records.delete"), Handle: recordsDelete},
+		{ID: rid("records.delete_where"), Method: plugin.MethodPost, Path: "/collections/{collection}/records/delete", Permission: "chroma.records.delete", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: rid("records.delete_where"), Handle: recordsDeleteWhere},
 
 		{ID: rid("query"), Method: plugin.MethodWS, Path: "/collections/{collection}/query", Permission: "chroma.query.execute", Risk: plugin.RiskSafe, AuditEvent: rid("query"), Stream: queryStream},
 		{ID: rid("query.complete"), Method: plugin.MethodGet, Path: "/collections/{collection}/completions", Permission: "chroma.query.execute", Risk: plugin.RiskSafe, AuditEvent: rid("query.complete"), Handle: queryComplete},
@@ -92,8 +95,10 @@ func collectionCreateSchema() *plugin.Schema {
 		}},
 		{Name: "Location", Fields: []plugin.Field{
 			{Key: "tenant", Label: "Tenant", Type: plugin.FieldText, Help: "Leave empty to use the connection tenant."},
-			{Key: "database", Label: "Database", Type: plugin.FieldAutocomplete, Help: "Leave empty to use the connection database.",
-				OptionsSource: &plugin.DataSource{RouteID: rid("databases.list")}},
+			{
+				Key: "database", Label: "Database", Type: plugin.FieldAutocomplete, Help: "Leave empty to use the connection database.",
+				OptionsSource: &plugin.DataSource{RouteID: rid("databases.list")},
+			},
 		}},
 	}}
 }
@@ -193,7 +198,7 @@ func tenantsTree(rc *plugin.RequestContext) (any, error) {
 		nodes = append(nodes, plugin.TreeNode{
 			Key:   "tenant:" + name,
 			Label: name,
-			Icon:  icon("building-2"),
+			Icon:  plugin.Lucide("building-2"),
 			ChildrenSource: &plugin.DataSource{
 				RouteID: rid("databases.tree"),
 				Params:  map[string]string{"tenant": name},
@@ -219,7 +224,7 @@ func databasesTree(rc *plugin.RequestContext) (any, error) {
 		nodes = append(nodes, plugin.TreeNode{
 			Key:          "database:" + sc.Tenant + "/" + db.Name,
 			Label:        db.Name,
-			Icon:         icon("database"),
+			Icon:         plugin.Lucide("database"),
 			Leaf:         true,
 			ResourceKind: "collection",
 			ListParams:   map[string]string{"tenant": sc.Tenant, "database": db.Name},
@@ -302,7 +307,7 @@ func databasesList(rc *plugin.RequestContext) (any, error) {
 		}
 		rows = append(rows, item)
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func (s *Session) collectionCount(ctx context.Context, sc scope) (int, error) {
@@ -352,14 +357,7 @@ const collectionScanLimit = plugin.MaxPageLimit
 // countConcurrency bounds the in-flight per-collection record counts.
 const countConcurrency = 8
 
-// collectionsPage is the paged listing plus the scan cap signal. The embedded
-// page keeps the wire contract (items, nextCursor, total) unchanged; truncated
-// and scanLimit tell the browser the listing stopped at the cap.
-type collectionsPage struct {
-	plugin.Page[row]
-	Truncated bool `json:"truncated,omitempty"`
-	ScanLimit int  `json:"scanLimit,omitempty"`
-}
+type collectionsPage = paging.Capped[row]
 
 func collectionsList(rc *plugin.RequestContext) (any, error) {
 	s, sc, err := sessionScope(rc)
@@ -381,7 +379,7 @@ func collectionsList(rc *plugin.RequestContext) (any, error) {
 		if truncated {
 			out = out[:collectionScanLimit]
 		}
-		page, err := broker.PageRows(rc, collectionRows(sc, out))
+		page, err := paging.Rows(rc, collectionRows(sc, out))
 		if err != nil {
 			return nil, err
 		}
@@ -393,13 +391,9 @@ func collectionsList(rc *plugin.RequestContext) (any, error) {
 		return result, nil
 	}
 
-	offset := 0
-	if req.Cursor != "" {
-		parsed, err := strconv.Atoi(req.Cursor)
-		if err != nil || parsed < 0 {
-			return nil, fmt.Errorf("%w: invalid cursor", plugin.ErrInvalidInput)
-		}
-		offset = parsed
+	offset, err := paging.Offset(req.Cursor)
+	if err != nil {
+		return nil, err
 	}
 	out, err := s.collections(rc.Ctx, sc, req.Limit+1, offset)
 	if err != nil {
@@ -483,7 +477,7 @@ func collectionRead(rc *plugin.RequestContext) (any, error) {
 	}
 	if params := col.params(); params != nil {
 		out["resize_factor"] = params.ResizeFactor
-		out["sync_threshold"] = intOrZero(params.SyncThreshold)
+		out["sync_threshold"] = deref.Value(params.SyncThreshold)
 	}
 	out["embedding_function"] = col.Configuration.EmbeddingFunction
 	return out, nil
@@ -511,7 +505,7 @@ func collectionSchema(rc *plugin.RequestContext) (any, error) {
 		}
 		return fmt.Sprint(rows[i]["index"]) < fmt.Sprint(rows[j]["index"])
 	})
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func schemaRows(key, valueType string, indexes map[string]indexEntry) []row {
@@ -676,12 +670,9 @@ func recordsList(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	limit := min(req.Limit, s.opts.PageLimit)
-	offset := 0
-	if req.Cursor != "" {
-		offset, err = strconv.Atoi(req.Cursor)
-		if err != nil || offset < 0 {
-			return nil, fmt.Errorf("%w: invalid cursor", plugin.ErrInvalidInput)
-		}
+	offset, err := paging.Offset(req.Cursor)
+	if err != nil {
+		return nil, err
 	}
 	body := row{"limit": limit, "offset": offset, "include": []string{"documents", "metadatas", "uris"}}
 	if term := req.Search(); term != "" {
@@ -768,8 +759,8 @@ func recordNeighbors(rc *plugin.RequestContext) (any, error) {
 		}
 		item := set.row(i, col)
 		if i < len(distances) && distances[i] != nil {
-			item["distance"] = round(*distances[i], 6)
-			item["similarity"] = round(similarity(col.space(), *distances[i]), 6)
+			item["distance"] = decimals.Round(*distances[i], 6)
+			item["similarity"] = decimals.Round(similarity(col.space(), *distances[i]), 6)
 		}
 		item["rank"] = len(rows) + 1
 		rows = append(rows, item)
@@ -888,13 +879,8 @@ func recordUpdate(rc *plugin.RequestContext) (any, error) {
 	if err := s.ensureWritable(); err != nil {
 		return nil, err
 	}
-	var req struct {
-		ID        string         `json:"id" validate:"required"`
-		Document  *string        `json:"document"`
-		Metadata  map[string]any `json:"metadata"`
-		Embedding []float64      `json:"embedding"`
-	}
-	if err := rc.Bind(&req); err != nil {
+	req, err := decodeRecordUpdate(rc.Body())
+	if err != nil {
 		return nil, err
 	}
 	body := row{"ids": []string{req.ID}}
@@ -921,7 +907,98 @@ func recordUpdate(rc *plugin.RequestContext) (any, error) {
 	return set.row(0, col), nil
 }
 
+type recordUpdateRequest struct {
+	ID        string         `json:"id"`
+	Document  *string        `json:"document"`
+	Metadata  map[string]any `json:"metadata"`
+	Embedding []float64      `json:"embedding"`
+	Key       struct {
+		ID string `json:"id"`
+	} `json:"key"`
+	Values map[string]json.RawMessage `json:"values"`
+}
+
+// decodeRecordUpdate accepts the records grid's row mutation ({key, values})
+// as well as a flat {id, document, metadata, embedding} body.
+func decodeRecordUpdate(raw []byte) (recordUpdateRequest, error) {
+	var req recordUpdateRequest
+	if err := json.Unmarshal(raw, &req); err != nil {
+		return req, fmt.Errorf("%w: invalid JSON body: %v", plugin.ErrInvalidInput, err)
+	}
+	if req.ID == "" {
+		req.ID = req.Key.ID
+	}
+	if strings.TrimSpace(req.ID) == "" {
+		return req, fmt.Errorf("%w: record id is required", plugin.ErrInvalidInput)
+	}
+	for field, value := range req.Values {
+		if err := applyRecordValue(&req, field, value); err != nil {
+			return req, err
+		}
+	}
+	return req, nil
+}
+
+func applyRecordValue(req *recordUpdateRequest, field string, value json.RawMessage) error {
+	switch field {
+	case "document":
+		var doc *string
+		if err := json.Unmarshal(value, &doc); err != nil {
+			return fmt.Errorf("%w: document must be text", plugin.ErrInvalidInput)
+		}
+		req.Document = doc
+	case "metadata":
+		meta, err := decodeMetadataValue(value)
+		if err != nil {
+			return err
+		}
+		req.Metadata = meta
+	default:
+		return fmt.Errorf("%w: %s is not editable", plugin.ErrInvalidInput, field)
+	}
+	return nil
+}
+
+// decodeMetadataValue reads an edited metadata cell, which arrives as a JSON
+// object or as the object's JSON text.
+func decodeMetadataValue(value json.RawMessage) (map[string]any, error) {
+	var meta map[string]any
+	if err := json.Unmarshal(value, &meta); err == nil {
+		return meta, nil
+	}
+	var text string
+	if err := json.Unmarshal(value, &text); err == nil {
+		if strings.TrimSpace(text) == "" {
+			return nil, nil
+		}
+		if err := json.Unmarshal([]byte(text), &meta); err == nil {
+			return meta, nil
+		}
+	}
+	return nil, fmt.Errorf("%w: metadata must be a JSON object", plugin.ErrInvalidInput)
+}
+
+type recordsDeleteRequest struct {
+	ID  string `json:"id"`
+	Key struct {
+		ID string `json:"id"`
+	} `json:"key"`
+	IDs           []string       `json:"ids"`
+	Where         map[string]any `json:"where"`
+	WhereDocument map[string]any `json:"where_document"`
+}
+
 func recordsDelete(rc *plugin.RequestContext) (any, error) {
+	return deleteRecords(rc, false)
+}
+
+// recordsDeleteWhere deletes every record matching a filter, which can empty a
+// whole collection, so it is a separate critical route.
+func recordsDeleteWhere(rc *plugin.RequestContext) (any, error) {
+	return deleteRecords(rc, true)
+}
+
+func deleteRecords(rc *plugin.RequestContext, byFilter bool) (any, error) {
 	s, sc, col, err := collectionOf(rc)
 	if err != nil {
 		return nil, err
@@ -929,38 +1006,15 @@ func recordsDelete(rc *plugin.RequestContext) (any, error) {
 	if err := s.ensureWritable(); err != nil {
 		return nil, err
 	}
-	var req struct {
-		ID            string         `json:"id"`
-		IDs           []string       `json:"ids"`
-		Where         map[string]any `json:"where"`
-		WhereDocument map[string]any `json:"where_document"`
-	}
+	var req recordsDeleteRequest
 	if len(rc.Body()) > 0 {
 		if err := rc.Bind(&req); err != nil {
 			return nil, err
 		}
 	}
-	ids := req.IDs
-	if req.ID != "" {
-		ids = append(ids, req.ID)
-	}
-	for _, id := range rc.Query()["id"] {
-		if id != "" {
-			ids = append(ids, id)
-		}
-	}
-	body := row{}
-	if len(ids) > 0 {
-		body["ids"] = ids
-	}
-	if len(req.Where) > 0 {
-		body["where"] = req.Where
-	}
-	if len(req.WhereDocument) > 0 {
-		body["where_document"] = req.WhereDocument
-	}
-	if len(body) == 0 {
-		return nil, fmt.Errorf("%w: ids, where, or where_document is required", plugin.ErrInvalidInput)
+	body, err := deleteBody(req, rc.Query()["id"], byFilter)
+	if err != nil {
+		return nil, err
 	}
 	var out struct {
 		Deleted int `json:"deleted"`
@@ -969,6 +1023,44 @@ func recordsDelete(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	return row{"ok": true, "deleted": out.Deleted, "collection": col.Name}, nil
+}
+
+func deleteBody(req recordsDeleteRequest, queryIDs []string, byFilter bool) (row, error) {
+	hasFilter := len(req.Where) > 0 || len(req.WhereDocument) > 0
+	if !byFilter {
+		if hasFilter {
+			return nil, fmt.Errorf("%w: deleting by where or where_document uses %s", plugin.ErrInvalidInput, rid("records.delete_where"))
+		}
+		ids := req.IDs
+		for _, id := range []string{req.ID, req.Key.ID} {
+			if id != "" {
+				ids = append(ids, id)
+			}
+		}
+		for _, id := range queryIDs {
+			if id != "" {
+				ids = append(ids, id)
+			}
+		}
+		if len(ids) == 0 {
+			return nil, fmt.Errorf("%w: ids are required", plugin.ErrInvalidInput)
+		}
+		return row{"ids": ids}, nil
+	}
+	if !hasFilter {
+		return nil, fmt.Errorf("%w: where or where_document is required", plugin.ErrInvalidInput)
+	}
+	body := row{}
+	if len(req.Where) > 0 {
+		body["where"] = req.Where
+	}
+	if len(req.WhereDocument) > 0 {
+		body["where_document"] = req.WhereDocument
+	}
+	if len(req.IDs) > 0 {
+		body["ids"] = req.IDs
+	}
+	return body, nil
 }
 
 func queryComplete(rc *plugin.RequestContext) (any, error) {
@@ -988,10 +1080,19 @@ func queryComplete(rc *plugin.RequestContext) (any, error) {
 		{"label": "include", "value": `"include": ["documents", "metadatas", "distances"]`, "detail": "Fields to return", "type": "field"},
 	}
 	for _, op := range []struct{ name, detail string }{
-		{"$eq", "equals"}, {"$ne", "not equals"}, {"$gt", "greater than"}, {"$gte", "greater or equal"},
-		{"$lt", "less than"}, {"$lte", "less or equal"}, {"$in", "value in list"}, {"$nin", "value not in list"},
-		{"$and", "all clauses match"}, {"$or", "any clause matches"},
-		{"$contains", "document contains"}, {"$not_contains", "document does not contain"}, {"$regex", "document matches regex"},
+		{"$eq", "equals"},
+		{"$ne", "not equals"},
+		{"$gt", "greater than"},
+		{"$gte", "greater or equal"},
+		{"$lt", "less than"},
+		{"$lte", "less or equal"},
+		{"$in", "value in list"},
+		{"$nin", "value not in list"},
+		{"$and", "all clauses match"},
+		{"$or", "any clause matches"},
+		{"$contains", "document contains"},
+		{"$not_contains", "document does not contain"},
+		{"$regex", "document matches regex"},
 	} {
 		rows = append(rows, row{"label": op.name, "value": op.name, "detail": op.detail, "type": "operator"})
 	}

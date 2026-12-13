@@ -1,3 +1,4 @@
+// Command shellcn-plugin-elasticsearch runs the Elasticsearch plugin.
 package main
 
 import (

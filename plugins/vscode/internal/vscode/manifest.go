@@ -1,6 +1,11 @@
+// Package vscode implements the VS Code plugin: a per-user code-server sandbox
+// served through the gateway's web proxy.
 package vscode
 
-import "github.com/charlesng35/shellcn/sdk/plugin"
+import (
+	"github.com/charlesng35/shellcn-contrib/shared/dockersandbox"
+	"github.com/charlesng35/shellcn/sdk/plugin"
+)
 
 const protocolName = "vscode"
 
@@ -9,76 +14,30 @@ const vscodeSvgIcon = `<svg fill=none viewBox="0 0 100 100"xmlns=http://www.w3.o
 func New() VSCode { return VSCode{} }
 
 func (VSCode) Manifest() plugin.Manifest {
-	return plugin.Manifest{
-		APIVersion:  plugin.CurrentAPIVersion,
-		Name:        protocolName,
-		Version:     "0.1.0",
-		Title:       "VS Code",
-		Description: "Agent-hosted Docker sandbox running code-server through a connection-scoped web proxy.",
-		Icon:        plugin.Icon{Type: plugin.IconSVG, Value: vscodeSvgIcon},
-		Category:    plugin.CategoryDevOps,
-		Config:      configSchema(),
-		Capabilities: []plugin.Capability{
-			"editor",
-			"repository",
-			"web_proxy",
+	return dockersandbox.Manifest(dockersandbox.Spec{
+		Name:         protocolName,
+		Version:      "0.2.0",
+		Title:        "VS Code",
+		Description:  "Agent-hosted Docker sandbox running code-server through a connection-scoped web proxy.",
+		IconSVG:      vscodeSvgIcon,
+		Capabilities: []plugin.Capability{"editor", "repository", "web_proxy"},
+		Config:       configSchema(),
+		Panel: dockersandbox.Panel{
+			Key:          "editor",
+			Label:        "Editor",
+			Icon:         "square-code",
+			Path:         "/",
+			AriaLabel:    "VS Code workspace",
+			Instructions: "Edit the workspace through the connection-scoped editor proxy.",
 		},
-		SupportedTransports: []plugin.Transport{plugin.TransportAgent},
-		Agent: &plugin.AgentProfile{
-			Proxy: plugin.ProxyTarget{Mode: plugin.AgentUnix, Address: agentDockerSocket, Risk: plugin.RiskPrivileged, Forward: true},
-			Install: []plugin.InstallArtifact{
-				{
-					Label:      "Docker",
-					Kind:       "docker-run",
-					ConnectURL: plugin.ArtifactConnectURL{LocalhostHost: "host.docker.internal"},
-					Template: "docker run --rm --name " + plugin.AgentBinary + "-vscode --network host " +
-						"{{if .LocalhostHostRequired}}--add-host={{.LocalhostHost}}:host-gateway {{end}}" +
-						`--group-add "$(stat -c '%g' /var/run/docker.sock)" ` +
-						"-e SHELLCN_CONNECT_URL={{shellquote .ConnectURL}} " +
-						"{{if .Insecure}}-e SHELLCN_INSECURE=1 {{end}}" +
-						"-e SHELLCN_ENROLL_TOKEN={{shellquote .Token}} " +
-						"-v {{shellquote \"/var/run/docker.sock:/var/docker/docker.sock\"}} " +
-						"{{shellquote .Image}}",
-				},
-				{
-					Label:    "Docker Compose",
-					Kind:     "docker-compose",
-					Filename: "shellcn-vscode-agent.compose.yml",
-					Content:  composeContent,
-				},
-			},
-		},
-		Layout: plugin.LayoutSingle,
-		Tabs: []plugin.Panel{{
-			Key:   "editor",
-			Label: "Editor",
-			Icon:  icon("square-code"),
-			Type:  plugin.PanelWebProxy,
-			Config: plugin.WebProxyConfig{
-				Path:          "/",
-				InlineToolbar: boolPtr(false),
-				Capabilities: []plugin.WebProxyCapability{
-					plugin.WebProxyCapabilityClipboard,
-					plugin.WebProxyCapabilityDownloads,
-					plugin.WebProxyCapabilityFullscreen,
-					plugin.WebProxyCapabilitySameOrigin,
-				},
-				AriaLabel:    "VS Code workspace",
-				Instructions: "Edit the workspace through the connection-scoped editor proxy.",
-			},
-		}},
-	}
+	})
 }
 
 func (VSCode) Routes() []plugin.Route { return nil }
 
 func configSchema() plugin.Schema {
 	return plugin.Schema{Groups: []plugin.Group{
-		{Name: "Sandbox", Fields: []plugin.Field{
-			{Key: "sandbox", Label: "Sandbox", Type: plugin.FieldSelect, Default: sandboxDocker, Help: "Docker is the supported sandbox runtime.", Options: []plugin.Option{
-				{Label: "Docker", Value: sandboxDocker},
-			}},
-		}},
+		dockersandbox.SandboxGroup(),
 		{Name: "Workspace", Fields: []plugin.Field{
 			{Key: "workspace_path", Label: "Workspace path", Type: plugin.FieldText, Default: defaultWorkspacePath, Placeholder: defaultWorkspacePath, Help: "Folder path sent to the editor on the initial load."},
 		}},
@@ -105,35 +64,6 @@ func configSchema() plugin.Schema {
 	}}
 }
 
-func icon(name string) plugin.Icon {
-	return plugin.Icon{Type: plugin.IconLucide, Value: name}
-}
-
 func visibleRule(field string, value any) *plugin.Condition {
 	return &plugin.Condition{AllOf: []plugin.Rule{{Field: field, Op: plugin.OpEq, Value: value}}}
 }
-
-func boolPtr(v bool) *bool {
-	return &v
-}
-
-const composeContent = `services:
-  shellcn-agent:
-    image: "{{.Image}}"
-    container_name: shellcn-agent-vscode
-    restart: unless-stopped
-    network_mode: host
-    security_opt:
-      - no-new-privileges:true
-    cap_drop:
-      - ALL
-    read_only: true
-    tmpfs:
-      - /tmp
-    environment:
-      SHELLCN_CONNECT_URL: "{{.GatewayConnectURL}}"
-      SHELLCN_ENROLL_TOKEN: "{{.Token}}"
-{{if .Insecure}}      SHELLCN_INSECURE: "1"
-{{end}}    volumes:
-      - "/var/run/docker.sock:/var/docker/docker.sock"
-`

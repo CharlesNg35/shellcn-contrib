@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -13,6 +15,8 @@ import (
 	driver "github.com/arangodb/go-driver/v2/arangodb"
 	"github.com/arangodb/go-driver/v2/arangodb/shared"
 
+	"github.com/charlesng35/shellcn-contrib/shared/deref"
+	"github.com/charlesng35/shellcn-contrib/shared/publicerr"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -98,7 +102,7 @@ func (s *Session) queryInt(ctx context.Context, database, aql string, bind map[s
 // execute runs a data-modifying AQL statement and returns the write counters.
 func (s *Session) execute(ctx context.Context, database, aql string, bind map[string]any) (driver.CursorStats, error) {
 	if s.opts.ReadOnly {
-		return driver.CursorStats{}, fmt.Errorf("%w: connection is read-only", plugin.ErrForbidden)
+		return driver.CursorStats{}, plugin.ErrReadOnly
 	}
 	_, stats, err := s.query(ctx, database, aql, bind, s.opts.PageLimit)
 	return stats, err
@@ -131,9 +135,10 @@ func queryStream(rc *plugin.RequestContext, client plugin.ClientStream) error {
 			CommandTag:     result.CommandTag,
 		})
 		audit["database"] = database
+		message, audit := publicerr.Audited(err, audit)
 		rc.Audit(auditResult(err), audit, err)
 		if err != nil {
-			payload := map[string]any{"error": err.Error()}
+			payload := map[string]any{"error": message}
 			var confirm confirmationError
 			if errors.As(err, &confirm) {
 				payload["confirmRequired"] = true
@@ -225,7 +230,7 @@ func tabulate(values []any) ([]string, [][]any) {
 			objects = false
 			break
 		}
-		for _, key := range sortedKeys(fields) {
+		for _, key := range slices.Sorted(maps.Keys(fields)) {
 			if !seen[key] {
 				seen[key] = true
 				columns = append(columns, key)
@@ -283,14 +288,7 @@ func commandTag(writes bool, stats driver.CursorStats) string {
 }
 
 func auditResult(err error) plugin.AuditResult {
-	if err == nil {
-		return plugin.AuditAllowed
-	}
-	var confirm confirmationError
-	if errors.As(err, &confirm) || errors.Is(err, plugin.ErrForbidden) || errors.Is(err, plugin.ErrUnauthorized) {
-		return plugin.AuditDenied
-	}
-	return plugin.AuditError
+	return plugin.AuditResultFor(err, plugin.ErrorAs[confirmationError], plugin.ErrorIs(plugin.ErrForbidden, plugin.ErrUnauthorized))
 }
 
 func queryCancel(rc *plugin.RequestContext) (any, error) {
@@ -381,18 +379,18 @@ func aqlQueryRows(rc *plugin.RequestContext, slow bool) (any, error) {
 	}
 	rows := make([]row, 0, len(list))
 	for _, item := range list {
-		id := stringOrEmpty(item.Id)
+		id := deref.Value(item.Id)
 		runtime := 0.0
 		if item.RunTime != nil {
 			runtime = *item.RunTime
 		}
 		rows = append(rows, row{
 			"id":       id,
-			"database": stringOrEmpty(item.Database),
-			"user":     stringOrEmpty(item.User),
-			"query":    stringOrEmpty(item.Query),
-			"state":    stringOrEmpty(item.State),
-			"started":  stringOrEmpty(item.Started),
+			"database": deref.Value(item.Database),
+			"user":     deref.Value(item.User),
+			"query":    deref.Value(item.Query),
+			"state":    deref.Value(item.State),
+			"started":  deref.Value(item.Started),
 			"runtime":  runtime,
 			"peak_memory": func() int64 {
 				if item.PeakMemoryUsage == nil {
@@ -400,9 +398,9 @@ func aqlQueryRows(rc *plugin.RequestContext, slow bool) (any, error) {
 				}
 				return int64(*item.PeakMemoryUsage)
 			}(),
-			"modification": boolOrFalse(item.ModificationQuery),
-			"stream":       boolOrFalse(item.Stream),
-			"severity":     querySeverity(stringOrEmpty(item.State), runtime),
+			"modification": deref.Value(item.ModificationQuery),
+			"stream":       deref.Value(item.Stream),
+			"severity":     querySeverity(deref.Value(item.State), runtime),
 			"ref":          plugin.ResourceIdentity{Kind: kindAQLQuery, Namespace: database, Name: id, UID: encodeID(kindAQLQuery, database, id)},
 		})
 	}
@@ -491,7 +489,7 @@ func queryRead(rc *plugin.RequestContext) (any, error) {
 	}
 	for _, list := range lists {
 		for _, item := range list {
-			if stringOrEmpty(item.Id) != id {
+			if deref.Value(item.Id) != id {
 				continue
 			}
 			runtime := 0.0
@@ -504,18 +502,18 @@ func queryRead(rc *plugin.RequestContext) (any, error) {
 			}
 			return row{
 				"id": id, "database": database,
-				"user":         stringOrEmpty(item.User),
-				"query":        stringOrEmpty(item.Query),
-				"state":        stringOrEmpty(item.State),
-				"started":      stringOrEmpty(item.Started),
+				"user":         deref.Value(item.User),
+				"query":        deref.Value(item.Query),
+				"state":        deref.Value(item.State),
+				"started":      deref.Value(item.Started),
 				"runtime":      runtime,
 				"peak_memory":  peak,
-				"modification": boolOrFalse(item.ModificationQuery),
-				"stream":       boolOrFalse(item.Stream),
+				"modification": deref.Value(item.ModificationQuery),
+				"stream":       deref.Value(item.Stream),
 				// Bind variables carry the literal values a statement writes, so they
 				// go through the connection's redaction patterns like any other data.
 				"bind_vars": normalize(item.BindVars, s.opts.RedactPatterns),
-				"warnings":  intOrZero(item.Warnings),
+				"warnings":  deref.Value(item.Warnings),
 			}, nil
 		}
 	}

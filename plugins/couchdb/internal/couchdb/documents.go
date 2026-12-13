@@ -5,14 +5,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -92,11 +94,9 @@ func listDocuments(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	limit := s.boundedLimit(page.Limit)
-	skip := 0
-	if page.Cursor != "" {
-		if skip, err = strconv.Atoi(page.Cursor); err != nil || skip < 0 {
-			return nil, fmt.Errorf("%w: invalid cursor", plugin.ErrInvalidInput)
-		}
+	skip, err := paging.Offset(page.Cursor)
+	if err != nil {
+		return nil, err
 	}
 
 	res, err := s.allDocs(rc, db, limit, skip, page.Search(), true)
@@ -150,7 +150,7 @@ func documentColumns(rc *plugin.RequestContext) (any, error) {
 		{"name": "conflicts", "label": "Conflicts", "type": "number", "readOnly": true},
 		{"name": "deleted", "label": "Deleted", "type": "bool", "readOnly": true},
 	}
-	for _, key := range sortedKeys(kinds) {
+	for _, key := range slices.Sorted(maps.Keys(kinds)) {
 		kind := kinds[key]
 		columns = append(columns, row{
 			"name": key, "label": key, "type": kind,
@@ -704,7 +704,7 @@ func listConflicts(rc *plugin.RequestContext) (any, error) {
 			break
 		}
 	}
-	return broker.PageRows(rc, items)
+	return paging.Rows(rc, items)
 }
 
 // resolveDocument keeps exactly one revision of a conflicted document and

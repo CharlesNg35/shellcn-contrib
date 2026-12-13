@@ -2,34 +2,25 @@ package notebook
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
-	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/http/httputil"
 	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
-	cerrdefs "github.com/containerd/errdefs"
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/api/types/mount"
 	"github.com/moby/moby/api/types/network"
-	dockerclient "github.com/moby/moby/client"
 
+	"github.com/charlesng35/shellcn-contrib/shared/dockersandbox"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
 const (
 	defaultNotebookImage = "quay.io/jupyter/minimal-notebook:python-3.13.5"
-	defaultWorkspaceName = "workspace"
-	sandboxDocker        = "docker"
-	agentDockerSocket    = "/var/docker/docker.sock"
 	jupyterPort          = "8888/tcp"
 	containerHome        = "/home/jovyan"
 	containerWorkspace   = "/home/jovyan/work"
@@ -41,8 +32,12 @@ const (
 	startupTimeout       = 60 * time.Second
 )
 
-var removeDockerContainerFunc = func(ctx context.Context, rt *dockerRuntime, containerID string) error {
-	return rt.removeContainer(ctx, containerID)
+var jupyterApp = dockersandbox.App{
+	Name:       "JupyterLab",
+	Kind:       "notebook",
+	Port:       jupyterPort,
+	HealthPath: notebookSourcePrefix + "/lab",
+	Startup:    startupTimeout,
 }
 
 type Options struct {
@@ -53,17 +48,7 @@ type Options struct {
 }
 
 type Session struct {
-	baseURL     *url.URL
-	transport   http.RoundTripper
-	runtime     *dockerRuntime
-	containerID string
-	once        sync.Once
-}
-
-type dockerRuntime struct {
-	cli       *dockerclient.Client
-	dialApp   func(context.Context, string, string) (net.Conn, error)
-	closeOnce sync.Once
+	*dockersandbox.Sandbox
 }
 
 func (Notebook) Connect(ctx context.Context, cfg plugin.ConnectConfig) (plugin.Session, error) {
@@ -71,162 +56,69 @@ func (Notebook) Connect(ctx context.Context, cfg plugin.ConnectConfig) (plugin.S
 	if err != nil {
 		return nil, err
 	}
-	rt, err := newDockerRuntime(cfg)
+	sandbox, err := dockersandbox.Launch(ctx, cfg, jupyterApp, func(ctx context.Context, rt *dockersandbox.Runtime) (string, error) {
+		if err := prepareVolumes(ctx, rt, opts); err != nil {
+			return "", err
+		}
+		return startJupyter(ctx, rt, opts)
+	})
 	if err != nil {
 		return nil, err
 	}
-	s, err := startSession(ctx, rt, opts)
-	if err != nil {
-		_ = rt.Close()
-		return nil, err
-	}
-	return s, nil
+	return &Session{Sandbox: sandbox}, nil
 }
 
 func parseOptions(cfg plugin.ConnectConfig) (Options, error) {
-	if cfg.Transport != plugin.TransportAgent {
-		return Options{}, fmt.Errorf("%w: notebook requires agent transport", plugin.ErrInvalidInput)
+	scope, err := dockersandbox.ParseScope(cfg, protocolName)
+	if err != nil {
+		return Options{}, err
 	}
 	opts := Options{
-		ConnectionID: strings.TrimSpace(cfg.ConnectionID),
-		UserID:       strings.TrimSpace(cfg.UserID),
-		ActorScope:   strings.TrimSpace(cfg.ActorScope),
+		ConnectionID: scope.ConnectionID,
+		UserID:       scope.UserID,
+		ActorScope:   scope.ActorScope,
 		Image:        strings.TrimSpace(cfg.String("image")),
 	}
 	if opts.Image == "" {
 		opts.Image = defaultNotebookImage
 	}
-	sandbox := strings.TrimSpace(cfg.String("sandbox"))
-	if sandbox == "" {
-		sandbox = sandboxDocker
-	}
-	if sandbox != sandboxDocker {
-		return Options{}, fmt.Errorf("%w: unsupported sandbox %q", plugin.ErrInvalidInput, sandbox)
-	}
-	if opts.ConnectionID == "" {
-		return Options{}, fmt.Errorf("%w: connection id is required", plugin.ErrInvalidInput)
-	}
-	if opts.ActorScope == "" && opts.UserID == "" {
-		return Options{}, fmt.Errorf("%w: actor scope is required", plugin.ErrInvalidInput)
-	}
 	return opts, nil
 }
 
-func newDockerRuntime(cfg plugin.ConnectConfig) (*dockerRuntime, error) {
-	daemonDial, appDial, err := dockerDialers(cfg)
-	if err != nil {
-		return nil, err
-	}
-	cli, err := dockerclient.New(
-		dockerclient.WithHost("http://docker"),
-		dockerclient.WithDialContext(func(ctx context.Context, _, _ string) (net.Conn, error) {
-			return daemonDial(ctx)
-		}),
-		dockerclient.WithAPIVersionNegotiation(),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("%w: create docker client: %v", plugin.ErrUnavailable, err)
-	}
-	return &dockerRuntime{cli: cli, dialApp: appDial}, nil
+func (o Options) scope() dockersandbox.Scope {
+	return dockersandbox.Scope{ConnectionID: o.ConnectionID, UserID: o.UserID, ActorScope: o.ActorScope}
 }
 
-func dockerDialers(cfg plugin.ConnectConfig) (
-	func(context.Context) (net.Conn, error),
-	func(context.Context, string, string) (net.Conn, error),
-	error,
-) {
-	if cfg.Net == nil {
-		return nil, nil, fmt.Errorf("%w: agent transport is unavailable", plugin.ErrUnavailable)
-	}
-	return func(ctx context.Context) (net.Conn, error) {
-			return cfg.Net.DialContext(ctx, "unix", agentDockerSocket)
-		},
-		cfg.Net.DialContext,
-		nil
-}
-
-func startSession(ctx context.Context, rt *dockerRuntime, opts Options) (*Session, error) {
-	if err := rt.HealthCheck(ctx); err != nil {
-		return nil, err
-	}
-	if err := rt.prepareVolumes(ctx, opts); err != nil {
-		return nil, err
-	}
-	containerID, err := rt.startJupyter(ctx, opts)
-	if err != nil {
-		return nil, err
-	}
-	host, err := rt.publishedAddress(ctx, containerID)
-	if err != nil {
-		_ = rt.removeContainer(context.Background(), containerID)
-		return nil, err
-	}
-	transport := &http.Transport{DialContext: rt.dialApp, ForceAttemptHTTP2: false}
-	s := &Session{
-		baseURL:     &url.URL{Scheme: "http", Host: host},
-		transport:   transport,
-		runtime:     rt,
-		containerID: containerID,
-	}
-	if err := s.waitReady(ctx); err != nil {
-		_ = s.Close()
-		return nil, err
-	}
-	return s, nil
-}
-
-func (rt *dockerRuntime) HealthCheck(ctx context.Context) error {
-	_, err := rt.cli.Ping(ctx, dockerclient.PingOptions{})
-	if err != nil {
-		return fmt.Errorf("%w: docker daemon unavailable: %v", plugin.ErrUnavailable, err)
-	}
-	return nil
-}
-
-func (rt *dockerRuntime) startJupyter(ctx context.Context, opts Options) (string, error) {
-	name := dockerContainerName(opts)
-	_ = rt.removeContainer(ctx, name)
+func startJupyter(ctx context.Context, rt *dockersandbox.Runtime, opts Options) (string, error) {
 	port := network.MustParsePort(jupyterPort)
-	created, err := rt.cli.ContainerCreate(ctx, dockerclient.ContainerCreateOptions{
-		Name: name,
-		Config: &container.Config{
-			Image:        opts.Image,
-			User:         "1000:1000",
-			Entrypoint:   []string{"jupyter"},
-			Cmd:          jupyterArgs(),
-			Env:          jupyterEnv(),
-			WorkingDir:   containerWorkspace,
-			ExposedPorts: network.PortSet{port: struct{}{}},
-			Labels:       dockerLabels(opts),
-		},
-		HostConfig: &container.HostConfig{
-			AutoRemove:     false,
-			CapDrop:        []string{"ALL"},
-			PortBindings:   network.PortMap{port: []network.PortBinding{{HostIP: netip.MustParseAddr("127.0.0.1")}}},
-			ReadonlyRootfs: true,
-			SecurityOpt:    []string{"no-new-privileges:true"},
-			Tmpfs:          map[string]string{"/tmp": "rw,nosuid,nodev,noexec,size=256m"},
-			Mounts:         notebookMounts(opts),
-		},
+	return rt.Start(ctx, dockerContainerName(opts), &container.Config{
+		Image:        opts.Image,
+		User:         "1000:1000",
+		Entrypoint:   []string{"jupyter"},
+		Cmd:          jupyterArgs(),
+		Env:          jupyterEnv(),
+		WorkingDir:   containerWorkspace,
+		ExposedPorts: network.PortSet{port: struct{}{}},
+		Labels:       dockerLabels(opts, map[string]string{"shellcn.notebook_base_url": notebookSourcePrefix + "/"}),
+	}, &container.HostConfig{
+		AutoRemove:     false,
+		CapDrop:        []string{"ALL"},
+		PortBindings:   network.PortMap{port: []network.PortBinding{{HostIP: netip.MustParseAddr("127.0.0.1")}}},
+		ReadonlyRootfs: true,
+		SecurityOpt:    []string{"no-new-privileges:true"},
+		Tmpfs:          map[string]string{"/tmp": "rw,nosuid,nodev,noexec,size=256m"},
+		Mounts:         notebookMounts(opts),
 	})
-	if err != nil {
-		return "", dockerErr("create docker sandbox", err)
-	}
-	if _, err := rt.cli.ContainerStart(ctx, created.ID, dockerclient.ContainerStartOptions{}); err != nil {
-		_ = rt.removeContainer(context.Background(), created.ID)
-		return "", dockerErr("start docker sandbox", err)
-	}
-	return created.ID, nil
 }
 
-func (rt *dockerRuntime) prepareVolumes(ctx context.Context, opts Options) error {
-	if err := rt.pullImage(ctx, opts.Image); err != nil {
+func prepareVolumes(ctx context.Context, rt *dockersandbox.Runtime, opts Options) error {
+	if err := rt.PullImage(ctx, opts.Image); err != nil {
 		return err
 	}
-	name := dockerContainerName(opts) + "-prep"
-	_ = rt.removeContainer(ctx, name)
-	created, err := rt.cli.ContainerCreate(ctx, dockerclient.ContainerCreateOptions{
-		Name: name,
+	err := rt.RunJob(ctx, dockersandbox.Job{
+		Name:    dockerContainerName(opts) + "-prep",
+		Action:  "notebook volume prep",
+		Failure: "notebook volume preparation failed",
 		Config: &container.Config{
 			Image:      opts.Image,
 			User:       "0:0",
@@ -234,15 +126,9 @@ func (rt *dockerRuntime) prepareVolumes(ctx context.Context, opts Options) error
 			Cmd:        []string{"-ec", notebookPrepareScript},
 			Env:        []string{"HOME=/tmp"},
 			WorkingDir: containerHome,
-			Labels: map[string]string{
-				"shellcn.managed":     "true",
-				"shellcn.plugin":      "notebook",
-				"shellcn.purpose":     "volumes",
-				"shellcn.connection":  safeLabelValue(opts.ConnectionID),
-				"shellcn.actor_scope": safeLabelValue(scopeSegment(opts)),
-			},
+			Labels:     dockerLabels(opts, map[string]string{"shellcn.purpose": "volumes"}),
 		},
-		HostConfig: &container.HostConfig{
+		Host: &container.HostConfig{
 			AutoRemove:     false,
 			ReadonlyRootfs: true,
 			SecurityOpt:    []string{"no-new-privileges:true"},
@@ -251,24 +137,30 @@ func (rt *dockerRuntime) prepareVolumes(ctx context.Context, opts Options) error
 		},
 	})
 	if err != nil {
-		return dockerErr("create notebook volume prep", err)
+		return err
 	}
-	defer func() { _ = rt.removeContainer(context.Background(), created.ID) }()
-	if _, err := rt.cli.ContainerStart(ctx, created.ID, dockerclient.ContainerStartOptions{}); err != nil {
-		return dockerErr("start notebook volume prep", err)
-	}
-	wait := rt.cli.ContainerWait(ctx, created.ID, dockerclient.ContainerWaitOptions{Condition: container.WaitConditionNotRunning})
-	select {
-	case err := <-wait.Error:
-		return dockerErr("wait notebook volume prep", err)
-	case result := <-wait.Result:
-		if result.StatusCode != 0 {
-			return fmt.Errorf("%w: notebook volume preparation failed: %s", plugin.ErrUnavailable, rt.runtimeLogs(ctx, created.ID))
-		}
-	case <-ctx.Done():
-		return ctx.Err()
-	}
-	return rt.probeNotebookPermissions(ctx, opts)
+	return rt.RunJob(ctx, dockersandbox.Job{
+		Name:    dockerContainerName(opts) + "-probe",
+		Action:  "notebook permission probe",
+		Failure: "notebook volumes are not writable by sandbox user",
+		Config: &container.Config{
+			Image:      opts.Image,
+			User:       "1000:1000",
+			Entrypoint: []string{"sh"},
+			Cmd:        []string{"-ec", notebookProbeScript},
+			Env:        jupyterEnv(),
+			WorkingDir: containerWorkspace,
+			Labels:     dockerLabels(opts, map[string]string{"shellcn.purpose": "permissions"}),
+		},
+		Host: &container.HostConfig{
+			AutoRemove:     false,
+			CapDrop:        []string{"ALL"},
+			ReadonlyRootfs: true,
+			SecurityOpt:    []string{"no-new-privileges:true"},
+			Tmpfs:          map[string]string{"/tmp": "rw,nosuid,nodev,noexec,size=64m"},
+			Mounts:         notebookMounts(opts),
+		},
+	})
 }
 
 const notebookPrepareScript = `
@@ -277,56 +169,6 @@ mkdir -p /home/jovyan/work /home/jovyan/.jupyter /home/jovyan/.local/share/jupyt
 chown -R 1000:1000 /home/jovyan/. /home/jovyan/work/.
 chmod -R u+rwX,g+rwX /home/jovyan/. /home/jovyan/work/.
 `
-
-func (rt *dockerRuntime) probeNotebookPermissions(ctx context.Context, opts Options) error {
-	name := dockerContainerName(opts) + "-probe"
-	_ = rt.removeContainer(ctx, name)
-	created, err := rt.cli.ContainerCreate(ctx, dockerclient.ContainerCreateOptions{
-		Name: name,
-		Config: &container.Config{
-			Image:      opts.Image,
-			User:       "1000:1000",
-			Entrypoint: []string{"sh"},
-			Cmd:        []string{"-ec", notebookProbeScript},
-			Env:        jupyterEnv(),
-			WorkingDir: containerWorkspace,
-			Labels: map[string]string{
-				"shellcn.managed":     "true",
-				"shellcn.plugin":      "notebook",
-				"shellcn.purpose":     "permissions",
-				"shellcn.connection":  safeLabelValue(opts.ConnectionID),
-				"shellcn.actor_scope": safeLabelValue(scopeSegment(opts)),
-			},
-		},
-		HostConfig: &container.HostConfig{
-			AutoRemove:     false,
-			CapDrop:        []string{"ALL"},
-			ReadonlyRootfs: true,
-			SecurityOpt:    []string{"no-new-privileges:true"},
-			Tmpfs:          map[string]string{"/tmp": "rw,nosuid,nodev,noexec,size=64m"},
-			Mounts:         notebookMounts(opts),
-		},
-	})
-	if err != nil {
-		return dockerErr("create notebook permission probe", err)
-	}
-	defer func() { _ = rt.removeContainer(context.Background(), created.ID) }()
-	if _, err := rt.cli.ContainerStart(ctx, created.ID, dockerclient.ContainerStartOptions{}); err != nil {
-		return dockerErr("start notebook permission probe", err)
-	}
-	wait := rt.cli.ContainerWait(ctx, created.ID, dockerclient.ContainerWaitOptions{Condition: container.WaitConditionNotRunning})
-	select {
-	case err := <-wait.Error:
-		return dockerErr("wait notebook permission probe", err)
-	case result := <-wait.Result:
-		if result.StatusCode != 0 {
-			return fmt.Errorf("%w: notebook volumes are not writable by sandbox user: %s", plugin.ErrUnavailable, rt.runtimeLogs(ctx, created.ID))
-		}
-	case <-ctx.Done():
-		return ctx.Err()
-	}
-	return nil
-}
 
 const notebookProbeScript = `
 set -eu
@@ -345,82 +187,6 @@ func notebookMounts(opts Options) []mount.Mount {
 		{Type: mount.TypeVolume, Source: dockerVolumeName(opts, "home"), Target: containerHome},
 		{Type: mount.TypeVolume, Source: dockerVolumeName(opts, "workspace"), Target: containerWorkspace},
 	}
-}
-
-func (rt *dockerRuntime) pullImage(ctx context.Context, image string) error {
-	pull, err := rt.cli.ImagePull(ctx, image, dockerclient.ImagePullOptions{})
-	if err != nil {
-		return dockerErr("pull docker sandbox image", err)
-	}
-	defer func() { _ = pull.Close() }()
-	if err := pull.Wait(ctx); err != nil {
-		return dockerErr("pull docker sandbox image", err)
-	}
-	return nil
-}
-
-func (rt *dockerRuntime) publishedAddress(ctx context.Context, containerID string) (string, error) {
-	inspect, err := rt.cli.ContainerInspect(ctx, containerID, dockerclient.ContainerInspectOptions{})
-	if err != nil {
-		return "", dockerErr("inspect docker sandbox", err)
-	}
-	if inspect.Container.NetworkSettings == nil {
-		return "", fmt.Errorf("%w: docker sandbox has no network settings", plugin.ErrUnavailable)
-	}
-	port := network.MustParsePort(jupyterPort)
-	bindings := inspect.Container.NetworkSettings.Ports[port]
-	if len(bindings) == 0 || bindings[0].HostPort == "" {
-		return "", fmt.Errorf("%w: docker sandbox has no published notebook port", plugin.ErrUnavailable)
-	}
-	host := bindings[0].HostIP
-	if !host.IsValid() || host.IsUnspecified() {
-		host = netip.MustParseAddr("127.0.0.1")
-	}
-	return net.JoinHostPort(host.String(), bindings[0].HostPort), nil
-}
-
-func (rt *dockerRuntime) containerRunning(ctx context.Context, containerID string) bool {
-	inspect, err := rt.cli.ContainerInspect(ctx, containerID, dockerclient.ContainerInspectOptions{})
-	return err == nil && inspect.Container.State != nil && inspect.Container.State.Running
-}
-
-func (rt *dockerRuntime) runtimeLogs(ctx context.Context, containerID string) string {
-	logs, err := rt.cli.ContainerLogs(ctx, containerID, dockerclient.ContainerLogsOptions{
-		ShowStdout: true,
-		ShowStderr: true,
-		Tail:       "80",
-	})
-	if err != nil {
-		return strings.TrimSpace(err.Error())
-	}
-	defer func() { _ = logs.Close() }()
-	body, err := io.ReadAll(io.LimitReader(logs, 64<<10))
-	if err != nil {
-		return strings.TrimSpace(err.Error())
-	}
-	return strings.TrimSpace(string(body))
-}
-
-func (rt *dockerRuntime) removeContainer(ctx context.Context, containerID string) error {
-	if strings.TrimSpace(containerID) == "" {
-		return nil
-	}
-	_, err := rt.cli.ContainerRemove(ctx, containerID, dockerclient.ContainerRemoveOptions{Force: true})
-	if err != nil && !cerrdefs.IsNotFound(err) {
-		return dockerErr("remove docker sandbox", err)
-	}
-	return nil
-}
-
-func (rt *dockerRuntime) Close() error {
-	if rt == nil || rt.cli == nil {
-		return nil
-	}
-	var err error
-	rt.closeOnce.Do(func() {
-		err = rt.cli.Close()
-	})
-	return err
 }
 
 func jupyterArgs() []string {
@@ -449,171 +215,20 @@ func jupyterEnv() []string {
 	}
 }
 
-func dockerLabels(opts Options) map[string]string {
-	return map[string]string{
-		"shellcn.managed":           "true",
-		"shellcn.plugin":            "notebook",
-		"shellcn.connection":        safeLabelValue(opts.ConnectionID),
-		"shellcn.actor_scope":       safeLabelValue(scopeSegment(opts)),
-		"shellcn.notebook_base_url": notebookSourcePrefix + "/",
-	}
+func dockerLabels(opts Options, extra map[string]string) map[string]string {
+	return dockersandbox.Labels(protocolName, opts.scope(), extra)
 }
 
 func dockerContainerName(opts Options) string {
-	seed := scopeSegment(opts) + "-" + connectionSegment(opts)
-	sum := sha256.Sum256([]byte(seed))
-	return "shellcn-notebook-" + safeDockerName(seed, 32) + "-" + hex.EncodeToString(sum[:])[:12]
+	return dockersandbox.ContainerName(protocolName, opts.scope())
 }
 
 func dockerVolumeName(opts Options, suffix string) string {
-	seed := scopeSegment(opts) + "-" + connectionSegment(opts) + "-" + suffix
-	sum := sha256.Sum256([]byte(seed))
-	return "shellcn-notebook-" + safeDockerName(seed, 42) + "-" + hex.EncodeToString(sum[:])[:12]
-}
-
-func safeDockerName(name string, max int) string {
-	out := safeName(name)
-	if len(out) <= max {
-		return out
-	}
-	return strings.Trim(out[:max], "-_")
-}
-
-func safeLabelValue(value string) string {
-	value = strings.TrimSpace(value)
-	if value == "" {
-		return "unknown"
-	}
-	return value
-}
-
-func scopeSegment(opts Options) string {
-	scope := strings.TrimSpace(opts.ActorScope)
-	if scope == "" {
-		scope = strings.TrimSpace(opts.UserID)
-	}
-	if scope == "" {
-		scope = "unknown-actor"
-	}
-	return safeName(scope)
-}
-
-func connectionSegment(opts Options) string {
-	connectionID := strings.TrimSpace(opts.ConnectionID)
-	if connectionID == "" {
-		connectionID = "unknown-connection"
-	}
-	return safeName(connectionID)
-}
-
-func safeName(name string) string {
-	var b strings.Builder
-	for _, r := range strings.ToLower(name) {
-		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '-' || r == '_' {
-			b.WriteRune(r)
-		} else if b.Len() == 0 || !strings.HasSuffix(b.String(), "-") {
-			b.WriteByte('-')
-		}
-	}
-	out := strings.Trim(b.String(), "-_")
-	if out == "" {
-		return defaultWorkspaceName
-	}
-	return out
-}
-
-func dockerErr(action string, err error) error {
-	if err == nil {
-		return nil
-	}
-	switch {
-	case cerrdefs.IsNotFound(err):
-		return fmt.Errorf("%w: %s: %v", plugin.ErrNotFound, action, err)
-	case cerrdefs.IsInvalidArgument(err):
-		return fmt.Errorf("%w: %s: %v", plugin.ErrInvalidInput, action, err)
-	case cerrdefs.IsConflict(err):
-		return fmt.Errorf("%w: %s: %v", plugin.ErrConflict, action, err)
-	case cerrdefs.IsUnavailable(err):
-		return fmt.Errorf("%w: %s: %v", plugin.ErrUnavailable, action, err)
-	default:
-		return fmt.Errorf("%s: %w", action, err)
-	}
-}
-
-func (s *Session) waitReady(ctx context.Context) error {
-	deadline := time.Now().Add(startupTimeout)
-	for {
-		if err := s.HealthCheck(ctx); err == nil {
-			return nil
-		}
-		if s.exited(ctx) {
-			return fmt.Errorf("%w: JupyterLab exited: %s", plugin.ErrUnavailable, s.runtimeLogs(ctx))
-		}
-		if time.Now().After(deadline) {
-			return fmt.Errorf("%w: JupyterLab did not become ready: %s", plugin.ErrUnavailable, s.runtimeLogs(ctx))
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(250 * time.Millisecond):
-		}
-	}
-}
-
-func (s *Session) exited(ctx context.Context) bool {
-	if s.runtime == nil || s.containerID == "" {
-		return false
-	}
-	return !s.runtime.containerRunning(ctx, s.containerID)
-}
-
-func (s *Session) runtimeLogs(ctx context.Context) string {
-	if s.runtime == nil || s.containerID == "" {
-		return ""
-	}
-	cctx, cancel := context.WithTimeout(ctx, 2*time.Second)
-	defer cancel()
-	return s.runtime.runtimeLogs(cctx, s.containerID)
-}
-
-func (s *Session) HealthCheck(ctx context.Context) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.baseURL.String()+notebookSourcePrefix+"/lab", nil)
-	if err != nil {
-		return err
-	}
-	client := http.Client{Transport: s.transport, Timeout: 2 * time.Second}
-	resp, err := client.Do(req)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode >= 500 {
-		return fmt.Errorf("%w: notebook returned %s", plugin.ErrUnavailable, resp.Status)
-	}
-	return nil
-}
-
-func (s *Session) OpenChannel(context.Context, plugin.ChannelRequest) (plugin.Channel, error) {
-	return nil, plugin.ErrNotSupported
-}
-
-func (s *Session) Close() error {
-	var err error
-	s.once.Do(func() {
-		if s.runtime != nil && s.containerID != "" {
-			err = removeDockerContainerFunc(context.Background(), s.runtime, s.containerID)
-		}
-		if s.runtime != nil {
-			if closeErr := s.runtime.Close(); err == nil {
-				err = closeErr
-			}
-		}
-	})
-	return err
+	return dockersandbox.VolumeName(protocolName, opts.scope(), suffix)
 }
 
 func (s *Session) ServeHTTPProxy(w http.ResponseWriter, r *http.Request) {
-	serveProxy(w, r, s.baseURL, s.transport)
+	serveProxy(w, r, s.BaseURL, s.Transport)
 }
 
 func serveProxy(w http.ResponseWriter, r *http.Request, base *url.URL, transport http.RoundTripper) {

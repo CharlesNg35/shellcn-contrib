@@ -17,7 +17,7 @@ func (p *Plugin) Manifest() plugin.Manifest {
 	return plugin.Manifest{
 		APIVersion:  plugin.CurrentAPIVersion,
 		Name:        protocolName,
-		Version:     "0.1.0",
+		Version:     "0.2.0",
 		Title:       "HashiCorp Vault",
 		Description: "Vault browser for secret engines, KV v1 and v2 secrets with versions and metadata, auth methods, policies, tokens, leases, namespaces, and audit devices.",
 		Icon:        plugin.Icon{Type: plugin.IconSVG, Value: vaultIconSVG},
@@ -48,10 +48,6 @@ func (p *Plugin) Routes() []plugin.Route { return routes() }
 
 func (p *Plugin) Connect(ctx context.Context, cfg plugin.ConnectConfig) (plugin.Session, error) {
 	return connect(ctx, cfg)
-}
-
-func icon(name string) plugin.Icon {
-	return plugin.Icon{Type: plugin.IconLucide, Value: name}
 }
 
 func credentialKinds() []plugin.CredentialKindInfo {

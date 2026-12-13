@@ -7,11 +7,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charlesng35/shellcn-contrib/shared/jsontext"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
 func TestEditorContentWrapsIndentedJSON(t *testing.T) {
-	out, err := editorContent(map[string]any{"_id": "1", "_source": map[string]any{"n": 2}})
+	out, err := jsontext.Editor(map[string]any{"_id": "1", "_source": map[string]any{"n": 2}})
 	if err != nil {
 		t.Fatalf("editorContent: %v", err)
 	}
@@ -93,5 +94,23 @@ func TestUnwrapResolvesThroughHandleWrapper(t *testing.T) {
 	}
 	if got, err := unwrap(wrappedSession{inner: inner}); err != nil || got != inner {
 		t.Fatalf("wrapped session must resolve to the inner session: got %v, err %v", got, err)
+	}
+}
+
+func TestWideDeletesAskForTypedConfirmation(t *testing.T) {
+	p := New(Provider{Protocol: "elasticsearch", Product: ProductElasticsearch})
+	critical := map[string]bool{}
+	for _, r := range p.Routes() {
+		critical[r.ID] = r.Critical
+	}
+	for _, id := range []string{"elasticsearch.index.delete", "elasticsearch.documents.delete_by_query"} {
+		if !critical[id] {
+			t.Errorf("%s should be critical", id)
+		}
+	}
+	for _, id := range []string{"elasticsearch.document.delete", "elasticsearch.alias.delete"} {
+		if critical[id] {
+			t.Errorf("%s deletes one item and should not be critical", id)
+		}
 	}
 }

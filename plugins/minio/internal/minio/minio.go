@@ -22,7 +22,7 @@ func (p *Plugin) Manifest() plugin.Manifest {
 	return plugin.Manifest{
 		APIVersion:          plugin.CurrentAPIVersion,
 		Name:                protocolName,
-		Version:             "0.1.0",
+		Version:             "0.2.0",
 		Title:               "MinIO",
 		Description:         "File browser for MinIO and MinIO-compatible buckets.",
 		Icon:                plugin.Icon{Type: plugin.IconSVG, Value: iconSVG},

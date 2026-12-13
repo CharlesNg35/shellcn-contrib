@@ -1,3 +1,4 @@
+// Command shellcn-plugin-nomad runs the Nomad plugin.
 package main
 
 import (

@@ -11,13 +11,13 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/gocql/gocql"
 
+	"github.com/charlesng35/shellcn-contrib/shared/cql"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 	"github.com/charlesng35/shellcn/sdk/plugin/canvas"
@@ -67,13 +67,13 @@ func TestProjectionPanelConfigsAreRenderable(t *testing.T) {
 
 func TestRoutePermissionsAndAuditEventsAreNamespaced(t *testing.T) {
 	for _, r := range New().Routes() {
-		if !strings.HasPrefix(r.ID, protocolName+".") {
+		if !strings.HasPrefix(r.ID, profile.Protocol+".") {
 			t.Fatalf("route %q is not namespaced", r.ID)
 		}
 		if r.AuditEvent != r.ID {
 			t.Fatalf("route %q audit event is %q, want the route id", r.ID, r.AuditEvent)
 		}
-		if !strings.HasPrefix(r.Permission, protocolName+".") {
+		if !strings.HasPrefix(r.Permission, profile.Protocol+".") {
 			t.Fatalf("route %q permission %q is not namespaced", r.ID, r.Permission)
 		}
 	}
@@ -105,7 +105,7 @@ func TestParseOptionsDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse options: %v", err)
 	}
-	if opts.Username != "" || opts.Password != "" || opts.Port != defaultPort || opts.Consistency != gocql.LocalQuorum {
+	if opts.Username != "" || opts.Password != "" || opts.Port != cql.DefaultPort || opts.Consistency != gocql.LocalQuorum {
 		t.Fatalf("unexpected defaults: %+v", opts)
 	}
 	if !opts.ReadOnly || !opts.RequireConfirm {
@@ -114,7 +114,7 @@ func TestParseOptionsDefaults(t *testing.T) {
 	if opts.ShardAwarePort {
 		t.Fatal("the shard-aware port must stay opt-in so egress stays on the configured port")
 	}
-	if opts.NumConns != defaultNumConns {
+	if opts.NumConns != profile.DefaultConns {
 		t.Fatalf("unexpected connection count: %d", opts.NumConns)
 	}
 }
@@ -122,7 +122,7 @@ func TestParseOptionsDefaults(t *testing.T) {
 func TestParseOptionsUsesStoredCredentials(t *testing.T) {
 	opts, err := parseOptions(plugin.ConnectConfig{Config: map[string]any{
 		"hosts":                "db1, db2",
-		"auth":                 authCredential,
+		"auth":                 "credential",
 		"tls_mode":             "require",
 		"shard_aware_port":     true,
 		"connections_per_host": float64(9),
@@ -132,7 +132,7 @@ func TestParseOptionsUsesStoredCredentials(t *testing.T) {
 			Credential: plugin.ResolvedCredential{Values: map[string]string{"username": "scylla", "password": "secret"}},
 		},
 		plugin.CredentialBinding{
-			Field:      clientCertField,
+			Field:      cql.ClientCertField,
 			Credential: plugin.ResolvedCredential{Values: map[string]string{"certificate": "cert-pem", "private_key": "key-pem"}},
 		},
 	)})
@@ -154,7 +154,7 @@ func TestParseOptionsRejectsCertificateWithoutTLS(t *testing.T) {
 	_, err := parseOptions(plugin.ConnectConfig{
 		Config: map[string]any{"hosts": "db1", "tls_mode": "disable"},
 		Credentials: plugin.NewResolvedCredentials(plugin.CredentialBinding{
-			Field:      clientCertField,
+			Field:      cql.ClientCertField,
 			Credential: plugin.ResolvedCredential{Values: map[string]string{"certificate": "cert-pem"}},
 		}),
 	})
@@ -165,10 +165,10 @@ func TestParseOptionsRejectsCertificateWithoutTLS(t *testing.T) {
 
 func TestClusterConfigWiresGatewayDialerAndShardAwarePort(t *testing.T) {
 	transport := plugintest.DirectTransport()
-	cluster, err := clusterConfig(options{
+	cluster, err := clusterConfig(options{Options: cql.Options[gocql.Consistency]{
 		Hosts: []string{"10.0.0.1"}, Port: 9042, Consistency: gocql.LocalOne,
 		QueryTimeout: time.Second, NumConns: 3, PageSize: 10,
-	}, transport)
+	}}, transport)
 	if err != nil {
 		t.Fatalf("cluster config: %v", err)
 	}
@@ -182,10 +182,10 @@ func TestClusterConfigWiresGatewayDialerAndShardAwarePort(t *testing.T) {
 		t.Fatalf("unexpected host list: %v", cluster.Hosts)
 	}
 
-	enabled, err := clusterConfig(options{
+	enabled, err := clusterConfig(options{Options: cql.Options[gocql.Consistency]{
 		Hosts: []string{"10.0.0.1:9999"}, Port: 9042, Consistency: gocql.LocalOne,
-		QueryTimeout: time.Second, NumConns: 1, PageSize: 10, ShardAwarePort: true, LocalDC: "dc1",
-	}, transport)
+		QueryTimeout: time.Second, NumConns: 1, PageSize: 10, LocalDC: "dc1",
+	}, ShardAwarePort: true}, transport)
 	if err != nil {
 		t.Fatalf("cluster config: %v", err)
 	}
@@ -199,12 +199,12 @@ func TestClusterConfigWiresGatewayDialerAndShardAwarePort(t *testing.T) {
 
 func TestConfigSchemaHidesSecretsBehindAuthMode(t *testing.T) {
 	schema := configSchema()
-	visible := schema.VisibleSecretKeys(map[string]any{"auth": authPassword, "tls_mode": "disable"}, nil)
+	visible := schema.VisibleSecretKeys(map[string]any{"auth": "password", "tls_mode": "disable"}, nil)
 	if !slices.Contains(visible, "password") {
 		t.Fatalf("password should be a visible secret for password auth: %v", visible)
 	}
 	stored := schema.VisibleValues(map[string]any{
-		"auth":             authCredential,
+		"auth":             "credential",
 		"credential_id":    "cred-1",
 		"password":         "should-be-hidden",
 		"username":         "should-be-hidden",
@@ -228,19 +228,15 @@ func TestConfigSchemaHidesSecretsBehindAuthMode(t *testing.T) {
 }
 
 func TestQuerySafetyStopsBeforeTheCluster(t *testing.T) {
-	_, err := executeQueryRequest(context.Background(), &Session{opts: options{ReadOnly: true}}, sqldb.QueryRequest{Query: "insert into events (id) values (1)"})
+	_, err := executeQueryRequest(context.Background(), newSession(nil, options{Options: cql.Options[gocql.Consistency]{ReadOnly: true}}), sqldb.QueryRequest{Query: "insert into events (id) values (1)"})
 	if !errors.Is(err, plugin.ErrForbidden) {
 		t.Fatalf("expected read-only forbidden error, got %v", err)
 	}
-	_, err = executeQueryRequest(context.Background(), &Session{opts: options{RequireConfirm: true}}, sqldb.QueryRequest{Query: "truncate events"})
-	var confirmErr confirmationError
-	if !errors.As(err, &confirmErr) {
+	_, err = executeQueryRequest(context.Background(), newSession(nil, options{Options: cql.Options[gocql.Consistency]{RequireConfirm: true}}), sqldb.QueryRequest{Query: "truncate events"})
+	if !errors.Is(err, plugin.ErrNeedsConfirmation) {
 		t.Fatalf("expected confirmation error, got %v", err)
 	}
-	if got := queryAuditResult(err); got != plugin.AuditDenied {
-		t.Fatalf("confirmation should audit as denied, got %s", got)
-	}
-	if _, err := executeQueryRequest(context.Background(), &Session{opts: options{}}, sqldb.QueryRequest{Query: "  "}); !errors.Is(err, plugin.ErrInvalidInput) {
+	if _, err := executeQueryRequest(context.Background(), newSession(nil, options{}), sqldb.QueryRequest{Query: "  "}); !errors.Is(err, plugin.ErrInvalidInput) {
 		t.Fatalf("empty query should be rejected, got %v", err)
 	}
 }
@@ -255,31 +251,6 @@ func TestSplitTracingDirective(t *testing.T) {
 	}
 	if _, on := splitTracingDirective([]string{"tracing  on", "SELECT 1"}); !on {
 		t.Fatal("TRACING ON should enable tracing regardless of spacing")
-	}
-}
-
-func TestCQLDDLValidation(t *testing.T) {
-	cols, err := parseColumns([]any{
-		map[string]any{"name": "id", "type": "uuid"},
-		map[string]any{"name": "payload", "type": "frozen<map<text, text>>"},
-	})
-	if err != nil {
-		t.Fatalf("valid columns rejected: %v", err)
-	}
-	if len(cols) != 2 || cols[0] != `"id" uuid` {
-		t.Fatalf("unexpected columns: %#v", cols)
-	}
-	if _, err := parseColumns([]any{map[string]any{"name": "bad-name", "type": "text"}}); err == nil {
-		t.Fatal("invalid identifier accepted")
-	}
-	if _, err := parseColumns([]any{map[string]any{"name": "x", "type": "text; drop table users"}}); err == nil {
-		t.Fatal("unsafe column type accepted")
-	}
-	if safePrimaryKey("id); DROP TABLE users") {
-		t.Fatal("unsafe primary key accepted")
-	}
-	if quoteIdent(`a"b`) != `"a""b"` {
-		t.Fatalf("identifier quoting must escape embedded quotes: %s", quoteIdent(`a"b`))
 	}
 }
 
@@ -323,59 +294,11 @@ func TestKeyspaceCreateDefaultsToNetworkTopology(t *testing.T) {
 	if dc.Type != plugin.FieldMap || dc.Item == nil || dc.Item.Type != plugin.FieldNumber {
 		t.Fatalf("datacenter replication should be a number map, got %+v", dc)
 	}
-	got, err := replicationMap("NetworkTopologyStrategy", 1, map[string]any{"dc1": float64(3), "dc2": float64(2)})
-	if err != nil {
-		t.Fatalf("replication map: %v", err)
-	}
-	if want := "{'class': 'NetworkTopologyStrategy', 'dc1': 3, 'dc2': 2}"; got != want {
-		t.Fatalf("replicationMap = %q, want %q", got, want)
-	}
-	if _, err := replicationMap("NetworkTopologyStrategy", 1, map[string]any{"dc1": float64(21)}); !errors.Is(err, plugin.ErrInvalidInput) {
-		t.Fatalf("out-of-range factor: want ErrInvalidInput, got %v", err)
-	}
-	if _, err := replicationMap("NetworkTopologyStrategy", 1, map[string]any{"dc';drop": float64(1)}); !errors.Is(err, plugin.ErrInvalidInput) {
-		t.Fatalf("unsafe datacenter name accepted: %v", err)
-	}
 }
 
 func TestStructuredArrayFields(t *testing.T) {
 	assertArrayItemKeys(t, "scylladb.table.create", "columns", []string{"name", "type"})
 	assertArrayItemKeys(t, "scylladb.type.create", "fields", []string{"name", "type"})
-}
-
-func TestRowMutationCQLGeneration(t *testing.T) {
-	table := qualified("shop", "orders")
-
-	insertCQL, insertArgs, err := dialect.Insert(table, map[string]any{"id": "u1", "total": float64(42)})
-	if err != nil {
-		t.Fatalf("insert build: %v", err)
-	}
-	if insertCQL != `INSERT INTO "shop"."orders" ("id", "total") VALUES (?, ?)` {
-		t.Fatalf("unexpected insert CQL: %s", insertCQL)
-	}
-	if len(insertArgs) != 2 || insertArgs[0] != "u1" || insertArgs[1] != int64(42) {
-		t.Fatalf("unexpected insert args: %#v", insertArgs)
-	}
-	updateCQL, _, err := dialect.Update(table, map[string]any{"id": "u1"}, map[string]any{"total": float64(7)})
-	if err != nil {
-		t.Fatalf("update build: %v", err)
-	}
-	if updateCQL != `UPDATE "shop"."orders" SET "total" = ? WHERE "id" = ?` {
-		t.Fatalf("unexpected update CQL: %s", updateCQL)
-	}
-	deleteCQL, _, err := dialect.Delete(table, map[string]any{"tenant": "t1", "id": "u1"})
-	if err != nil {
-		t.Fatalf("delete build: %v", err)
-	}
-	if deleteCQL != `DELETE FROM "shop"."orders" WHERE "id" = ? AND "tenant" = ?` {
-		t.Fatalf("unexpected delete CQL: %s", deleteCQL)
-	}
-	if _, _, err := dialect.Delete(table, nil); err == nil {
-		t.Fatal("delete with no key should be rejected (would sweep the table)")
-	}
-	if _, _, err := dialect.Insert(table, map[string]any{"bad-col": 1}); err == nil {
-		t.Fatal("insert with unsafe column identifier should be rejected")
-	}
 }
 
 // CQL rejects "*" beside a function selector, so every column is named.
@@ -389,52 +312,6 @@ func TestRowProjectionAsksForTheToken(t *testing.T) {
 	}
 	if got := rowProjection(nil, nil); got != "*" {
 		t.Fatalf("unknown schemas fall back to a wildcard: %s", got)
-	}
-}
-
-func TestAttachRowKeysGuards(t *testing.T) {
-	rows := []row{{"id": "u1"}}
-	attachRowKeys(rows, nil, nil)
-	if _, ok := rows[0]["_key"]; ok {
-		t.Fatal("keyless table must not receive a _key (stays read-only)")
-	}
-	rows = []row{{"api_key": "secret", "value": 1}}
-	attachRowKeys(rows, []string{"api_key"}, sqldb.DefaultRedactColumnPatterns())
-	if _, ok := rows[0]["_key"]; ok {
-		t.Fatal("sensitive key column must keep the grid read-only")
-	}
-	rows = []row{{"tenant": "t1", "id": "u1", "total": 9}}
-	attachRowKeys(rows, []string{"tenant", "id"}, nil)
-	key, ok := rows[0]["_key"].(map[string]any)
-	if !ok || len(key) != 2 || key["tenant"] != "t1" || key["id"] != "u1" {
-		t.Fatalf("unexpected _key: %#v", rows[0]["_key"])
-	}
-}
-
-func TestValidateRowKeyRejectsNonPrimaryKey(t *testing.T) {
-	if err := sqldb.ValidateRowKey([]string{"id"}, map[string]any{"name": "x"}); err == nil {
-		t.Fatal("non-primary-key column accepted as row key")
-	}
-	if err := sqldb.ValidateRowKey(nil, map[string]any{"id": "x"}); !errors.Is(err, plugin.ErrForbidden) {
-		t.Fatalf("keyless table should forbid mutations, got %v", err)
-	}
-	if err := sqldb.ValidateRowKey([]string{"id"}, map[string]any{"id": "x"}); err != nil {
-		t.Fatalf("exact primary key rejected: %v", err)
-	}
-}
-
-func TestOrderedKeyColumnsFollowsKeyOrder(t *testing.T) {
-	rows := []row{
-		{"column_name": "name", "kind": "regular", "position": -1},
-		{"column_name": "created", "kind": "clustering", "position": 0},
-		{"column_name": "bucket", "kind": "partition_key", "position": 1},
-		{"column_name": "tenant", "kind": "partition_key", "position": 0},
-	}
-	if got := orderedKeyColumns(rows, "partition_key", "clustering"); !slices.Equal(got, []string{"tenant", "bucket", "created"}) {
-		t.Fatalf("unexpected primary key order: %v", got)
-	}
-	if got := orderedKeyColumns(rows, "partition_key"); !slices.Equal(got, []string{"tenant", "bucket"}) {
-		t.Fatalf("unexpected partition key: %v", got)
 	}
 }
 
@@ -512,20 +389,34 @@ func TestStatusCodeMatchesNodetool(t *testing.T) {
 	}
 }
 
-func TestRateCounterIgnoresFirstSampleAndResets(t *testing.T) {
-	c := &rateCounter{}
-	if got := c.perSecond(100); got != 0 {
-		t.Fatalf("first sample must not report a rate, got %v", got)
+func TestApplyRatesDerivesRatesAndDropsCounters(t *testing.T) {
+	var rates plugin.CounterRates
+	at := time.Now()
+	first := map[string]any{"cacheRequestsTotal": 100.0, "cacheHitsTotal": 10.0, "cacheMissesTotal": 10.0, "compactionBytesTotal": 1000.0}
+	applyRates(&rates, first, at)
+	if _, ok := first["cacheRequestsPerSec"]; ok {
+		t.Fatalf("first sample must not report a rate: %v", first)
 	}
-	c.at = time.Now().Add(-2 * time.Second)
-	c.value = 100
-	if got := c.perSecond(300); got < 90 || got > 110 {
-		t.Fatalf("expected ~100/s, got %v", got)
+	if _, ok := first["cacheHitsTotal"]; ok {
+		t.Fatalf("raw counters must not reach the panel: %v", first)
 	}
-	c.at = time.Now().Add(-time.Second)
-	c.value = 300
-	if got := c.perSecond(5); got != 0 {
-		t.Fatalf("counter reset must report 0, got %v", got)
+	second := map[string]any{"cacheRequestsTotal": 300.0, "cacheHitsTotal": 40.0, "cacheMissesTotal": 20.0, "compactionBytesTotal": 3000.0}
+	applyRates(&rates, second, at.Add(2*time.Second))
+	if second["cacheRequestsPerSec"] != 100.0 || second["compactionBytesPerSec"] != 1000.0 {
+		t.Fatalf("unexpected rates: %v", second)
+	}
+	if second["cacheHitRate"] != 75.0 {
+		t.Fatalf("cache hit rate = %v, want 75", second["cacheHitRate"])
+	}
+	for _, key := range []string{"cacheHitsPerSec", "cacheMissesPerSec", "cacheRequestsTotal"} {
+		if _, ok := second[key]; ok {
+			t.Fatalf("%s must not reach the panel", key)
+		}
+	}
+	reset := map[string]any{"cacheRequestsTotal": 5.0}
+	applyRates(&rates, reset, at.Add(3*time.Second))
+	if _, ok := reset["cacheRequestsPerSec"]; ok {
+		t.Fatalf("a counter reset must not report a rate: %v", reset)
 	}
 }
 
@@ -625,85 +516,6 @@ func TestSavedQueryRejectsUnknownScope(t *testing.T) {
 	})).WithStorage(newFakeStorage())
 	if _, err := saveQuery(rc); !errors.Is(err, plugin.ErrInvalidInput) {
 		t.Fatalf("expected invalid input, got %v", err)
-	}
-}
-
-func TestPageRowsSortsNumericallyAndPaginates(t *testing.T) {
-	rows := []row{
-		{"name": "b", "size": int64(20)},
-		{"name": "a", "size": int64(100)},
-		{"name": "c", "size": int64(3)},
-	}
-	rc := plugin.NewRequestContext(context.Background(), plugin.User{}, nil, nil, url.Values{"sort": {"-size"}, "limit": {"2"}}, nil)
-	page, err := pageRows(rc, slices.Clone(rows))
-	if err != nil {
-		t.Fatalf("page rows: %v", err)
-	}
-	if len(page.Items) != 2 || page.Items[0]["size"] != int64(100) || page.Items[1]["size"] != int64(20) {
-		t.Fatalf("numeric descending sort failed: %#v", page.Items)
-	}
-	if page.NextCursor != "2" || page.Total == nil || *page.Total != 3 {
-		t.Fatalf("unexpected paging: cursor=%q total=%v", page.NextCursor, page.Total)
-	}
-
-	searchRC := plugin.NewRequestContext(context.Background(), plugin.User{}, nil, nil, url.Values{"filter": {"c"}}, nil)
-	filtered, err := pageRows(searchRC, slices.Clone(rows))
-	if err != nil {
-		t.Fatalf("page rows: %v", err)
-	}
-	if len(filtered.Items) != 1 || filtered.Items[0]["name"] != "c" {
-		t.Fatalf("free-text filter failed: %#v", filtered.Items)
-	}
-}
-
-func TestScanRowsWalksPagesForTheGridSearchTerm(t *testing.T) {
-	pages := [][]row{
-		{{"name": "alpha", tokenColumn: int64(11)}, {"name": "beta", tokenColumn: int64(12)}},
-		{{"name": "gamma", tokenColumn: int64(21)}, {"name": "delta", tokenColumn: int64(22)}},
-		{{"name": "match-me", tokenColumn: int64(31)}, {"name": "epsilon", tokenColumn: int64(32)}},
-	}
-	fetch := func(state []byte) ([]row, []byte, error) {
-		at, _ := strconv.Atoi(string(state))
-		next := []byte(nil)
-		if at+1 < len(pages) {
-			next = []byte(strconv.Itoa(at + 1))
-		}
-		return pages[at], next, nil
-	}
-
-	rows, next, err := scanRows(fetch, nil, "", 2, 100)
-	if err != nil {
-		t.Fatalf("scan rows: %v", err)
-	}
-	if len(rows) != 2 || string(next) != "1" {
-		t.Fatalf("an unfiltered scan must read one page: %#v cursor=%q", rows, next)
-	}
-
-	rows, next, err = scanRows(fetch, nil, "match-me", 2, 100)
-	if err != nil {
-		t.Fatalf("scan rows: %v", err)
-	}
-	if len(rows) != 1 || rows[0]["name"] != "match-me" {
-		t.Fatalf("the search term must be honored across pages: %#v", rows)
-	}
-	if len(next) != 0 {
-		t.Fatalf("a scan that reached the end must not hand back a cursor: %q", next)
-	}
-
-	rows, next, err = scanRows(fetch, nil, "match-me", 2, 3)
-	if err != nil {
-		t.Fatalf("scan rows: %v", err)
-	}
-	if len(rows) != 0 || string(next) != "2" {
-		t.Fatalf("the scan budget must stop the walk and resume from a cursor: %#v cursor=%q", rows, next)
-	}
-
-	rows, _, err = scanRows(fetch, nil, "1", 2, 100)
-	if err != nil {
-		t.Fatalf("scan rows: %v", err)
-	}
-	if len(rows) != 0 {
-		t.Fatalf("the hidden token column must not match the search term: %#v", rows)
 	}
 }
 
@@ -975,4 +787,26 @@ func (s *fakeStorage) List(_ context.Context, scope plugin.StorageScope, filter 
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Key < out[j].Key })
 	return out, nil
+}
+
+func TestWideDestructiveRoutesAreCritical(t *testing.T) {
+	want := map[string]bool{"scylladb.keyspace.drop": true, "scylladb.table.truncate": true, "scylladb.table.drop": true}
+	for _, rt := range New().Routes() {
+		if rt.Critical != want[rt.ID] {
+			t.Errorf("%s critical = %v, want %v", rt.ID, rt.Critical, want[rt.ID])
+		}
+	}
+}
+
+func TestDangerousActionsNameTheirTarget(t *testing.T) {
+	routes := plugintest.RouteMap(New().Routes())
+	for _, a := range New().Manifest().Actions {
+		risk := routes[a.RouteID].Risk
+		if risk == plugin.RiskDestructive && a.Target == "" {
+			t.Errorf("destructive action %s has no target", a.ID)
+		}
+		if risk == plugin.RiskPrivileged && a.Target == "" && a.ConfirmPhrase == "" {
+			t.Errorf("privileged action %s has no confirm phrase", a.ID)
+		}
+	}
 }

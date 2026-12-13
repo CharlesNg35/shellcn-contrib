@@ -3,7 +3,6 @@ package influxdb
 import (
 	"bytes"
 	"context"
-	"crypto/tls"
 	"encoding/csv"
 	"encoding/json"
 	"fmt"
@@ -12,18 +11,10 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"time"
 
+	"github.com/charlesng35/shellcn-contrib/shared/restconn"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
-
-type clientOptions struct {
-	Endpoint  string
-	Auth      authHeader
-	TLSConfig *tls.Config
-	Timeout   time.Duration
-	Dialer    func(context.Context, string, string) (net.Conn, error)
-}
 
 type client struct {
 	http     *http.Client
@@ -31,16 +22,11 @@ type client struct {
 	auth     authHeader
 }
 
-func newClient(opts clientOptions) *client {
-	transport := &http.Transport{}
-	transport.TLSClientConfig = opts.TLSConfig
-	if opts.Dialer != nil {
-		transport.DialContext = opts.Dialer
-	}
+func newClient(base restconn.Base, dialer func(context.Context, string, string) (net.Conn, error)) *client {
 	return &client{
-		http:     &http.Client{Transport: transport, Timeout: opts.Timeout},
-		endpoint: strings.TrimRight(opts.Endpoint, "/"),
-		auth:     opts.Auth,
+		http:     base.HTTPClient(dialer),
+		endpoint: strings.TrimRight(base.Endpoint, "/"),
+		auth:     base.Auth,
 	}
 }
 
@@ -146,21 +132,7 @@ func httpError(status int, data []byte) error {
 			}
 		}
 	}
-	if message == "" {
-		message = http.StatusText(status)
-	}
-	switch status {
-	case http.StatusUnauthorized:
-		return fmt.Errorf("%w: %s", plugin.ErrUnauthorized, message)
-	case http.StatusForbidden:
-		return fmt.Errorf("%w: %s", plugin.ErrForbidden, message)
-	case http.StatusNotFound:
-		return fmt.Errorf("%w: %s", plugin.ErrNotFound, message)
-	case http.StatusBadRequest, http.StatusUnprocessableEntity:
-		return fmt.Errorf("%w: %s", plugin.ErrInvalidInput, message)
-	default:
-		return fmt.Errorf("%w: InfluxDB returned %d: %s", plugin.ErrUnavailable, status, message)
-	}
+	return plugin.ErrorForHTTPStatus(status, message, nil)
 }
 
 func parseCSVRows(data []byte) ([]row, error) {

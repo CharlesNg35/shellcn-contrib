@@ -98,12 +98,8 @@ func TestQuerySafetyStopsBeforeNetwork(t *testing.T) {
 		t.Fatalf("expected read-only forbidden error, got %v", err)
 	}
 	_, err = executeQuery(context.Background(), &Session{opts: Options{Mode: modeV3, ConfirmWrites: true, QueryLanguage: "sql"}}, "metrics", sqldb.QueryRequest{Query: "drop table cpu"})
-	var confirmErr confirmationError
-	if !errors.As(err, &confirmErr) {
+	if !errors.Is(err, plugin.ErrNeedsConfirmation) {
 		t.Fatalf("expected confirmation error, got %v", err)
-	}
-	if got := queryAuditResult(err); got != plugin.AuditDenied {
-		t.Fatalf("confirmation should audit as denied, got %s", got)
 	}
 }
 
@@ -181,4 +177,12 @@ func actionIDs(config plugin.PanelConfig) []string {
 		return append(append([]string{}, tc.ActionIDs...), tc.RowActionIDs...)
 	}
 	return nil
+}
+
+func TestDeletingADatabaseOrBucketIsCritical(t *testing.T) {
+	for _, r := range New().Routes() {
+		if r.ID == rid("namespace.delete") && !r.Critical {
+			t.Fatal("namespace.delete must be critical")
+		}
+	}
 }

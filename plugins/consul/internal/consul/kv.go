@@ -32,8 +32,10 @@ const (
 
 func kvPutSchema() *plugin.Schema {
 	return &plugin.Schema{Groups: []plugin.Group{{Name: "Entry", Fields: []plugin.Field{
-		{Key: "key", Label: "Key", Type: plugin.FieldText, Required: true, Default: "${resource.uid}",
-			Help: "Full key path, for example apps/web/config."},
+		{
+			Key: "key", Label: "Key", Type: plugin.FieldText, Required: true, Default: "${resource.uid}",
+			Help: "Full key path, for example apps/web/config.",
+		},
 		{Key: "value", Label: "Value", Type: plugin.FieldTextarea},
 		{Key: "flags", Label: "Flags", Type: plugin.FieldNumber, Validators: []plugin.Validator{
 			{Type: plugin.ValidatorMin, Value: 0},
@@ -47,7 +49,7 @@ func kvPutSchema() *plugin.Schema {
 // kvPrefix resolves the prefix a request addresses and keeps it inside the
 // connection's configured KV root.
 func (s *Session) kvPrefix(rc *plugin.RequestContext) (string, error) {
-	raw := paramOrQuery(rc, "prefix")
+	raw := rc.ParamOrQuery("prefix")
 	if raw == "" || raw == kvRootToken {
 		return s.opts.KVPrefix, nil
 	}
@@ -90,10 +92,10 @@ func kvTree(rc *plugin.RequestContext) (any, error) {
 		return nil, consulErr(err)
 	}
 	nodes := make([]plugin.TreeNode, 0, len(keys)+1)
-	if paramOrQuery(rc, "prefix") == "" {
+	if rc.ParamOrQuery("prefix") == "" {
 		label := rootLabel(prefix)
 		nodes = append(nodes, plugin.TreeNode{
-			Key: "kv:root", Label: label, Icon: icon("folder-root"), Leaf: true,
+			Key: "kv:root", Label: label, Icon: plugin.Lucide("folder-root"), Leaf: true,
 			Ref:  &plugin.ResourceIdentity{Kind: kindKV, Name: label, UID: kvRootToken},
 			Data: map[string]any{"prefix": prefix},
 		})
@@ -109,7 +111,7 @@ func kvTree(rc *plugin.RequestContext) (any, error) {
 		folders++
 		label := strings.TrimSuffix(strings.TrimPrefix(key, prefix), "/")
 		nodes = append(nodes, plugin.TreeNode{
-			Key: "kv:" + key, Label: label, Icon: icon("folder"),
+			Key: "kv:" + key, Label: label, Icon: plugin.Lucide("folder"),
 			Ref:            &plugin.ResourceIdentity{Kind: kindKV, Name: label, UID: key},
 			ChildrenSource: &plugin.DataSource{RouteID: rid("kv.tree"), Params: map[string]string{"prefix": key}},
 			Data:           map[string]any{"prefix": key},
@@ -205,7 +207,7 @@ func kvRead(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	key, err := s.scopedKey(paramOrQuery(rc, "key"))
+	key, err := s.scopedKey(rc.ParamOrQuery("key"))
 	if err != nil {
 		return nil, err
 	}
@@ -245,7 +247,7 @@ func kvWrite(rc *plugin.RequestContext) (any, error) {
 	if err := rc.Bind(&body); err != nil {
 		return nil, err
 	}
-	raw := paramOrQuery(rc, "key")
+	raw := rc.ParamOrQuery("key")
 	if raw == "" {
 		raw = body.Key
 	}
@@ -309,7 +311,7 @@ func kvDelete(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	key, err := s.scopedKey(paramOrQuery(rc, "key"))
+	key, err := s.scopedKey(rc.ParamOrQuery("key"))
 	if err != nil {
 		return nil, err
 	}
@@ -347,7 +349,7 @@ func kvWatch(rc *plugin.RequestContext, client plugin.ClientStream) error {
 		return err
 	}
 	ctx := client.Context()
-	if err := writeLine(client, "Watching consul KV prefix "+rootLabel(prefix)); err != nil {
+	if err := plugin.WriteLogNotice(client, "Watching consul KV prefix %s", rootLabel(prefix)); err != nil {
 		return err
 	}
 	var (
@@ -371,7 +373,7 @@ func kvWatch(rc *plugin.RequestContext, client plugin.ClientStream) error {
 			if ctx.Err() != nil {
 				return nil
 			}
-			if err := writeLine(client, "watch error: "+err.Error()); err != nil {
+			if err := plugin.WriteLogNotice(client, "watch error: %v", err); err != nil {
 				return streamErr(ctx, err)
 			}
 			select {
@@ -401,19 +403,26 @@ func kvWatch(rc *plugin.RequestContext, client plugin.ClientStream) error {
 			continue
 		}
 		current := keySet(keys)
-		for _, line := range describeChange(known, current, keys, next, !synced) {
-			if err := writeLine(client, line); err != nil {
-				return streamErr(ctx, err)
-			}
+		if err := writeChange(client, known, current, keys, next, synced); err != nil {
+			return streamErr(ctx, err)
 		}
 		known, synced, index = current, true, next
 	}
 }
 
-func describeChange(known, current map[string]bool, keys []string, index uint64, first bool) []string {
-	if first {
-		return []string{fmt.Sprintf("[sync] %d key(s) at index %d", len(keys), index)}
+func writeChange(w io.Writer, known, current map[string]bool, keys []string, index uint64, synced bool) error {
+	if !synced {
+		return plugin.WriteLogNotice(w, "%d key(s) at index %d", len(keys), index)
 	}
+	for _, line := range describeChange(known, current, keys, index) {
+		if err := writeLine(w, line); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func describeChange(known, current map[string]bool, keys []string, index uint64) []string {
 	if known == nil || current == nil {
 		return []string{fmt.Sprintf("[index] moved to %d", index)}
 	}
@@ -448,14 +457,7 @@ func keySet(keys []string) map[string]bool {
 }
 
 func writeLine(w io.Writer, line string) error {
-	frame, err := json.Marshal(struct {
-		TS   string `json:"ts,omitempty"`
-		Line string `json:"line"`
-	}{TS: time.Now().UTC().Format(time.RFC3339), Line: line})
-	if err != nil {
-		return err
-	}
-	_, err = w.Write(frame)
+	_, err := fmt.Fprintf(w, "%s %s\n", time.Now().UTC().Format(time.RFC3339), line)
 	return err
 }
 

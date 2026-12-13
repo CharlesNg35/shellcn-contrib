@@ -150,16 +150,26 @@ func TestConfigSchemaVisibilityIsAuthSpecific(t *testing.T) {
 		want   []string
 		reject []string
 	}{
-		{name: "password", values: map[string]any{"auth": authPassword, "tls_mode": "disable"},
-			want: []string{"username", "password"}, reject: []string{credentialIDField, "jwt_token", jwtCredentialID, "ca_certificate"}},
-		{name: "stored password", values: map[string]any{"auth": authCredential, "tls_mode": "disable"},
-			want: []string{credentialIDField}, reject: []string{"username", "password", "jwt_token", jwtCredentialID}},
-		{name: "jwt", values: map[string]any{"auth": authJWT, "tls_mode": "verify-full"},
-			want: []string{"jwt_token", "ca_certificate"}, reject: []string{"username", "password", credentialIDField, jwtCredentialID}},
-		{name: "stored jwt", values: map[string]any{"auth": authStoredJWT, "tls_mode": "require"},
-			want: []string{jwtCredentialID}, reject: []string{"username", "password", credentialIDField, "jwt_token", "ca_certificate"}},
-		{name: "none", values: map[string]any{"auth": authNone, "tls_mode": "disable"},
-			want: []string{"auth", "endpoint"}, reject: []string{"username", "password", credentialIDField, "jwt_token", jwtCredentialID}},
+		{
+			name: "password", values: map[string]any{"auth": authPassword, "tls_mode": "disable"},
+			want: []string{"username", "password"}, reject: []string{credentialIDField, "jwt_token", jwtCredentialID, "ca_certificate"},
+		},
+		{
+			name: "stored password", values: map[string]any{"auth": authCredential, "tls_mode": "disable"},
+			want: []string{credentialIDField}, reject: []string{"username", "password", "jwt_token", jwtCredentialID},
+		},
+		{
+			name: "jwt", values: map[string]any{"auth": authJWT, "tls_mode": "verify-full"},
+			want: []string{"jwt_token", "ca_certificate"}, reject: []string{"username", "password", credentialIDField, jwtCredentialID},
+		},
+		{
+			name: "stored jwt", values: map[string]any{"auth": authStoredJWT, "tls_mode": "require"},
+			want: []string{jwtCredentialID}, reject: []string{"username", "password", credentialIDField, "jwt_token", "ca_certificate"},
+		},
+		{
+			name: "none", values: map[string]any{"auth": authNone, "tls_mode": "disable"},
+			want: []string{"auth", "endpoint"}, reject: []string{"username", "password", credentialIDField, "jwt_token", jwtCredentialID},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -489,16 +499,20 @@ func TestWritableAttributesStripsServerManagedFields(t *testing.T) {
 func TestIdentifierValidation(t *testing.T) {
 	// ArangoDB's extended naming constraints allow most UTF-8 characters,
 	// leading digits, dots and inner spaces.
-	for _, name := range []string{"people", "_users", "my-col_1", "1people", "a.b", "@abc123", "my collection",
-		"España", "犬", "Бишкек", "😀", strings.Repeat("é", 128)} {
+	for _, name := range []string{
+		"people", "_users", "my-col_1", "1people", "a.b", "@abc123", "my collection",
+		"España", "犬", "Бишкек", "😀", strings.Repeat("é", 128),
+	} {
 		if _, err := safeName(name, "collection"); err != nil {
 			t.Fatalf("%q should be accepted: %v", name, err)
 		}
 	}
 	// "/" and ":" are refused by ArangoDB itself; "%", "?", "#" and "+" would be
 	// rewritten by the driver's URL round trip and address a different object.
-	for _, name := range []string{"", "people/x", "people:x", "people%2Fx", "people?x=1", "people#x", "people+x",
-		"people\x01", "people\x7f", "\xff\xfe", strings.Repeat("a", 257)} {
+	for _, name := range []string{
+		"", "people/x", "people:x", "people%2Fx", "people?x=1", "people#x", "people+x",
+		"people\x01", "people\x7f", "\xff\xfe", strings.Repeat("a", 257),
+	} {
 		if _, err := safeName(name, "collection"); err == nil {
 			t.Fatalf("%q must be rejected", name)
 		}

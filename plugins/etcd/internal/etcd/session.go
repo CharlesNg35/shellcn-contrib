@@ -42,21 +42,6 @@ func connect(ctx context.Context, cfg plugin.ConnectConfig) (plugin.Session, err
 	return s, nil
 }
 
-func unwrap(sess plugin.Session) (*Session, error) {
-	if s, ok := sess.(*Session); ok {
-		return s, nil
-	}
-	type sessionGetter interface {
-		Session() plugin.Session
-	}
-	if h, ok := sess.(sessionGetter); ok {
-		if s, ok := h.Session().(*Session); ok {
-			return s, nil
-		}
-	}
-	return nil, fmt.Errorf("%w: etcd session unavailable", plugin.ErrUnavailable)
-}
-
 func (s *Session) endpoint() string {
 	return net.JoinHostPort(s.opts.Host, strconv.Itoa(s.opts.Port))
 }

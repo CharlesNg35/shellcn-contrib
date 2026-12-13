@@ -1,6 +1,7 @@
 package milvus
 
 import (
+	"context"
 	"fmt"
 	"sort"
 	"strings"
@@ -9,7 +10,8 @@ import (
 	"github.com/milvus-io/milvus/client/v2/index"
 	"github.com/milvus-io/milvus/client/v2/milvusclient"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/decimals"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -43,7 +45,7 @@ func listIndexes(rc *plugin.RequestContext) (any, error) {
 		}
 		rows = append(rows, indexRow(database, collection, name, owners[name], desc))
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func indexRow(database, collection, name, fieldName string, desc milvusclient.IndexDescription) row {
@@ -68,7 +70,7 @@ func indexRow(database, collection, name, fieldName string, desc milvusclient.In
 		},
 	}
 	if desc.TotalRows > 0 {
-		item["progress"] = round1(float64(desc.IndexedRows) / float64(desc.TotalRows) * 100)
+		item["progress"] = decimals.Round(float64(desc.IndexedRows)/float64(desc.TotalRows)*100, 1)
 	} else {
 		item["progress"] = float64(0)
 	}
@@ -237,7 +239,7 @@ func listSegments(rc *plugin.RequestContext) (any, error) {
 			"flushed":       seg.Flushed(),
 		})
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func listAliases(rc *plugin.RequestContext) (any, error) {
@@ -245,41 +247,21 @@ func listAliases(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	s, c, err := clientOf(rc)
-	if err != nil {
-		return nil, err
+	list := func(ctx context.Context, c *milvusclient.Client) ([]string, error) {
+		return c.ListAliases(ctx, milvusclient.NewListAliasesOption(collection))
 	}
-	ctx, cancel := withTimeout(rc, s)
-	defer cancel()
-	names, err := c.ListAliases(ctx, milvusclient.NewListAliasesOption(collection))
-	if err != nil {
-		return nil, mapError(err)
-	}
-	sort.Strings(names)
-	rows := make([]row, 0, len(names))
-	for _, name := range names {
+	return listDescribed(rc, list, func(ctx context.Context, c *milvusclient.Client, name string) row {
 		item := row{"alias": name, "collection": collection}
 		if alias, err := c.DescribeAlias(ctx, milvusclient.NewDescribeAliasOption(name)); err == nil {
 			item["collection"] = alias.CollectionName
 			item["database"] = alias.DbName
 		}
-		rows = append(rows, item)
-	}
-	return broker.PageRows(rc, rows)
+		return item
+	})
 }
 
 func createAlias(rc *plugin.RequestContext) (any, error) {
-	collection, err := collectionParam(rc)
-	if err != nil {
-		return nil, err
-	}
-	var req struct {
-		Name string `json:"name" validate:"required"`
-	}
-	if err := rc.Bind(&req); err != nil {
-		return nil, err
-	}
-	alias, err := identifier("alias", req.Name)
+	collection, alias, err := boundName(rc, "alias")
 	if err != nil {
 		return nil, err
 	}
@@ -311,26 +293,16 @@ func dropAlias(rc *plugin.RequestContext) (any, error) {
 }
 
 func listResourceGroups(rc *plugin.RequestContext) (any, error) {
-	s, c, err := clientOf(rc)
-	if err != nil {
-		return nil, err
+	list := func(ctx context.Context, c *milvusclient.Client) ([]string, error) {
+		return c.ListResourceGroups(ctx, milvusclient.NewListResourceGroupsOption())
 	}
-	ctx, cancel := withTimeout(rc, s)
-	defer cancel()
-	names, err := c.ListResourceGroups(ctx, milvusclient.NewListResourceGroupsOption())
-	if err != nil {
-		return nil, mapError(err)
-	}
-	sort.Strings(names)
-	rows := make([]row, 0, len(names))
-	for _, name := range names {
+	return listDescribed(rc, list, func(ctx context.Context, c *milvusclient.Client, name string) row {
 		item := row{"name": name}
 		if group, err := c.DescribeResourceGroup(ctx, milvusclient.NewDescribeResourceGroupOption(name)); err == nil {
 			item["capacity"] = group.Capacity
 			item["available_nodes"] = group.NumAvailableNode
 			item["nodes"] = len(group.Nodes)
 		}
-		rows = append(rows, item)
-	}
-	return broker.PageRows(rc, rows)
+		return item
+	})
 }

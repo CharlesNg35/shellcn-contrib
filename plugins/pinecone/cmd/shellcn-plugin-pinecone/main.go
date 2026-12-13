@@ -1,3 +1,4 @@
+// Command shellcn-plugin-pinecone runs the Pinecone plugin.
 package main
 
 import (

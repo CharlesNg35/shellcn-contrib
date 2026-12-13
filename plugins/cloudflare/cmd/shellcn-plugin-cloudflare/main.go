@@ -1,3 +1,4 @@
+// Command shellcn-plugin-cloudflare runs the Cloudflare plugin.
 package main
 
 import (

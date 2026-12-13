@@ -261,7 +261,7 @@ func TestArangoDBPluginIntegration(t *testing.T) {
 		t.Fatalf("schema map should link edge collections to both endpoints: %#v", schemaMap)
 	}
 
-	topology := runStreamRaw(t, h, ctx, rid("graph.topology"), sess, graphParams,
+	topology := runStreamRaw(ctx, t, h, rid("graph.topology"), sess, graphParams,
 		`{"type":"ready","width":900,"height":600,"dpr":1,"theme":"dark"}`+"\n", 30*time.Second)
 	if !strings.Contains(topology, "works_at") || !strings.Contains(topology, "\"regions\"") {
 		t.Fatalf("topology canvas frame missing content: %s", topology)
@@ -299,7 +299,7 @@ func TestArangoDBPluginIntegration(t *testing.T) {
 	}
 
 	// AQL console, activity and saved queries.
-	frames := decodeFrames(t, runStreamRaw(t, h, ctx, rid("query"), sess, dbParams,
+	frames := decodeFrames(t, runStreamRaw(ctx, t, h, rid("query"), sess, dbParams,
 		`{"query":"FOR doc IN people SORT doc._key RETURN doc"}`+"\n"+
 			`{"query":"EXPLAIN FOR doc IN people RETURN doc"}`+"\n"+
 			`{"query":"INSERT {name: \"temp\"} INTO scratch RETURN NEW","confirm":true}`+"\n"+
@@ -332,26 +332,26 @@ func TestArangoDBPluginIntegration(t *testing.T) {
 	h.CallNoFail(ctx, rid("query.read"), sess, map[string]string{"id": encodeID(kindAQLQuery, database, "0")})
 	h.CallNoFail(ctx, rid("query.kill"), sess, map[string]string{"id": encodeID(kindAQLQuery, database, "0")})
 
-	saved := savedOf(t, callWithStorage(t, h, ctx, rid("saved.create"), sess, store, nil, mustJSON(t, map[string]any{
+	saved := savedOf(t, callWithStorage(ctx, t, h, rid("saved.create"), sess, store, nil, mustJSON(t, map[string]any{
 		"name": "People by city", "database": database, "query": "FOR doc IN people RETURN doc",
 	})))
-	savedList := rowsOf(t, callWithStorage(t, h, ctx, rid("saved.list"), sess, store, nil, nil))
+	savedList := rowsOf(t, callWithStorage(ctx, t, h, rid("saved.list"), sess, store, nil, nil))
 	if len(savedList) != 1 || savedList[0]["name"] != "People by city" {
 		t.Fatalf("saved query not listed: %#v", savedList)
 	}
-	callWithStorage(t, h, ctx, rid("saved.read"), sess, store, map[string]string{"id": saved.ID}, nil)
-	callWithStorage(t, h, ctx, rid("saved.delete"), sess, store, map[string]string{"id": saved.ID}, nil)
+	callWithStorage(ctx, t, h, rid("saved.read"), sess, store, map[string]string{"id": saved.ID}, nil)
+	callWithStorage(ctx, t, h, rid("saved.delete"), sess, store, map[string]string{"id": saved.ID}, nil)
 
 	// Metrics streams.
-	dbFrame := firstFrame(t, runStreamRaw(t, h, ctx, rid("database.metrics"), sess, dbParams, "", 3*time.Second))
+	dbFrame := firstFrame(t, runStreamRaw(ctx, t, h, rid("database.metrics"), sess, dbParams, "", 3*time.Second))
 	if fmt.Sprint(dbFrame["collections"]) != "4" {
 		t.Fatalf("database metrics should count user collections: %#v", dbFrame)
 	}
-	colFrame := firstFrame(t, runStreamRaw(t, h, ctx, rid("collection.metrics"), sess, peopleParams, "", 3*time.Second))
+	colFrame := firstFrame(t, runStreamRaw(ctx, t, h, rid("collection.metrics"), sess, peopleParams, "", 3*time.Second))
 	if fmt.Sprint(colFrame["documents"]) != "2" {
 		t.Fatalf("collection metrics should count documents: %#v", colFrame)
 	}
-	clusterFrame := firstFrame(t, runStreamRaw(t, h, ctx, rid("cluster.metrics"), sess, nil, "", 3*time.Second))
+	clusterFrame := firstFrame(t, runStreamRaw(ctx, t, h, rid("cluster.metrics"), sess, nil, "", 3*time.Second))
 	if fmt.Sprint(clusterFrame["serversTotal"]) == "0" {
 		t.Fatalf("cluster metrics should report at least one server: %#v", clusterFrame)
 	}
@@ -448,7 +448,7 @@ func TestArangoDBReadOnlyIntegration(t *testing.T) {
 		t.Fatalf("connect: %v", err)
 	}
 	defer func() { _ = writable.Close() }()
-	callRoute(t, routes[rid("collection.create")], ctx, writable, map[string]string{"database": defaultDatabase}, nil,
+	callRoute(ctx, t, routes[rid("collection.create")], writable, map[string]string{"database": defaultDatabase}, nil,
 		mustJSON(t, map[string]any{"name": collection, "type": "document"}))
 	t.Cleanup(func() {
 		cleanup, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -490,7 +490,7 @@ func TestArangoDBReadOnlyIntegration(t *testing.T) {
 		t.Fatalf("read-only connections must refuse killing queries, got %v", err)
 	}
 
-	columns := rowsOf(t, callRoute(t, routes[rid("documents.columns")], ctx, sess, params, nil, nil))
+	columns := rowsOf(t, callRoute(ctx, t, routes[rid("documents.columns")], sess, params, nil, nil))
 	if len(columns) == 0 {
 		t.Fatal("expected the system attribute columns")
 	}
@@ -571,7 +571,7 @@ func TestArangoDBPanelDefaultsIntegration(t *testing.T) {
 		for key, value := range panel.params {
 			params[key] = resolveResourceTokens(value, identity)
 		}
-		frames := decodeFrames(t, runStreamRaw(t, h, ctx, rid("query"), sess, params,
+		frames := decodeFrames(t, runStreamRaw(ctx, t, h, rid("query"), sess, params,
 			string(mustJSON(t, map[string]any{"query": query, "confirm": false}))+"\n", 60*time.Second))
 		if len(frames) != 1 {
 			t.Fatalf("%s default: expected one frame, got %#v", panel.kind, frames)
@@ -930,7 +930,7 @@ module.context.use(router);`,
 	}
 }
 
-func callRoute(t *testing.T, route plugin.Route, ctx context.Context, sess plugin.Session, params map[string]string, query map[string][]string, body []byte) any {
+func callRoute(ctx context.Context, t *testing.T, route plugin.Route, sess plugin.Session, params map[string]string, query map[string][]string, body []byte) any {
 	t.Helper()
 	out, err := route.Handle(plugin.NewRequestContext(ctx, plugin.User{}, sess, params, query, body))
 	if err != nil {
@@ -939,7 +939,7 @@ func callRoute(t *testing.T, route plugin.Route, ctx context.Context, sess plugi
 	return out
 }
 
-func callWithStorage(t *testing.T, h *contribtest.Harness, ctx context.Context, id string, sess plugin.Session, store plugin.Storage, params map[string]string, body []byte) any {
+func callWithStorage(ctx context.Context, t *testing.T, h *contribtest.Harness, id string, sess plugin.Session, store plugin.Storage, params map[string]string, body []byte) any {
 	t.Helper()
 	route := h.Route(id)
 	rc := plugin.NewRequestContext(ctx, plugin.User{}, sess, params, nil, body)
@@ -951,7 +951,7 @@ func callWithStorage(t *testing.T, h *contribtest.Harness, ctx context.Context, 
 	return out
 }
 
-func runStreamRaw(t *testing.T, h *contribtest.Harness, ctx context.Context, id string, sess plugin.Session, params map[string]string, input string, timeout time.Duration) string {
+func runStreamRaw(ctx context.Context, t *testing.T, h *contribtest.Harness, id string, sess plugin.Session, params map[string]string, input string, timeout time.Duration) string {
 	t.Helper()
 	streamCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()

@@ -28,10 +28,10 @@ func TestManifestExposesTerminalRecording(t *testing.T) {
 	if len(m.CredentialKinds) != 0 {
 		t.Fatalf("telnet should not declare credentials: %+v", m.CredentialKinds)
 	}
-	if len(m.Tabs) != 1 || m.Tabs[0].Type != plugin.PanelTerminalGrid || m.Tabs[0].Source.RouteID != "telnet.shell" {
+	if len(m.Tabs) != 1 || m.Tabs[0].Type != plugin.PanelTerminal || m.Tabs[0].Source.RouteID != "telnet.shell" {
 		t.Fatalf("terminal tab not wired to telnet.shell: %+v", m.Tabs)
 	}
-	if cfg, ok := m.Tabs[0].Config.(plugin.TerminalGridConfig); !ok || cfg.MaxPanes != 6 || cfg.DefaultPanes != 1 || !cfg.Zoom || !cfg.Search {
+	if cfg, ok := m.Tabs[0].Config.(plugin.TerminalConfig); !ok || cfg.MaxPanes != 6 || !cfg.Zoom || !cfg.Search {
 		t.Fatalf("terminal grid config not declared: %+v", m.Tabs[0].Config)
 	}
 	if len(m.Streams) != 1 || m.Streams[0].Kind != plugin.StreamTerminal || m.Streams[0].RouteID != "telnet.shell" {
@@ -56,7 +56,7 @@ func TestConnectBuildsDefaultAddress(t *testing.T) {
 
 func TestConnectUsesConfiguredTransport(t *testing.T) {
 	client, server := net.Pipe()
-	defer server.Close()
+	defer func() { _ = server.Close() }()
 	transport := &fakeNetTransport{conn: client}
 	sess, err := Connect(context.Background(), plugin.ConnectConfig{
 		Config: map[string]any{"host": "example.com", "port": 2323},
@@ -153,7 +153,7 @@ func TestTerminalParamsUseRouteParamsAndQueryFallback(t *testing.T) {
 func TestTelnetDataConnEscapesAndFiltersProtocolBytes(t *testing.T) {
 	raw := &scriptedNetConn{reader: bytes.NewReader([]byte{'a', 255, 251, 1, 'b', 255, 255, 'c', 255, 250, 1, 'x', 255, 240, 'd'})}
 	conn := newTelnetDataConn(raw)
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 
 	buf := make([]byte, 5)
 	if _, err := io.ReadFull(conn, buf); err != nil {
@@ -174,7 +174,7 @@ func TestTelnetDataConnEscapesAndFiltersProtocolBytes(t *testing.T) {
 func TestTelnetDataConnNormalizesTerminalNewline(t *testing.T) {
 	raw := &scriptedNetConn{reader: bytes.NewReader(nil)}
 	conn := newTelnetDataConn(raw)
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 
 	if n, err := conn.Write([]byte("whoami\r")); err != nil || n != 7 {
 		t.Fatalf("write CR line: n=%d err=%v", n, err)
@@ -201,7 +201,7 @@ func TestTelnetDataConnNegotiatesBeforePrompt(t *testing.T) {
 		'L',
 	})}
 	conn := newTelnetDataConn(raw)
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 
 	if err := conn.Resize(80, 24); err != nil {
 		t.Fatalf("resize: %v", err)
@@ -231,8 +231,8 @@ func TestTelnetDataConnNegotiatesBeforePrompt(t *testing.T) {
 func TestTelnetDataConnReadReturnsAvailablePromptBeforeClose(t *testing.T) {
 	client, server := net.Pipe()
 	conn := newTelnetDataConn(client)
-	defer conn.Close()
-	defer server.Close()
+	defer func() { _ = conn.Close() }()
+	defer func() { _ = server.Close() }()
 
 	errc := make(chan error, 1)
 	go func() {

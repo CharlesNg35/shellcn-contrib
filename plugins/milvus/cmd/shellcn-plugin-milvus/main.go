@@ -1,3 +1,4 @@
+// Command shellcn-plugin-milvus runs the Milvus plugin.
 package main
 
 import (

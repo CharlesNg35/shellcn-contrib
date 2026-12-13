@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"net/url"
 	"path"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -37,7 +36,7 @@ func routes() []plugin.Route {
 		{ID: rid("account.read"), Method: plugin.MethodGet, Path: "/accounts/{account}", Permission: "cloudflare.accounts.read", Risk: plugin.RiskSafe, AuditEvent: rid("account.read"), Handle: accountRead},
 		{ID: rid("zones.list"), Method: plugin.MethodGet, Path: "/zones", Permission: "cloudflare.zones.read", Risk: plugin.RiskSafe, AuditEvent: rid("zones.list"), Handle: zonesList},
 		{ID: rid("zone.read"), Method: plugin.MethodGet, Path: "/zones/{zone}", Permission: "cloudflare.zones.read", Risk: plugin.RiskSafe, AuditEvent: rid("zone.read"), Handle: zoneRead},
-		{ID: rid("zone.pause"), Method: plugin.MethodPost, Path: "/zones/{zone}/pause", Permission: "cloudflare.zones.write", Risk: plugin.RiskWrite, AuditEvent: rid("zone.pause"), Handle: zonePause},
+		{ID: rid("zone.pause"), Method: plugin.MethodPost, Path: "/zones/{zone}/pause", Permission: "cloudflare.zones.write", Risk: plugin.RiskPrivileged, AuditEvent: rid("zone.pause"), Handle: zonePause},
 		{ID: rid("zone.unpause"), Method: plugin.MethodPost, Path: "/zones/{zone}/unpause", Permission: "cloudflare.zones.write", Risk: plugin.RiskWrite, AuditEvent: rid("zone.unpause"), Handle: zoneUnpause},
 		{ID: rid("dns.list"), Method: plugin.MethodGet, Path: "/dns_records", Permission: "cloudflare.dns.read", Risk: plugin.RiskSafe, AuditEvent: rid("dns.list"), Handle: dnsList},
 		{ID: rid("dns.read"), Method: plugin.MethodGet, Path: "/zones/{zone}/dns_records/{record}", Permission: "cloudflare.dns.read", Risk: plugin.RiskSafe, AuditEvent: rid("dns.read"), Handle: dnsRead},
@@ -45,6 +44,7 @@ func routes() []plugin.Route {
 		{ID: rid("dns.update"), Method: plugin.MethodPut, Path: "/zones/{zone}/dns_records/{record}", Permission: "cloudflare.dns.write", Risk: plugin.RiskWrite, AuditEvent: rid("dns.update"), Input: dnsRecordSchema(true), Handle: dnsUpdate},
 		{ID: rid("dns.delete"), Method: plugin.MethodDelete, Path: "/zones/{zone}/dns_records/{record}", Permission: "cloudflare.dns.delete", Risk: plugin.RiskDestructive, AuditEvent: rid("dns.delete"), Handle: dnsDelete},
 		{ID: rid("cache.purge"), Method: plugin.MethodPost, Path: "/zones/{zone}/purge_cache", Permission: "cloudflare.cache.purge", Risk: plugin.RiskDestructive, AuditEvent: rid("cache.purge"), Input: cachePurgeSchema(), Handle: cachePurge},
+		{ID: rid("cache.purge_all"), Method: plugin.MethodPost, Path: "/zones/{zone}/purge_cache/everything", Permission: "cloudflare.cache.purge", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: rid("cache.purge_all"), Handle: cachePurgeAll},
 		{ID: rid("rulesets.list"), Method: plugin.MethodGet, Path: "/rulesets", Permission: "cloudflare.rulesets.read", Risk: plugin.RiskSafe, AuditEvent: rid("rulesets.list"), Handle: rulesetsList},
 		{ID: rid("ruleset.read"), Method: plugin.MethodGet, Path: "/zones/{zone}/rulesets/{ruleset}", Permission: "cloudflare.rulesets.read", Risk: plugin.RiskSafe, AuditEvent: rid("ruleset.read"), Handle: rulesetRead},
 		{ID: rid("waf.list"), Method: plugin.MethodGet, Path: "/waf/rulesets", Permission: "cloudflare.rulesets.read", Risk: plugin.RiskSafe, AuditEvent: rid("waf.list"), Handle: wafList},
@@ -67,7 +67,7 @@ func routes() []plugin.Route {
 }
 
 func assetRoute(rc *plugin.RequestContext) (any, error) {
-	name := path.Clean(strings.TrimPrefix(param(rc, "path"), "/"))
+	name := path.Clean(strings.TrimPrefix(rc.ParamOrQuery("path"), "/"))
 	if name == "." || strings.Contains(name, "..") {
 		return nil, plugin.ErrInvalidInput
 	}
@@ -162,17 +162,7 @@ func dnsList(rc *plugin.RequestContext) (any, error) {
 	if name := rc.Query().Get("name"); name != "" {
 		q.Set("name", name)
 	}
-	zone := param(rc, "zone")
-	if zone == "" {
-		return aggregateZoneList(rc, func(zoneID string) string {
-			return "/zones/" + url.PathEscape(zoneID) + "/dns_records"
-		}, q, func(r row, z row) row {
-			return mapDNSRecord(r, text(z, "id"), text(z, "name"))
-		})
-	}
-	return listRoute(rc, "/zones/"+url.PathEscape(zone)+"/dns_records", q, func(r row) row {
-		return mapDNSRecord(r, zone, "")
-	})
+	return zoneScopedList(rc, "/dns_records", q, mapDNSRecord)
 }
 
 func mapDNSRecord(r row, zone, zoneName string) row {
@@ -226,19 +216,16 @@ func cachePurge(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	var in struct {
-		Everything bool     `json:"everything"`
-		Files      []string `json:"files"`
-		Tags       []string `json:"tags"`
-		Hosts      []string `json:"hosts"`
-		Prefixes   []string `json:"prefixes"`
+		Files    []string `json:"files"`
+		Tags     []string `json:"tags"`
+		Hosts    []string `json:"hosts"`
+		Prefixes []string `json:"prefixes"`
 	}
 	if err := rc.Bind(&in); err != nil {
 		return nil, err
 	}
 	body := row{}
 	switch {
-	case in.Everything:
-		body["purge_everything"] = true
 	case len(in.Files) > 0:
 		body["files"] = in.Files
 	case len(in.Tags) > 0:
@@ -248,8 +235,19 @@ func cachePurge(rc *plugin.RequestContext) (any, error) {
 	case len(in.Prefixes) > 0:
 		body["prefixes"] = in.Prefixes
 	default:
-		return nil, fmt.Errorf("%w: choose everything, files, tags, hosts, or prefixes", plugin.ErrInvalidInput)
+		return nil, fmt.Errorf("%w: choose files, tags, hosts, or prefixes; purging everything has its own action", plugin.ErrInvalidInput)
 	}
+	return purgeCache(rc, body)
+}
+
+func cachePurgeAll(rc *plugin.RequestContext) (any, error) {
+	if err := ensureWritable(rc); err != nil {
+		return nil, err
+	}
+	return purgeCache(rc, row{"purge_everything": true})
+}
+
+func purgeCache(rc *plugin.RequestContext, body row) (any, error) {
 	var env cfEnvelope[row]
 	if err := cfDo(rc, http.MethodPost, "/zones/"+url.PathEscape(requiredParam(rc, "zone"))+"/purge_cache", body, &env); err != nil {
 		return nil, err
@@ -258,17 +256,7 @@ func cachePurge(rc *plugin.RequestContext) (any, error) {
 }
 
 func rulesetsList(rc *plugin.RequestContext) (any, error) {
-	zone := param(rc, "zone")
-	if zone == "" {
-		return aggregateZoneList(rc, func(zoneID string) string {
-			return "/zones/" + url.PathEscape(zoneID) + "/rulesets"
-		}, nil, func(r row, z row) row {
-			return mapRuleset(r, text(z, "id"), text(z, "name"))
-		})
-	}
-	return listRoute(rc, "/zones/"+url.PathEscape(zone)+"/rulesets", nil, func(r row) row {
-		return mapRuleset(r, zone, "")
-	})
+	return zoneScopedList(rc, "/rulesets", nil, mapRuleset)
 }
 
 func mapRuleset(r row, zone, zoneName string) row {
@@ -304,20 +292,10 @@ func firewallRulesList(rc *plugin.RequestContext) (any, error) {
 	if err := ensureLegacyEnabled(rc); err != nil {
 		return nil, err
 	}
-	zone := param(rc, "zone")
-	if zone == "" {
-		return aggregateZoneList(rc, func(zoneID string) string {
-			return "/zones/" + url.PathEscape(zoneID) + "/firewall/rules"
-		}, nil, func(r row, z row) row {
-			return mapFirewallRule(r, text(z, "name"))
-		})
-	}
-	return listRoute(rc, "/zones/"+url.PathEscape(zone)+"/firewall/rules", nil, func(r row) row {
-		return mapFirewallRule(r, "")
-	})
+	return zoneScopedList(rc, "/firewall/rules", nil, mapFirewallRule)
 }
 
-func mapFirewallRule(r row, zoneName string) row {
+func mapFirewallRule(r row, _, zoneName string) row {
 	if zoneName != "" {
 		r["zone_name"] = zoneName
 	}
@@ -331,17 +309,7 @@ func pageRulesList(rc *plugin.RequestContext) (any, error) {
 	if err := ensureLegacyEnabled(rc); err != nil {
 		return nil, err
 	}
-	zone := param(rc, "zone")
-	if zone == "" {
-		return aggregateZoneList(rc, func(zoneID string) string {
-			return "/zones/" + url.PathEscape(zoneID) + "/pagerules"
-		}, nil, func(r row, z row) row {
-			return mapPageRule(r, text(z, "id"), text(z, "name"))
-		})
-	}
-	return listRoute(rc, "/zones/"+url.PathEscape(zone)+"/pagerules", nil, func(r row) row {
-		return mapPageRule(r, zone, "")
-	})
+	return zoneScopedList(rc, "/pagerules", nil, mapPageRule)
 }
 
 func mapPageRule(r row, zone, zoneName string) row {
@@ -368,17 +336,7 @@ func pageRuleDelete(rc *plugin.RequestContext) (any, error) {
 }
 
 func certificatesList(rc *plugin.RequestContext) (any, error) {
-	zone := param(rc, "zone")
-	if zone == "" {
-		return aggregateZoneList(rc, func(zoneID string) string {
-			return "/zones/" + url.PathEscape(zoneID) + "/custom_certificates"
-		}, nil, func(r row, z row) row {
-			return mapCertificate(r, text(z, "id"), text(z, "name"))
-		})
-	}
-	return listRoute(rc, "/zones/"+url.PathEscape(zone)+"/custom_certificates", nil, func(r row) row {
-		return mapCertificate(r, zone, "")
-	})
+	return zoneScopedList(rc, "/custom_certificates", nil, mapCertificate)
 }
 
 func mapCertificate(r row, zone, zoneName string) row {
@@ -395,17 +353,7 @@ func certificateRead(rc *plugin.RequestContext) (any, error) {
 }
 
 func workersRoutesList(rc *plugin.RequestContext) (any, error) {
-	zone := param(rc, "zone")
-	if zone == "" {
-		return aggregateZoneList(rc, func(zoneID string) string {
-			return "/zones/" + url.PathEscape(zoneID) + "/workers/routes"
-		}, nil, func(r row, z row) row {
-			return mapWorkerRoute(r, text(z, "id"), text(z, "name"))
-		})
-	}
-	return listRoute(rc, "/zones/"+url.PathEscape(zone)+"/workers/routes", nil, func(r row) row {
-		return mapWorkerRoute(r, zone, "")
-	})
+	return zoneScopedList(rc, "/workers/routes", nil, mapWorkerRoute)
 }
 
 func mapWorkerRoute(r row, zone, zoneName string) row {
@@ -422,17 +370,7 @@ func workerRouteRead(rc *plugin.RequestContext) (any, error) {
 }
 
 func zoneSettingsList(rc *plugin.RequestContext) (any, error) {
-	zone := param(rc, "zone")
-	if zone == "" {
-		return aggregateZoneList(rc, func(zoneID string) string {
-			return "/zones/" + url.PathEscape(zoneID) + "/settings"
-		}, nil, func(r row, z row) row {
-			return mapZoneSetting(r, text(z, "id"), text(z, "name"))
-		})
-	}
-	return listRoute(rc, "/zones/"+url.PathEscape(zone)+"/settings", nil, func(r row) row {
-		return mapZoneSetting(r, zone, "")
-	})
+	return zoneScopedList(rc, "/settings", nil, mapZoneSetting)
 }
 
 func mapZoneSetting(r row, zone, zoneName string) row {
@@ -596,6 +534,22 @@ func fetchList(ctx context.Context, s *Session, apiPath string, q url.Values, li
 	return items, info, nil
 }
 
+// zoneScopedList lists suffix under the selected zone, or under every zone
+// when none is selected.
+func zoneScopedList(rc *plugin.RequestContext, suffix string, q url.Values, mapRow func(r row, zone, zoneName string) row) (any, error) {
+	zone := rc.ParamOrQuery("zone")
+	if zone == "" {
+		return aggregateZoneList(rc, func(zoneID string) string {
+			return "/zones/" + url.PathEscape(zoneID) + suffix
+		}, q, func(r row, z row) row {
+			return mapRow(r, text(z, "id"), text(z, "name"))
+		})
+	}
+	return listRoute(rc, "/zones/"+url.PathEscape(zone)+suffix, q, func(r row) row {
+		return mapRow(r, zone, "")
+	})
+}
+
 func aggregateZoneList(rc *plugin.RequestContext, apiPath func(string) string, q url.Values, mapRow func(row, row) row) (plugin.Page[row], error) {
 	zones, err := zonesForAggregation(rc)
 	if err != nil {
@@ -672,7 +626,7 @@ func aggregateScopedList(rc *plugin.RequestContext, scopes []row, apiPath func(s
 	if cursor.Scope < len(scopes) {
 		next = cursor.String()
 	}
-	sortRows(items, page.Sort)
+	plugin.SortRows(items, page.Sort)
 	// No Total: the fan-out never sees the whole collection, and len() of a
 	// partial materialization is exactly the number that was wrong before.
 	return plugin.Page[row]{Items: items, NextCursor: next}, nil
@@ -824,22 +778,15 @@ func ensureLegacyEnabled(rc *plugin.RequestContext) error {
 }
 
 func requiredParam(rc *plugin.RequestContext, key string) string {
-	v := param(rc, key)
+	v := rc.ParamOrQuery(key)
 	if v == "" {
 		return "_"
 	}
 	return v
 }
 
-func param(rc *plugin.RequestContext, key string) string {
-	if v := strings.TrimSpace(rc.Param(key)); v != "" {
-		return v
-	}
-	return strings.TrimSpace(rc.Query().Get("p." + key))
-}
-
 func accountID(rc *plugin.RequestContext) string {
-	if v := param(rc, "account"); v != "" {
+	if v := rc.ParamOrQuery("account"); v != "" {
 		return v
 	}
 	s, err := cfSession(rc)
@@ -858,24 +805,9 @@ func treeFromPage(page plugin.Page[row], kind, iconName string) plugin.Page[plug
 	for _, item := range page.Items {
 		id := text(item, "id")
 		name := text(item, "name")
-		nodes = append(nodes, plugin.TreeNode{Key: kind + ":" + id, Label: name, Icon: icon(iconName), Ref: &plugin.ResourceIdentity{Kind: kind, Name: name, UID: id}, Leaf: true})
+		nodes = append(nodes, plugin.TreeNode{Key: kind + ":" + id, Label: name, Icon: plugin.Lucide(iconName), Ref: &plugin.ResourceIdentity{Kind: kind, Name: name, UID: id}, Leaf: true})
 	}
 	return plugin.Page[plugin.TreeNode]{Items: nodes, NextCursor: page.NextCursor, Total: page.Total}
-}
-
-func sortRows(rows []row, sortKeys []plugin.SortKey) {
-	if len(sortKeys) == 0 {
-		return
-	}
-	key := sortKeys[0].Field
-	desc := sortKeys[0].Desc
-	sort.SliceStable(rows, func(i, j int) bool {
-		a, b := fmt.Sprint(rows[i][key]), fmt.Sprint(rows[j][key])
-		if desc {
-			return a > b
-		}
-		return a < b
-	})
 }
 
 func text(r row, key string) string {
@@ -914,8 +846,6 @@ func countBool(rows []row, key string) int {
 	return count
 }
 
-func intPtr(v int) *int { return &v }
-
 func dnsRecordSchema(update bool) *plugin.Schema {
 	fields := []plugin.Field{
 		{Key: "type", Label: "Type", Type: plugin.FieldSelect, Required: !update, Default: "A", Options: []plugin.Option{{Label: "A", Value: "A"}, {Label: "AAAA", Value: "AAAA"}, {Label: "CNAME", Value: "CNAME"}, {Label: "TXT", Value: "TXT"}, {Label: "MX", Value: "MX"}, {Label: "SRV", Value: "SRV"}, {Label: "CAA", Value: "CAA"}, {Label: "NS", Value: "NS"}}},
@@ -938,7 +868,6 @@ func dnsRecordSchema(update bool) *plugin.Schema {
 
 func cachePurgeSchema() *plugin.Schema {
 	return &plugin.Schema{Groups: []plugin.Group{{Name: "Purge", Fields: []plugin.Field{
-		{Key: "everything", Label: "Purge everything", Type: plugin.FieldToggle, Default: false},
 		{Key: "files", Label: "Files", Type: plugin.FieldArray, ItemLabel: "URL", AddLabel: "Add URL", Item: &plugin.Field{Key: "url", Label: "URL", Type: plugin.FieldURL}},
 		{Key: "tags", Label: "Cache tags", Type: plugin.FieldArray, ItemLabel: "Tag", AddLabel: "Add tag", Item: &plugin.Field{Key: "tag", Label: "Tag", Type: plugin.FieldText}},
 		{Key: "hosts", Label: "Hosts", Type: plugin.FieldArray, ItemLabel: "Host", AddLabel: "Add host", Item: &plugin.Field{Key: "host", Label: "Host", Type: plugin.FieldText}},

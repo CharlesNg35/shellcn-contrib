@@ -1,7 +1,6 @@
 package mqtt
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -12,7 +11,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/jsonlist"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -45,18 +45,16 @@ type emqxMeta struct {
 }
 
 func (l *emqxList) UnmarshalJSON(data []byte) error {
-	if trimmed := bytes.TrimLeft(data, " \t\r\n"); len(trimmed) > 0 && trimmed[0] == '[' {
-		var items []row
-		if err := json.Unmarshal(data, &items); err != nil {
-			return err
-		}
+	type envelope emqxList
+	var items []row
+	var out envelope
+	bare, err := jsonlist.Decode(data, &items, &out)
+	if err != nil {
+		return err
+	}
+	if bare {
 		*l = emqxList{Data: items}
 		return nil
-	}
-	type envelope emqxList
-	var out envelope
-	if err := json.Unmarshal(data, &out); err != nil {
-		return err
 	}
 	*l = emqxList(out)
 	l.Paginated = true
@@ -107,23 +105,7 @@ func emqxHTTPError(status int, data []byte) error {
 	if message == "" {
 		message = strings.TrimSpace(string(data))
 	}
-	if message == "" {
-		message = http.StatusText(status)
-	}
-	switch status {
-	case http.StatusNotFound:
-		return fmt.Errorf("%w: %s", plugin.ErrNotFound, message)
-	case http.StatusConflict:
-		return fmt.Errorf("%w: %s", plugin.ErrConflict, message)
-	case http.StatusUnauthorized:
-		return fmt.Errorf("%w: %s", plugin.ErrUnauthorized, message)
-	case http.StatusForbidden:
-		return fmt.Errorf("%w: %s", plugin.ErrForbidden, message)
-	case http.StatusBadRequest:
-		return fmt.Errorf("%w: %s", plugin.ErrInvalidInput, message)
-	default:
-		return fmt.Errorf("%w: EMQX API returned %d: %s", plugin.ErrUnavailable, status, message)
-	}
+	return plugin.ErrorForHTTPStatus(status, message, nil)
 }
 
 func emqxSession(rc *plugin.RequestContext) (*Session, *emqxClient, error) {
@@ -151,7 +133,7 @@ func emqxPage(rc *plugin.RequestContext, client *emqxClient, apiPath string, que
 	if client == nil {
 		return scanPage{Page: plugin.Page[row]{Items: []row{}}, Unavailable: true}, nil
 	}
-	offset, err := cursorOffset(req.Cursor)
+	offset, err := paging.Offset(req.Cursor)
 	if err != nil {
 		return scanPage{}, err
 	}
@@ -173,15 +155,15 @@ func emqxPage(rc *plugin.RequestContext, client *emqxClient, apiPath string, que
 	rows := decorateRows(out.Data, decorate)
 	if !out.Paginated {
 		// The endpoint ignored the window (bare array): slice what it sent.
-		local, err := broker.PageRows(rc, rows)
+		local, err := paging.Rows(rc, rows)
 		return scanPage{Page: local}, err
 	}
 	result := scanPage{Page: plugin.Page[row]{Items: rows}}
 	if out.Meta.HasNext {
-		result.Page.NextCursor = strconv.Itoa(number * size)
+		result.NextCursor = strconv.Itoa(number * size)
 	}
 	if total, ok := emqxTotal(out.Meta, offset, len(rows)); ok {
-		result.Page.Total = &total
+		result.Total = &total
 	}
 	return result, nil
 }
@@ -203,7 +185,7 @@ func emqxTotal(meta emqxMeta, offset, rows int) (int, bool) {
 }
 
 func emqxScan(rc *plugin.RequestContext, client *emqxClient, apiPath string, query url.Values, decorate func(row) row) (scanPage, error) {
-	budget := scanBudget(rc)
+	budget := paging.ScanBudget(rc, scanLimit)
 	rows := []row{}
 	truncated := false
 	for number := 1; ; number++ {

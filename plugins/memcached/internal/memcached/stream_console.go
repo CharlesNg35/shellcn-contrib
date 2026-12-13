@@ -10,6 +10,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/charlesng35/shellcn-contrib/shared/publicerr"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -63,7 +64,7 @@ func runConsoleCommand(rc *plugin.RequestContext, s *Session, enc *json.Encoder,
 	}
 	spec, payload, err := resolveCommand(req.Query)
 	if err != nil {
-		return enc.Encode(map[string]any{"error": err.Error()})
+		return enc.Encode(map[string]any{"error": publicerr.Message(err)})
 	}
 	params := map[string]string{
 		"command":   spec.Name,
@@ -72,8 +73,9 @@ func runConsoleCommand(rc *plugin.RequestContext, s *Session, enc *json.Encoder,
 	}
 	if spec.Class != classRead {
 		if err := s.ensureWritable(); err != nil {
-			rc.Audit(plugin.AuditDenied, params, err)
-			return enc.Encode(map[string]any{"error": err.Error()})
+			message, audit := publicerr.Audited(err, params)
+			rc.Audit(plugin.AuditDenied, audit, err)
+			return enc.Encode(map[string]any{"error": message})
 		}
 	}
 	if spec.Class == classAdmin && !req.Confirm {
@@ -96,8 +98,9 @@ func runConsoleCommand(rc *plugin.RequestContext, s *Session, enc *json.Encoder,
 	})
 	cancel()
 	if err != nil {
-		rc.Audit(plugin.AuditError, params, err)
-		return enc.Encode(map[string]any{"error": err.Error()})
+		message, audit := publicerr.Audited(err, params)
+		rc.Audit(plugin.AuditError, audit, err)
+		return enc.Encode(map[string]any{"error": message})
 	}
 	rc.Audit(plugin.AuditAllowed, params, nil)
 	// A console "set"/"delete"/"flush_all" changes the keyspace just like the key

@@ -17,7 +17,7 @@ func (p *Plugin) Manifest() plugin.Manifest {
 	return plugin.Manifest{
 		APIVersion:          plugin.CurrentAPIVersion,
 		Name:                protocolName,
-		Version:             "0.1.0",
+		Version:             "0.2.0",
 		Title:               "etcd",
 		Description:         "etcd v3 browser with a namespaced key tree, typed value editing, leases, cluster members, RBAC users and roles, a live watch stream, and maintenance.",
 		Icon:                plugin.Icon{Type: plugin.IconSVG, Value: etcdIconSVG},
@@ -36,24 +36,24 @@ func (p *Plugin) Manifest() plugin.Manifest {
 		Layout: plugin.LayoutTabs,
 		Scope:  []plugin.ScopeFilter{},
 		Tabs: []plugin.Panel{
-			{Key: "status", Label: "Status", Icon: icon("gauge"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "etcd.status"}, Config: plugin.ObjectDetailConfig{RawToggle: true}},
-			{Key: "keys", Label: "Keys", Icon: icon("key-round"), Type: plugin.PanelKV, Source: &plugin.DataSource{RouteID: "etcd.keys.list"}, Config: plugin.KVConfig{
+			{Key: "status", Label: "Status", Icon: plugin.Lucide("gauge"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "etcd.status"}, Config: plugin.ObjectDetailConfig{RawToggle: true}},
+			{Key: "keys", Label: "Keys", Icon: plugin.Lucide("key-round"), Type: plugin.PanelKV, Source: &plugin.DataSource{RouteID: "etcd.keys.list"}, Config: plugin.KVConfig{
 				CreateRouteID: "etcd.key.write", ReadRouteID: "etcd.key.read", WriteRouteID: "etcd.key.write", DeleteRouteID: "etcd.key.delete",
 				KeyParam: "key", Writable: true, Delimiter: "/",
 			}},
-			{Key: "leases", Label: "Leases", Icon: icon("clock"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "etcd.leases.list"}, Config: plugin.TableConfig{
+			{Key: "leases", Label: "Leases", Icon: plugin.Lucide("clock"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "etcd.leases.list"}, Config: plugin.TableConfig{
 				Columns: leaseColumns(), ActionIDs: []string{"etcd.lease.grant"}, RowActionIDs: []string{"etcd.lease.revoke"}, Exportable: true,
 			}},
-			{Key: "members", Label: "Cluster", Icon: icon("server"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "etcd.members.list"}, Config: plugin.TableConfig{
+			{Key: "members", Label: "Cluster", Icon: plugin.Lucide("server"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "etcd.members.list"}, Config: plugin.TableConfig{
 				Columns: memberColumns(), ActionIDs: []string{"etcd.maintenance.compact", "etcd.maintenance.defragment"}, Exportable: true,
 			}},
-			{Key: "users", Label: "Users", Icon: icon("users"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "etcd.users.list"}, Config: plugin.TableConfig{
+			{Key: "users", Label: "Users", Icon: plugin.Lucide("users"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "etcd.users.list"}, Config: plugin.TableConfig{
 				Columns: userColumns(), ActionIDs: []string{"etcd.user.create"}, RowActionIDs: []string{"etcd.user.grant_role", "etcd.user.revoke_role", "etcd.user.delete"},
 			}},
-			{Key: "roles", Label: "Roles", Icon: icon("shield"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "etcd.roles.list"}, Config: plugin.TableConfig{
+			{Key: "roles", Label: "Roles", Icon: plugin.Lucide("shield"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "etcd.roles.list"}, Config: plugin.TableConfig{
 				Columns: roleColumns(), ActionIDs: []string{"etcd.role.create"}, RowActionIDs: []string{"etcd.role.delete"},
 			}},
-			{Key: "watch", Label: "Watch", Icon: icon("activity"), Type: plugin.PanelLogStream, Source: &plugin.DataSource{RouteID: "etcd.watch", Method: plugin.MethodWS}},
+			{Key: "watch", Label: "Watch", Icon: plugin.Lucide("activity"), Type: plugin.PanelLogStream, Source: &plugin.DataSource{RouteID: "etcd.watch", Method: plugin.MethodWS}},
 		},
 		Actions: actions(),
 		Streams: []plugin.Stream{
@@ -68,22 +68,20 @@ func (p *Plugin) Connect(ctx context.Context, cfg plugin.ConnectConfig) (plugin.
 	return connect(ctx, cfg)
 }
 
-func icon(name string) plugin.Icon {
-	return plugin.Icon{Type: plugin.IconLucide, Value: name}
-}
+const userTarget = "user ${record.username}"
 
 func actions() []plugin.Action {
 	return []plugin.Action{
-		{ID: "etcd.lease.grant", Label: "Grant lease", Icon: icon("plus"), RouteID: "etcd.lease.grant"},
-		{ID: "etcd.lease.revoke", Label: "Revoke", Icon: icon("trash-2"), RouteID: "etcd.lease.revoke", Params: map[string]string{"id": "${record.id}"}, Confirm: true, ConfirmText: "Revoke this lease? Keys bound to it are deleted.", Bulk: true},
-		{ID: "etcd.user.create", Label: "Add user", Icon: icon("user-plus"), RouteID: "etcd.user.create"},
-		{ID: "etcd.user.grant_role", Label: "Grant role", Icon: icon("shield-plus"), RouteID: "etcd.user.grant_role", Params: map[string]string{"username": "${record.username}"}},
-		{ID: "etcd.user.revoke_role", Label: "Revoke role", Icon: icon("shield-minus"), RouteID: "etcd.user.revoke_role", Params: map[string]string{"username": "${record.username}"}, Confirm: true, ConfirmText: "Revoke a role from this user?"},
-		{ID: "etcd.user.delete", Label: "Delete", Icon: icon("trash-2"), RouteID: "etcd.user.delete", Params: map[string]string{"username": "${record.username}"}, Confirm: true, ConfirmText: "Delete this user?", Bulk: true},
-		{ID: "etcd.role.create", Label: "Add role", Icon: icon("plus"), RouteID: "etcd.role.create"},
-		{ID: "etcd.role.delete", Label: "Delete", Icon: icon("trash-2"), RouteID: "etcd.role.delete", Params: map[string]string{"name": "${record.name}"}, Confirm: true, ConfirmText: "Delete this role?", Bulk: true},
-		{ID: "etcd.maintenance.compact", Label: "Compact", Icon: icon("archive"), RouteID: "etcd.maintenance.compact", Confirm: true, ConfirmText: "Compact history up to a revision? Older revisions are permanently discarded."},
-		{ID: "etcd.maintenance.defragment", Label: "Defragment", Icon: icon("hard-drive"), RouteID: "etcd.maintenance.defragment", Confirm: true, ConfirmText: "Defragment the backend database on the connected endpoint?"},
+		{ID: "etcd.lease.grant", Label: "Grant lease", Icon: plugin.Lucide("plus"), RouteID: "etcd.lease.grant"},
+		{ID: "etcd.lease.revoke", Label: "Revoke", Icon: plugin.Lucide("trash-2"), RouteID: "etcd.lease.revoke", Params: map[string]string{"id": "${record.id}"}, Target: "lease ${record.id}", Confirm: true, ConfirmText: "Revoke this lease? Keys bound to it are deleted.", Bulk: true},
+		{ID: "etcd.user.create", Label: "Add user", Icon: plugin.Lucide("user-plus"), RouteID: "etcd.user.create"},
+		{ID: "etcd.user.grant_role", Label: "Grant role", Icon: plugin.Lucide("shield-plus"), RouteID: "etcd.user.grant_role", Params: map[string]string{"username": "${record.username}"}, Target: userTarget, ConfirmPhrase: "${record.username}", Confirm: true, ConfirmText: "Grant a role to this user?"},
+		{ID: "etcd.user.revoke_role", Label: "Revoke role", Icon: plugin.Lucide("shield-minus"), RouteID: "etcd.user.revoke_role", Params: map[string]string{"username": "${record.username}"}, Target: userTarget, ConfirmPhrase: "${record.username}", Confirm: true, ConfirmText: "Revoke a role from this user?"},
+		{ID: "etcd.user.delete", Label: "Delete", Icon: plugin.Lucide("trash-2"), RouteID: "etcd.user.delete", Params: map[string]string{"username": "${record.username}"}, Target: userTarget, Confirm: true, ConfirmText: "Delete this user?", Bulk: true},
+		{ID: "etcd.role.create", Label: "Add role", Icon: plugin.Lucide("plus"), RouteID: "etcd.role.create"},
+		{ID: "etcd.role.delete", Label: "Delete", Icon: plugin.Lucide("trash-2"), RouteID: "etcd.role.delete", Params: map[string]string{"name": "${record.name}"}, Target: "role ${record.name}", Confirm: true, ConfirmText: "Delete this role?", Bulk: true},
+		{ID: "etcd.maintenance.compact", Label: "Compact", Icon: plugin.Lucide("archive"), RouteID: "etcd.maintenance.compact", ConfirmPhrase: "compact", Confirm: true, ConfirmText: "Compact history up to a revision? Older revisions are permanently discarded."},
+		{ID: "etcd.maintenance.defragment", Label: "Defragment", Icon: plugin.Lucide("hard-drive"), RouteID: "etcd.maintenance.defragment", ConfirmPhrase: "defragment", Confirm: true, ConfirmText: "Defragment the backend database on the connected endpoint?"},
 	}
 }
 

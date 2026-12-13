@@ -6,11 +6,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charlesng35/shellcn-contrib/shared/jsontext"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
 func TestEditorContentWrapsIndentedJSON(t *testing.T) {
-	out, err := editorContent(map[string]any{"id": "doc-1", "n": 2})
+	out, err := jsontext.Editor(map[string]any{"id": "doc-1", "n": 2})
 	if err != nil {
 		t.Fatalf("editorContent: %v", err)
 	}

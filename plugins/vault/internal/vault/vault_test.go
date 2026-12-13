@@ -142,7 +142,7 @@ func TestParseOptionsResolvesStoredToken(t *testing.T) {
 
 func TestParseOptionsResolvesAppRoleCredential(t *testing.T) {
 	opts, err := parseOptions(plugin.ConnectConfig{
-		Config: map[string]any{"host": "vault.internal", "auth": authAppRole, "approle_path": "/ci-approle/", "tls_mode": tlsDisable},
+		Config: map[string]any{"host": "vault.internal", "auth": authAppRole, "approle_path": "/ci-approle/", "tls_mode": plugin.TLSDisable},
 		Credentials: plugin.NewResolvedCredentials(plugin.CredentialBinding{
 			Field:      approleCredField,
 			Credential: plugin.ResolvedCredential{Kind: credentialKindAppRole, Values: map[string]string{"role_id": "role-1", "secret_id": "secret-1"}},
@@ -179,17 +179,17 @@ func TestParseOptionsRejectsIncompleteInput(t *testing.T) {
 }
 
 func TestClientTLSConfigRejectsBadCA(t *testing.T) {
-	if _, err := clientTLSConfig(options{TLSMode: tlsVerifyCA, CACertificate: "not-a-pem"}); err == nil {
+	if _, err := clientTLSConfig(options{TLSMode: plugin.TLSVerifyCA, CACertificate: "not-a-pem"}); err == nil {
 		t.Fatal("expected an error for a malformed CA bundle")
 	}
-	cfg, err := clientTLSConfig(options{TLSMode: tlsRequire, Host: "vault.internal"})
+	cfg, err := clientTLSConfig(options{TLSMode: plugin.TLSRequire, Host: "vault.internal"})
 	if err != nil {
 		t.Fatalf("tls config: %v", err)
 	}
 	if !cfg.InsecureSkipVerify {
 		t.Fatal("require mode encrypts without verifying the peer")
 	}
-	if cfg, err := clientTLSConfig(options{TLSMode: tlsDisable}); err != nil || cfg != nil {
+	if cfg, err := clientTLSConfig(options{TLSMode: plugin.TLSDisable}); err != nil || cfg != nil {
 		t.Fatalf("disable mode should not build a TLS config: %v %v", cfg, err)
 	}
 }
@@ -320,10 +320,10 @@ func TestScanRowsPagesOneFixedSet(t *testing.T) {
 	if !page.Truncated || page.ScanLimit != scanLimit {
 		t.Fatalf("truncation must be reported with the cap that produced it: %+v", page)
 	}
-	if page.Page.Total == nil || *page.Page.Total != 3 {
-		t.Fatalf("the total counts the rows that were loaded: %+v", page.Page.Total)
+	if page.Total == nil || *page.Total != 3 {
+		t.Fatalf("the total counts the rows that were loaded: %+v", page.Total)
 	}
-	if page.Page.NextCursor != "2" || page.Page.Items[0]["name"] != "a" {
+	if page.NextCursor != "2" || page.Items[0]["name"] != "a" {
 		t.Fatalf("a truncated walk still pages its own snapshot in order: %+v", page.Page)
 	}
 
@@ -331,17 +331,17 @@ func TestScanRowsPagesOneFixedSet(t *testing.T) {
 	if err != nil {
 		t.Fatalf("scan rows: %v", err)
 	}
-	if last.Page.NextCursor != "" {
+	if last.NextCursor != "" {
 		// A cursor past the snapshot would never resolve to new rows, so the
 		// listing must stop instead of advertising an unreachable page.
-		t.Fatalf("the last page of a snapshot must not advertise more rows: %q", last.Page.NextCursor)
+		t.Fatalf("the last page of a snapshot must not advertise more rows: %q", last.NextCursor)
 	}
 
 	full, err := scanRows(requestContext(nil, url.Values{"limit": {"10"}}), slices.Clone(names), false, []string{"name"}, build)
 	if err != nil {
 		t.Fatalf("scan rows: %v", err)
 	}
-	if full.Truncated || full.Page.NextCursor != "" || full.Page.Total == nil || *full.Page.Total != 3 {
+	if full.Truncated || full.NextCursor != "" || full.Total == nil || *full.Total != 3 {
 		t.Fatalf("a complete walk reports an authoritative total and no next page: %+v", full)
 	}
 
@@ -349,7 +349,7 @@ func TestScanRowsPagesOneFixedSet(t *testing.T) {
 	if err != nil {
 		t.Fatalf("scan rows: %v", err)
 	}
-	if len(filtered.Page.Items) != 1 || filtered.Page.NextCursor != "" {
+	if len(filtered.Items) != 1 || filtered.NextCursor != "" {
 		t.Fatalf("the search term must apply to the whole snapshot: %+v", filtered.Page)
 	}
 }
@@ -968,7 +968,7 @@ func TestConnectAuthenticatesWithAppRole(t *testing.T) {
 	host, port := hostPort(t, srv)
 	sess, err := connect(context.Background(), plugin.ConnectConfig{
 		Config: map[string]any{
-			"host": host, "port": port, "tls_mode": tlsDisable,
+			"host": host, "port": port, "tls_mode": plugin.TLSDisable,
 			"auth": authAppRole, "approle_path": "approle", "read_only": false,
 		},
 		Credentials: plugin.NewResolvedCredentials(plugin.CredentialBinding{
@@ -996,7 +996,7 @@ func newSession(t *testing.T, srv *httptest.Server) *Session {
 	host, port := hostPort(t, srv)
 	sess, err := connect(context.Background(), plugin.ConnectConfig{
 		Config: map[string]any{
-			"host": host, "port": port, "tls_mode": tlsDisable,
+			"host": host, "port": port, "tls_mode": plugin.TLSDisable,
 			"auth": authToken, "token": "root", "read_only": false, "timeout": "10s",
 		},
 		Net: plugintest.DirectTransport(),
@@ -1332,5 +1332,25 @@ func writeJSON(w http.ResponseWriter, status int, body any) {
 	w.WriteHeader(status)
 	if body != nil {
 		_ = json.NewEncoder(w).Encode(body)
+	}
+}
+
+func TestRiskAndTypedConfirmContract(t *testing.T) {
+	byID := plugintest.RouteMap(routes())
+	for id, r := range byID {
+		if want := id == "vault.secret.purge"; r.Critical != want {
+			t.Errorf("%s: critical = %v, want %v", id, r.Critical, want)
+		}
+	}
+	for _, id := range []string{"vault.token.revoke", "vault.lease.revoke", "vault.policy.write"} {
+		if byID[id].Risk != plugin.RiskPrivileged {
+			t.Errorf("%s changes access and must be privileged, got %q", id, byID[id].Risk)
+		}
+	}
+	for _, a := range actions() {
+		risk := byID[a.RouteID].Risk
+		if (risk == plugin.RiskDestructive || (risk == plugin.RiskPrivileged && a.Confirm)) && a.Target == "" {
+			t.Errorf("dangerous action %s must name its target", a.ID)
+		}
 	}
 }

@@ -12,7 +12,8 @@ import (
 	"github.com/milvus-io/milvus/client/v2/entity"
 	"github.com/milvus-io/milvus/client/v2/milvusclient"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/decimals"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -146,6 +147,15 @@ func listEntities(rc *plugin.RequestContext) (any, error) {
 }
 
 func insertEntity(rc *plugin.RequestContext) (any, error) {
+	return writeEntities(rc, false)
+}
+
+func updateEntity(rc *plugin.RequestContext) (any, error) {
+	return writeEntities(rc, true)
+}
+
+// writeEntities inserts, or with upsert upserts, the request's rows.
+func writeEntities(rc *plugin.RequestContext, upsert bool) (any, error) {
 	collection, coll, s, c, err := entityTarget(rc)
 	if err != nil {
 		return nil, err
@@ -154,41 +164,27 @@ func insertEntity(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	columns, err := buildColumns(coll.Schema, values, false)
+	columns, err := buildColumns(coll.Schema, values, upsert)
 	if err != nil {
 		return nil, err
 	}
 	ctx, cancel := withTimeout(rc, s)
 	defer cancel()
-	res, err := c.Insert(ctx, milvusclient.NewColumnBasedInsertOption(collection, columns...))
+	option := milvusclient.NewColumnBasedInsertOption(collection, columns...)
+	if upsert {
+		res, err := c.Upsert(ctx, option)
+		s.activity.record("entity.update", collection, fmt.Sprintf("Upserted %d entity(ies)", len(values)), err)
+		if err != nil {
+			return nil, mapError(err)
+		}
+		return row{"ok": true, "upserted": res.UpsertCount}, nil
+	}
+	res, err := c.Insert(ctx, option)
 	s.activity.record("entity.insert", collection, fmt.Sprintf("Inserted %d entity(ies)", len(values)), err)
 	if err != nil {
 		return nil, mapError(err)
 	}
 	return row{"ok": true, "inserted": res.InsertCount}, nil
-}
-
-func updateEntity(rc *plugin.RequestContext) (any, error) {
-	collection, coll, s, c, err := entityTarget(rc)
-	if err != nil {
-		return nil, err
-	}
-	values, err := mutationRows(rc)
-	if err != nil {
-		return nil, err
-	}
-	columns, err := buildColumns(coll.Schema, values, true)
-	if err != nil {
-		return nil, err
-	}
-	ctx, cancel := withTimeout(rc, s)
-	defer cancel()
-	res, err := c.Upsert(ctx, milvusclient.NewColumnBasedInsertOption(collection, columns...))
-	s.activity.record("entity.update", collection, fmt.Sprintf("Upserted %d entity(ies)", len(values)), err)
-	if err != nil {
-		return nil, mapError(err)
-	}
-	return row{"ok": true, "upserted": res.UpsertCount}, nil
 }
 
 func deleteEntity(rc *plugin.RequestContext) (any, error) {
@@ -466,7 +462,7 @@ func resultRows(rs milvusclient.ResultSet, pk string) []row {
 			}
 		}
 		if i < len(rs.Scores) {
-			item["score"] = round4(float64(rs.Scores[i]))
+			item["score"] = decimals.Round(float64(rs.Scores[i]), 4)
 		}
 		if pk != "" {
 			if value, ok := item[pk]; ok {
@@ -541,9 +537,7 @@ func queryCompletions(rc *plugin.RequestContext) (any, error) {
 	for _, keyword := range []string{"like", "in", "not in", "json_contains", "array_contains", "TEXT_MATCH"} {
 		items = append(items, row{"label": keyword, "type": "keyword", "detail": "filter expression", "apply": keyword})
 	}
-	for _, tpl := range queryTemplates(coll.Schema) {
-		items = append(items, tpl)
-	}
+	items = append(items, queryTemplates(coll.Schema)...)
 	return plugin.Page[row]{Items: items}, nil
 }
 
@@ -579,10 +573,14 @@ func queryTemplates(schema *entity.Schema) []row {
 		ids = []string{"id-1", "id-2"}
 	}
 	return append(templates,
-		row{"label": "Scalar filter", "type": "template", "detail": "query",
-			"apply": fmt.Sprintf(`{"filter":%s,"limit":25,"output":["*"]}`, jsonValue(filter))},
-		row{"label": "Primary key lookup", "type": "template", "detail": "get",
-			"apply": fmt.Sprintf(`{"ids":%s,"output":["*"]}`, jsonValue(ids))},
+		row{
+			"label": "Scalar filter", "type": "template", "detail": "query",
+			"apply": fmt.Sprintf(`{"filter":%s,"limit":25,"output":["*"]}`, jsonValue(filter)),
+		},
+		row{
+			"label": "Primary key lookup", "type": "template", "detail": "get",
+			"apply": fmt.Sprintf(`{"ids":%s,"output":["*"]}`, jsonValue(ids)),
+		},
 	)
 }
 
@@ -659,7 +657,7 @@ func listSavedQueries(rc *plugin.RequestContext) (any, error) {
 	sort.Slice(rows, func(i, j int) bool {
 		return strings.ToLower(fmt.Sprint(rows[i]["name"])) < strings.ToLower(fmt.Sprint(rows[j]["name"]))
 	})
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func saveQuery(rc *plugin.RequestContext) (any, error) {
@@ -676,7 +674,7 @@ func saveQuery(rc *plugin.RequestContext) (any, error) {
 		return nil, fmt.Errorf("%w: name and query are required", plugin.ErrInvalidInput)
 	}
 	if len(req.Query) > 64*1024 {
-		return nil, fmt.Errorf("%w: query is too large", plugin.ErrInvalidInput)
+		return nil, fmt.Errorf("%w: query exceeds 64 KiB", plugin.ErrInvalidInput)
 	}
 	payload, err := json.Marshal(req)
 	if err != nil {

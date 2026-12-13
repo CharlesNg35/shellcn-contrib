@@ -5,11 +5,15 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/charlesng35/shellcn-contrib/shared/jsontext"
+	"github.com/charlesng35/shellcn-contrib/shared/publicerr"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 	"github.com/weaviate/weaviate-go-client/v5/weaviate/filters"
@@ -134,8 +138,9 @@ func queryLoop(rc *plugin.RequestContext, client plugin.ClientStream, run func(s
 		}
 		result, err := run(query)
 		if err != nil {
-			rc.Audit(plugin.AuditError, params, err)
-			if encErr := enc.Encode(row{"error": err.Error()}); encErr != nil {
+			message, audit := publicerr.Audited(err, params)
+			rc.Audit(plugin.AuditError, audit, err)
+			if encErr := enc.Encode(row{"error": message}); encErr != nil {
 				return encErr
 			}
 			continue
@@ -585,7 +590,7 @@ func graphqlTable(resp *models.GraphQLResponse) row {
 		for key, value := range resp.Data {
 			data[key] = value
 		}
-		return row{"columns": []string{"result"}, "rows": [][]any{{jsonText(data)}}, "rowCount": 0}
+		return row{"columns": []string{"result"}, "rows": [][]any{{jsontext.Compact(data)}}, "rowCount": 0}
 	}
 	columns := orderedColumns(records)
 	rows := make([][]any, 0, len(records))
@@ -603,7 +608,7 @@ func graphqlTable(resp *models.GraphQLResponse) row {
 // cover — introspection and meta queries — by flattening the first list of
 // objects found at or one level below the response root.
 func nestedRecords(data map[string]models.JSONObject) []map[string]any {
-	for _, key := range sortedKeys(data) {
+	for _, key := range slices.Sorted(maps.Keys(data)) {
 		if records := objectList(data[key]); len(records) > 0 {
 			return records
 		}
@@ -611,7 +616,7 @@ func nestedRecords(data map[string]models.JSONObject) []map[string]any {
 		if !ok {
 			continue
 		}
-		for _, child := range sortedKeys(nested) {
+		for _, child := range slices.Sorted(maps.Keys(nested)) {
 			if records := objectList(nested[child]); len(records) > 0 {
 				return records
 			}
@@ -634,15 +639,6 @@ func objectList(value any) []map[string]any {
 		out = append(out, flatten(entry, ""))
 	}
 	return out
-}
-
-func sortedKeys[T any](data map[string]T) []string {
-	keys := make([]string, 0, len(data))
-	for key := range data {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	return keys
 }
 
 func asList(value any) []any {
@@ -671,7 +667,7 @@ func flatten(entry map[string]any, prefix string) map[string]any {
 				out[child] = childValue
 			}
 		case []any:
-			out[name] = jsonText(typed)
+			out[name] = jsontext.Compact(typed)
 		default:
 			out[name] = typed
 		}

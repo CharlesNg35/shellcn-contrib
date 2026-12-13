@@ -1,10 +1,10 @@
 package loki
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"sort"
@@ -12,7 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/listtree"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -25,7 +26,7 @@ type envelope struct {
 func Routes() []plugin.Route {
 	return []plugin.Route{
 		{ID: rid("overview"), Method: plugin.MethodGet, Path: "/overview", Permission: "loki.read", Risk: plugin.RiskSafe, AuditEvent: rid("overview"), Handle: overview},
-		{ID: rid("labels.tree"), Method: plugin.MethodGet, Path: "/tree/labels", Permission: "loki.labels.read", Risk: plugin.RiskSafe, AuditEvent: rid("labels.tree"), Handle: treeLabels},
+		{ID: rid("labels.tree"), Method: plugin.MethodGet, Path: "/tree/labels", Permission: "loki.labels.read", Risk: plugin.RiskSafe, AuditEvent: rid("labels.tree"), Handle: listtree.Leaves(listLabels, "label", "label:", plugin.Lucide("tag"))},
 		{ID: rid("labels.list"), Method: plugin.MethodGet, Path: "/labels", Permission: "loki.labels.read", Risk: plugin.RiskSafe, AuditEvent: rid("labels.list"), Handle: listLabels},
 		{ID: rid("label.values"), Method: plugin.MethodGet, Path: "/labels/{label}/values", Permission: "loki.labels.read", Risk: plugin.RiskSafe, AuditEvent: rid("label.values"), Handle: labelValues},
 		{ID: rid("streams.list"), Method: plugin.MethodGet, Path: "/streams", Permission: "loki.streams.read", Risk: plugin.RiskSafe, AuditEvent: rid("streams.list"), Handle: listStreams},
@@ -35,8 +36,8 @@ func Routes() []plugin.Route {
 		{ID: rid("rules.list"), Method: plugin.MethodGet, Path: "/rules", Permission: "loki.rules.read", Risk: plugin.RiskSafe, AuditEvent: rid("rules.list"), Handle: listRules},
 		{ID: rid("query.format"), Method: plugin.MethodPost, Path: "/query/format", Permission: "loki.query.execute", Risk: plugin.RiskSafe, AuditEvent: rid("query.format"), Input: formatQuerySchema(), Handle: formatQuery},
 		{ID: rid("deletes.list"), Method: plugin.MethodGet, Path: "/deletes", Permission: "loki.deletes.read", Risk: plugin.RiskSafe, AuditEvent: rid("deletes.list"), Handle: listDeletes},
-		{ID: rid("delete.create"), Method: plugin.MethodPost, Path: "/deletes", Permission: "loki.deletes.write", Risk: plugin.RiskDestructive, AuditEvent: rid("delete.create"), Input: deleteCreateSchema(), Handle: createDelete},
-		{ID: rid("delete.cancel"), Method: plugin.MethodDelete, Path: "/deletes/{request}", Permission: "loki.deletes.write", Risk: plugin.RiskDestructive, AuditEvent: rid("delete.cancel"), Input: deleteCancelSchema(), Handle: cancelDelete},
+		{ID: rid("delete.create"), Method: plugin.MethodPost, Path: "/deletes", Permission: "loki.deletes.write", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: rid("delete.create"), Input: deleteCreateSchema(), Handle: createDelete},
+		{ID: rid("delete.cancel"), Method: plugin.MethodDelete, Path: "/deletes/{request}", Permission: "loki.deletes.write", Risk: plugin.RiskWrite, AuditEvent: rid("delete.cancel"), Input: deleteCancelSchema(), Handle: cancelDelete},
 		{ID: rid("query"), Method: plugin.MethodWS, Path: "/query", Permission: "loki.query.execute", Risk: plugin.RiskSafe, AuditEvent: rid("query"), Stream: queryStream},
 	}
 }
@@ -107,31 +108,12 @@ func overview(rc *plugin.RequestContext) (any, error) {
 	return out, nil
 }
 
-func treeLabels(rc *plugin.RequestContext) (any, error) {
-	res, err := listLabels(rc)
-	if err != nil {
-		return nil, err
-	}
-	page := res.(plugin.Page[row])
-	nodes := make([]plugin.TreeNode, 0, len(page.Items))
-	for _, item := range page.Items {
-		name := fmt.Sprint(item["name"])
-		ref := plugin.ResourceIdentity{Kind: "label", Name: name, UID: name}
-		nodes = append(nodes, plugin.TreeNode{Key: "label:" + name, Label: name, Icon: icon("tag"), Ref: &ref, Leaf: true})
-	}
-	return plugin.Page[plugin.TreeNode]{Items: nodes, Total: page.Total}, nil
-}
-
 func listLabels(rc *plugin.RequestContext) (any, error) {
 	var labels []string
 	if err := lokiAPI(rc, http.MethodGet, "/loki/api/v1/labels", rangeQuery(rc, ""), &labels); err != nil {
 		return nil, err
 	}
-	rows := make([]row, 0, len(labels))
-	for _, label := range labels {
-		rows = append(rows, row{"name": label, "ref": plugin.ResourceIdentity{Kind: "label", Name: label, UID: label}})
-	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, listtree.Named(labels, "label"))
 }
 
 // boundedRows pages a metadata listing the server answers in full. Loki's
@@ -149,15 +131,11 @@ func boundedRows[T any](rc *plugin.RequestContext, values []T, render func(T) ro
 		for _, value := range values {
 			rows = append(rows, render(value))
 		}
-		return broker.PageRows(rc, rows)
+		return paging.Rows(rc, rows)
 	}
-	offset := 0
-	if req.Cursor != "" {
-		parsed, convErr := strconv.Atoi(req.Cursor)
-		if convErr != nil || parsed < 0 {
-			return nil, fmt.Errorf("%w: invalid cursor", plugin.ErrInvalidInput)
-		}
-		offset = parsed
+	offset, err := paging.Offset(req.Cursor)
+	if err != nil {
+		return nil, err
 	}
 	if offset > len(values) {
 		offset = len(values)
@@ -251,18 +229,18 @@ func listVolume(rc *plugin.RequestContext) (any, error) {
 	for _, item := range data.Result {
 		rows = append(rows, row{"metric": item.Metric, "value": sampleValue(item.Value)})
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func listRules(rc *plugin.RequestContext) (any, error) {
 	var data any
 	if err := lokiAPI(rc, http.MethodGet, "/loki/api/v1/rules", nil, &data); err != nil {
 		if optionalLokiFeatureUnavailable(err) {
-			return broker.PageRows(rc, []row{})
+			return paging.Rows(rc, []row{})
 		}
 		return nil, err
 	}
-	return broker.PageRows(rc, flattenRules(data))
+	return paging.Rows(rc, flattenRules(data))
 }
 
 func formatQuery(rc *plugin.RequestContext) (any, error) {
@@ -283,7 +261,7 @@ func listDeletes(rc *plugin.RequestContext) (any, error) {
 	var data any
 	if err := lokiAPI(rc, http.MethodGet, "/loki/api/v1/delete", rangeBounds(rc), &data); err != nil {
 		if optionalLokiFeatureUnavailable(err) {
-			return broker.PageRows(rc, []row{})
+			return paging.Rows(rc, []row{})
 		}
 		return nil, err
 	}
@@ -295,7 +273,7 @@ func listDeletes(rc *plugin.RequestContext) (any, error) {
 		}
 		item["request_id"] = id
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func createDelete(rc *plugin.RequestContext) (any, error) {
@@ -344,31 +322,16 @@ func cancelDelete(rc *plugin.RequestContext) (any, error) {
 }
 
 func queryStream(rc *plugin.RequestContext, client plugin.ClientStream) error {
-	dec := json.NewDecoder(client)
-	enc := json.NewEncoder(client)
-	for {
-		var raw any
-		if err := dec.Decode(&raw); err != nil {
-			if client.Context().Err() != nil || errors.Is(err, io.EOF) {
-				return nil
-			}
-			if err := enc.Encode(row{"error": "Invalid query request."}); err != nil {
-				return err
-			}
-			continue
-		}
-		query, q := queryInput(raw)
-		out, err := queryRangeRowsWith(rc, query, q)
-		if err != nil {
-			if encErr := enc.Encode(row{"error": err.Error()}); encErr != nil {
-				return encErr
-			}
-			continue
-		}
-		if err := enc.Encode(out); err != nil {
-			return err
-		}
-	}
+	return plugin.QueryStream[any]{
+		Query: func(raw any) (string, bool) {
+			query, _ := queryInput(raw)
+			return query, false
+		},
+		Run: func(_ context.Context, raw any) (any, error) {
+			query, q := queryInput(raw)
+			return queryRangeRowsWith(rc, query, q)
+		},
+	}.Serve(rc, client)
 }
 
 func queryRangeRows(rc *plugin.RequestContext, query string) (any, error) {
@@ -399,11 +362,10 @@ func queryRangeRowsWith(rc *plugin.RequestContext, query string, q url.Values) (
 			rows = append(rows, row{"timestamp": parseLokiTime(value[0]), "line": value[1], "labels": stream.Stream})
 		}
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func queryInput(raw any) (string, url.Values) {
-	q := url.Values{}
 	switch v := raw.(type) {
 	case string:
 		return v, defaultRange()
@@ -412,7 +374,7 @@ func queryInput(raw any) (string, url.Values) {
 		if query == "" {
 			query = strings.TrimSpace(fmt.Sprint(v["q"]))
 		}
-		q = defaultRange()
+		q := defaultRange()
 		for _, key := range []string{"since", "start", "end", "direction", "limit"} {
 			if value := strings.TrimSpace(fmt.Sprint(v[key])); value != "" && value != "<nil>" {
 				q.Set(key, value)
@@ -523,12 +485,12 @@ func normalizeRows(data any) []row {
 		rows := make([]row, 0, len(v))
 		for _, item := range v {
 			if m, ok := item.(map[string]any); ok {
-				rows = append(rows, row(m))
+				rows = append(rows, m)
 			}
 		}
 		return rows
 	case map[string]any:
-		return []row{row(v)}
+		return []row{v}
 	default:
 		return nil
 	}
@@ -603,10 +565,7 @@ func optionalLokiFeatureUnavailable(err error) bool {
 }
 
 func ensureWritable(s *Session) error {
-	if s.opts.ReadOnly {
-		return fmt.Errorf("%w: connection is read-only", plugin.ErrForbidden)
-	}
-	return nil
+	return plugin.CheckWritable(s.opts.ReadOnly)
 }
 
 func labelParam(rc *plugin.RequestContext) string         { return rc.Param("label") }

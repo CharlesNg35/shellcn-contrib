@@ -1,3 +1,4 @@
+// Command shellcn-plugin-loki runs the Grafana Loki plugin.
 package main
 
 import (

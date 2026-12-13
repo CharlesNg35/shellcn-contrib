@@ -13,10 +13,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
 	"github.com/charlesng35/shellcn-contrib/shared/dbcred"
-	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
+	"github.com/charlesng35/shellcn/sdk/plugin/fields"
 	"github.com/charlesng35/shellcn/sdk/plugin/webproxy"
 )
 
@@ -159,10 +158,10 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 		scheme:    "http",
 		host:      strings.TrimSpace(cfg.String("host")),
 		port:      defaultPort,
-		authMode:  broker.StringValue(cfg.Config, "auth", "basic"),
-		timeout:   broker.DurationValue(cfg.Config, "timeout", defaultTimeout),
-		pageLimit: broker.IntValue(cfg.Config, "page_limit", defaultPageLimit, 1, plugin.MaxPageLimit),
-		readOnly:  broker.BoolValue(cfg.Config, "read_only", true),
+		authMode:  cfg.StringOr("auth", "basic"),
+		timeout:   cfg.Duration("timeout", defaultTimeout),
+		pageLimit: cfg.IntIn("page_limit", defaultPageLimit, 1, plugin.MaxPageLimit),
+		readOnly:  cfg.BoolOr("read_only", true),
 	}
 	if opts.host == "" {
 		opts.host = defaultHost
@@ -171,12 +170,12 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 		opts.port = port
 	}
 
-	tlsMode := broker.StringValue(cfg.Config, "tls_mode", "disable")
-	tlsConfig, err := sqldb.TLSConfig(sqldb.TLSOptions{
+	tlsMode := cfg.StringOr("tls_mode", "disable")
+	tlsConfig, err := plugin.TLSSettings{
 		Mode:          tlsMode,
 		Host:          opts.host,
 		CACertificate: cfg.String("ca_certificate"),
-	})
+	}.Config()
 	if err != nil {
 		return options{}, err
 	}
@@ -200,7 +199,7 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 			return options{}, fmt.Errorf("%w: the selected credential has no username/password pair", plugin.ErrInvalidInput)
 		}
 		opts.authMode = "basic"
-		if broker.StringValue(cfg.Config, "auth", "") == "credential_session" {
+		if cfg.StringOr("auth", "") == "credential_session" {
 			opts.authMode = "session"
 		}
 	default:
@@ -267,29 +266,10 @@ func configSchema() plugin.Schema {
 				},
 			},
 		}},
-		{Name: "TLS", Fields: []plugin.Field{
-			{
-				Key: "tls_mode", Label: "TLS mode", Type: plugin.FieldSelect, Required: true, Default: "disable",
-				Options: []plugin.Option{
-					{Label: "Disable (http)", Value: "disable"},
-					{Label: "Require (https, skip verification)", Value: "require"},
-					{Label: "Verify CA", Value: "verify-ca"},
-					{Label: "Verify full", Value: "verify-full"},
-				},
-			},
-			{
-				Key: "ca_certificate", Label: "CA certificate", Type: plugin.FieldTextarea, Secret: true,
-				VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{
-					{Field: "tls_mode", Op: plugin.OpIn, Value: []any{"verify-ca", "verify-full"}},
-				}},
-			},
-		}},
+		tlsGroup(),
 		{Name: "Safety", Fields: []plugin.Field{
-			{
-				Key: "read_only", Label: "Read-only mode", Type: plugin.FieldToggle, Default: true,
-				Help: "Blocks every document, database, index, design-document and replication mutation.",
-			},
-			{Key: "timeout", Label: "Request timeout", Type: plugin.FieldDuration, Default: defaultTimeout.String()},
+			fields.ReadOnlyToggle("Blocks every document, database, index, design-document and replication mutation."),
+			fields.Timeout("timeout", "Request timeout", defaultTimeout),
 			{
 				Key: "page_limit", Label: "Page limit", Type: plugin.FieldNumber, Default: defaultPageLimit,
 				Help: "Upper bound on rows fetched per document, view and Mango page.",
@@ -303,13 +283,11 @@ func configSchema() plugin.Schema {
 }
 
 func session(rc *plugin.RequestContext) (*Session, error) {
-	if s, ok := rc.Session.(*Session); ok {
-		return s, nil
-	}
-	if h, ok := rc.Session.(interface{ Session() plugin.Session }); ok {
-		if s, ok := h.Session().(*Session); ok {
-			return s, nil
-		}
-	}
-	return nil, fmt.Errorf("%w: no CouchDB session on this request", plugin.ErrUnavailable)
+	return plugin.SessionAs[*Session](rc.Session, nil)
+}
+
+func tlsGroup() plugin.Group {
+	group := fields.TLSGroup("", "")
+	group.Fields[0].Help = "Disable connects over http; every other mode uses https."
+	return group
 }

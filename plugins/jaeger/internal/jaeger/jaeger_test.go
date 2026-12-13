@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 	"github.com/charlesng35/shellcn/sdk/plugintest"
 )
@@ -127,7 +127,7 @@ func TestSpansPageBeyondOnePage(t *testing.T) {
 
 	query := url.Values{"cursor": {strconv.Itoa(plugin.MaxPageLimit)}, "limit": {"50"}}
 	rc := plugin.NewRequestContext(context.Background(), plugin.User{}, nil, nil, query, nil)
-	page, err := broker.PageRows(rc, flattenSpans(trace))
+	page, err := paging.Rows(rc, flattenSpans(trace))
 	if err != nil {
 		t.Fatalf("page: %v", err)
 	}

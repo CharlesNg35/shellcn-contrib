@@ -1,43 +1,29 @@
 package milvus
 
 import (
+	"context"
 	"fmt"
 	"sort"
 	"strings"
 
 	"github.com/milvus-io/milvus/client/v2/milvusclient"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
 func listUsers(rc *plugin.RequestContext) (any, error) {
-	s, c, err := clientOf(rc)
-	if err != nil {
-		return nil, err
+	list := func(ctx context.Context, c *milvusclient.Client) ([]string, error) {
+		return c.ListUsers(ctx, milvusclient.NewListUserOption())
 	}
-	ctx, cancel := withTimeout(rc, s)
-	defer cancel()
-	names, err := c.ListUsers(ctx, milvusclient.NewListUserOption())
-	if err != nil {
-		return nil, mapError(err)
-	}
-	sort.Strings(names)
-	rows := make([]row, 0, len(names))
-	for _, name := range names {
-		item := row{
-			"name":  name,
-			"value": name,
-			"label": name,
-			"ref":   plugin.ResourceIdentity{Kind: "user", Name: name, UID: name},
-		}
+	return listDescribed(rc, list, func(ctx context.Context, c *milvusclient.Client, name string) row {
+		item := namedRow("user", name)
 		if user, err := c.DescribeUser(ctx, milvusclient.NewDescribeUserOption(name)); err == nil {
 			item["roles"] = user.Roles
 			item["role_count"] = len(user.Roles)
 		}
-		rows = append(rows, item)
-	}
-	return broker.PageRows(rc, rows)
+		return item
+	})
 }
 
 func readUser(rc *plugin.RequestContext) (any, error) {
@@ -84,7 +70,7 @@ func listUserRoles(rc *plugin.RequestContext) (any, error) {
 	for _, role := range roles {
 		rows = append(rows, row{"role": role, "user": user.UserName})
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func createUser(rc *plugin.RequestContext) (any, error) {
@@ -202,31 +188,16 @@ func revokeUserRole(rc *plugin.RequestContext) (any, error) {
 }
 
 func listRoles(rc *plugin.RequestContext) (any, error) {
-	s, c, err := clientOf(rc)
-	if err != nil {
-		return nil, err
+	list := func(ctx context.Context, c *milvusclient.Client) ([]string, error) {
+		return c.ListRoles(ctx, milvusclient.NewListRoleOption())
 	}
-	ctx, cancel := withTimeout(rc, s)
-	defer cancel()
-	names, err := c.ListRoles(ctx, milvusclient.NewListRoleOption())
-	if err != nil {
-		return nil, mapError(err)
-	}
-	sort.Strings(names)
-	rows := make([]row, 0, len(names))
-	for _, name := range names {
-		item := row{
-			"name":  name,
-			"value": name,
-			"label": name,
-			"ref":   plugin.ResourceIdentity{Kind: "role", Name: name, UID: name},
-		}
+	return listDescribed(rc, list, func(ctx context.Context, c *milvusclient.Client, name string) row {
+		item := namedRow("role", name)
 		if role, err := c.DescribeRole(ctx, milvusclient.NewDescribeRoleOption(name)); err == nil {
 			item["privilege_count"] = len(role.Privileges)
 		}
-		rows = append(rows, item)
-	}
-	return broker.PageRows(rc, rows)
+		return item
+	})
 }
 
 func readRole(rc *plugin.RequestContext) (any, error) {
@@ -294,7 +265,7 @@ func listRolePrivileges(rc *plugin.RequestContext) (any, error) {
 			"grantor":     grant.Grantor,
 		})
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func createRole(rc *plugin.RequestContext) (any, error) {

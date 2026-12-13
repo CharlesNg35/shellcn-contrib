@@ -5,9 +5,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
 	"github.com/charlesng35/shellcn-contrib/shared/dbcred"
 	"github.com/charlesng35/shellcn/sdk/plugin"
+	"github.com/charlesng35/shellcn/sdk/plugin/fields"
 )
 
 const (
@@ -45,19 +45,8 @@ type options struct {
 }
 
 func configSchema() plugin.Schema {
-	inlineToken := plugin.Condition{AllOf: []plugin.Rule{
-		{Field: "auth", Op: plugin.OpEq, Value: authToken},
-		{Field: credentialIDField, Op: plugin.OpEmpty},
-	}}
-	storedToken := plugin.Condition{AnyOf: []plugin.Rule{
-		{Field: "auth", Op: plugin.OpEq, Value: authCredential},
-		{Field: credentialIDField, Op: plugin.OpNotEmpty},
-	}}
-	tlsEnabled := plugin.Condition{AllOf: []plugin.Rule{{Field: "tls_mode", Op: plugin.OpNeq, Value: tlsDisable}}}
-	verifyTLS := plugin.Condition{AnyOf: []plugin.Rule{
-		{Field: "tls_mode", Op: plugin.OpEq, Value: "verify-ca"},
-		{Field: "tls_mode", Op: plugin.OpEq, Value: "verify-full"},
-	}}
+	inlineToken := fields.InlineAuth(authToken, credentialIDField)
+	storedToken := fields.StoredAuth(authCredential, credentialIDField)
 	return plugin.Schema{Groups: []plugin.Group{
 		{Name: "Agent", Fields: []plugin.Field{
 			{Key: "host", Label: "Host", Type: plugin.FieldText, Required: true, Placeholder: "consul.service.consul", Help: "Address of a Consul agent or server HTTP API."},
@@ -67,28 +56,15 @@ func configSchema() plugin.Schema {
 			{Key: "path_prefix", Label: "Path prefix", Type: plugin.FieldText, Placeholder: "/consul", Help: "Set when the HTTP API is served behind a reverse proxy that strips a prefix."},
 		}},
 		{Name: "Authentication", Fields: []plugin.Field{
-			{Key: "auth", Label: "Authentication", Type: plugin.FieldSelect, Required: true, Default: authNone, Options: []plugin.Option{
+			{Key: fields.Auth, Label: "Authentication", Type: plugin.FieldSelect, Required: true, Default: authNone, Options: []plugin.Option{
 				{Label: "None (ACLs disabled)", Value: authNone},
 				{Label: "ACL token", Value: authToken},
 				{Label: "Stored ACL token", Value: authCredential},
 			}},
-			{Key: "token", Label: "ACL token", Type: plugin.FieldPassword, Secret: true, VisibleWhen: &inlineToken},
-			{Key: credentialIDField, Label: "Stored ACL token", Type: plugin.FieldCredentialRef, Required: true, Credential: &plugin.CredentialSelector{
-				Kind: plugin.CredentialKindAPIToken, Protocols: []string{protocolName},
-			}, VisibleWhen: &storedToken, Help: "Reusable Consul ACL token secret."},
+			{Key: "token", Label: "ACL token", Type: plugin.FieldPassword, Secret: true, VisibleWhen: inlineToken},
+			{Key: credentialIDField, Label: "Stored ACL token", Type: plugin.FieldCredentialRef, Required: true, Credential: &plugin.CredentialSelector{Kind: plugin.CredentialKindAPIToken, Protocols: []string{protocolName}}, Help: "Reusable Consul ACL token secret.", VisibleWhen: storedToken},
 		}},
-		{Name: "TLS", Fields: []plugin.Field{
-			{Key: "tls_mode", Label: "TLS mode", Type: plugin.FieldSelect, Required: true, Default: tlsDisable, Options: []plugin.Option{
-				{Label: "Disable", Value: tlsDisable},
-				{Label: "Require encryption", Value: "require"},
-				{Label: "Verify CA", Value: "verify-ca"},
-				{Label: "Verify full", Value: "verify-full"},
-			}},
-			{Key: "ca_certificate", Label: "CA certificate", Type: plugin.FieldTextarea, Secret: true, VisibleWhen: &verifyTLS, Help: "PEM CA bundle used for verify-ca and verify-full."},
-			{Key: clientCertField, Label: "Client certificate", Type: plugin.FieldCredentialRef, Credential: &plugin.CredentialSelector{
-				Kind: plugin.CredentialKindTLSClientCert, Protocols: []string{protocolName},
-			}, VisibleWhen: &tlsEnabled, Help: "Optional certificate and private key for mutual TLS."},
-		}},
+		fields.TLSGroup(clientCertField, protocolName),
 		{Name: "Scope", Fields: []plugin.Field{
 			{Key: "datacenter", Label: "Datacenter", Type: plugin.FieldText, Placeholder: "dc1", Help: "Default datacenter for every query. Leave empty to use the agent's own datacenter."},
 			{Key: "namespace", Label: "Namespace", Type: plugin.FieldText, Help: "Consul Enterprise namespace applied to every request."},
@@ -96,9 +72,9 @@ func configSchema() plugin.Schema {
 			{Key: "kv_prefix", Label: "KV root prefix", Type: plugin.FieldText, Placeholder: "apps/", Help: "Root the key browser starts from. Leave empty to browse the whole key space."},
 		}},
 		{Name: "Safety", Fields: []plugin.Field{
-			{Key: "read_only", Label: "Read-only mode", Type: plugin.FieldToggle, Default: true, Help: "Blocks key writes, deregistration, intention changes, and session destruction."},
+			fields.ReadOnlyToggle("Blocks key writes, deregistration, intention changes, and session destruction."),
 			{Key: "allow_stale", Label: "Allow stale reads", Type: plugin.FieldToggle, Default: false, Help: "Lets any server answer reads instead of the leader; faster but possibly out of date."},
-			{Key: "timeout", Label: "Request timeout", Type: plugin.FieldDuration, Default: defaultTimeout.String()},
+			fields.Timeout("timeout", "Request timeout", defaultTimeout),
 			{Key: "page_limit", Label: "Page size", Type: plugin.FieldNumber, Default: defaultPageLimit, Validators: []plugin.Validator{
 				{Type: plugin.ValidatorMin, Value: 10}, {Type: plugin.ValidatorMax, Value: plugin.MaxPageLimit},
 			}, Help: "Caps rows fetched per page and nodes shown per key-tree level."},
@@ -134,7 +110,7 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 	default:
 		return options{}, fmt.Errorf("%w: unsupported authentication method", plugin.ErrInvalidInput)
 	}
-	tlsMode := broker.StringValue(cfg.Config, "tls_mode", tlsDisable)
+	tlsMode := cfg.StringOr("tls_mode", tlsDisable)
 	switch tlsMode {
 	case tlsDisable, "require", "verify-ca", "verify-full":
 	default:
@@ -155,10 +131,10 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 		Datacenter:        strings.TrimSpace(cfg.String("datacenter")),
 		Namespace:         strings.TrimSpace(cfg.String("namespace")),
 		Partition:         strings.TrimSpace(cfg.String("partition")),
-		AllowStale:        broker.BoolValue(cfg.Config, "allow_stale", false),
-		ReadOnly:          broker.BoolValue(cfg.Config, "read_only", true),
-		Timeout:           broker.DurationValue(cfg.Config, "timeout", defaultTimeout),
-		PageLimit:         broker.IntValue(cfg.Config, "page_limit", defaultPageLimit, 10, plugin.MaxPageLimit),
+		AllowStale:        cfg.BoolOr("allow_stale", false),
+		ReadOnly:          cfg.BoolOr("read_only", true),
+		Timeout:           cfg.Duration("timeout", defaultTimeout),
+		PageLimit:         cfg.IntIn("page_limit", defaultPageLimit, 10, plugin.MaxPageLimit),
 		KVPrefix:          strings.TrimPrefix(strings.TrimSpace(cfg.String("kv_prefix")), "/"),
 	}, nil
 }

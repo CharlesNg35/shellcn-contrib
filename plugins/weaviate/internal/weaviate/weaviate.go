@@ -12,10 +12,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
 	"github.com/charlesng35/shellcn-contrib/shared/dbcred"
-	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
+	"github.com/charlesng35/shellcn-contrib/shared/selectopts"
 	"github.com/charlesng35/shellcn/sdk/plugin"
+	"github.com/charlesng35/shellcn/sdk/plugin/fields"
 	"github.com/weaviate/weaviate-go-client/v5/weaviate/alias"
 	"github.com/weaviate/weaviate-go-client/v5/weaviate/backup"
 	"github.com/weaviate/weaviate-go-client/v5/weaviate/batch"
@@ -147,7 +147,7 @@ func (Plugin) Manifest() plugin.Manifest {
 	return plugin.Manifest{
 		APIVersion:  plugin.CurrentAPIVersion,
 		Name:        protocolName,
-		Version:     "0.1.0",
+		Version:     "0.2.0",
 		Title:       "Weaviate",
 		Description: "Weaviate cockpit: collection schema, object CRUD, GraphQL and vector/hybrid search, cross-reference graphs, embedding projection, shards, tenants, and backups.",
 		Icon:        plugin.Icon{Type: plugin.IconSVG, Value: iconSVG},
@@ -250,18 +250,18 @@ func parseOptions(cfg plugin.ConnectConfig) (Options, error) {
 		Endpoint:     u.Scheme + "://" + u.Host,
 		Scheme:       u.Scheme,
 		Host:         u.Host,
-		Timeout:      broker.DurationValue(cfg.Config, "timeout", defaultTimeout),
-		PageLimit:    broker.IntValue(cfg.Config, "page_limit", defaultPageLimit, 1, plugin.MaxPageLimit),
-		VectorSample: broker.IntValue(cfg.Config, "vector_sample", defaultVectorSample, 10, maxVectorSample),
-		ReadOnly:     broker.BoolValue(cfg.Config, "read_only", true),
+		Timeout:      cfg.Duration("timeout", defaultTimeout),
+		PageLimit:    cfg.IntIn("page_limit", defaultPageLimit, 1, plugin.MaxPageLimit),
+		VectorSample: cfg.IntIn("vector_sample", defaultVectorSample, 10, maxVectorSample),
+		ReadOnly:     cfg.BoolOr("read_only", true),
 	}
-	switch consistency := broker.StringValue(cfg.Config, "consistency_level", "QUORUM"); consistency {
+	switch consistency := cfg.StringOr("consistency_level", "QUORUM"); consistency {
 	case "ONE", "QUORUM", "ALL":
 		opts.Consistency = consistency
 	default:
 		return Options{}, fmt.Errorf("%w: unsupported consistency level %q", plugin.ErrInvalidInput, consistency)
 	}
-	switch auth := broker.StringValue(cfg.Config, "auth", "none"); auth {
+	switch auth := cfg.StringOr("auth", "none"); auth {
 	case "none":
 	case "api_key":
 		opts.APIKey = strings.TrimSpace(cfg.String("api_key"))
@@ -289,11 +289,11 @@ func parseOptions(cfg plugin.ConnectConfig) (Options, error) {
 		opts.InferenceKey = dbcred.ResolvedSecret(cfg, inferenceCredentialField)
 	}
 
-	tlsConfig, err := sqldb.TLSConfig(sqldb.TLSOptions{
-		Mode:          broker.StringValue(cfg.Config, "tls_mode", "disable"),
+	tlsConfig, err := plugin.TLSSettings{
+		Mode:          cfg.StringOr("tls_mode", "disable"),
 		Host:          u.Hostname(),
 		CACertificate: cfg.String("ca_certificate"),
-	})
+	}.Config()
 	if err != nil {
 		return Options{}, err
 	}
@@ -328,62 +328,34 @@ func configSchema() plugin.Schema {
 			}, VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: "credential"}}}},
 		}},
 		{Name: "Vectorizer modules", Fields: []plugin.Field{
-			{Key: "inference_header", Label: "Inference API header", Type: plugin.FieldAutocomplete, Help: "Header a vectorizer or reranker module needs for nearText and generative queries.", Options: []plugin.Option{
-				{Label: "X-OpenAI-Api-Key", Value: "X-OpenAI-Api-Key"},
-				{Label: "X-Cohere-Api-Key", Value: "X-Cohere-Api-Key"},
-				{Label: "X-HuggingFace-Api-Key", Value: "X-HuggingFace-Api-Key"},
-				{Label: "X-Google-Api-Key", Value: "X-Google-Api-Key"},
-				{Label: "X-Anthropic-Api-Key", Value: "X-Anthropic-Api-Key"},
-				{Label: "X-Jinaai-Api-Key", Value: "X-Jinaai-Api-Key"},
-				{Label: "X-VoyageAI-Api-Key", Value: "X-VoyageAI-Api-Key"},
-				{Label: "X-Mistral-Api-Key", Value: "X-Mistral-Api-Key"},
-			}},
+			{Key: "inference_header", Label: "Inference API header", Type: plugin.FieldAutocomplete, Help: "Header a vectorizer or reranker module needs for nearText and generative queries.", Options: selectopts.Verbatim("X-OpenAI-Api-Key", "X-Cohere-Api-Key", "X-HuggingFace-Api-Key", "X-Google-Api-Key", "X-Anthropic-Api-Key", "X-Jinaai-Api-Key", "X-VoyageAI-Api-Key", "X-Mistral-Api-Key")},
 			{Key: inferenceCredentialField, Label: "Inference API key", Type: plugin.FieldCredentialRef, Credential: &plugin.CredentialSelector{
 				Kind: plugin.CredentialKindAPIToken, Protocols: []string{protocolName},
 			}, VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "inference_header", Op: plugin.OpNotEmpty}}}},
 		}},
-		{Name: "TLS", Fields: []plugin.Field{
-			{Key: "tls_mode", Label: "TLS mode", Type: plugin.FieldSelect, Required: true, Default: "disable", Options: []plugin.Option{
-				{Label: "Disable", Value: "disable"},
-				{Label: "Require", Value: "require"},
-				{Label: "Verify CA", Value: "verify-ca"},
-				{Label: "Verify full", Value: "verify-full"},
-			}},
-			{Key: "ca_certificate", Label: "CA certificate", Type: plugin.FieldTextarea, Secret: true, VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "tls_mode", Op: plugin.OpIn, Value: []any{"verify-ca", "verify-full"}}}}},
-		}},
+		fields.TLSGroup("", ""),
 		{Name: "Safety", Fields: []plugin.Field{
-			{Key: "read_only", Label: "Read-only mode", Type: plugin.FieldToggle, Default: true, Help: "Blocks schema, object, tenant, alias, shard, and backup mutations."},
+			fields.ReadOnlyToggle("Blocks schema, object, tenant, alias, shard, and backup mutations."),
 			{Key: "consistency_level", Label: "Consistency level", Type: plugin.FieldSelect, Required: true, Default: "QUORUM", Options: []plugin.Option{
 				{Label: "One", Value: "ONE"},
 				{Label: "Quorum", Value: "QUORUM"},
 				{Label: "All", Value: "ALL"},
 			}},
-			{Key: "timeout", Label: "Request timeout", Type: plugin.FieldDuration, Default: "30s"},
-			{Key: "page_limit", Label: "Page limit", Type: plugin.FieldNumber, Default: defaultPageLimit, Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 1}, {Type: plugin.ValidatorMax, Value: plugin.MaxPageLimit}}},
+			fields.Timeout("timeout", "Request timeout", 30*time.Second),
+			fields.Limit("page_limit", "Page limit", defaultPageLimit, plugin.MaxPageLimit),
 			{Key: "vector_sample", Label: "Embedding sample size", Type: plugin.FieldNumber, Default: defaultVectorSample, Help: "Objects fetched for the 2D embedding projection.", Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 10}, {Type: plugin.ValidatorMax, Value: maxVectorSample}}},
 		}},
 	}}
 }
 
 func unwrap(sess plugin.Session) (*Session, error) {
-	if s, ok := sess.(*Session); ok {
-		return s, nil
-	}
-	if h, ok := sess.(interface{ Session() plugin.Session }); ok {
-		if s, ok := h.Session().(*Session); ok {
-			return s, nil
-		}
-	}
-	return nil, fmt.Errorf("%w: no Weaviate session", plugin.ErrInvalidInput)
+	return plugin.SessionAs[*Session](sess, nil)
 }
 
 func session(rc *plugin.RequestContext) (*Session, error) { return unwrap(rc.Session) }
 
 func ensureWritable(s *Session) error {
-	if s.opts.ReadOnly {
-		return fmt.Errorf("%w: connection is read-only", plugin.ErrForbidden)
-	}
-	return nil
+	return plugin.CheckWritable(s.opts.ReadOnly)
 }
 
 // mapError translates weaviate-go-client failures into SDK sentinels, pulling the
@@ -397,18 +369,8 @@ func mapError(err error) error {
 		return fmt.Errorf("%w: %v", plugin.ErrUnavailable, err)
 	}
 	message := weaviateMessage(werr)
-	switch werr.StatusCode {
-	case http.StatusNotFound:
-		return fmt.Errorf("%w: %s", plugin.ErrNotFound, message)
-	case http.StatusUnauthorized:
-		return fmt.Errorf("%w: %s", plugin.ErrUnauthorized, message)
-	case http.StatusForbidden:
-		return fmt.Errorf("%w: %s", plugin.ErrForbidden, message)
-	case http.StatusConflict:
-		return fmt.Errorf("%w: %s", plugin.ErrConflict, message)
-	case http.StatusBadRequest, http.StatusUnprocessableEntity:
-		return fmt.Errorf("%w: %s", plugin.ErrInvalidInput, message)
-	default:
-		return fmt.Errorf("%w: %s", plugin.ErrUnavailable, message)
+	if mapped := plugin.ErrorForHTTPStatus(werr.StatusCode, message, nil); mapped != nil {
+		return mapped
 	}
+	return fmt.Errorf("%w: %s", plugin.ErrUnavailable, message)
 }

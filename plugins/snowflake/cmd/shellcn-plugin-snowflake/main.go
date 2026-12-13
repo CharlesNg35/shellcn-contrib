@@ -1,3 +1,4 @@
+// Command shellcn-plugin-snowflake runs the Snowflake plugin.
 package main
 
 import (

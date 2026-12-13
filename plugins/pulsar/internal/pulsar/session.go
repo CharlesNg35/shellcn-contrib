@@ -194,27 +194,11 @@ func (s *Session) do(req *http.Request) (http.Header, []byte, error) {
 	return resp.Header, data, nil
 }
 
+var adminErrorCodes = map[int]error{http.StatusPreconditionFailed: plugin.ErrInvalidInput}
+
 func httpError(status int, data []byte) error {
 	message := reasonOf(data)
-	if message == "" {
-		message = http.StatusText(status)
-	}
-	switch status {
-	case http.StatusBadRequest, http.StatusPreconditionFailed:
-		return fmt.Errorf("%w: %s", plugin.ErrInvalidInput, message)
-	case http.StatusUnauthorized:
-		return fmt.Errorf("%w: %s", plugin.ErrUnauthorized, message)
-	case http.StatusForbidden:
-		return fmt.Errorf("%w: %s", plugin.ErrForbidden, message)
-	case http.StatusNotFound:
-		return fmt.Errorf("%w: %s", plugin.ErrNotFound, message)
-	case http.StatusMethodNotAllowed, http.StatusNotImplemented:
-		return fmt.Errorf("%w: %s", plugin.ErrNotSupported, message)
-	case http.StatusConflict:
-		return fmt.Errorf("%w: %s", plugin.ErrConflict, message)
-	default:
-		return fmt.Errorf("%w: Pulsar admin API returned %d: %s", plugin.ErrUnavailable, status, message)
-	}
+	return plugin.ErrorForHTTPStatus(status, message, adminErrorCodes)
 }
 
 func reasonOf(data []byte) string {
@@ -234,21 +218,5 @@ func reasonOf(data []byte) string {
 }
 
 func ensureWritable(s *Session) error {
-	if s.opts.ReadOnly {
-		return fmt.Errorf("%w: connection is read-only", plugin.ErrForbidden)
-	}
-	return nil
-}
-
-func unwrap(sess plugin.Session) (*Session, error) {
-	if s, ok := sess.(*Session); ok {
-		return s, nil
-	}
-	// rc.Session is the core's borrowed Handle, which exposes the live session.
-	if h, ok := sess.(interface{ Session() plugin.Session }); ok {
-		if s, ok := h.Session().(*Session); ok {
-			return s, nil
-		}
-	}
-	return nil, plugin.ErrInvalidInput
+	return plugin.CheckWritable(s.opts.ReadOnly)
 }

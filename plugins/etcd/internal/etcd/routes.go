@@ -73,26 +73,23 @@ func routes() []plugin.Route {
 		{ID: "etcd.users.list", Method: plugin.MethodGet, Path: "/users", Permission: "etcd.auth.read", Risk: plugin.RiskSafe, AuditEvent: "etcd.users.list", Handle: listUsers},
 		{ID: "etcd.user.create", Method: plugin.MethodPost, Path: "/users", Permission: "etcd.auth.write", Risk: plugin.RiskWrite, AuditEvent: "etcd.user.create", Input: userCreateSchema(), Handle: createUser},
 		{ID: "etcd.user.delete", Method: plugin.MethodDelete, Path: "/users/{username}", Permission: "etcd.auth.write", Risk: plugin.RiskDestructive, AuditEvent: "etcd.user.delete", Handle: deleteUser},
-		{ID: "etcd.user.grant_role", Method: plugin.MethodPost, Path: "/users/{username}/grant_role", Permission: "etcd.auth.write", Risk: plugin.RiskWrite, AuditEvent: "etcd.user.grant_role", Input: roleRefSchema(), Handle: grantUserRole},
-		{ID: "etcd.user.revoke_role", Method: plugin.MethodPost, Path: "/users/{username}/revoke_role", Permission: "etcd.auth.write", Risk: plugin.RiskWrite, AuditEvent: "etcd.user.revoke_role", Input: roleRefSchema(), Handle: revokeUserRole},
+		{ID: "etcd.user.grant_role", Method: plugin.MethodPost, Path: "/users/{username}/grant_role", Permission: "etcd.auth.write", Risk: plugin.RiskPrivileged, AuditEvent: "etcd.user.grant_role", Input: roleRefSchema(), Handle: grantUserRole},
+		{ID: "etcd.user.revoke_role", Method: plugin.MethodPost, Path: "/users/{username}/revoke_role", Permission: "etcd.auth.write", Risk: plugin.RiskPrivileged, AuditEvent: "etcd.user.revoke_role", Input: roleRefSchema(), Handle: revokeUserRole},
 		{ID: "etcd.roles.list", Method: plugin.MethodGet, Path: "/roles", Permission: "etcd.auth.read", Risk: plugin.RiskSafe, AuditEvent: "etcd.roles.list", Handle: listRoles},
 		{ID: "etcd.role.create", Method: plugin.MethodPost, Path: "/roles", Permission: "etcd.auth.write", Risk: plugin.RiskWrite, AuditEvent: "etcd.role.create", Input: roleCreateSchema(), Handle: createRole},
 		{ID: "etcd.role.delete", Method: plugin.MethodDelete, Path: "/roles/{name}", Permission: "etcd.auth.write", Risk: plugin.RiskDestructive, AuditEvent: "etcd.role.delete", Handle: deleteRole},
-		{ID: "etcd.maintenance.compact", Method: plugin.MethodPost, Path: "/maintenance/compact", Permission: "etcd.maintenance", Risk: plugin.RiskPrivileged, AuditEvent: "etcd.maintenance.compact", Input: compactSchema(), Handle: compactHistory},
+		{ID: "etcd.maintenance.compact", Method: plugin.MethodPost, Path: "/maintenance/compact", Permission: "etcd.maintenance", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: "etcd.maintenance.compact", Input: compactSchema(), Handle: compactHistory},
 		{ID: "etcd.maintenance.defragment", Method: plugin.MethodPost, Path: "/maintenance/defragment", Permission: "etcd.maintenance", Risk: plugin.RiskPrivileged, AuditEvent: "etcd.maintenance.defragment", Handle: defragment},
 		{ID: "etcd.watch", Method: plugin.MethodWS, Path: "/watch", Permission: "etcd.read", Risk: plugin.RiskSafe, AuditEvent: "etcd.watch", Stream: watchStream},
 	}
 }
 
 func etcdSession(rc *plugin.RequestContext) (*Session, error) {
-	s, err := unwrap(rc.Session)
-	if err != nil {
-		return nil, err
-	}
-	if err := s.ensureOpen(); err != nil {
-		return nil, err
-	}
-	return s, nil
+	return plugin.SessionAs[*Session](rc.Session, nil, (*Session).ensureOpen)
+}
+
+func writableSession(rc *plugin.RequestContext) (*Session, error) {
+	return plugin.SessionAs[*Session](rc.Session, nil, (*Session).ensureOpen, ensureWritable)
 }
 
 func commandContext(parent context.Context, s *Session) (context.Context, context.CancelFunc) {
@@ -100,10 +97,7 @@ func commandContext(parent context.Context, s *Session) (context.Context, contex
 }
 
 func ensureWritable(s *Session) error {
-	if s.opts.ReadOnly {
-		return fmt.Errorf("%w: read-only mode blocks write operations", plugin.ErrForbidden)
-	}
-	return nil
+	return plugin.CheckWritable(s.opts.ReadOnly)
 }
 
 func statusRoute(rc *plugin.RequestContext) (any, error) {
@@ -213,11 +207,8 @@ func readKey(rc *plugin.RequestContext) (any, error) {
 }
 
 func writeKey(rc *plugin.RequestContext) (any, error) {
-	s, err := etcdSession(rc)
+	s, err := writableSession(rc)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	key := rc.Param("key")
@@ -239,11 +230,8 @@ func writeKey(rc *plugin.RequestContext) (any, error) {
 }
 
 func deleteKey(rc *plugin.RequestContext) (any, error) {
-	s, err := etcdSession(rc)
+	s, err := writableSession(rc)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	key := rc.Param("key")
@@ -283,11 +271,8 @@ func listLeases(rc *plugin.RequestContext) (any, error) {
 }
 
 func grantLease(rc *plugin.RequestContext) (any, error) {
-	s, err := etcdSession(rc)
+	s, err := writableSession(rc)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	var req struct {
@@ -309,11 +294,8 @@ func grantLease(rc *plugin.RequestContext) (any, error) {
 }
 
 func revokeLease(rc *plugin.RequestContext) (any, error) {
-	s, err := etcdSession(rc)
+	s, err := writableSession(rc)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	id, err := strconv.ParseInt(strings.TrimSpace(rc.Param("id")), 16, 64)
@@ -379,11 +361,8 @@ func listUsers(rc *plugin.RequestContext) (any, error) {
 }
 
 func createUser(rc *plugin.RequestContext) (any, error) {
-	s, err := etcdSession(rc)
+	s, err := writableSession(rc)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	var req struct {
@@ -405,23 +384,10 @@ func createUser(rc *plugin.RequestContext) (any, error) {
 }
 
 func deleteUser(rc *plugin.RequestContext) (any, error) {
-	s, err := etcdSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	username := strings.TrimSpace(rc.Param("username"))
-	if username == "" {
-		return nil, fmt.Errorf("%w: username is required", plugin.ErrInvalidInput)
-	}
-	ctx, cancel := commandContext(rc.Ctx, s)
-	defer cancel()
-	if _, err := s.client.UserDelete(ctx, username); err != nil {
-		return nil, etcdErr(err)
-	}
-	return actionResult{OK: true}, nil
+	return deleteNamed(rc, "username", "username", func(ctx context.Context, s *Session, name string) error {
+		_, err := s.client.UserDelete(ctx, name)
+		return err
+	})
 }
 
 func grantUserRole(rc *plugin.RequestContext) (any, error) {
@@ -433,11 +399,8 @@ func revokeUserRole(rc *plugin.RequestContext) (any, error) {
 }
 
 func userRole(rc *plugin.RequestContext, grant bool) (any, error) {
-	s, err := etcdSession(rc)
+	s, err := writableSession(rc)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	username := strings.TrimSpace(rc.Param("username"))
@@ -493,11 +456,8 @@ func listRoles(rc *plugin.RequestContext) (any, error) {
 }
 
 func createRole(rc *plugin.RequestContext) (any, error) {
-	s, err := etcdSession(rc)
+	s, err := writableSession(rc)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	var req struct {
@@ -518,31 +478,34 @@ func createRole(rc *plugin.RequestContext) (any, error) {
 }
 
 func deleteRole(rc *plugin.RequestContext) (any, error) {
-	s, err := etcdSession(rc)
+	return deleteNamed(rc, "name", "role name", func(ctx context.Context, s *Session, name string) error {
+		_, err := s.client.RoleDelete(ctx, name)
+		return err
+	})
+}
+
+// deleteNamed removes the auth object named by the route param; label names
+// the param in the error when it is blank.
+func deleteNamed(rc *plugin.RequestContext, param, label string, del func(context.Context, *Session, string) error) (any, error) {
+	s, err := writableSession(rc)
 	if err != nil {
 		return nil, err
 	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	name := strings.TrimSpace(rc.Param("name"))
+	name := strings.TrimSpace(rc.Param(param))
 	if name == "" {
-		return nil, fmt.Errorf("%w: role name is required", plugin.ErrInvalidInput)
+		return nil, fmt.Errorf("%w: %s is required", plugin.ErrInvalidInput, label)
 	}
 	ctx, cancel := commandContext(rc.Ctx, s)
 	defer cancel()
-	if _, err := s.client.RoleDelete(ctx, name); err != nil {
+	if err := del(ctx, s, name); err != nil {
 		return nil, etcdErr(err)
 	}
 	return actionResult{OK: true}, nil
 }
 
 func compactHistory(rc *plugin.RequestContext) (any, error) {
-	s, err := etcdSession(rc)
+	s, err := writableSession(rc)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	var req struct {
@@ -568,11 +531,8 @@ func compactHistory(rc *plugin.RequestContext) (any, error) {
 }
 
 func defragment(rc *plugin.RequestContext) (any, error) {
-	s, err := etcdSession(rc)
+	s, err := writableSession(rc)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	ctx, cancel := commandContext(rc.Ctx, s)
@@ -590,7 +550,7 @@ func watchStream(rc *plugin.RequestContext, client plugin.ClientStream) error {
 	}
 	ctx := client.Context()
 	prefix := s.opts.KeyPrefix
-	if err := writeLogFrame(client, "Watching prefix "+prefix); err != nil {
+	if err := plugin.WriteLogNotice(client, "Watching prefix %s", prefix); err != nil {
 		return err
 	}
 	wch := s.client.Watch(ctx, prefix, clientv3.WithPrefix(), clientv3.WithPrevKV())
@@ -608,44 +568,54 @@ func watchStream(rc *plugin.RequestContext, client plugin.ClientStream) error {
 				}
 				return etcdErr(err)
 			}
-			for _, ev := range resp.Events {
-				if err := writeLogFrame(client, formatEvent(ev)); err != nil {
-					if ctx.Err() != nil || errors.Is(err, io.ErrClosedPipe) {
-						return nil
-					}
-					return err
+			if err := writeEventLines(client, eventLines(resp.Events), time.Now()); err != nil {
+				if ctx.Err() != nil || errors.Is(err, io.ErrClosedPipe) {
+					return nil
 				}
+				return err
 			}
 		}
 	}
 }
 
-func formatEvent(ev *clientv3.Event) string {
-	key := string(ev.Kv.Key)
-	if ev.Type == clientv3.EventTypeDelete {
-		return "[DELETE] " + key
+func eventLines(events []*clientv3.Event) []string {
+	lines := make([]string, len(events))
+	for i, ev := range events {
+		lines[i] = eventLine(ev.Type == clientv3.EventTypeDelete, ev.Kv.Key, ev.Kv.Value)
 	}
-	value := string(ev.Kv.Value)
-	if len(value) > 512 {
-		value = value[:512] + "…"
-	}
-	return "[PUT] " + key + " = " + value
+	return lines
 }
 
-func writeLogFrame(w io.Writer, line string) error {
-	frame, err := json.Marshal(struct {
-		TS   string `json:"ts,omitempty"`
-		Line string `json:"line"`
-	}{
-		TS:   time.Now().UTC().Format(time.RFC3339),
-		Line: line,
-	})
-	if err != nil {
-		return err
+func writeEventLines(w io.Writer, lines []string, at time.Time) error {
+	if len(lines) == 0 {
+		return nil
 	}
-	_, err = w.Write(frame)
+	var b strings.Builder
+	stamp := at.UTC().Format(time.RFC3339Nano)
+	for _, line := range lines {
+		b.WriteString(stamp)
+		b.WriteByte(' ')
+		b.WriteString(line)
+		b.WriteByte('\n')
+	}
+	_, err := io.WriteString(w, b.String())
 	return err
 }
+
+func eventLine(deleted bool, key, value []byte) string {
+	if deleted {
+		return "[DELETE] " + oneLine(string(key))
+	}
+	v := string(value)
+	if len(v) > 512 {
+		v = v[:512] + "…"
+	}
+	return "[PUT] " + oneLine(string(key)) + " = " + oneLine(v)
+}
+
+var lineBreaks = strings.NewReplacer("\r\n", `\n`, "\n", `\n`, "\r", `\r`)
+
+func oneLine(s string) string { return lineBreaks.Replace(s) }
 
 func page[T any](items []T) plugin.Page[T] {
 	total := len(items)

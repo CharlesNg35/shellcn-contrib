@@ -13,6 +13,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/charlesng35/shellcn-contrib/shared/sqlconfig"
 )
 
 // fakeTarget is a scripted Snowflake: every statement a handler issues is matched
@@ -180,21 +182,21 @@ func newSession(t *testing.T, target *fakeTarget, mutate func(*options)) *Sessio
 		Schema:          "PUBLIC",
 		Username:        "svc",
 		Password:        "secret",
-		ReadOnly:        false,
-		RequireConfirm:  false,
-		QueryTimeout:    5 * time.Second,
-		RowLimit:        defaultRowLimit,
-		MaxConns:        2,
 		HistoryWindow:   defaultHistoryWindow,
 		MetricsInterval: defaultMetricsInterval,
-		RedactPatterns:  []string{`(?i)token`, `(?i)password`},
+		Behavior: sqlconfig.Behavior{
+			QueryTimeout:   5 * time.Second,
+			RowLimit:       defaultRowLimit,
+			MaxConns:       2,
+			RedactPatterns: []string{`(?i)token`, `(?i)password`},
+		},
 	}
 	if mutate != nil {
 		mutate(&opts)
 	}
 	db := sql.OpenDB(fakeConnector{target: target})
 	db.SetMaxOpenConns(opts.MaxConns)
-	s := &Session{db: db, opts: opts, running: map[string]context.CancelFunc{}}
+	s := &Session{db: db, opts: opts}
 	t.Cleanup(func() { _ = s.Close() })
 	return s
 }

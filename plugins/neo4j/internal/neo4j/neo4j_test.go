@@ -8,13 +8,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charlesng35/shellcn-contrib/shared/jsontext"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 	"github.com/charlesng35/shellcn/sdk/plugintest"
 )
 
 func TestEditorContentWrapsIndentedJSON(t *testing.T) {
-	out, err := editorContent(map[string]any{"name": "n1", "score": 2})
+	out, err := jsontext.Editor(map[string]any{"name": "n1", "score": 2})
 	if err != nil {
 		t.Fatalf("editorContent: %v", err)
 	}
@@ -382,4 +383,17 @@ func visibleFields(schema plugin.Schema, overrides map[string]any) map[string]bo
 		out[key] = true
 	}
 	return out
+}
+
+func TestSingleObjectDeletesAreNotCritical(t *testing.T) {
+	for _, r := range New().Routes() {
+		if r.Critical {
+			t.Errorf("route %q must not be critical: it removes one node, relationship, index or constraint", r.ID)
+		}
+	}
+	for _, a := range New().Manifest().Actions {
+		if a.ID == rid("schema.drop") && a.Target != "${resource.name} in ${resource.namespace}" {
+			t.Errorf("schema.drop target = %q", a.Target)
+		}
+	}
 }

@@ -12,8 +12,10 @@ import (
 	trinodriver "github.com/trinodb/trino-go-client/trino"
 
 	"github.com/charlesng35/shellcn-contrib/shared/dbcred"
+	"github.com/charlesng35/shellcn-contrib/shared/sqlconfig"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
+	"github.com/charlesng35/shellcn/sdk/plugin/fields"
 )
 
 const (
@@ -54,13 +56,10 @@ type options struct {
 	Source            string
 	ClientTags        []string
 	SessionProperties map[string]string
-	ReadOnly          bool
-	RequireConfirm    bool
-	QueryTimeout      time.Duration
-	RowLimit          int
-	MaxConns          int
-	RedactPatterns    []string
+	sqlconfig.Behavior
 }
+
+var limits = sqlconfig.Limits{Timeout: defaultTimeout, RowLimit: defaultRowLimit, MaxConns: defaultMaxConns}
 
 func (o options) scheme() string {
 	if o.TLSMode == "" || o.TLSMode == "disable" {
@@ -87,10 +86,10 @@ func configSchema() plugin.Schema {
 		{Field: "tls_mode", Op: plugin.OpNeq, Value: "disable"},
 		{Field: "auth", Op: plugin.OpNeq, Value: authClientCert},
 	}}
-	verifyTLS := plugin.Condition{AnyOf: []plugin.Rule{
-		{Field: "tls_mode", Op: plugin.OpEq, Value: "verify-ca"},
-		{Field: "tls_mode", Op: plugin.OpEq, Value: "verify-full"},
-	}}
+	tlsGroup := fields.TLSGroup(clientCertField, protocolName)
+	tlsGroup.Fields[0].Help = "Anything other than disable makes the coordinator URL https."
+	tlsGroup.Fields[2].VisibleWhen = &optionalClientCertificate
+	tlsGroup.Fields[2].Help = "Optional certificate and private key for mTLS when another authentication mode is used."
 	return plugin.Schema{Groups: []plugin.Group{
 		{Name: "Coordinator", Fields: []plugin.Field{
 			{Key: "host", Label: "Host", Type: plugin.FieldText, Required: true, Placeholder: "trino.example.internal", Help: "Trino coordinator host."},
@@ -118,45 +117,24 @@ func configSchema() plugin.Schema {
 				Kind: plugin.CredentialKindTLSClientCert, Protocols: []string{protocolName},
 			}, VisibleWhen: &certAuth, Help: "Reusable certificate and private key used for Trino CERTIFICATE authentication."},
 		}},
-		{Name: "TLS", Fields: []plugin.Field{
-			{Key: "tls_mode", Label: "TLS mode", Type: plugin.FieldSelect, Required: true, Default: "disable", Options: []plugin.Option{
-				{Label: "Disable", Value: "disable"},
-				{Label: "Require encryption", Value: "require"},
-				{Label: "Verify CA", Value: "verify-ca"},
-				{Label: "Verify full", Value: "verify-full"},
-			}, Help: "Anything other than disable makes the coordinator URL https."},
-			{Key: "ca_certificate", Label: "CA certificate", Type: plugin.FieldTextarea, Secret: true, VisibleWhen: &verifyTLS, Help: "PEM CA bundle used for verify-ca and verify-full."},
-			{Key: clientCertField, Label: "Client certificate", Type: plugin.FieldCredentialRef, Credential: &plugin.CredentialSelector{
-				Kind: plugin.CredentialKindTLSClientCert, Protocols: []string{protocolName},
-			}, VisibleWhen: &optionalClientCertificate, Help: "Optional PEM certificate and private key for mTLS when another authentication mode is used."},
-		}},
+		tlsGroup,
 		{Name: "Session", Fields: []plugin.Field{
 			{Key: "source", Label: "Source", Type: plugin.FieldText, Default: plugin.DefaultClientName, Help: "Reported as X-Trino-Source; resource groups can match on it."},
 			{Key: "client_tags", Label: "Client tags", Type: plugin.FieldText, Help: "Comma separated tags reported to the coordinator for resource group selection."},
 			{Key: "session_properties", Label: "Session properties", Type: plugin.FieldTextarea, Help: "One name=value per line, e.g. query_max_run_time=10m."},
 		}},
-		{Name: "Safety", Fields: []plugin.Field{
-			{Key: "read_only", Label: "Read-only mode", Type: plugin.FieldToggle, Default: true, Help: "Blocks INSERT, UPDATE, DELETE, MERGE, DDL, CALL, GRANT, SET SESSION, and EXPLAIN ANALYZE."},
-			{Key: "require_destructive_confirmation", Label: "Confirm destructive statements", Type: plugin.FieldToggle, Default: true, Help: "Requires explicit confirmation before writes, DDL, procedure calls, and privilege changes execute."},
-			{Key: "query_timeout", Label: "Query timeout", Type: plugin.FieldDuration, Default: defaultTimeout.String()},
-			{Key: "row_limit", Label: "Row limit", Type: plugin.FieldNumber, Default: defaultRowLimit, Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 1}, {Type: plugin.ValidatorMax, Value: plugin.MaxPageLimit}}},
-			{Key: "max_connections", Label: "Pool size", Type: plugin.FieldNumber, Default: defaultMaxConns, Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 1}, {Type: plugin.ValidatorMax, Value: 20}}},
-			{Key: "redact_columns", Label: "Redacted columns", Type: plugin.FieldTextarea, Help: "Comma or newline separated regular expressions for result columns that must be masked."},
-		}},
+		sqlconfig.Safety{
+			ReadOnlyHelp: "Blocks INSERT, UPDATE, DELETE, MERGE, DDL, CALL, GRANT, SET SESSION, and EXPLAIN ANALYZE.",
+			ConfirmHelp:  "Requires explicit confirmation before writes, DDL, procedure calls, and privilege changes execute.",
+			Limits:       limits,
+		}.Group(),
 	}}
 }
 
 func parseOptions(cfg plugin.ConnectConfig) (options, error) {
-	host := strings.TrimSpace(cfg.String("host"))
-	if host == "" {
-		return options{}, fmt.Errorf("%w: host is required", plugin.ErrInvalidInput)
-	}
-	port, ok := cfg.Int("port")
-	if !ok || port == 0 {
-		port = defaultPort
-	}
-	if port < 1 || port > 65535 {
-		return options{}, fmt.Errorf("%w: port must be between 1 and 65535", plugin.ErrInvalidInput)
+	host, port, err := sqlconfig.Endpoint(cfg, defaultPort)
+	if err != nil {
+		return options{}, err
 	}
 	catalog, err := optionalIdentifier(cfg.String("catalog"))
 	if err != nil {
@@ -170,7 +148,7 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 	if mode == "" {
 		mode = authUser
 	}
-	tlsMode := stringDefault(cfg.String("tls_mode"), "disable")
+	tlsMode := cfg.StringOr("tls_mode", "disable")
 	auth := dbcred.ApplyPasswordCredential(cfg, cfg.String("username"), cfg.String("password"))
 	clientCertificate := dbcred.ResolvedClientCertificate(cfg, clientCertField)
 	accessToken := ""
@@ -213,20 +191,6 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 			return options{}, fmt.Errorf("%w: access token authentication requires TLS; choose a TLS mode other than disable", plugin.ErrInvalidInput)
 		}
 	}
-	rowLimit, ok := cfg.Int("row_limit")
-	if !ok || rowLimit <= 0 {
-		rowLimit = defaultRowLimit
-	}
-	if rowLimit > plugin.MaxPageLimit {
-		rowLimit = plugin.MaxPageLimit
-	}
-	maxConns, ok := cfg.Int("max_connections")
-	if !ok || maxConns <= 0 {
-		maxConns = defaultMaxConns
-	}
-	if maxConns > 20 {
-		maxConns = 20
-	}
 	properties, err := parseSessionProperties(cfg.String("session_properties"))
 	if err != nil {
 		return options{}, err
@@ -242,15 +206,10 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 		TLSMode:           tlsMode,
 		CACertificate:     cfg.String("ca_certificate"),
 		ClientCertificate: clientCertificate,
-		Source:            stringDefault(cfg.String("source"), plugin.DefaultClientName),
+		Source:            cfg.StringOr("source", plugin.DefaultClientName),
 		ClientTags:        splitList(cfg.String("client_tags")),
 		SessionProperties: properties,
-		ReadOnly:          sqldb.BoolValue(cfg.Config["read_only"], true),
-		RequireConfirm:    sqldb.BoolValue(cfg.Config["require_destructive_confirmation"], true),
-		QueryTimeout:      sqldb.DurationValue(cfg.Config["query_timeout"], defaultTimeout),
-		RowLimit:          rowLimit,
-		MaxConns:          maxConns,
-		RedactPatterns:    sqldb.ParsePatterns(cfg.String("redact_columns"), sqldb.DefaultRedactColumnPatterns()),
+		Behavior:          sqlconfig.ParseBehavior(cfg, limits),
 	}, nil
 }
 
@@ -331,24 +290,11 @@ func splitList(raw string) []string {
 	return out
 }
 
-func safeIdentifier(raw string) (string, error) {
-	trimmed := strings.TrimSpace(raw)
-	if !identifierRE.MatchString(trimmed) {
-		return "", fmt.Errorf("%w: %q is not a valid Trino identifier", plugin.ErrInvalidInput, raw)
-	}
-	return trimmed, nil
-}
+var identifierRule = sqldb.IdentRule{Pattern: identifierRE, Invalid: func(raw string) error {
+	return fmt.Errorf("%w: %q is not a valid Trino identifier", plugin.ErrInvalidInput, raw)
+}}
 
-func optionalIdentifier(raw string) (string, error) {
-	if strings.TrimSpace(raw) == "" {
-		return "", nil
-	}
-	return safeIdentifier(raw)
-}
-
-func stringDefault(v, def string) string {
-	if strings.TrimSpace(v) == "" {
-		return def
-	}
-	return strings.TrimSpace(v)
-}
+var (
+	safeIdentifier     = identifierRule.Safe
+	optionalIdentifier = identifierRule.Optional
+)

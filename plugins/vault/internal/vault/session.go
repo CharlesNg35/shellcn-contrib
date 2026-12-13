@@ -174,7 +174,7 @@ func (s *Session) ensureOpen() error {
 // namespaceFor resolves the effective Vault namespace for one request: the
 // workspace scope selector wins, otherwise the connection's own namespace.
 func (s *Session) namespaceFor(rc *plugin.RequestContext) string {
-	if ns := normalizeNamespace(param(rc, "namespace")); ns != "" {
+	if ns := normalizeNamespace(rc.ParamOrQuery("namespace")); ns != "" {
 		return ns
 	}
 	return s.opts.Namespace
@@ -315,19 +315,6 @@ func kvVersion(out *vaultapi.MountOutput) int {
 	}
 }
 
-func unwrap(sess plugin.Session) (*Session, error) {
-	if s, ok := sess.(*Session); ok {
-		return s, nil
-	}
-	// rc.Session may be the core's borrowed handle around the live session.
-	if h, ok := sess.(interface{ Session() plugin.Session }); ok {
-		if s, ok := h.Session().(*Session); ok {
-			return s, nil
-		}
-	}
-	return nil, fmt.Errorf("%w: vault session unavailable", plugin.ErrUnavailable)
-}
-
 func ensureWritable(s *Session) error {
 	if s.opts.ReadOnly {
 		return fmt.Errorf("%w: read-only mode blocks write, revoke, and destroy operations", plugin.ErrForbidden)
@@ -366,21 +353,10 @@ func vaultErr(err error) error {
 	var respErr *vaultapi.ResponseError
 	if errors.As(err, &respErr) {
 		message := vaultMessage(err)
-		switch respErr.StatusCode {
-		case http.StatusBadRequest, http.StatusUnprocessableEntity:
-			return fmt.Errorf("%w: %s", plugin.ErrInvalidInput, message)
-		case http.StatusUnauthorized:
-			return fmt.Errorf("%w: %s", plugin.ErrUnauthorized, message)
-		case http.StatusForbidden:
-			return fmt.Errorf("%w: %s", plugin.ErrForbidden, message)
-		case http.StatusNotFound:
-			return fmt.Errorf("%w: %s", plugin.ErrNotFound, message)
-		case http.StatusMethodNotAllowed, http.StatusNotImplemented:
-			return fmt.Errorf("%w: %s", plugin.ErrNotSupported, message)
-		case http.StatusConflict:
-			return fmt.Errorf("%w: %s", plugin.ErrConflict, message)
+		if mapped := plugin.ErrorForHTTPStatus(respErr.StatusCode, message, nil); mapped != nil {
+			return mapped
 		}
-		return fmt.Errorf("%w: vault returned %d: %s", plugin.ErrUnavailable, respErr.StatusCode, message)
+		return fmt.Errorf("%w: %s", plugin.ErrUnavailable, message)
 	}
 	return fmt.Errorf("%w: %v", plugin.ErrUnavailable, err)
 }

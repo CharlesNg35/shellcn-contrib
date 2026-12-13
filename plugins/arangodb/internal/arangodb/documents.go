@@ -10,6 +10,8 @@ import (
 
 	driver "github.com/arangodb/go-driver/v2/arangodb"
 
+	"github.com/charlesng35/shellcn-contrib/shared/jsontext"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -28,7 +30,7 @@ func documentsList(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	offset, err := cursorOffset(req.Cursor)
+	offset, err := paging.Offset(req.Cursor)
 	if err != nil {
 		return nil, err
 	}
@@ -66,6 +68,7 @@ func documentsList(rc *plugin.RequestContext) (any, error) {
 		rows = rows[:req.Limit]
 		next = strconv.Itoa(offset + req.Limit)
 	}
+	withRowScope(rows, database, collection)
 	page := plugin.Page[row]{Items: rows, NextCursor: next}
 	// LENGTH() reads the collection's stored count. A search term has no such
 	// count, and scanning every document to produce one is not worth a number.
@@ -74,6 +77,30 @@ func documentsList(rc *plugin.RequestContext) (any, error) {
 		page.Total = &total
 	}
 	return page, nil
+}
+
+// Row actions only see the row, so each document carries the database and
+// collection it was read from. The underscore prefix is ArangoDB's reserved
+// system-attribute space; a document that already uses one of these names keeps
+// its own value and the row action is disabled for it.
+const (
+	rowDatabaseField   = "_database"
+	rowCollectionField = "_collection"
+	rowScopedField     = "_scoped"
+)
+
+func withRowScope(rows []row, database, collection string) {
+	for _, r := range rows {
+		_, hasDB := r[rowDatabaseField]
+		_, hasCol := r[rowCollectionField]
+		_, hasMark := r[rowScopedField]
+		if hasDB || hasCol || hasMark {
+			continue
+		}
+		r[rowDatabaseField] = database
+		r[rowCollectionField] = collection
+		r[rowScopedField] = true
+	}
 }
 
 // documentColumns derives the grid's runtime columns from a bounded sample plus
@@ -218,7 +245,7 @@ func documentRead(rc *plugin.RequestContext) (any, error) {
 	if doc == nil {
 		return nil, fmt.Errorf("%w: document %q", plugin.ErrNotFound, key)
 	}
-	return editorContent(doc)
+	return jsontext.Editor(doc)
 }
 
 // documentReplace applies the code editor buffer as a full document replacement
@@ -244,7 +271,7 @@ func documentReplace(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return editorContent(doc)
+	return jsontext.Editor(doc)
 }
 
 func documentMutation(rc *plugin.RequestContext) (*Session, string, string, sqldb.RowMutation, error) {
@@ -253,7 +280,7 @@ func documentMutation(rc *plugin.RequestContext) (*Session, string, string, sqld
 		return nil, "", "", sqldb.RowMutation{}, err
 	}
 	if s.opts.ReadOnly {
-		return nil, "", "", sqldb.RowMutation{}, fmt.Errorf("%w: connection is read-only", plugin.ErrForbidden)
+		return nil, "", "", sqldb.RowMutation{}, plugin.ErrReadOnly
 	}
 	var mutation sqldb.RowMutation
 	if err := rc.Bind(&mutation); err != nil {

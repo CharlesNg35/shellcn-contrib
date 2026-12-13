@@ -1,3 +1,4 @@
+// Command shellcn-plugin-solr runs the Apache Solr plugin.
 package main
 
 import (

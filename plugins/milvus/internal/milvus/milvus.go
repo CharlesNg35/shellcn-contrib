@@ -15,10 +15,9 @@ import (
 	"github.com/milvus-io/milvus/client/v2/milvusclient"
 	"google.golang.org/grpc"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
 	"github.com/charlesng35/shellcn-contrib/shared/dbcred"
-	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
+	"github.com/charlesng35/shellcn/sdk/plugin/fields"
 )
 
 const (
@@ -81,7 +80,7 @@ func (Plugin) Manifest() plugin.Manifest {
 	return plugin.Manifest{
 		APIVersion:  plugin.CurrentAPIVersion,
 		Name:        protocolName,
-		Version:     "0.1.0",
+		Version:     "0.2.0",
 		Title:       "Milvus",
 		Description: "Milvus vector database cockpit: collections, partitions, schema design, similarity search, embedding projection, index builds and RBAC.",
 		Icon:        plugin.Icon{Type: plugin.IconSVG, Value: svgIcon},
@@ -259,13 +258,13 @@ func parseOptions(cfg plugin.ConnectConfig) (Options, error) {
 		Host:        host,
 		Port:        port,
 		Database:    database,
-		Timeout:     broker.DurationValue(cfg.Config, "timeout", defaultTimeout),
-		PageLimit:   broker.IntValue(cfg.Config, "page_limit", defaultPageLimit, 10, plugin.MaxPageLimit),
-		SampleLimit: broker.IntValue(cfg.Config, "sample_limit", defaultSampleSize, 32, maxSampleSize),
-		ReadOnly:    broker.BoolValue(cfg.Config, "read_only", true),
+		Timeout:     cfg.Duration("timeout", defaultTimeout),
+		PageLimit:   cfg.IntIn("page_limit", defaultPageLimit, 10, plugin.MaxPageLimit),
+		SampleLimit: cfg.IntIn("sample_limit", defaultSampleSize, 32, maxSampleSize),
+		ReadOnly:    cfg.BoolOr("read_only", true),
 	}
 
-	switch auth := broker.StringValue(cfg.Config, "auth", authNone); auth {
+	switch auth := cfg.StringOr("auth", authNone); auth {
 	case authNone:
 	case authPassword:
 		opts.Username = strings.TrimSpace(cfg.String("username"))
@@ -296,13 +295,13 @@ func parseOptions(cfg plugin.ConnectConfig) (Options, error) {
 		return Options{}, fmt.Errorf("%w: unsupported authentication mode %q", plugin.ErrInvalidInput, auth)
 	}
 
-	tlsMode := broker.StringValue(cfg.Config, "tls_mode", "disable")
-	tlsConfig, err := sqldb.TLSConfig(sqldb.TLSOptions{
+	tlsMode := cfg.StringOr("tls_mode", "disable")
+	tlsConfig, err := plugin.TLSSettings{
 		Mode:              tlsMode,
 		Host:              host,
 		CACertificate:     cfg.String("ca_certificate"),
 		ClientCertificate: dbcred.ApplyClientCertificateCredential(cfg, clientCertField, "", tlsMode, "").ClientCertificate,
-	})
+	}.Config()
 	if err != nil {
 		return Options{}, err
 	}
@@ -318,11 +317,6 @@ func configSchema() plugin.Schema {
 	tokenAuth := plugin.Condition{AllOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: authToken}}}
 	credentialAuth := plugin.Condition{AllOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: authCredential}}}
 	apiTokenAuth := plugin.Condition{AllOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: authAPIToken}}}
-	tlsEnabled := plugin.Condition{AllOf: []plugin.Rule{{Field: "tls_mode", Op: plugin.OpNeq, Value: "disable"}}}
-	verifyTLS := plugin.Condition{AnyOf: []plugin.Rule{
-		{Field: "tls_mode", Op: plugin.OpEq, Value: "verify-ca"},
-		{Field: "tls_mode", Op: plugin.OpEq, Value: "verify-full"},
-	}}
 
 	return plugin.Schema{Groups: []plugin.Group{
 		{Name: "Server", Fields: []plugin.Field{
@@ -352,21 +346,10 @@ func configSchema() plugin.Schema {
 				Kind: plugin.CredentialKindAPIToken, Protocols: []string{protocolName},
 			}},
 		}},
-		{Name: "TLS", Fields: []plugin.Field{
-			{Key: "tls_mode", Label: "TLS mode", Type: plugin.FieldSelect, Required: true, Default: "disable", Options: []plugin.Option{
-				{Label: "Disable", Value: "disable"},
-				{Label: "Require encryption", Value: "require"},
-				{Label: "Verify CA", Value: "verify-ca"},
-				{Label: "Verify full", Value: "verify-full"},
-			}},
-			{Key: "ca_certificate", Label: "CA certificate", Type: plugin.FieldTextarea, Secret: true, VisibleWhen: &verifyTLS, Help: "PEM CA bundle used for verify-ca and verify-full."},
-			{Key: clientCertField, Label: "Client certificate", Type: plugin.FieldCredentialRef, VisibleWhen: &tlsEnabled, Credential: &plugin.CredentialSelector{
-				Kind: plugin.CredentialKindTLSClientCert, Protocols: []string{protocolName},
-			}, Help: "Optional mTLS certificate and private key."},
-		}},
+		fields.TLSGroup(clientCertField, protocolName),
 		{Name: "Safety", Fields: []plugin.Field{
-			{Key: "read_only", Label: "Read-only mode", Type: plugin.FieldToggle, Default: true, Help: "Blocks every schema, entity, index and RBAC mutation."},
-			{Key: "timeout", Label: "Request timeout", Type: plugin.FieldDuration, Default: defaultTimeout.String()},
+			fields.ReadOnlyToggle("Blocks every schema, entity, index and RBAC mutation."),
+			fields.Timeout("timeout", "Request timeout", defaultTimeout),
 			{Key: "page_limit", Label: "Page size", Type: plugin.FieldNumber, Default: defaultPageLimit, Validators: []plugin.Validator{
 				{Type: plugin.ValidatorMin, Value: 10}, {Type: plugin.ValidatorMax, Value: plugin.MaxPageLimit},
 			}},
@@ -378,13 +361,5 @@ func configSchema() plugin.Schema {
 }
 
 func unwrap(sess plugin.Session) (*Session, error) {
-	if s, ok := sess.(*Session); ok {
-		return s, nil
-	}
-	if h, ok := sess.(interface{ Session() plugin.Session }); ok {
-		if s, ok := h.Session().(*Session); ok {
-			return s, nil
-		}
-	}
-	return nil, fmt.Errorf("%w: no Milvus session", plugin.ErrInvalidInput)
+	return plugin.SessionAs[*Session](sess, nil)
 }

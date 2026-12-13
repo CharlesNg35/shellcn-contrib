@@ -1,3 +1,4 @@
+// Command shellcn-plugin-couchbase runs the Couchbase plugin.
 package main
 
 import (

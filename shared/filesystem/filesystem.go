@@ -143,6 +143,7 @@ func FilesTab(prefix string, opts ...FilesOption) plugin.Panel {
 			RouteID:   prefix + ".files.upload",
 			FieldName: "files",
 			Multiple:  true,
+			MaxBytes:  plugin.MaxUploadBytes,
 		},
 		Writable: true,
 	}
@@ -150,7 +151,7 @@ func FilesTab(prefix string, opts ...FilesOption) plugin.Panel {
 		opt(&cfg)
 	}
 	return plugin.Panel{
-		Key: "files", Label: "Files", Icon: plugin.Icon{Type: plugin.IconLucide, Value: "folder"},
+		Key: "files", Label: "Files", Icon: plugin.Lucide("folder"),
 		Type:   plugin.PanelFileBrowser,
 		Source: &plugin.DataSource{RouteID: prefix + ".files.list", Params: map[string]string{"path": "."}},
 		Config: cfg,
@@ -170,17 +171,9 @@ func nameSchema(label string) *plugin.Schema {
 }
 
 func fsSession(rc *plugin.RequestContext) (Client, error) {
-	s, ok := rc.Session.(Session)
-	if !ok {
-		type sessionGetter interface {
-			Session() plugin.Session
-		}
-		if h, wrapped := rc.Session.(sessionGetter); wrapped {
-			s, ok = h.Session().(Session)
-		}
-	}
-	if !ok {
-		return nil, fmt.Errorf("%w: filesystem session unavailable", plugin.ErrUnavailable)
+	s, err := plugin.SessionAs[Session](rc.Session, nil)
+	if err != nil {
+		return nil, err
 	}
 	return s.Filesystem()
 }

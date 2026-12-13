@@ -1,3 +1,4 @@
+// Command shellcn-plugin-memcached runs the Memcached plugin.
 package main
 
 import (

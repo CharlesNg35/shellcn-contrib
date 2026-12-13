@@ -2,37 +2,16 @@ package arangodb
 
 import (
 	"context"
-	"encoding/json"
 	"strings"
 	"time"
 
 	driver "github.com/arangodb/go-driver/v2/arangodb"
 
+	"github.com/charlesng35/shellcn-contrib/shared/sessionroute"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
 const metricsInterval = 5 * time.Second
-
-// streamFrames writes an immediate first frame and then ticks until the browser
-// disconnects. A failing sample degrades to a partial frame instead of killing
-// the panel.
-func streamFrames(rc *plugin.RequestContext, client plugin.ClientStream, sample func(context.Context) map[string]any) error {
-	enc := json.NewEncoder(client)
-	ticker := time.NewTicker(metricsInterval)
-	defer ticker.Stop()
-	for {
-		if err := enc.Encode(sample(client.Context())); err != nil {
-			return nil
-		}
-		select {
-		case <-client.Context().Done():
-			return nil
-		case <-rc.Ctx.Done():
-			return nil
-		case <-ticker.C:
-		}
-	}
-}
 
 func databaseMetricsStream(rc *plugin.RequestContext, client plugin.ClientStream) error {
 	s, err := session(rc)
@@ -40,16 +19,16 @@ func databaseMetricsStream(rc *plugin.RequestContext, client plugin.ClientStream
 		return err
 	}
 	database := databaseParam(rc, s)
-	return streamFrames(rc, client, func(ctx context.Context) map[string]any {
+	return plugin.ServeMetrics(rc, client, metricsInterval, func(ctx context.Context, _ time.Time) (map[string]any, error) {
 		return s.databaseFrame(ctx, database)
 	})
 }
 
-func (s *Session) databaseFrame(ctx context.Context, database string) map[string]any {
+func (s *Session) databaseFrame(ctx context.Context, database string) (map[string]any, error) {
 	frame := map[string]any{"collections": 0, "documents": 0, "edges": 0, "graphs": 0, "views": 0, "analyzers": 0, "runningQueries": 0, "slowQueries": 0}
 	db, err := s.database(ctx, database)
 	if err != nil {
-		return frame
+		return nil, err
 	}
 	tctx, cancel := context.WithTimeout(ctx, s.opts.Timeout)
 	defer cancel()
@@ -102,7 +81,7 @@ func (s *Session) databaseFrame(ctx context.Context, database string) map[string
 	if slow, err := db.ListOfSlowAQLQueries(tctx, nil); err == nil {
 		frame["slowQueries"] = len(slow)
 	}
-	return frame
+	return frame, nil
 }
 
 func collectionMetricsStream(rc *plugin.RequestContext, client plugin.ClientStream) error {
@@ -110,16 +89,16 @@ func collectionMetricsStream(rc *plugin.RequestContext, client plugin.ClientStre
 	if err != nil {
 		return err
 	}
-	return streamFrames(rc, client, func(ctx context.Context) map[string]any {
+	return plugin.ServeMetrics(rc, client, metricsInterval, func(ctx context.Context, _ time.Time) (map[string]any, error) {
 		return s.collectionFrame(ctx, database, name)
 	})
 }
 
-func (s *Session) collectionFrame(ctx context.Context, database, name string) map[string]any {
+func (s *Session) collectionFrame(ctx context.Context, database, name string) (map[string]any, error) {
 	frame := map[string]any{"documents": 0, "indexes": 0, "documentsSize": 0, "indexesSize": 0, "cacheUsed": 0, "cacheSize": 0, "cachePct": 0.0}
 	col, err := s.collection(ctx, database, name)
 	if err != nil {
-		return frame
+		return nil, err
 	}
 	tctx, cancel := context.WithTimeout(ctx, s.opts.Timeout)
 	defer cancel()
@@ -131,7 +110,7 @@ func (s *Session) collectionFrame(ctx context.Context, database, name string) ma
 	}
 	stats, err := col.Statistics(tctx, true)
 	if err != nil {
-		return frame
+		return frame, nil
 	}
 	figures := asMap(asMap(stats)["figures"])
 	frame["documentsSize"] = numberOf(figures, "documentsSize")
@@ -143,18 +122,12 @@ func (s *Session) collectionFrame(ctx context.Context, database, name string) ma
 	if size > 0 {
 		frame["cachePct"] = float64(used) / float64(size) * 100
 	}
-	return frame
+	return frame, nil
 }
 
-func clusterMetricsStream(rc *plugin.RequestContext, client plugin.ClientStream) error {
-	s, err := session(rc)
-	if err != nil {
-		return err
-	}
-	return streamFrames(rc, client, s.clusterFrame)
-}
+var clusterMetricsStream = sessionroute.Metrics(session, metricsInterval, (*Session).clusterFrame)
 
-func (s *Session) clusterFrame(ctx context.Context) map[string]any {
+func (s *Session) clusterFrame(ctx context.Context) (map[string]any, error) {
 	frame := map[string]any{"databases": 0, "coordinators": 0, "dbServers": 0, "serversGood": 0, "serversTotal": 0, "serversPct": 0.0}
 	tctx, cancel := context.WithTimeout(ctx, s.opts.Timeout)
 	defer cancel()
@@ -176,15 +149,14 @@ func (s *Session) clusterFrame(ctx context.Context) map[string]any {
 		frame["serversGood"] = good
 		frame["serversTotal"] = total
 		frame["serversPct"] = percent(good, total)
-		return frame
+		return frame, nil
 	}
 	// Single server: report itself as one healthy member so the panel stays useful.
-	healthy := 0
-	if err := s.HealthCheck(tctx); err == nil {
-		healthy = 1
+	if err := s.HealthCheck(tctx); err != nil {
+		return nil, err
 	}
-	frame["serversGood"] = healthy
+	frame["serversGood"] = 1
 	frame["serversTotal"] = 1
-	frame["serversPct"] = percent(healthy, 1)
-	return frame
+	frame["serversPct"] = percent(1, 1)
+	return frame, nil
 }

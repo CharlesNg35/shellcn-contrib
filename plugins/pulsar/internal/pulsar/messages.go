@@ -16,6 +16,7 @@ import (
 
 	pulsarclient "github.com/apache/pulsar-client-go/pulsar"
 
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -23,7 +24,7 @@ import (
 // stays a reasonable size even on a topic of multi-megabyte messages.
 const maxPayloadPreview = 64 << 10
 
-func messagePositions(rc *plugin.RequestContext) (any, error) {
+func messagePositions(*plugin.RequestContext) (any, error) {
 	items := positionOptions()
 	total := len(items)
 	return plugin.Page[plugin.Option]{Items: items, Total: &total}, nil
@@ -42,16 +43,12 @@ func listMessages(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	offset := 0
-	if req.Cursor != "" {
-		parsed, convErr := strconv.Atoi(req.Cursor)
-		if convErr != nil || parsed < 0 {
-			return nil, fmt.Errorf("%w: invalid cursor", plugin.ErrInvalidInput)
-		}
-		offset = parsed
+	offset, err := paging.Offset(req.Cursor)
+	if err != nil {
+		return nil, err
 	}
 	limit := min(req.Limit, s.opts.MessageLimit)
-	subscription := strings.TrimSpace(param(rc, "subscription"))
+	subscription := strings.TrimSpace(rc.ParamOrQuery("subscription"))
 	if subscription != "" {
 		if _, err := simpleName("subscription", subscription); err != nil {
 			return nil, err
@@ -247,7 +244,7 @@ func consumeStream(rc *plugin.RequestContext, client plugin.ClientStream) error 
 	if err != nil {
 		return err
 	}
-	position := param(rc, "position")
+	position := rc.ParamOrQuery("position")
 	initial := pulsarclient.SubscriptionPositionLatest
 	switch position {
 	case "", positionLatest:
@@ -276,7 +273,7 @@ func consumeStream(rc *plugin.RequestContext, client plugin.ClientStream) error 
 	defer consumer.Close()
 
 	ctx := client.Context()
-	if err := writeLogFrame(client, time.Now().UTC(), "Tailing "+ref.String()+" from "+position); err != nil {
+	if err := plugin.WriteLogNotice(client, "Tailing %s from %s", ref.String(), position); err != nil {
 		return err
 	}
 	for {
@@ -320,15 +317,12 @@ func formatMessage(msg pulsarclient.Message) string {
 	return b.String()
 }
 
+var lineBreaks = strings.NewReplacer("\r", `\r`, "\n", `\n`)
+
+// writeLogFrame keeps one message on one line so a multi-line payload cannot
+// pose as several log entries.
 func writeLogFrame(w io.Writer, ts time.Time, line string) error {
-	frame, err := json.Marshal(struct {
-		TS   string `json:"ts,omitempty"`
-		Line string `json:"line"`
-	}{TS: ts.UTC().Format(time.RFC3339), Line: line})
-	if err != nil {
-		return err
-	}
-	_, err = w.Write(frame)
+	_, err := fmt.Fprintf(w, "%s %s\n", ts.UTC().Format(time.RFC3339Nano), lineBreaks.Replace(line))
 	return err
 }
 

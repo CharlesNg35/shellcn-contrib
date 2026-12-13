@@ -1,6 +1,7 @@
 package weaviate
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 	"github.com/weaviate/weaviate-go-client/v5/weaviate/fault"
 	"github.com/weaviate/weaviate/entities/models"
@@ -37,7 +38,7 @@ func Routes() []plugin.Route {
 		{ID: rid("collection.definition"), Method: plugin.MethodGet, Path: "/collections/{collection}/definition", Permission: perm("collections.read"), Risk: plugin.RiskSafe, AuditEvent: rid("collection.definition"), Handle: readCollectionDefinition},
 		{ID: rid("collection.create"), Method: plugin.MethodPost, Path: "/collections", Permission: perm("collections.write"), Risk: plugin.RiskWrite, AuditEvent: rid("collection.create"), Input: collectionCreateSchema(), Handle: createCollection},
 		{ID: rid("collection.update"), Method: plugin.MethodPut, Path: "/collections/{collection}", Permission: perm("collections.write"), Risk: plugin.RiskWrite, AuditEvent: rid("collection.update"), Handle: updateCollection},
-		{ID: rid("collection.delete"), Method: plugin.MethodDelete, Path: "/collections/{collection}", Permission: perm("collections.delete"), Risk: plugin.RiskDestructive, AuditEvent: rid("collection.delete"), Handle: deleteCollection},
+		{ID: rid("collection.delete"), Method: plugin.MethodDelete, Path: "/collections/{collection}", Permission: perm("collections.delete"), Risk: plugin.RiskDestructive, Critical: true, AuditEvent: rid("collection.delete"), Handle: deleteCollection},
 		{ID: rid("collection.columns"), Method: plugin.MethodGet, Path: "/collections/{collection}/columns", Permission: perm("collections.read"), Risk: plugin.RiskSafe, AuditEvent: rid("collection.columns"), Handle: listCollectionColumns},
 		{ID: rid("properties.list"), Method: plugin.MethodGet, Path: "/collections/{collection}/properties", Permission: perm("collections.read"), Risk: plugin.RiskSafe, AuditEvent: rid("properties.list"), Handle: listProperties},
 		{ID: rid("property.create"), Method: plugin.MethodPost, Path: "/collections/{collection}/properties", Permission: perm("collections.write"), Risk: plugin.RiskWrite, AuditEvent: rid("property.create"), Input: propertyCreateSchema(), Handle: createProperty},
@@ -48,7 +49,7 @@ func Routes() []plugin.Route {
 		{ID: rid("object.create"), Method: plugin.MethodPost, Path: "/collections/{collection}/objects", Permission: perm("objects.write"), Risk: plugin.RiskWrite, AuditEvent: rid("object.create"), Handle: createObject},
 		{ID: rid("object.update"), Method: plugin.MethodPut, Path: "/collections/{collection}/objects/{id}", Permission: perm("objects.write"), Risk: plugin.RiskWrite, AuditEvent: rid("object.update"), Handle: updateObject},
 		{ID: rid("object.delete"), Method: plugin.MethodDelete, Path: "/collections/{collection}/objects/{id}", Permission: perm("objects.delete"), Risk: plugin.RiskDestructive, AuditEvent: rid("object.delete"), Handle: deleteObject},
-		{ID: rid("objects.delete"), Method: plugin.MethodDelete, Path: "/collections/{collection}/objects", Permission: perm("objects.delete"), Risk: plugin.RiskDestructive, AuditEvent: rid("objects.delete"), Input: batchDeleteSchema(), Handle: deleteObjectsByFilter},
+		{ID: rid("objects.delete"), Method: plugin.MethodDelete, Path: "/collections/{collection}/objects", Permission: perm("objects.delete"), Risk: plugin.RiskDestructive, Critical: true, AuditEvent: rid("objects.delete"), Input: batchDeleteSchema(), Handle: deleteObjectsByFilter},
 
 		{ID: rid("object.references"), Method: plugin.MethodGet, Path: "/collections/{collection}/objects/{id}/references", Permission: perm("objects.read"), Risk: plugin.RiskSafe, AuditEvent: rid("object.references"), Handle: objectReferenceGraph},
 		{ID: rid("object.references.expand"), Method: plugin.MethodGet, Path: "/collections/{collection}/objects/{id}/references/expand", Permission: perm("objects.read"), Risk: plugin.RiskSafe, AuditEvent: rid("object.references.expand"), Handle: expandObjectReferenceGraph},
@@ -72,7 +73,7 @@ func Routes() []plugin.Route {
 		{ID: rid("tenants.list"), Method: plugin.MethodGet, Path: "/collections/{collection}/tenants", Permission: perm("tenants.read"), Risk: plugin.RiskSafe, AuditEvent: rid("tenants.list"), Handle: listTenants},
 		{ID: rid("tenant.create"), Method: plugin.MethodPost, Path: "/collections/{collection}/tenants", Permission: perm("tenants.write"), Risk: plugin.RiskWrite, AuditEvent: rid("tenant.create"), Input: tenantCreateSchema(), Handle: createTenant},
 		{ID: rid("tenant.update"), Method: plugin.MethodPut, Path: "/collections/{collection}/tenants/{tenant}", Permission: perm("tenants.write"), Risk: plugin.RiskWrite, AuditEvent: rid("tenant.update"), Input: tenantUpdateSchema(), Handle: updateTenant},
-		{ID: rid("tenant.delete"), Method: plugin.MethodDelete, Path: "/collections/{collection}/tenants/{tenant}", Permission: perm("tenants.delete"), Risk: plugin.RiskDestructive, AuditEvent: rid("tenant.delete"), Handle: deleteTenant},
+		{ID: rid("tenant.delete"), Method: plugin.MethodDelete, Path: "/collections/{collection}/tenants/{tenant}", Permission: perm("tenants.delete"), Risk: plugin.RiskDestructive, Critical: true, AuditEvent: rid("tenant.delete"), Handle: deleteTenant},
 
 		{ID: rid("aliases.list"), Method: plugin.MethodGet, Path: "/aliases", Permission: perm("aliases.read"), Risk: plugin.RiskSafe, AuditEvent: rid("aliases.list"), Handle: listAliases},
 		{ID: rid("alias.read"), Method: plugin.MethodGet, Path: "/aliases/{alias}", Permission: perm("aliases.read"), Risk: plugin.RiskSafe, AuditEvent: rid("alias.read"), Handle: readAlias},
@@ -131,12 +132,12 @@ func overview(rc *plugin.RequestContext) (any, error) {
 		"hostname":    meta.Hostname,
 		"readOnly":    s.opts.ReadOnly,
 		"consistency": s.opts.Consistency,
-		"modules":     moduleNames(meta.Modules),
+		"modules":     nameList(moduleNames(meta.Modules)),
 		"moduleCount": len(moduleNames(meta.Modules)),
 	}
 	if dump, err := s.schema(rc.Ctx); err == nil {
 		out["collections"] = len(dump.Classes)
-		out["vectorizers"] = distinctVectorizers(dump.Classes)
+		out["vectorizers"] = nameList(distinctVectorizers(dump.Classes))
 	}
 	if stats, err := clusterStats(rc); err == nil {
 		out["nodes"] = stats.Nodes
@@ -171,7 +172,7 @@ func listModules(rc *plugin.RequestContext) (any, error) {
 		rows = append(rows, item)
 	}
 	sort.Slice(rows, func(i, j int) bool { return text(rows[i]["name"]) < text(rows[j]["name"]) })
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func moduleKind(name string) string {
@@ -255,7 +256,7 @@ func treeCollections(rc *plugin.RequestContext) (any, error) {
 		nodes = append(nodes, plugin.TreeNode{
 			Key:   "collection:" + class.Class,
 			Label: class.Class,
-			Icon:  icon("layers"),
+			Icon:  plugin.Lucide("layers"),
 			Ref:   &ref,
 			Leaf:  true,
 			Data:  map[string]any{"multiTenancy": multiTenancyEnabled(class), "vectorizer": primaryVectorizer(class)},
@@ -308,7 +309,7 @@ func listCollections(rc *plugin.RequestContext) (any, error) {
 		}
 		rows = append(rows, item)
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func readCollection(rc *plugin.RequestContext) (any, error) {
@@ -320,8 +321,8 @@ func readCollection(rc *plugin.RequestContext) (any, error) {
 		"name":                 class.Class,
 		"description":          class.Description,
 		"vectorizer":           primaryVectorizer(class),
-		"vectorizers":          classVectorizers(class),
-		"namedVectors":         namedVectorNames(class),
+		"vectorizers":          nameList(classVectorizers(class)),
+		"namedVectors":         nameList(namedVectorNames(class)),
 		"vectorIndexType":      class.VectorIndexType,
 		"distance":             vectorIndexString(class, "distance"),
 		"ef":                   vectorIndexNumber(class, "ef"),
@@ -414,7 +415,7 @@ func createCollection(rc *plugin.RequestContext) (any, error) {
 	class := &models.Class{
 		Class:       name,
 		Description: strings.TrimSpace(req.Description),
-		Vectorizer:  defaultString(req.Vectorizer, "none"),
+		Vectorizer:  cmp.Or(strings.TrimSpace(req.Vectorizer), "none"),
 	}
 	if req.VectorIndexType != "" {
 		class.VectorIndexType = req.VectorIndexType
@@ -526,7 +527,7 @@ func listProperties(rc *plugin.RequestContext) (any, error) {
 			"nestedProperties":  len(property.NestedProperties),
 		})
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func createProperty(rc *plugin.RequestContext) (any, error) {
@@ -690,13 +691,6 @@ func boolValue(ptr *bool, fallback bool) bool {
 	return *ptr
 }
 
-func defaultString(value, fallback string) string {
-	if strings.TrimSpace(value) == "" {
-		return fallback
-	}
-	return value
-}
-
 func defaultFloat(value, fallback float64) float64 {
 	if value <= 0 {
 		return fallback
@@ -738,17 +732,6 @@ func numberOf(v any) (float64, bool) {
 	default:
 		return 0, false
 	}
-}
-
-func jsonText(v any) string {
-	if v == nil {
-		return ""
-	}
-	data, err := json.Marshal(v)
-	if err != nil {
-		return fmt.Sprint(v)
-	}
-	return string(data)
 }
 
 // documentBody accepts the shapes ShellCN panels send: a code editor save with
@@ -828,3 +811,6 @@ func unixMillis(value any) string {
 	}
 	return time.UnixMilli(int64(millis)).UTC().Format(time.RFC3339)
 }
+
+// nameList renders names as the comma-separated text the detail panels show.
+func nameList(names []string) string { return strings.Join(names, ", ") }

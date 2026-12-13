@@ -1,9 +1,11 @@
 package pinecone
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -11,6 +13,11 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/charlesng35/shellcn-contrib/shared/decimals"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
+	"github.com/charlesng35/shellcn-contrib/shared/searchrest"
+	"github.com/charlesng35/shellcn-contrib/shared/selectopts"
+	"github.com/charlesng35/shellcn-contrib/shared/vecmath"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -28,23 +35,24 @@ func Routes() []plugin.Route {
 		{ID: rid("index.metrics"), Method: plugin.MethodWS, Path: "/indexes/{index}/metrics", Permission: "pinecone.indexes.read", Risk: plugin.RiskSafe, AuditEvent: rid("index.metrics"), Stream: indexMetrics},
 		{ID: rid("index.create"), Method: plugin.MethodPost, Path: "/indexes", Permission: "pinecone.indexes.write", Risk: plugin.RiskWrite, AuditEvent: rid("index.create"), Input: indexCreateSchema(), Handle: indexCreate},
 		{ID: rid("index.configure"), Method: plugin.MethodPatch, Path: "/indexes/{index}", Permission: "pinecone.indexes.write", Risk: plugin.RiskWrite, AuditEvent: rid("index.configure"), Input: indexConfigureSchema(), Handle: indexConfigure},
-		{ID: rid("index.delete"), Method: plugin.MethodDelete, Path: "/indexes/{index}", Permission: "pinecone.indexes.delete", Risk: plugin.RiskDestructive, AuditEvent: rid("index.delete"), Handle: indexDelete},
+		{ID: rid("index.delete"), Method: plugin.MethodDelete, Path: "/indexes/{index}", Permission: "pinecone.indexes.delete", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: rid("index.delete"), Handle: indexDelete},
 
 		{ID: rid("collections.tree"), Method: plugin.MethodGet, Path: "/tree/collections", Permission: "pinecone.collections.read", Risk: plugin.RiskSafe, AuditEvent: rid("collections.tree"), Handle: collectionsTree},
 		{ID: rid("collections.list"), Method: plugin.MethodGet, Path: "/collections", Permission: "pinecone.collections.read", Risk: plugin.RiskSafe, AuditEvent: rid("collections.list"), Handle: collectionsList},
 		{ID: rid("collection.read"), Method: plugin.MethodGet, Path: "/collections/{collection}", Permission: "pinecone.collections.read", Risk: plugin.RiskSafe, AuditEvent: rid("collection.read"), Handle: collectionRead},
 		{ID: rid("collection.create"), Method: plugin.MethodPost, Path: "/collections", Permission: "pinecone.collections.write", Risk: plugin.RiskWrite, AuditEvent: rid("collection.create"), Input: collectionCreateSchema(), Handle: collectionCreate},
-		{ID: rid("collection.delete"), Method: plugin.MethodDelete, Path: "/collections/{collection}", Permission: "pinecone.collections.delete", Risk: plugin.RiskDestructive, AuditEvent: rid("collection.delete"), Handle: collectionDelete},
+		{ID: rid("collection.delete"), Method: plugin.MethodDelete, Path: "/collections/{collection}", Permission: "pinecone.collections.delete", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: rid("collection.delete"), Handle: collectionDelete},
 
 		{ID: rid("namespaces.list"), Method: plugin.MethodGet, Path: "/indexes/{index}/namespaces", Permission: "pinecone.namespaces.read", Risk: plugin.RiskSafe, AuditEvent: rid("namespaces.list"), Handle: namespacesList},
 		{ID: rid("namespace.read"), Method: plugin.MethodGet, Path: "/indexes/{index}/namespaces/{namespace}", Permission: "pinecone.namespaces.read", Risk: plugin.RiskSafe, AuditEvent: rid("namespace.read"), Handle: namespaceRead},
-		{ID: rid("namespace.delete"), Method: plugin.MethodDelete, Path: "/indexes/{index}/namespaces/{namespace}", Permission: "pinecone.namespaces.delete", Risk: plugin.RiskDestructive, AuditEvent: rid("namespace.delete"), Handle: namespaceDelete},
+		{ID: rid("namespace.delete"), Method: plugin.MethodDelete, Path: "/indexes/{index}/namespaces/{namespace}", Permission: "pinecone.namespaces.delete", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: rid("namespace.delete"), Handle: namespaceDelete},
 
 		{ID: rid("vectors.list"), Method: plugin.MethodGet, Path: "/indexes/{index}/vectors", Permission: "pinecone.vectors.read", Risk: plugin.RiskSafe, AuditEvent: rid("vectors.list"), Handle: vectorsList},
 		{ID: rid("vector.read"), Method: plugin.MethodGet, Path: "/indexes/{index}/vectors/{vector}", Permission: "pinecone.vectors.read", Risk: plugin.RiskSafe, AuditEvent: rid("vector.read"), Handle: vectorRead},
 		{ID: rid("vector.neighbors"), Method: plugin.MethodGet, Path: "/indexes/{index}/vectors/{vector}/neighbors", Permission: "pinecone.vectors.read", Risk: plugin.RiskSafe, AuditEvent: rid("vector.neighbors"), Handle: vectorNeighbors},
 		{ID: rid("vectors.upsert"), Method: plugin.MethodPost, Path: "/indexes/{index}/vectors", Permission: "pinecone.vectors.write", Risk: plugin.RiskWrite, AuditEvent: rid("vectors.upsert"), Handle: vectorsUpsert},
 		{ID: rid("vectors.delete"), Method: plugin.MethodDelete, Path: "/indexes/{index}/vectors", Permission: "pinecone.vectors.delete", Risk: plugin.RiskDestructive, AuditEvent: rid("vectors.delete"), Handle: vectorsDelete},
+		{ID: rid("vectors.purge"), Method: plugin.MethodPost, Path: "/indexes/{index}/vectors/purge", Permission: "pinecone.vectors.delete", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: rid("vectors.purge"), Handle: vectorsPurge},
 
 		{ID: rid("query"), Method: plugin.MethodWS, Path: "/indexes/{index}/query", Permission: "pinecone.query.execute", Risk: plugin.RiskSafe, AuditEvent: rid("query"), Stream: queryStream},
 		{ID: rid("query.complete"), Method: plugin.MethodGet, Path: "/indexes/{index}/completions", Permission: "pinecone.query.execute", Risk: plugin.RiskSafe, AuditEvent: rid("query.complete"), Handle: queryComplete},
@@ -122,7 +130,7 @@ func indexesTree(rc *plugin.RequestContext) (any, error) {
 		nodes = append(nodes, plugin.TreeNode{
 			Key:   "index:" + name,
 			Label: name,
-			Icon:  icon("box"),
+			Icon:  plugin.Lucide("box"),
 			Ref:   &ref,
 			Leaf:  true,
 			Data:  map[string]any{"state": item["state"], "deployment": item["deployment"]},
@@ -161,14 +169,14 @@ func indexesList(rc *plugin.RequestContext) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		return capped(page, truncated), nil
+		return paging.Cap(page, truncated, scanLimit), nil
 	}
 	page, err := pageRows(req, rows, false)
 	if err != nil {
 		return nil, err
 	}
 	s.statsInto(rc.Ctx, page.Items)
-	return capped(page, false), nil
+	return paging.Cap(page, false, scanLimit), nil
 }
 
 // sortsOnStats reports whether the grid ordered by a column only
@@ -254,7 +262,7 @@ func indexStatsRead(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := row{"name": name, "metric": stats.Metric, "vector_type": orDefault(stats.VectorType, "dense")}
+	out := row{"name": name, "metric": stats.Metric, "vector_type": cmp.Or(strings.TrimSpace(stats.VectorType), "dense")}
 	mergeStats(out, stats)
 	counts := make([]row, 0, len(stats.Namespaces))
 	for ns, value := range stats.Namespaces {
@@ -297,7 +305,7 @@ func indexCreate(rc *plugin.RequestContext) (any, error) {
 	if err := validateName("index", req.Name); err != nil {
 		return nil, err
 	}
-	vectorType := orDefault(req.VectorType, "dense")
+	vectorType := cmp.Or(strings.TrimSpace(req.VectorType), "dense")
 	body := row{"name": req.Name, "vector_type": vectorType}
 	switch vectorType {
 	case "dense":
@@ -305,7 +313,7 @@ func indexCreate(rc *plugin.RequestContext) (any, error) {
 			return nil, fmt.Errorf("%w: a dense index needs a dimension", plugin.ErrInvalidInput)
 		}
 		body["dimension"] = req.Dimension
-		body["metric"] = orDefault(req.Metric, "cosine")
+		body["metric"] = cmp.Or(strings.TrimSpace(req.Metric), "cosine")
 	case "sparse":
 		// Pinecone builds sparse indexes on serverless only, always with the dot
 		// product metric, and rejects a dimension on them.
@@ -348,7 +356,7 @@ func indexCreate(rc *plugin.RequestContext) (any, error) {
 		return nil, fmt.Errorf("%w: deployment must be serverless or pod", plugin.ErrInvalidInput)
 	}
 	var out indexInfo
-	if err := s.control.do(rc.Ctx, http.MethodPost, "/indexes", nil, body, &out); err != nil {
+	if err := s.control.Do(rc.Ctx, http.MethodPost, "/indexes", nil, body, &out); err != nil {
 		return nil, err
 	}
 	return row{"ok": true, "name": req.Name, "host": out.Host, "state": out.Status.State}, nil
@@ -400,7 +408,7 @@ func indexConfigure(rc *plugin.RequestContext) (any, error) {
 		return nil, fmt.Errorf("%w: nothing to update", plugin.ErrInvalidInput)
 	}
 	var out indexInfo
-	if err := s.control.do(rc.Ctx, http.MethodPatch, "/indexes/"+url.PathEscape(name), nil, body, &out); err != nil {
+	if err := s.control.Do(rc.Ctx, http.MethodPatch, "/indexes/"+url.PathEscape(name), nil, body, &out); err != nil {
 		return nil, err
 	}
 	return row{"ok": true, "name": name, "state": out.Status.State}, nil
@@ -418,7 +426,7 @@ func indexDelete(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := s.control.do(rc.Ctx, http.MethodDelete, "/indexes/"+url.PathEscape(name), nil, nil, nil); err != nil {
+	if err := s.control.Do(rc.Ctx, http.MethodDelete, "/indexes/"+url.PathEscape(name), nil, nil, nil); err != nil {
 		return nil, err
 	}
 	s.forgetIndex(name)
@@ -453,7 +461,7 @@ func collectionsTree(rc *plugin.RequestContext) (any, error) {
 		nodes = append(nodes, plugin.TreeNode{
 			Key:   "collection:" + name,
 			Label: name,
-			Icon:  icon("archive"),
+			Icon:  plugin.Lucide("archive"),
 			Ref:   &ref,
 			Leaf:  true,
 			Data:  map[string]any{"status": item["status"]},
@@ -483,7 +491,7 @@ func collectionsList(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return capped(page, false), nil
+	return paging.Cap(page, false, scanLimit), nil
 }
 
 func collectionRead(rc *plugin.RequestContext) (any, error) {
@@ -496,7 +504,7 @@ func collectionRead(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	var out collectionInfo
-	if err := s.control.do(rc.Ctx, http.MethodGet, "/collections/"+url.PathEscape(name), nil, nil, &out); err != nil {
+	if err := s.control.Do(rc.Ctx, http.MethodGet, "/collections/"+url.PathEscape(name), nil, nil, &out); err != nil {
 		return nil, err
 	}
 	if out.Name == "" {
@@ -527,7 +535,7 @@ func collectionCreate(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	var out collectionInfo
-	if err := s.control.do(rc.Ctx, http.MethodPost, "/collections", nil, row{"name": req.Name, "source": req.Source}, &out); err != nil {
+	if err := s.control.Do(rc.Ctx, http.MethodPost, "/collections", nil, row{"name": req.Name, "source": req.Source}, &out); err != nil {
 		return nil, err
 	}
 	return row{"ok": true, "name": req.Name, "source": req.Source, "status": out.Status}, nil
@@ -545,7 +553,7 @@ func collectionDelete(rc *plugin.RequestContext) (any, error) {
 	if err := validateName("collection", name); err != nil {
 		return nil, err
 	}
-	if err := s.control.do(rc.Ctx, http.MethodDelete, "/collections/"+url.PathEscape(name), nil, nil, nil); err != nil {
+	if err := s.control.Do(rc.Ctx, http.MethodDelete, "/collections/"+url.PathEscape(name), nil, nil, nil); err != nil {
 		return nil, err
 	}
 	return row{"ok": true, "name": name}, nil
@@ -574,7 +582,7 @@ func namespacesList(rc *plugin.RequestContext) (any, error) {
 			query.Set("paginationToken", token)
 		}
 		var out namespaceList
-		if err := client.do(ctx, http.MethodGet, "/namespaces", query, nil, &out); err != nil {
+		if err := client.Do(ctx, http.MethodGet, "/namespaces", query, nil, &out); err != nil {
 			return nil, "", err
 		}
 		rows := make([]row, 0, len(out.Namespaces))
@@ -593,13 +601,13 @@ func namespacesList(rc *plugin.RequestContext) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		return capped(page, truncated), nil
+		return paging.Cap(page, truncated, scanLimit), nil
 	}
 	page, truncated, err := streamPage(rc.Ctx, req, fetch, keep)
 	if err != nil {
 		return s.namespacesFromStats(rc.Ctx, req, name, keep, err)
 	}
-	return capped(page, truncated), nil
+	return paging.Cap(page, truncated, scanLimit), nil
 }
 
 // namespacesFromStats answers a listing from describe_index_stats when the
@@ -628,7 +636,7 @@ func (s *Session) namespacesFromStats(ctx context.Context, req plugin.PageReques
 	if err != nil {
 		return nil, err
 	}
-	return capped(page, false), nil
+	return paging.Cap(page, false, scanLimit), nil
 }
 
 func namespaceRead(rc *plugin.RequestContext) (any, error) {
@@ -637,7 +645,7 @@ func namespaceRead(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	var out namespaceInfo
-	if err := client.do(rc.Ctx, http.MethodGet, "/namespaces/"+url.PathEscape(ns), nil, nil, &out); err != nil {
+	if err := client.Do(rc.Ctx, http.MethodGet, "/namespaces/"+url.PathEscape(ns), nil, nil, &out); err != nil {
 		if !unsupportedEndpoint(err) {
 			return nil, err
 		}
@@ -678,7 +686,7 @@ func namespaceDelete(rc *plugin.RequestContext) (any, error) {
 	if err := s.ensureWritable(); err != nil {
 		return nil, err
 	}
-	if err := client.do(rc.Ctx, http.MethodDelete, "/namespaces/"+url.PathEscape(ns), nil, nil, nil); err != nil {
+	if err := client.Do(rc.Ctx, http.MethodDelete, "/namespaces/"+url.PathEscape(ns), nil, nil, nil); err != nil {
 		return nil, err
 	}
 	return row{"ok": true, "index": name, "namespace": ns}, nil
@@ -703,7 +711,7 @@ func vectorsList(rc *plugin.RequestContext) (any, error) {
 			query.Set("prefix", prefix)
 		}
 		var out vectorIDList
-		if err := client.do(ctx, http.MethodGet, "/vectors/list", query, nil, &out); err != nil {
+		if err := client.Do(ctx, http.MethodGet, "/vectors/list", query, nil, &out); err != nil {
 			return nil, "", err
 		}
 		rows := make([]row, 0, len(out.Vectors))
@@ -748,7 +756,7 @@ func vectorsList(rc *plugin.RequestContext) (any, error) {
 			return nil, err
 		}
 	}
-	return capped(page, truncated), nil
+	return paging.Cap(page, truncated, scanLimit), nil
 }
 
 // sortsOnFetchedField reports whether the grid ordered by a vector column that
@@ -765,7 +773,7 @@ func sortsOnFetchedField(keys []plugin.SortKey) bool {
 }
 
 // hydrate fills values and metadata for rows that carry only an id.
-func (s *Session) hydrate(ctx context.Context, client *restClient, namespace string, rows []row) error {
+func (s *Session) hydrate(ctx context.Context, client *searchrest.Client, namespace string, rows []row) error {
 	if len(rows) == 0 {
 		return nil
 	}
@@ -792,7 +800,7 @@ func (s *Session) hydrate(ctx context.Context, client *restClient, namespace str
 		if len(record.Values) > 0 {
 			item["values"] = record.Values
 			item["dimension"] = len(record.Values)
-			item["norm"] = round(norm(record.Values), 6)
+			item["norm"] = decimals.Round(vecmath.Norm(record.Values), 6)
 		}
 		if record.SparseValues != nil {
 			item["sparse_terms"] = len(record.SparseValues.Indices)
@@ -819,7 +827,7 @@ func vectorRead(rc *plugin.RequestContext) (any, error) {
 		return nil, fmt.Errorf("%w: vector %q in namespace %q", plugin.ErrNotFound, id, ns)
 	}
 	out := record.row(name, ns)
-	out["metadata_keys"] = sortedKeys(record.Metadata)
+	out["metadata_keys"] = append([]string{}, slices.Sorted(maps.Keys(record.Metadata))...)
 	return out, nil
 }
 
@@ -859,7 +867,7 @@ func vectorsUpsert(rc *plugin.RequestContext) (any, error) {
 			UpsertedCount int `json:"upsertedCount"`
 		}
 		body := row{"vectors": batch, "namespace": target}
-		if err := client.do(rc.Ctx, http.MethodPost, "/vectors/upsert", nil, body, &out); err != nil {
+		if err := client.Do(rc.Ctx, http.MethodPost, "/vectors/upsert", nil, body, &out); err != nil {
 			return nil, fmt.Errorf("%w (%d record(s) were already written)", err, upserted)
 		}
 		upserted += out.UpsertedCount
@@ -910,10 +918,8 @@ func vectorsDelete(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	var req struct {
-		ID        string         `json:"id"`
-		IDs       []string       `json:"ids"`
-		Filter    map[string]any `json:"filter"`
-		DeleteAll bool           `json:"deleteAll"`
+		ID  string   `json:"id"`
+		IDs []string `json:"ids"`
 	}
 	if len(rc.Body()) > 0 {
 		if err := rc.Bind(&req); err != nil {
@@ -929,30 +935,51 @@ func vectorsDelete(rc *plugin.RequestContext) (any, error) {
 			ids = append(ids, id)
 		}
 	}
+	if len(ids) == 0 {
+		return nil, fmt.Errorf("%w: ids are required; delete by filter or the whole namespace through the purge route", plugin.ErrInvalidInput)
+	}
+	deleted := 0
+	for batch := range chunks(ids, writeBatchSize) {
+		body := row{"namespace": ns, "ids": batch}
+		if err := client.Do(rc.Ctx, http.MethodPost, "/vectors/delete", nil, body, nil); err != nil {
+			return nil, fmt.Errorf("%w (%d record(s) were already deleted)", err, deleted)
+		}
+		deleted += len(batch)
+	}
+	return row{"ok": true, "index": name, "namespace": ns, "deleted": deleted}, nil
+}
+
+func vectorsPurge(rc *plugin.RequestContext) (any, error) {
+	s, name, ns, client, err := indexTarget(rc)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.ensureWritable(); err != nil {
+		return nil, err
+	}
+	var req struct {
+		Filter    map[string]any `json:"filter"`
+		DeleteAll bool           `json:"deleteAll"`
+	}
+	if len(rc.Body()) > 0 {
+		if err := rc.Bind(&req); err != nil {
+			return nil, err
+		}
+	}
 	out := row{"ok": true, "index": name, "namespace": ns}
 	switch {
-	case len(ids) > 0:
-		deleted := 0
-		for batch := range chunks(ids, writeBatchSize) {
-			body := row{"namespace": ns, "ids": batch}
-			if err := client.do(rc.Ctx, http.MethodPost, "/vectors/delete", nil, body, nil); err != nil {
-				return nil, fmt.Errorf("%w (%d record(s) were already deleted)", err, deleted)
-			}
-			deleted += len(batch)
-		}
-		out["deleted"] = deleted
 	case len(req.Filter) > 0:
-		if err := client.do(rc.Ctx, http.MethodPost, "/vectors/delete", nil, row{"namespace": ns, "filter": req.Filter}, nil); err != nil {
+		if err := client.Do(rc.Ctx, http.MethodPost, "/vectors/delete", nil, row{"namespace": ns, "filter": req.Filter}, nil); err != nil {
 			return nil, err
 		}
 		out["target"] = "filter"
 	case req.DeleteAll:
-		if err := client.do(rc.Ctx, http.MethodPost, "/vectors/delete", nil, row{"namespace": ns, "deleteAll": true}, nil); err != nil {
+		if err := client.Do(rc.Ctx, http.MethodPost, "/vectors/delete", nil, row{"namespace": ns, "deleteAll": true}, nil); err != nil {
 			return nil, err
 		}
 		out["target"] = "namespace"
 	default:
-		return nil, fmt.Errorf("%w: ids, filter, or deleteAll is required", plugin.ErrInvalidInput)
+		return nil, fmt.Errorf("%w: filter or deleteAll is required", plugin.ErrInvalidInput)
 	}
 	return out, nil
 }
@@ -962,15 +989,6 @@ func paramOrQuery(rc *plugin.RequestContext, key string) string {
 		return value
 	}
 	return strings.TrimSpace(rc.Query().Get(key))
-}
-
-func sortedKeys(m map[string]any) []string {
-	out := make([]string, 0, len(m))
-	for key := range m {
-		out = append(out, key)
-	}
-	slices.Sort(out)
-	return out
 }
 
 func indexCreateSchema() *plugin.Schema {
@@ -1006,21 +1024,17 @@ func indexCreateSchema() *plugin.Schema {
 				{Label: "GCP", Value: "gcp"},
 				{Label: "Azure", Value: "azure"},
 			}},
-			{Key: "region", Label: "Region", Type: plugin.FieldAutocomplete, Default: "us-east-1", VisibleWhen: isServerless, Options: []plugin.Option{
-				{Label: "us-east-1", Value: "us-east-1"},
-				{Label: "us-west-2", Value: "us-west-2"},
-				{Label: "eu-west-1", Value: "eu-west-1"},
-				{Label: "us-central1", Value: "us-central1"},
-				{Label: "eastus2", Value: "eastus2"},
-			}},
+			{Key: "region", Label: "Region", Type: plugin.FieldAutocomplete, Default: "us-east-1", VisibleWhen: isServerless, Options: selectopts.Verbatim("us-east-1", "us-west-2", "eu-west-1", "us-central1", "eastus2")},
 			{Key: "environment", Label: "Environment", Type: plugin.FieldText, VisibleWhen: isPod, Placeholder: "us-east-1-aws"},
 			{Key: "pod_type", Label: "Pod type", Type: plugin.FieldAutocomplete, Default: "p1.x1", VisibleWhen: isPod, Options: podTypeOptions()},
 			{Key: "pods", Label: "Pods", Type: plugin.FieldNumber, Default: 1, VisibleWhen: isPod, Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 1}}},
 			{Key: "replicas", Label: "Replicas", Type: plugin.FieldNumber, Default: 1, VisibleWhen: isPod, Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 1}}},
 			{Key: "shards", Label: "Shards", Type: plugin.FieldNumber, Default: 1, VisibleWhen: isPod, Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 1}}},
-			{Key: "source_collection", Label: "Restore from collection", Type: plugin.FieldAutocomplete,
+			{
+				Key: "source_collection", Label: "Restore from collection", Type: plugin.FieldAutocomplete,
 				OptionsSource: &plugin.DataSource{RouteID: rid("collections.list")},
-				Help:          "Seed the new index from a backup collection with a matching dimension."},
+				Help:          "Seed the new index from a backup collection with a matching dimension.",
+			},
 		}},
 	}}
 }
@@ -1032,12 +1046,18 @@ func indexConfigureSchema() *plugin.Schema {
 			{Label: "Enabled", Value: "enabled"},
 			{Label: "Disabled", Value: "disabled"},
 		}},
-		{Key: "tags", Label: "Tags", Type: plugin.FieldMap, Item: &plugin.Field{Key: "value", Label: "Value", Type: plugin.FieldText},
-			Help: "Free-form key/value labels stored on the index."},
-		{Key: "pod_type", Label: "Pod type", Type: plugin.FieldAutocomplete, Options: podTypeOptions(),
-			Help: "Pod indexes only; vertical scaling is one-way."},
-		{Key: "replicas", Label: "Replicas", Type: plugin.FieldNumber, Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 1}},
-			Help: "Pod indexes only."},
+		{
+			Key: "tags", Label: "Tags", Type: plugin.FieldMap, Item: &plugin.Field{Key: "value", Label: "Value", Type: plugin.FieldText},
+			Help: "Free-form key/value labels stored on the index.",
+		},
+		{
+			Key: "pod_type", Label: "Pod type", Type: plugin.FieldAutocomplete, Options: podTypeOptions(),
+			Help: "Pod indexes only; vertical scaling is one-way.",
+		},
+		{
+			Key: "replicas", Label: "Replicas", Type: plugin.FieldNumber, Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 1}},
+			Help: "Pod indexes only.",
+		},
 	}}}}
 }
 
@@ -1046,8 +1066,10 @@ func collectionCreateSchema() *plugin.Schema {
 		{Key: "name", Label: "Name", Type: plugin.FieldText, Required: true, Validators: []plugin.Validator{
 			{Type: plugin.ValidatorRegex, Value: `^[a-z0-9][a-z0-9-]{0,44}$`, Message: "lower-case letters, digits, or hyphens"},
 		}},
-		{Key: "source", Label: "Source index", Type: plugin.FieldAutocomplete, Required: true, Default: "${resource.name}",
-			OptionsSource: &plugin.DataSource{RouteID: rid("indexes.list")}},
+		{
+			Key: "source", Label: "Source index", Type: plugin.FieldAutocomplete, Required: true, Default: "${resource.name}",
+			OptionsSource: &plugin.DataSource{RouteID: rid("indexes.list")},
+		},
 	}}}}
 }
 

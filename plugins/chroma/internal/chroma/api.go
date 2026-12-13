@@ -3,11 +3,13 @@ package chroma
 import (
 	"context"
 	"fmt"
-	"math"
 	"net/http"
 	"net/url"
 	"strings"
 
+	"github.com/charlesng35/shellcn-contrib/shared/decimals"
+	"github.com/charlesng35/shellcn-contrib/shared/deref"
+	"github.com/charlesng35/shellcn-contrib/shared/vecmath"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -73,10 +75,7 @@ func (s *Session) do(ctx context.Context, method, path string, query url.Values,
 }
 
 func (s *Session) ensureWritable() error {
-	if s.opts.ReadOnly {
-		return fmt.Errorf("%w: connection is read-only", plugin.ErrForbidden)
-	}
-	return nil
+	return plugin.CheckWritable(s.opts.ReadOnly)
 }
 
 // collection is the subset of the Chroma v2 collection object the UI renders.
@@ -173,18 +172,11 @@ func (c collection) row() row {
 		out["dimension"] = *c.Dimension
 	}
 	if params := c.params(); params != nil {
-		out["ef_construction"] = intOrZero(params.EFConstruction)
-		out["ef_search"] = intOrZero(params.EFSearch)
-		out["max_neighbors"] = intOrZero(params.MaxNeighbors)
+		out["ef_construction"] = deref.Value(params.EFConstruction)
+		out["ef_search"] = deref.Value(params.EFSearch)
+		out["max_neighbors"] = deref.Value(params.MaxNeighbors)
 	}
 	return out
-}
-
-func intOrZero(v *int) int {
-	if v == nil {
-		return 0
-	}
-	return *v
 }
 
 // isUUID reports whether a path segment is a Chroma collection id. The v2 API
@@ -352,7 +344,7 @@ func (r recordSet) row(i int, col collection) row {
 	if len(vector) > 0 {
 		out["embedding"] = vector
 		out["dimension"] = len(vector)
-		out["norm"] = round(norm(vector), 6)
+		out["norm"] = decimals.Round(vecmath.Norm(vector), 6)
 	}
 	return out
 }
@@ -363,12 +355,4 @@ func (r recordSet) rows(col collection) []row {
 		out = append(out, r.row(i, col))
 	}
 	return out
-}
-
-func round(v float64, digits int) float64 {
-	if math.IsNaN(v) || math.IsInf(v, 0) {
-		return 0
-	}
-	scale := math.Pow(10, float64(digits))
-	return math.Round(v*scale) / scale
 }

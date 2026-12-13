@@ -12,6 +12,7 @@ import (
 	driver "github.com/arangodb/go-driver/v2/arangodb"
 	"github.com/arangodb/go-driver/v2/connection"
 
+	"github.com/charlesng35/shellcn-contrib/shared/cockpit"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -40,10 +41,9 @@ type Session struct {
 func New() *Plugin { return &Plugin{} }
 
 func (p *Plugin) Manifest() plugin.Manifest {
-	return plugin.Manifest{
-		APIVersion:  plugin.CurrentAPIVersion,
+	return cockpit.DirectTree(plugin.Manifest{
 		Name:        protocolName,
-		Version:     "0.1.0",
+		Version:     "0.2.0",
 		Title:       "ArangoDB",
 		Description: "Multi-model ArangoDB cockpit: databases, collections, document CRUD, AQL console, named-graph explorer, ArangoSearch views, analyzers, Foxx services, and cluster/shard health.",
 		Icon:        plugin.Icon{Type: plugin.IconSVG, Value: arangoIconSVG},
@@ -52,13 +52,11 @@ func (p *Plugin) Manifest() plugin.Manifest {
 		Capabilities: []plugin.Capability{
 			"documents", "graph", "aql", "arangosearch", "foxx", "cluster", "metrics",
 		},
-		SupportedTransports: []plugin.Transport{plugin.TransportDirect},
-		Layout:              plugin.LayoutSidebarTree,
-		Tree:                tree(),
-		Resources:           resources(),
-		Actions:             actions(),
-		Streams:             streams(),
-	}
+		Tree:      tree(),
+		Resources: resources(),
+		Actions:   actions(),
+		Streams:   streams(),
+	})
 }
 
 func (p *Plugin) Routes() []plugin.Route { return routes() }
@@ -209,23 +207,10 @@ func authentication(opts Options) (connection.Authentication, error) {
 }
 
 func unwrap(sess plugin.Session) (*Session, error) {
-	if s, ok := sess.(*Session); ok {
-		return s, nil
-	}
-	// rc.Session is the core's borrowed handle, which exposes the live session.
-	if h, ok := sess.(interface{ Session() plugin.Session }); ok {
-		if s, ok := h.Session().(*Session); ok {
-			return s, nil
-		}
-	}
-	return nil, fmt.Errorf("%w: session is not an ArangoDB session", plugin.ErrInvalidInput)
+	return plugin.SessionAs[*Session](sess, nil)
 }
 
 func session(rc *plugin.RequestContext) (*Session, error) { return unwrap(rc.Session) }
-
-func icon(name string) plugin.Icon {
-	return plugin.Icon{Type: plugin.IconLucide, Value: name}
-}
 
 func rid(name string) string { return protocolName + "." + name }
 

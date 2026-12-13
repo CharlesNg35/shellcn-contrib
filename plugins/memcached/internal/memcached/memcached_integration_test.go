@@ -124,7 +124,7 @@ func TestMemcachedPluginIntegration(t *testing.T) {
 
 	// Paging must slice one crawl: the crawler has no server-side paging, so the
 	// snapshot behind the first page has to still back the next one.
-	live, err := unwrap(sess)
+	live, err := plugin.SessionAs[*Session](sess, nil)
 	if err != nil {
 		t.Fatalf("unwrap session: %v", err)
 	}

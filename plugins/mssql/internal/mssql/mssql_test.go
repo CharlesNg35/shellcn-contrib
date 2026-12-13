@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/charlesng35/shellcn-contrib/shared/sqlconfig"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 	"github.com/charlesng35/shellcn/sdk/plugintest"
@@ -38,7 +39,7 @@ func TestParseOptionsUsesTLSClientCertificateCredential(t *testing.T) {
 		"password": "secret",
 		"encrypt":  "require",
 	}, Credentials: plugin.NewResolvedCredentials(plugin.CredentialBinding{
-		Field:      clientCertField,
+		Field:      sqlconfig.ClientCertField,
 		Credential: plugin.ResolvedCredential{Values: map[string]string{"certificate": "pem-material"}},
 	})})
 	if err != nil {
@@ -50,17 +51,13 @@ func TestParseOptionsUsesTLSClientCertificateCredential(t *testing.T) {
 }
 
 func TestQuerySafetyStopsBeforeDatabase(t *testing.T) {
-	_, err := executeQueryRequest(context.Background(), &Session{opts: optionsData{ReadOnly: true}}, "master", sqldb.QueryRequest{Query: "delete from dbo.accounts"})
+	_, err := executeQueryRequest(context.Background(), &Session{opts: optionsData{Behavior: sqlconfig.Behavior{ReadOnly: true}}}, "master", sqldb.QueryRequest{Query: "delete from dbo.accounts"})
 	if !errors.Is(err, plugin.ErrForbidden) {
 		t.Fatalf("expected read-only forbidden error, got %v", err)
 	}
-	_, err = executeQueryRequest(context.Background(), &Session{opts: optionsData{RequireConfirm: true}}, "master", sqldb.QueryRequest{Query: "drop table dbo.accounts"})
-	var confirmErr confirmationError
-	if !errors.As(err, &confirmErr) {
+	_, err = executeQueryRequest(context.Background(), &Session{opts: optionsData{Behavior: sqlconfig.Behavior{RequireConfirm: true}}}, "master", sqldb.QueryRequest{Query: "drop table dbo.accounts"})
+	if !errors.Is(err, plugin.ErrNeedsConfirmation) {
 		t.Fatalf("expected confirmation error, got %v", err)
-	}
-	if got := queryAuditResult(err); got != plugin.AuditDenied {
-		t.Fatalf("confirmation should audit as denied, got %s", got)
 	}
 }
 
@@ -77,78 +74,6 @@ func TestMSSQLDDLColumnValidation(t *testing.T) {
 	}
 	if _, err := ddlColumn(sqldb.ColumnSpec{Name: "name", Type: "nvarchar(255); drop table users"}); err == nil {
 		t.Fatal("unsafe type accepted")
-	}
-}
-
-func TestConstraintClauseGeneration(t *testing.T) {
-	cases := []struct {
-		name    string
-		kind    string
-		columns any
-		check   string
-		ref     string
-		refcols string
-		want    string
-	}{
-		{name: "pk_app", kind: "PRIMARY KEY", columns: []any{"id"}, want: "CONSTRAINT [pk_app] PRIMARY KEY ([id])"},
-		{name: "uq_email", kind: "UNIQUE", columns: "email", want: "CONSTRAINT [uq_email] UNIQUE ([email])"},
-		{name: "uq_pair", kind: "unique", columns: []any{"a", "b"}, want: "CONSTRAINT [uq_pair] UNIQUE ([a], [b])"},
-		{name: "ck_age", kind: "CHECK", check: "[age] >= 0", want: "CONSTRAINT [ck_age] CHECK ([age] >= 0)"},
-		{name: "fk_person", kind: "FOREIGN KEY", columns: "person_id", ref: "dbo.people", refcols: "id", want: "CONSTRAINT [fk_person] FOREIGN KEY ([person_id]) REFERENCES [dbo].[people] ([id])"},
-	}
-	for _, tc := range cases {
-		got, err := constraintClause(tc.name, tc.kind, tc.columns, tc.check, tc.ref, tc.refcols)
-		if err != nil {
-			t.Fatalf("%s: unexpected error: %v", tc.name, err)
-		}
-		if got != tc.want {
-			t.Fatalf("%s: got %q want %q", tc.name, got, tc.want)
-		}
-	}
-}
-
-func TestConstraintClauseRejectsUnsafe(t *testing.T) {
-	if _, err := constraintClause("ck", "CHECK", nil, "1=1; DROP TABLE x", "", ""); err == nil {
-		t.Fatal("unsafe check expression accepted")
-	}
-	if _, err := constraintClause("pk", "PRIMARY KEY", nil, "", "", ""); err == nil {
-		t.Fatal("primary key without columns accepted")
-	}
-	if _, err := constraintClause("fk", "FOREIGN KEY", "a", "", "bad.ref.table", "id"); err == nil {
-		t.Fatal("over-qualified referenced table accepted")
-	}
-	if _, err := constraintClause("bad:name", "UNIQUE", "a", "", "", ""); err == nil {
-		t.Fatal("invalid constraint identifier accepted")
-	}
-	if _, err := constraintClause("c", "GIBBERISH", "a", "", "", ""); err == nil {
-		t.Fatal("unknown constraint type accepted")
-	}
-}
-
-func TestRefTableClause(t *testing.T) {
-	if got, err := refTableClause("people"); err != nil || got != "[people]" {
-		t.Fatalf("bare table: got %q err=%v", got, err)
-	}
-	if got, err := refTableClause("dbo.people"); err != nil || got != "[dbo].[people]" {
-		t.Fatalf("qualified table: got %q err=%v", got, err)
-	}
-	if _, err := refTableClause(""); err == nil {
-		t.Fatal("empty referenced table accepted")
-	}
-}
-
-func TestSingleIdentValue(t *testing.T) {
-	if got, err := singleIdentValue("name"); err != nil || got != "name" {
-		t.Fatalf("string ident: got %q err=%v", got, err)
-	}
-	if got, err := singleIdentValue([]any{"name"}); err != nil || got != "name" {
-		t.Fatalf("array ident: got %q err=%v", got, err)
-	}
-	if _, err := singleIdentValue([]any{"a", "b"}); err == nil {
-		t.Fatal("multi-element array accepted")
-	}
-	if _, err := singleIdentValue("bad:name"); err == nil {
-		t.Fatal("invalid identifier accepted")
 	}
 }
 
@@ -221,14 +146,6 @@ func TestPageRowsOmitsTotalWhenTheScanWasCut(t *testing.T) {
 	}
 	if whole.Total == nil || *whole.Total != scanCap-1 {
 		t.Fatalf("complete scan lost its total: %v", whole.Total)
-	}
-}
-
-func TestRedactRowsMasksConfiguredColumns(t *testing.T) {
-	rows := []row{{"id": int64(1), "access_token": "plain", "name": "alice"}}
-	redactRows(rows, sqldb.DefaultRedactColumnPatterns())
-	if rows[0]["access_token"] != sqldb.RedactedValue || rows[0]["name"] != "alice" {
-		t.Fatalf("unexpected row redaction: %#v", rows)
 	}
 }
 
@@ -307,6 +224,37 @@ func assertColumnsArray(t *testing.T, p plugin.Plugin, routeID string, wantKeys 
 	for i, k := range wantKeys {
 		if got[i] != k {
 			t.Fatalf("%s: columns item keys = %v, want %v", routeID, got, wantKeys)
+		}
+	}
+}
+
+func TestWideBlastRadiusRoutesAreCritical(t *testing.T) {
+	critical := map[string]bool{}
+	for _, r := range New().Routes() {
+		critical[r.ID] = r.Critical
+	}
+	for _, id := range []string{"mssql.database.drop", "mssql.schema.drop", "mssql.table.truncate", "mssql.table.drop"} {
+		if !critical[id] {
+			t.Errorf("route %q must be critical", id)
+		}
+	}
+	for _, id := range []string{"mssql.view.drop", "mssql.index.drop", "mssql.table.row.delete", "mssql.user.drop"} {
+		if critical[id] {
+			t.Errorf("route %q must not be critical", id)
+		}
+	}
+}
+
+func TestDangerousActionsNameTheirTarget(t *testing.T) {
+	want := map[string]string{
+		"mssql.table.drop":  "${resource.namespace}.${resource.name}",
+		"mssql.schema.drop": "${resource.namespace}.${resource.name}",
+		"mssql.column.drop": "${record.name}",
+		"mssql.user.grant":  "user ${resource.name} in ${resource.namespace}",
+	}
+	for _, a := range New().Manifest().Actions {
+		if target, ok := want[a.ID]; ok && a.Target != target {
+			t.Errorf("action %q target = %q, want %q", a.ID, a.Target, target)
 		}
 	}
 }

@@ -1,6 +1,7 @@
 package memcached
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -22,6 +24,8 @@ const (
 	permQueryRd  = "memcached.commands.read"
 	permQueryWr  = "memcached.commands.write"
 )
+
+const metricsInterval = 5 * time.Second
 
 type actionResult struct {
 	OK      bool   `json:"ok"`
@@ -61,7 +65,7 @@ func routes() []plugin.Route {
 		{ID: "memcached.commands.save", Method: plugin.MethodPost, Path: "/commands", Permission: permQueryWr, Risk: plugin.RiskWrite, AuditEvent: "memcached.commands.save", Input: savedCommandSchema(), Handle: saveCommand},
 		{ID: "memcached.commands.delete", Method: plugin.MethodDelete, Path: "/commands/{id}", Permission: permQueryWr, Risk: plugin.RiskDestructive, AuditEvent: "memcached.commands.delete", Handle: deleteSavedCommand},
 
-		{ID: "memcached.server.flush", Method: plugin.MethodPost, Path: "/flush", Permission: permAdmin, Risk: plugin.RiskDestructive, AuditEvent: "memcached.server.flush", Input: flushSchema(), Handle: flushAll},
+		{ID: "memcached.server.flush", Method: plugin.MethodPost, Path: "/flush", Permission: permAdmin, Risk: plugin.RiskDestructive, Critical: true, AuditEvent: "memcached.server.flush", Input: flushSchema(), Handle: flushAll},
 		{ID: "memcached.server.stats_reset", Method: plugin.MethodPost, Path: "/stats/reset", Permission: permAdmin, Risk: plugin.RiskDestructive, AuditEvent: "memcached.server.stats_reset", Handle: resetStats},
 		{ID: "memcached.server.memlimit", Method: plugin.MethodPost, Path: "/memlimit", Permission: permAdmin, Risk: plugin.RiskPrivileged, AuditEvent: "memcached.server.memlimit", Input: memlimitSchema(), Handle: setMemlimit},
 		{ID: "memcached.server.verbosity", Method: plugin.MethodPost, Path: "/verbosity", Permission: permAdmin, Risk: plugin.RiskPrivileged, AuditEvent: "memcached.server.verbosity", Input: verbositySchema(), Handle: setVerbosity},
@@ -70,25 +74,11 @@ func routes() []plugin.Route {
 }
 
 func session(rc *plugin.RequestContext) (*Session, error) {
-	s, err := unwrap(rc.Session)
-	if err != nil {
-		return nil, err
-	}
-	if err := s.ensureOpen(); err != nil {
-		return nil, err
-	}
-	return s, nil
+	return plugin.SessionAs[*Session](rc.Session, nil, (*Session).ensureOpen)
 }
 
 func writableSession(rc *plugin.RequestContext) (*Session, error) {
-	s, err := session(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := s.ensureWritable(); err != nil {
-		return nil, err
-	}
-	return s, nil
+	return plugin.SessionAs[*Session](rc.Session, nil, (*Session).ensureOpen, (*Session).ensureWritable)
 }
 
 func commandContext(rc *plugin.RequestContext, s *Session) (context.Context, context.CancelFunc) {
@@ -150,25 +140,12 @@ func metricsStream(rc *plugin.RequestContext, client plugin.ClientStream) error 
 	if err != nil {
 		return err
 	}
-	enc := json.NewEncoder(client)
-	ticker := time.NewTicker(5 * time.Second)
-	defer ticker.Stop()
-	var watcher metricsWatcher
-	for {
-		ctx, cancel := context.WithTimeout(client.Context(), s.opts.Timeout)
-		overview, pollErr := s.readOverview(ctx)
-		cancel()
-		if err := enc.Encode(watcher.frame(overview, pollErr)); err != nil {
-			return nil
-		}
-		select {
-		case <-client.Context().Done():
-			return nil
-		case <-rc.Ctx.Done():
-			return nil
-		case <-ticker.C:
-		}
-	}
+	m := &metricsSampler{read: func(ctx context.Context) (serverOverview, error) {
+		ctx, cancel := context.WithTimeout(ctx, s.opts.Timeout)
+		defer cancel()
+		return s.readOverview(ctx)
+	}}
+	return plugin.ServeMetrics(rc, client, metricsInterval, m.sample)
 }
 
 func listKeys(rc *plugin.RequestContext) (any, error) {
@@ -198,14 +175,7 @@ func listKeys(rc *plugin.RequestContext) (any, error) {
 	return out, nil
 }
 
-// keysPage is the paged listing plus the crawl cap signal. The embedded page
-// keeps the wire contract (items, nextCursor, total) unchanged; truncated and
-// scanLimit tell the browser the listing stopped at the cap.
-type keysPage struct {
-	plugin.Page[plugin.TableRow]
-	Truncated bool `json:"truncated,omitempty"`
-	ScanLimit int  `json:"scanLimit,omitempty"`
-}
+type keysPage = paging.Capped[plugin.TableRow]
 
 func readKeyRoute(rc *plugin.RequestContext) (any, error) {
 	s, err := session(rc)
@@ -232,7 +202,7 @@ func writeKeyRoute(rc *plugin.RequestContext) (any, error) {
 	if err := rc.Bind(&in); err != nil {
 		return nil, err
 	}
-	key := stringDefault(rc.Param("key"), in.Key)
+	key := cmp.Or(strings.TrimSpace(rc.Param("key")), in.Key)
 	value, err := decodeValue(in.Type, in.Value)
 	if err != nil {
 		return nil, err
@@ -282,7 +252,7 @@ func storeKeyRoute(rc *plugin.RequestContext) (any, error) {
 	ctx, cancel := commandContext(rc, s)
 	defer cancel()
 	req := storeRequest{
-		Key: in.Key, Mode: stringDefault(in.Mode, "set"), Value: value,
+		Key: in.Key, Mode: cmp.Or(strings.TrimSpace(in.Mode), "set"), Value: value,
 		Flags: in.Flags, HasFlags: true, TTL: ttl, HasTTL: true, CAS: in.CAS,
 	}
 	if err := s.store(ctx, req); err != nil {
@@ -369,23 +339,7 @@ func counterRoute(rc *plugin.RequestContext, up bool) (any, error) {
 }
 
 func listSlabs(rc *plugin.RequestContext) (any, error) {
-	s, err := session(rc)
-	if err != nil {
-		return nil, err
-	}
-	_, class, err := scopeClass(rc)
-	if err != nil {
-		return nil, err
-	}
-	ctx, cancel := commandContext(rc, s)
-	defer cancel()
-	rows, err := s.readSlabs(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return pageRows(rc, mapRows(rows, func(row slabRow) plugin.TableRow { return rowOf(row) }, func(row slabRow) bool {
-		return class < 0 || row.Class == class
-	}))
+	return classRows(rc, (*Session).readSlabs, func(row slabRow) int { return row.Class })
 }
 
 func listSlabOptions(rc *plugin.RequestContext) (any, error) {
@@ -412,51 +366,45 @@ func listSlabOptions(rc *plugin.RequestContext) (any, error) {
 }
 
 func listItems(rc *plugin.RequestContext) (any, error) {
-	s, err := session(rc)
-	if err != nil {
-		return nil, err
-	}
+	return classRows(rc, (*Session).readLRU, func(row lruRow) int { return row.Class })
+}
+
+func listConns(rc *plugin.RequestContext) (any, error) {
+	return statRows(rc, (*Session).readConns, nil)
+}
+
+func listSettings(rc *plugin.RequestContext) (any, error) {
+	return statRows(rc, (*Session).readSettings, nil)
+}
+
+// classRows serves a stats grid scoped by the slab-class filter.
+func classRows[T any](rc *plugin.RequestContext, read func(*Session, context.Context) ([]T, error), classOf func(T) int) (any, error) {
 	_, class, err := scopeClass(rc)
 	if err != nil {
 		return nil, err
 	}
-	ctx, cancel := commandContext(rc, s)
-	defer cancel()
-	rows, err := s.readLRU(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return pageRows(rc, mapRows(rows, func(row lruRow) plugin.TableRow { return rowOf(row) }, func(row lruRow) bool {
-		return class < 0 || row.Class == class
-	}))
+	return statRows(rc, read, func(row T) bool { return class < 0 || classOf(row) == class })
 }
 
-func listConns(rc *plugin.RequestContext) (any, error) {
+// statRows reads one stats table and pages it, keeping the rows keep accepts.
+func statRows[T any](rc *plugin.RequestContext, read func(*Session, context.Context) ([]T, error), keep func(T) bool) (any, error) {
 	s, err := session(rc)
 	if err != nil {
 		return nil, err
 	}
 	ctx, cancel := commandContext(rc, s)
 	defer cancel()
-	rows, err := s.readConns(ctx)
+	rows, err := read(s, ctx)
 	if err != nil {
 		return nil, err
 	}
-	return pageRows(rc, mapRows(rows, func(row connRow) plugin.TableRow { return rowOf(row) }, nil))
-}
-
-func listSettings(rc *plugin.RequestContext) (any, error) {
-	s, err := session(rc)
-	if err != nil {
-		return nil, err
+	out := make([]plugin.TableRow, 0, len(rows))
+	for _, row := range rows {
+		if keep == nil || keep(row) {
+			out = append(out, rowOf(row))
+		}
 	}
-	ctx, cancel := commandContext(rc, s)
-	defer cancel()
-	rows, err := s.readSettings(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return pageRows(rc, mapRows(rows, func(row settingRow) plugin.TableRow { return rowOf(row) }, nil))
+	return paging.Rows(rc, out)
 }
 
 func listEvents(rc *plugin.RequestContext) (any, error) {
@@ -711,7 +659,7 @@ func startCrawl(rc *plugin.RequestContext) (any, error) {
 	if err := rc.Bind(&in); err != nil {
 		return nil, err
 	}
-	classes := stringDefault(in.Classes, classScopeAll)
+	classes := cmp.Or(strings.TrimSpace(in.Classes), classScopeAll)
 	if classes != classScopeAll && !validClassList(classes) {
 		return nil, fmt.Errorf("%w: classes must be \"all\" or a comma separated list of slab class ids", plugin.ErrInvalidInput)
 	}
@@ -754,50 +702,6 @@ func (s *Session) adminCommand(rc *plugin.RequestContext, command, expect string
 		return nil, fmt.Errorf("%w: memcached replied %q", plugin.ErrUnavailable, line)
 	}
 	return actionResult{OK: true, Message: line}, nil
-}
-
-// mapRows converts typed rows to renderer rows, optionally filtering first.
-func mapRows[T any](rows []T, to func(T) plugin.TableRow, keep func(T) bool) []plugin.TableRow {
-	out := make([]plugin.TableRow, 0, len(rows))
-	for _, row := range rows {
-		if keep != nil && !keep(row) {
-			continue
-		}
-		out = append(out, to(row))
-	}
-	return out
-}
-
-// pageRows applies the grid's search, sort, and cursor to an in-memory slice.
-func pageRows(rc *plugin.RequestContext, rows []plugin.TableRow) (any, error) {
-	req, err := rc.Page()
-	if err != nil {
-		return nil, err
-	}
-	rows = plugin.FilterRows(rows, req.Search())
-	rows = plugin.SortRows(rows, req.Sort)
-	limit := req.Limit
-	if limit <= 0 || limit > plugin.MaxPageLimit {
-		limit = plugin.MaxPageLimit
-	}
-	offset := 0
-	if req.Cursor != "" {
-		parsed, err := strconv.Atoi(req.Cursor)
-		if err != nil || parsed < 0 {
-			return nil, fmt.Errorf("%w: invalid cursor", plugin.ErrInvalidInput)
-		}
-		offset = parsed
-	}
-	total := len(rows)
-	if offset > total {
-		offset = total
-	}
-	end := min(offset+limit, total)
-	next := ""
-	if end < total {
-		next = strconv.Itoa(end)
-	}
-	return plugin.Page[plugin.TableRow]{Items: rows[offset:end], NextCursor: next, Total: &total}, nil
 }
 
 // rowOf renders a typed row through its JSON tags so table column keys and the

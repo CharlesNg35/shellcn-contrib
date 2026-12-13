@@ -2,35 +2,28 @@ package cockroachdb
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
 	"fmt"
-	"io"
-	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
+	"github.com/charlesng35/shellcn-contrib/shared/sqlaction"
+	"github.com/charlesng35/shellcn-contrib/shared/sqlconsole"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
+	"github.com/charlesng35/shellcn-contrib/shared/sqlexec"
+	"github.com/charlesng35/shellcn-contrib/shared/sqlplugin"
+	"github.com/charlesng35/shellcn-contrib/shared/sqlrows"
+	"github.com/charlesng35/shellcn-contrib/shared/sqltree"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
 type row = plugin.TableRow
 
-type actionResult struct {
-	OK bool `json:"ok"`
-}
-
-type confirmationError struct {
-	message string
-}
-
-func (e confirmationError) Error() string { return e.message }
+type actionResult = sqlaction.Result
 
 var dialect = sqldb.Dialect{QuoteIdent: sqldb.QuoteIdent, Placeholder: sqldb.DollarPlaceholder}
 
@@ -87,9 +80,9 @@ func routes() []plugin.Route {
 		{ID: "cockroachdb.table.row.update", Method: plugin.MethodPatch, Path: "/tables/{schema}/{table}/rows", Permission: "cockroachdb.tables.data.write", Risk: plugin.RiskWrite, AuditEvent: "cockroachdb.table.row.update", Handle: updateRow},
 		{ID: "cockroachdb.table.row.delete", Method: plugin.MethodDelete, Path: "/tables/{schema}/{table}/rows", Permission: "cockroachdb.tables.data.delete", Risk: plugin.RiskDestructive, AuditEvent: "cockroachdb.table.row.delete", Handle: deleteRow},
 		{ID: "cockroachdb.database.create", Method: plugin.MethodPost, Path: "/databases", Permission: "cockroachdb.databases.write", Risk: plugin.RiskWrite, AuditEvent: "cockroachdb.database.create", Input: databaseCreateSchema(), Handle: createDatabase},
-		{ID: "cockroachdb.database.drop", Method: plugin.MethodDelete, Path: "/databases/{database}", Permission: "cockroachdb.databases.delete", Risk: plugin.RiskDestructive, AuditEvent: "cockroachdb.database.drop", Handle: dropDatabase},
+		{ID: "cockroachdb.database.drop", Method: plugin.MethodDelete, Path: "/databases/{database}", Permission: "cockroachdb.databases.delete", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: "cockroachdb.database.drop", Handle: dropDatabase},
 		{ID: "cockroachdb.schema.create", Method: plugin.MethodPost, Path: "/schemas", Permission: "cockroachdb.schemas.write", Risk: plugin.RiskWrite, AuditEvent: "cockroachdb.schema.create", Input: schemaCreateSchema(), Handle: createSchema},
-		{ID: "cockroachdb.schema.drop", Method: plugin.MethodDelete, Path: "/schemas/{schema}", Permission: "cockroachdb.schemas.delete", Risk: plugin.RiskDestructive, AuditEvent: "cockroachdb.schema.drop", Handle: dropSchema},
+		{ID: "cockroachdb.schema.drop", Method: plugin.MethodDelete, Path: "/schemas/{schema}", Permission: "cockroachdb.schemas.delete", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: "cockroachdb.schema.drop", Handle: dropSchema},
 		{ID: "cockroachdb.table.create", Method: plugin.MethodPost, Path: "/schemas/{schema}/tables", Permission: "cockroachdb.tables.write", Risk: plugin.RiskWrite, AuditEvent: "cockroachdb.table.create", Input: tableCreateSchema(), Handle: createTable},
 		{ID: "cockroachdb.column.add", Method: plugin.MethodPost, Path: "/tables/{schema}/{table}/columns", Permission: "cockroachdb.tables.write", Risk: plugin.RiskWrite, AuditEvent: "cockroachdb.column.add", Input: columnAddSchema(), Handle: addColumn},
 		{ID: "cockroachdb.column.rename", Method: plugin.MethodPost, Path: "/tables/{schema}/{table}/columns/rename", Permission: "cockroachdb.tables.write", Risk: plugin.RiskWrite, AuditEvent: "cockroachdb.column.rename", Input: columnRenameSchema(), Handle: renameColumn},
@@ -100,11 +93,11 @@ func routes() []plugin.Route {
 		{ID: "cockroachdb.table.rename", Method: plugin.MethodPost, Path: "/tables/{schema}/{table}/rename", Permission: "cockroachdb.tables.write", Risk: plugin.RiskWrite, AuditEvent: "cockroachdb.table.rename", Input: tableRenameSchema(), Handle: renameTable},
 		{ID: "cockroachdb.index.create", Method: plugin.MethodPost, Path: "/tables/{schema}/{table}/indexes", Permission: "cockroachdb.tables.write", Risk: plugin.RiskWrite, AuditEvent: "cockroachdb.index.create", Input: indexCreateSchema(), Handle: createIndex},
 		{ID: "cockroachdb.index.drop", Method: plugin.MethodPost, Path: "/tables/{schema}/{table}/indexes/drop", Permission: "cockroachdb.tables.write", Risk: plugin.RiskDestructive, AuditEvent: "cockroachdb.index.drop", Handle: dropIndex},
-		{ID: "cockroachdb.table.truncate", Method: plugin.MethodPost, Path: "/tables/{schema}/{table}/truncate", Permission: "cockroachdb.tables.delete", Risk: plugin.RiskDestructive, AuditEvent: "cockroachdb.table.truncate", Handle: truncateTable},
-		{ID: "cockroachdb.table.drop", Method: plugin.MethodDelete, Path: "/tables/{schema}/{table}", Permission: "cockroachdb.tables.delete", Risk: plugin.RiskDestructive, AuditEvent: "cockroachdb.table.drop", Handle: dropTable},
+		{ID: "cockroachdb.table.truncate", Method: plugin.MethodPost, Path: "/tables/{schema}/{table}/truncate", Permission: "cockroachdb.tables.delete", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: "cockroachdb.table.truncate", Handle: truncateTable},
+		{ID: "cockroachdb.table.drop", Method: plugin.MethodDelete, Path: "/tables/{schema}/{table}", Permission: "cockroachdb.tables.delete", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: "cockroachdb.table.drop", Handle: dropTable},
 		{ID: "cockroachdb.query", Method: plugin.MethodWS, Path: "/query", Permission: "cockroachdb.query.execute", Risk: plugin.RiskPrivileged, AuditEvent: "cockroachdb.query", Stream: queryStream},
 		{ID: "cockroachdb.query.cancel", Method: plugin.MethodPost, Path: "/query/cancel", Permission: "cockroachdb.query.cancel", Risk: plugin.RiskWrite, AuditEvent: "cockroachdb.query.cancel", Handle: cancelQuery},
-		{ID: "cockroachdb.session.cancel", Method: plugin.MethodPost, Path: "/sessions/{id}/cancel", Permission: "cockroachdb.sessions.cancel", Risk: plugin.RiskDestructive, AuditEvent: "cockroachdb.session.cancel", Handle: cancelSession},
+		{ID: "cockroachdb.session.cancel", Method: plugin.MethodPost, Path: "/sessions/{id}/cancel", Permission: "cockroachdb.sessions.cancel", Risk: plugin.RiskPrivileged, AuditEvent: "cockroachdb.session.cancel", Handle: cancelSession},
 		{ID: "cockroachdb.query.cancel.id", Method: plugin.MethodPost, Path: "/queries/{id}/cancel", Permission: "cockroachdb.queries.cancel", Risk: plugin.RiskDestructive, AuditEvent: "cockroachdb.query.cancel.id", Handle: cancelQueryByID},
 		{ID: "cockroachdb.users.list", Method: plugin.MethodGet, Path: "/users", Permission: "cockroachdb.users.read", Risk: plugin.RiskSafe, AuditEvent: "cockroachdb.users.list", Handle: listUsers},
 		{ID: "cockroachdb.users.tree", Method: plugin.MethodGet, Path: "/tree/users", Permission: "cockroachdb.users.read", Risk: plugin.RiskSafe, AuditEvent: "cockroachdb.users.tree", Handle: treeUsers},
@@ -141,14 +134,14 @@ func treeQueries(rc *plugin.RequestContext) (any, error) {
 
 func databaseCreateSchema() *plugin.Schema {
 	return &plugin.Schema{Groups: []plugin.Group{{Name: "Database", Fields: []plugin.Field{
-		{Key: "name", Label: "Database name", Type: plugin.FieldText, Required: true, Validators: []plugin.Validator{{Type: plugin.ValidatorRegex, Value: sqldb.IdentifierPattern}}},
+		sqlplugin.NameField("Database name"),
 		{Key: "if_not_exists", Label: "If not exists", Type: plugin.FieldToggle, Default: true},
 	}}}}
 }
 
 func schemaCreateSchema() *plugin.Schema {
 	return &plugin.Schema{Groups: []plugin.Group{{Name: "Schema", Fields: []plugin.Field{
-		{Key: "name", Label: "Schema name", Type: plugin.FieldText, Required: true, Validators: []plugin.Validator{{Type: plugin.ValidatorRegex, Value: sqldb.IdentifierPattern}}},
+		sqlplugin.NameField("Schema name"),
 	}}}}
 }
 
@@ -168,24 +161,19 @@ func createSchema(rc *plugin.RequestContext) (any, error) {
 
 func tableCreateSchema() *plugin.Schema {
 	return &plugin.Schema{Groups: []plugin.Group{{Name: "Table", Fields: []plugin.Field{
-		{Key: "name", Label: "Table name", Type: plugin.FieldText, Required: true, Validators: []plugin.Validator{{Type: plugin.ValidatorRegex, Value: sqldb.IdentifierPattern}}},
+		sqlplugin.NameField("Table name"),
 		sqldb.ColumnsArrayField(sqldb.ColumnsField{TypePlaceholder: "INT8", TypeSuggestions: []string{"INT8", "INT8 DEFAULT unique_rowid()", "INT4", "INT2", "SERIAL", "DECIMAL(10,2)", "FLOAT8", "BOOL", "STRING", "VARCHAR(255)", "BYTES", "DATE", "TIMESTAMPTZ", "TIMESTAMP", "TIME", "UUID", "JSONB", "INTERVAL", "INET"}, Default: true, Primary: true, Unique: true}),
 		{Key: "if_not_exists", Label: "If not exists", Type: plugin.FieldToggle, Default: true},
 	}}}}
 }
 
 func columnAddSchema() *plugin.Schema {
-	return &plugin.Schema{Groups: []plugin.Group{{Name: "Column", Fields: []plugin.Field{
-		{Key: "name", Label: "Column name", Type: plugin.FieldText, Required: true, Validators: []plugin.Validator{{Type: plugin.ValidatorRegex, Value: sqldb.IdentifierPattern}}},
-		{Key: "type", Label: "Type", Type: plugin.FieldText, Required: true, Default: "STRING"},
-		{Key: "nullable", Label: "Nullable", Type: plugin.FieldToggle, Default: true},
-		{Key: "default", Label: "Default expression", Type: plugin.FieldText},
-	}}}}
+	return sqlplugin.ColumnSchema("STRING", true)
 }
 
 func indexCreateSchema() *plugin.Schema {
 	return &plugin.Schema{Groups: []plugin.Group{{Name: "Index", Fields: []plugin.Field{
-		{Key: "name", Label: "Index name", Type: plugin.FieldText, Required: true, Validators: []plugin.Validator{{Type: plugin.ValidatorRegex, Value: sqldb.IdentifierPattern}}},
+		sqlplugin.NameField("Index name"),
 		{Key: "columns", Label: "Columns", Type: plugin.FieldMultiSelect, Required: true, OptionsSource: &plugin.DataSource{RouteID: "cockroachdb.table.columns", Params: tableParams()}},
 		{Key: "unique", Label: "Unique", Type: plugin.FieldToggle},
 	}}}}
@@ -212,7 +200,7 @@ func tableRenameSchema() *plugin.Schema {
 
 func constraintAddSchema() *plugin.Schema {
 	return &plugin.Schema{Groups: []plugin.Group{{Name: "Constraint", Fields: []plugin.Field{
-		{Key: "name", Label: "Constraint name", Type: plugin.FieldText, Required: true, Validators: []plugin.Validator{{Type: plugin.ValidatorRegex, Value: sqldb.IdentifierPattern}}},
+		sqlplugin.NameField("Constraint name"),
 		{Key: "type", Label: "Type", Type: plugin.FieldSelect, Required: true, Default: constraintPrimaryKey, Options: []plugin.Option{
 			{Label: "Primary key", Value: constraintPrimaryKey},
 			{Label: "Unique", Value: constraintUnique},
@@ -237,7 +225,7 @@ func constraintAddSchema() *plugin.Schema {
 
 func userCreateSchema() *plugin.Schema {
 	return &plugin.Schema{Groups: []plugin.Group{{Name: "User", Fields: []plugin.Field{
-		{Key: "name", Label: "Username", Type: plugin.FieldText, Required: true, Validators: []plugin.Validator{{Type: plugin.ValidatorRegex, Value: sqldb.IdentifierPattern}}},
+		sqlplugin.NameField("Username"),
 		{Key: "password", Label: "Password", Type: plugin.FieldPassword, Secret: true, Help: "Optional. Leave blank to create a user without a password."},
 	}}}}
 }
@@ -268,6 +256,10 @@ func userGrantSchema() *plugin.Schema {
 
 func cockroachSession(rc *plugin.RequestContext) (*Session, error) {
 	return unwrap(rc.Session)
+}
+
+func writableSession(rc *plugin.RequestContext) (*Session, error) {
+	return plugin.SessionAs[*Session](rc.Session, nil, ensureWritable)
 }
 
 func listDatabases(rc *plugin.RequestContext) (any, error) {
@@ -379,7 +371,7 @@ func listRanges(rc *plugin.RequestContext) (any, error) {
 			return nil, err
 		}
 		addRefs(rows, "range", "range_id", "range_id")
-		return pageScannedRows(rc, rows, truncated)
+		return sqlrows.Page(rc, rows, truncated)
 	}
 	orderBy := " ORDER BY range_id"
 	if len(req.Sort) > 0 {
@@ -393,7 +385,7 @@ func listRanges(rc *plugin.RequestContext) (any, error) {
 		}
 		orderBy = " ORDER BY " + sqldb.QuoteIdent(col) + " " + dir
 	}
-	offset, err := cursorOffset(req.Cursor)
+	offset, err := paging.Offset(req.Cursor)
 	if err != nil {
 		return nil, err
 	}
@@ -511,23 +503,11 @@ func queryOverview(rc *plugin.RequestContext) (any, error) {
 }
 
 func schemaTree(rc *plugin.RequestContext) (any, error) {
-	page, err := listSchemas(rc)
+	page, err := sqltree.PageOf(listSchemas(rc))
 	if err != nil {
 		return nil, err
 	}
-	schemas := page.(plugin.Page[row])
-	nodes := make([]plugin.TreeNode, 0, len(schemas.Items))
-	for _, r := range schemas.Items {
-		name := fmt.Sprint(r["name"])
-		nodes = append(nodes, plugin.TreeNode{
-			Key:            "schema:" + name,
-			Label:          name,
-			Icon:           icon("folder"),
-			Ref:            &plugin.ResourceIdentity{Kind: "schema", Name: name, UID: name},
-			ChildrenSource: &plugin.DataSource{RouteID: "cockroachdb.tables.tree", Params: map[string]string{"schema": name}},
-		})
-	}
-	return plugin.Page[plugin.TreeNode]{Items: nodes, NextCursor: schemas.NextCursor, Total: schemas.Total}, nil
+	return sqltree.NamedBranches(page, "schema", "schema:", plugin.Lucide("folder"), "cockroachdb.tables.tree", "schema"), nil
 }
 
 func listSchemas(rc *plugin.RequestContext) (any, error) {
@@ -745,7 +725,7 @@ func tableRows(rc *plugin.RequestContext) (any, error) {
 	if limit > s.opts.RowLimit {
 		limit = s.opts.RowLimit
 	}
-	offset, err := cursorOffset(req.Cursor)
+	offset, err := paging.Offset(req.Cursor)
 	if err != nil {
 		return nil, err
 	}
@@ -785,13 +765,13 @@ func tableRows(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	attachRowKeys(rows, pk, s.opts.RedactPatterns)
+	sqlrows.AttachKeys(rows, pk, s.opts.RedactPatterns)
 	fks, err := foreignKeys(rc.Ctx, s, schema, table)
 	if err != nil {
 		return nil, err
 	}
-	attachForeignKeys(rows, fks)
-	redactRows(rows, s.opts.RedactPatterns)
+	sqlrows.AttachLinks(rows, fks)
+	sqlrows.Redact(rows, s.opts.RedactPatterns)
 	return plugin.Page[row]{Items: rows, NextCursor: next}, nil
 }
 
@@ -817,15 +797,6 @@ WHERE tc.constraint_type = 'FOREIGN KEY' AND tc.table_schema = $1 AND tc.table_n
 	return out, nil
 }
 
-func attachForeignKeys(rows []row, fks map[string]plugin.ResourceIdentity) {
-	if len(fks) == 0 {
-		return
-	}
-	for _, r := range rows {
-		r["_links"] = fks
-	}
-}
-
 func tableColumnsRoute(rc *plugin.RequestContext) (any, error) {
 	schema, table, err := tableIdent(rc)
 	if err != nil {
@@ -848,13 +819,7 @@ ORDER BY ordinal_position`, []any{schema, table})
 	if err != nil {
 		return nil, err
 	}
-	for i := range rows {
-		rows[i]["schema"] = schema
-		rows[i]["table"] = table
-		name := fmt.Sprint(rows[i]["name"])
-		readOnly := slices.Contains(pk, name) || sqldb.RedactColumn(name, s.opts.RedactPatterns)
-		sqldb.AnnotateTableColumn(rows[i], fmt.Sprint(rows[i]["type"]), readOnly)
-	}
+	sqlrows.AnnotateColumns(rows, map[string]any{"schema": schema, "table": table}, pk, s.opts.RedactPatterns, nil)
 	return pageRows(rc, rows)
 }
 
@@ -872,11 +837,7 @@ func tableIndexes(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	rows := normalizeIndexRows(raw)
-	for i := range rows {
-		rows[i]["schema"] = schema
-		rows[i]["table"] = table
-	}
-	return pageRows(rc, rows)
+	return pageScoped(rc, rows, schema, table)
 }
 
 func tableConstraints(rc *plugin.RequestContext) (any, error) {
@@ -903,11 +864,7 @@ ORDER BY tc.constraint_name`, []any{schema, table})
 	if err != nil {
 		return nil, err
 	}
-	for i := range rows {
-		rows[i]["schema"] = schema
-		rows[i]["table"] = table
-	}
-	return pageRows(rc, rows)
+	return pageScoped(rc, rows, schema, table)
 }
 
 func viewDefinition(rc *plugin.RequestContext) (any, error) {
@@ -1052,53 +1009,40 @@ LIMIT 500`, nil)
 }
 
 func createDatabase(rc *plugin.RequestContext) (any, error) {
-	s, err := cockroachSession(rc)
-	if err != nil {
-		return nil, err
+	return runDDL(rc, func(*Session) (string, error) {
+		var req struct {
+			Name        string `json:"name" validate:"required"`
+			IfNotExists bool   `json:"if_not_exists"`
+		}
+		if err := rc.Bind(&req); err != nil {
+			return "", err
+		}
+		name, err := sqldb.SafeIdentifier(req.Name)
+		if err != nil {
+			return "", err
+		}
+		return "CREATE DATABASE " + ifNotExists(req.IfNotExists) + sqldb.QuoteIdent(name), nil
+	})
+}
+
+func ifNotExists(on bool) string {
+	if on {
+		return "IF NOT EXISTS "
 	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	var req struct {
-		Name        string `json:"name" validate:"required"`
-		IfNotExists bool   `json:"if_not_exists"`
-	}
-	if err := rc.Bind(&req); err != nil {
-		return nil, err
-	}
-	name, err := sqldb.SafeIdentifier(req.Name)
-	if err != nil {
-		return nil, err
-	}
-	prefix := "CREATE DATABASE "
-	if req.IfNotExists {
-		prefix += "IF NOT EXISTS "
-	}
-	if _, err := s.pool.Exec(rc.Ctx, prefix+sqldb.QuoteIdent(name)); err != nil {
-		return nil, cockroachErr(err)
-	}
-	return actionResult{OK: true}, nil
+	return ""
 }
 
 func dropDatabase(rc *plugin.RequestContext) (any, error) {
-	s, err := cockroachSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	name, err := sqldb.SafeIdentifier(rc.Param("database"))
-	if err != nil {
-		return nil, err
-	}
-	if name == s.opts.Database {
-		return nil, fmt.Errorf("%w: cannot drop the connected database", plugin.ErrForbidden)
-	}
-	if _, err := s.pool.Exec(rc.Ctx, "DROP DATABASE "+sqldb.QuoteIdent(name)); err != nil {
-		return nil, cockroachErr(err)
-	}
-	return actionResult{OK: true}, nil
+	return runDDL(rc, func(s *Session) (string, error) {
+		name, err := sqldb.SafeIdentifier(rc.Param("database"))
+		if err != nil {
+			return "", err
+		}
+		if name == s.opts.Database {
+			return "", fmt.Errorf("%w: cannot drop the connected database", plugin.ErrForbidden)
+		}
+		return "DROP DATABASE " + sqldb.QuoteIdent(name), nil
+	})
 }
 
 func dropSchema(rc *plugin.RequestContext) (any, error) {
@@ -1110,298 +1054,152 @@ func dropSchema(rc *plugin.RequestContext) (any, error) {
 }
 
 func createTable(rc *plugin.RequestContext) (any, error) {
-	s, err := cockroachSession(rc)
-	if err != nil {
-		return nil, err
+	return runDDL(rc, func(*Session) (string, error) {
+		schema, err := sqldb.SafeIdentifier(rc.Param("schema"))
+		if err != nil {
+			return "", err
+		}
+		var req struct {
+			Name        string `json:"name" validate:"required"`
+			Columns     any    `json:"columns" validate:"required"`
+			IfNotExists bool   `json:"if_not_exists"`
+		}
+		if err := rc.Bind(&req); err != nil {
+			return "", err
+		}
+		table, err := sqldb.SafeIdentifier(req.Name)
+		if err != nil {
+			return "", err
+		}
+		columns, err := sqldb.ParseDDLColumns(req.Columns)
+		if err != nil {
+			return "", err
+		}
+		return "CREATE TABLE " + ifNotExists(req.IfNotExists) + sqldb.Qualified(schema, table) + " (" + strings.Join(columns, ", ") + ")", nil
+	})
+}
+
+// onTable runs the statement build renders for the route's table.
+func onTable(rc *plugin.RequestContext, build func(schema, table string) (string, error)) (any, error) {
+	return runDDL(rc, func(*Session) (string, error) {
+		schema, table, err := tableIdent(rc)
+		if err != nil {
+			return "", err
+		}
+		return build(schema, table)
+	})
+}
+
+// bound binds the request body into a T before render builds the statement.
+func bound[T any](rc *plugin.RequestContext, render func(schema, table string, req T) (string, error)) func(schema, table string) (string, error) {
+	return func(schema, table string) (string, error) {
+		var req T
+		if err := rc.Bind(&req); err != nil {
+			return "", err
+		}
+		return render(schema, table, req)
 	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	schema, err := sqldb.SafeIdentifier(rc.Param("schema"))
-	if err != nil {
-		return nil, err
-	}
-	var req struct {
-		Name        string `json:"name" validate:"required"`
-		Columns     any    `json:"columns" validate:"required"`
-		IfNotExists bool   `json:"if_not_exists"`
-	}
-	if err := rc.Bind(&req); err != nil {
-		return nil, err
-	}
-	table, err := sqldb.SafeIdentifier(req.Name)
-	if err != nil {
-		return nil, err
-	}
-	columns, err := sqldb.ParseDDLColumns(req.Columns)
-	if err != nil {
-		return nil, err
-	}
-	prefix := "CREATE TABLE "
-	if req.IfNotExists {
-		prefix += "IF NOT EXISTS "
-	}
-	sqlText := prefix + sqldb.Qualified(schema, table) + " (" + strings.Join(columns, ", ") + ")"
-	if _, err := s.pool.Exec(rc.Ctx, sqlText); err != nil {
-		return nil, cockroachErr(err)
-	}
-	return actionResult{OK: true}, nil
+}
+
+type renameRequest struct {
+	NewName string `json:"newName" validate:"required"`
+}
+
+type alterColumnRequest struct {
+	Type  string `json:"type" validate:"required"`
+	Using string `json:"using"`
+}
+
+type indexRequest struct {
+	Name    string `json:"name" validate:"required"`
+	Columns any    `json:"columns" validate:"required"`
+	Unique  bool   `json:"unique"`
 }
 
 func addColumn(rc *plugin.RequestContext) (any, error) {
-	s, err := cockroachSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	schema, table, err := tableIdent(rc)
-	if err != nil {
-		return nil, err
-	}
-	var req struct {
-		Name     string `json:"name" validate:"required"`
-		Type     string `json:"type" validate:"required"`
-		Nullable bool   `json:"nullable"`
-		Default  string `json:"default"`
-	}
-	if err := rc.Bind(&req); err != nil {
-		return nil, err
-	}
-	column, err := sqldb.DDLColumn(sqldb.ColumnSpec{Name: req.Name, Type: req.Type, Nullable: req.Nullable, Default: req.Default})
-	if err != nil {
-		return nil, err
-	}
-	if _, err := s.pool.Exec(rc.Ctx, "ALTER TABLE "+sqldb.Qualified(schema, table)+" ADD COLUMN "+column); err != nil {
-		return nil, cockroachErr(err)
-	}
-	return actionResult{OK: true}, nil
+	return onTable(rc, bound(rc, func(schema, table string, req sqldb.NewColumn) (string, error) {
+		column, err := sqldb.DDLColumn(req.Spec())
+		if err != nil {
+			return "", err
+		}
+		return "ALTER TABLE " + sqldb.Qualified(schema, table) + " ADD COLUMN " + column, nil
+	}))
 }
 
 func dropColumn(rc *plugin.RequestContext) (any, error) {
-	s, err := cockroachSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	schema, table, err := tableIdent(rc)
-	if err != nil {
-		return nil, err
-	}
-	column, err := sqldb.SafeIdentifier(rc.Param("name"))
-	if err != nil {
-		return nil, err
-	}
-	if _, err := s.pool.Exec(rc.Ctx, "ALTER TABLE "+sqldb.Qualified(schema, table)+" DROP COLUMN "+sqldb.QuoteIdent(column)); err != nil {
-		return nil, cockroachErr(err)
-	}
-	return actionResult{OK: true}, nil
+	return onTable(rc, func(schema, table string) (string, error) {
+		column, err := sqldb.SafeIdentifier(rc.Param("name"))
+		if err != nil {
+			return "", err
+		}
+		return "ALTER TABLE " + sqldb.Qualified(schema, table) + " DROP COLUMN " + sqldb.QuoteIdent(column), nil
+	})
 }
 
 func renameColumn(rc *plugin.RequestContext) (any, error) {
-	s, err := cockroachSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	schema, table, err := tableIdent(rc)
-	if err != nil {
-		return nil, err
-	}
-	var req struct {
-		NewName string `json:"newName" validate:"required"`
-	}
-	if err := rc.Bind(&req); err != nil {
-		return nil, err
-	}
-	stmt, err := renameColumnSQL(schema, table, rc.Param("name"), req.NewName)
-	if err != nil {
-		return nil, err
-	}
-	if _, err := s.pool.Exec(rc.Ctx, stmt); err != nil {
-		return nil, cockroachErr(err)
-	}
-	return actionResult{OK: true}, nil
+	return onTable(rc, bound(rc, func(schema, table string, req renameRequest) (string, error) {
+		return renameColumnSQL(schema, table, rc.Param("name"), req.NewName)
+	}))
 }
 
 func alterColumn(rc *plugin.RequestContext) (any, error) {
-	s, err := cockroachSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	schema, table, err := tableIdent(rc)
-	if err != nil {
-		return nil, err
-	}
-	var req struct {
-		Type  string `json:"type" validate:"required"`
-		Using string `json:"using"`
-	}
-	if err := rc.Bind(&req); err != nil {
-		return nil, err
-	}
-	stmt, err := alterColumnTypeSQL(schema, table, rc.Param("name"), req.Type, req.Using)
-	if err != nil {
-		return nil, err
-	}
-	if _, err := s.pool.Exec(rc.Ctx, stmt); err != nil {
-		return nil, cockroachErr(err)
-	}
-	return actionResult{OK: true}, nil
+	return onTable(rc, bound(rc, func(schema, table string, req alterColumnRequest) (string, error) {
+		return alterColumnTypeSQL(schema, table, rc.Param("name"), req.Type, req.Using)
+	}))
 }
 
 func renameTable(rc *plugin.RequestContext) (any, error) {
-	s, err := cockroachSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	schema, table, err := tableIdent(rc)
-	if err != nil {
-		return nil, err
-	}
-	var req struct {
-		NewName string `json:"newName" validate:"required"`
-	}
-	if err := rc.Bind(&req); err != nil {
-		return nil, err
-	}
-	stmt, err := renameTableSQL(schema, table, req.NewName)
-	if err != nil {
-		return nil, err
-	}
-	if _, err := s.pool.Exec(rc.Ctx, stmt); err != nil {
-		return nil, cockroachErr(err)
-	}
-	return actionResult{OK: true}, nil
+	return onTable(rc, bound(rc, func(schema, table string, req renameRequest) (string, error) {
+		return renameTableSQL(schema, table, req.NewName)
+	}))
 }
 
 func addConstraint(rc *plugin.RequestContext) (any, error) {
-	s, err := cockroachSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	schema, table, err := tableIdent(rc)
-	if err != nil {
-		return nil, err
-	}
-	var req constraintRequest
-	if err := rc.Bind(&req); err != nil {
-		return nil, err
-	}
-	stmt, err := addConstraintSQL(schema, table, req)
-	if err != nil {
-		return nil, err
-	}
-	if _, err := s.pool.Exec(rc.Ctx, stmt); err != nil {
-		return nil, cockroachErr(err)
-	}
-	return actionResult{OK: true}, nil
+	return onTable(rc, bound(rc, addConstraintSQL))
 }
 
 func dropConstraint(rc *plugin.RequestContext) (any, error) {
-	s, err := cockroachSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	schema, table, err := tableIdent(rc)
-	if err != nil {
-		return nil, err
-	}
-	stmt, err := dropConstraintSQL(schema, table, rc.Param("name"))
-	if err != nil {
-		return nil, err
-	}
-	if _, err := s.pool.Exec(rc.Ctx, stmt); err != nil {
-		return nil, cockroachErr(err)
-	}
-	return actionResult{OK: true}, nil
+	return onTable(rc, func(schema, table string) (string, error) {
+		return dropConstraintSQL(schema, table, rc.Param("name"))
+	})
 }
 
 func createIndex(rc *plugin.RequestContext) (any, error) {
-	s, err := cockroachSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	schema, table, err := tableIdent(rc)
-	if err != nil {
-		return nil, err
-	}
-	var req struct {
-		Name    string `json:"name" validate:"required"`
-		Columns any    `json:"columns" validate:"required"`
-		Unique  bool   `json:"unique"`
-	}
-	if err := rc.Bind(&req); err != nil {
-		return nil, err
-	}
-	name, err := sqldb.SafeIdentifier(req.Name)
-	if err != nil {
-		return nil, err
-	}
-	cols, err := sqldb.IdentifierListValue(req.Columns, sqldb.QuoteIdent)
-	if err != nil {
-		return nil, err
-	}
-	unique := ""
-	if req.Unique {
-		unique = "UNIQUE "
-	}
-	stmt := "CREATE " + unique + "INDEX " + sqldb.QuoteIdent(name) + " ON " + sqldb.Qualified(schema, table) + " (" + strings.Join(cols, ", ") + ")"
-	if _, err := s.pool.Exec(rc.Ctx, stmt); err != nil {
-		return nil, cockroachErr(err)
-	}
-	return actionResult{OK: true}, nil
+	return onTable(rc, bound(rc, func(schema, table string, req indexRequest) (string, error) {
+		name, err := sqldb.SafeIdentifier(req.Name)
+		if err != nil {
+			return "", err
+		}
+		cols, err := sqldb.IdentifierListValue(req.Columns, sqldb.QuoteIdent)
+		if err != nil {
+			return "", err
+		}
+		unique := ""
+		if req.Unique {
+			unique = "UNIQUE "
+		}
+		return "CREATE " + unique + "INDEX " + sqldb.QuoteIdent(name) + " ON " + sqldb.Qualified(schema, table) + " (" + strings.Join(cols, ", ") + ")", nil
+	}))
 }
 
+// dropIndex drops a table-scoped index: DROP INDEX <table>@<index>.
 func dropIndex(rc *plugin.RequestContext) (any, error) {
-	s, err := cockroachSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	schema, table, err := tableIdent(rc)
-	if err != nil {
-		return nil, err
-	}
-	name, err := sqldb.SafeIdentifier(rc.Param("name"))
-	if err != nil {
-		return nil, err
-	}
-	// CockroachDB indexes are table-scoped: DROP INDEX <table>@<index>.
-	if _, err := s.pool.Exec(rc.Ctx, "DROP INDEX "+sqldb.Qualified(schema, table)+"@"+sqldb.QuoteIdent(name)); err != nil {
-		return nil, cockroachErr(err)
-	}
-	return actionResult{OK: true}, nil
+	return onTable(rc, func(schema, table string) (string, error) {
+		name, err := sqldb.SafeIdentifier(rc.Param("name"))
+		if err != nil {
+			return "", err
+		}
+		return "DROP INDEX " + sqldb.Qualified(schema, table) + "@" + sqldb.QuoteIdent(name), nil
+	})
 }
 
 func insertRow(rc *plugin.RequestContext) (any, error) {
-	s, schema, table, m, err := rowMutationInput(rc)
+	m, err := rowMutationInput(rc)
 	if err != nil {
 		return nil, err
 	}
-	stmt, args, err := dialect.Insert(sqldb.Qualified(schema, table), m.Values)
+	s := m.Session
+	stmt, args, err := dialect.Insert(sqldb.Qualified(m.Scope, m.Table), m.Values)
 	if err != nil {
 		return nil, err
 	}
@@ -1419,40 +1217,26 @@ func deleteRow(rc *plugin.RequestContext) (any, error) {
 	return keyedRowMutation(rc, true)
 }
 
-func rowMutationInput(rc *plugin.RequestContext) (*Session, string, string, sqldb.RowMutation, error) {
-	s, err := cockroachSession(rc)
-	if err != nil {
-		return nil, "", "", sqldb.RowMutation{}, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, "", "", sqldb.RowMutation{}, err
-	}
-	schema, table, err := tableIdent(rc)
-	if err != nil {
-		return nil, "", "", sqldb.RowMutation{}, err
-	}
-	var m sqldb.RowMutation
-	if err := rc.Bind(&m); err != nil {
-		return nil, "", "", sqldb.RowMutation{}, err
-	}
-	return s, schema, table, m, nil
+func rowMutationInput(rc *plugin.RequestContext) (sqlaction.Mutation[*Session], error) {
+	return sqlaction.BindMutation(rc, writableSession, tableIdent)
 }
 
 // keyedRowMutation runs an UPDATE or DELETE only after confirming the client's
 // key is exactly the table's primary key and that it affects a single row.
 func keyedRowMutation(rc *plugin.RequestContext, del bool) (any, error) {
-	s, schema, table, m, err := rowMutationInput(rc)
+	m, err := rowMutationInput(rc)
 	if err != nil {
 		return nil, err
 	}
-	pk, err := primaryKeyColumns(rc.Ctx, s, schema, table)
+	s := m.Session
+	pk, err := primaryKeyColumns(rc.Ctx, s, m.Scope, m.Table)
 	if err != nil {
 		return nil, err
 	}
 	if err := sqldb.ValidateRowKey(pk, m.Key); err != nil {
 		return nil, err
 	}
-	qual := sqldb.Qualified(schema, table)
+	qual := sqldb.Qualified(m.Scope, m.Table)
 	var stmt string
 	var args []any
 	if del {
@@ -1492,37 +1276,21 @@ ORDER BY array_position(i.indkey, a.attnum)`, []any{schema, table})
 	return out, nil
 }
 
-// attachRowKeys tags each row with the primary-key map the editable grid echoes
-// back for UPDATE/DELETE. The grid stays read-only when the table has no primary
-// key or when a key column is itself sensitive (so a redacted value is never
-// shipped raw inside _key).
-func attachRowKeys(rows []row, pk, patterns []string) {
-	if len(pk) == 0 || sqldb.AnyColumnRedacted(pk, patterns) {
-		return
-	}
-	for _, r := range rows {
-		key := map[string]any{}
-		for _, col := range pk {
-			key[col] = r[col]
-		}
-		r["_key"] = key
-	}
-}
-
 func truncateTable(rc *plugin.RequestContext) (any, error) {
-	schema, table, err := tableIdent(rc)
-	if err != nil {
-		return nil, err
-	}
-	return execDDL(rc, "TRUNCATE TABLE "+sqldb.Qualified(schema, table))
+	return tableDDL(rc, "TRUNCATE TABLE ")
 }
 
 func dropTable(rc *plugin.RequestContext) (any, error) {
+	return tableDDL(rc, "DROP TABLE ")
+}
+
+// tableDDL runs prefix followed by the route's qualified table.
+func tableDDL(rc *plugin.RequestContext, prefix string) (any, error) {
 	schema, table, err := tableIdent(rc)
 	if err != nil {
 		return nil, err
 	}
-	return execDDL(rc, "DROP TABLE "+sqldb.Qualified(schema, table))
+	return execDDL(rc, prefix+sqldb.Qualified(schema, table))
 }
 
 func dropView(rc *plugin.RequestContext) (any, error) {
@@ -1552,17 +1320,16 @@ func dropView(rc *plugin.RequestContext) (any, error) {
 }
 
 func execDDL(rc *plugin.RequestContext, sqlText string) (any, error) {
-	s, err := cockroachSession(rc)
+	return runDDL(rc, func(*Session) (string, error) { return sqlText, nil })
+}
+
+// runDDL runs the statement build returns on a writable connection.
+func runDDL(rc *plugin.RequestContext, build func(*Session) (string, error)) (any, error) {
+	s, err := writableSession(rc)
 	if err != nil {
 		return nil, err
 	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	if _, err := s.pool.Exec(rc.Ctx, sqlText); err != nil {
-		return nil, cockroachErr(err)
-	}
-	return actionResult{OK: true}, nil
+	return sqlaction.Run(rc.Ctx, s.exec, "", func() (string, error) { return build(s) })
 }
 
 func cancelQuery(rc *plugin.RequestContext) (any, error) {
@@ -1570,7 +1337,7 @@ func cancelQuery(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return actionResult{OK: s.cancelAll()}, nil
+	return actionResult{OK: len(s.running.CancelAll()) > 0}, nil
 }
 
 func cancelSession(rc *plugin.RequestContext) (any, error) {
@@ -1661,120 +1428,33 @@ func queryStream(rc *plugin.RequestContext, client plugin.ClientStream) error {
 	if err != nil {
 		return err
 	}
-	dec := json.NewDecoder(client)
-	enc := json.NewEncoder(client)
-	for {
-		var req sqldb.QueryRequest
-		if err := dec.Decode(&req); err != nil {
-			if client.Context().Err() != nil {
-				return nil
-			}
-			if errors.Is(err, io.EOF) {
-				return nil
-			}
-			if err := enc.Encode(map[string]any{"error": "Invalid query request."}); err != nil {
-				return err
-			}
-			continue
-		}
-		statements := sqldb.SplitStatements(req.Query)
-		result, err := executeQueryRequest(client.Context(), s, req)
-		rc.Audit(queryAuditResult(err), sqldb.AuditParams(sqldb.QueryAudit{
-			Query:          req.Query,
-			Statements:     statements,
-			Confirmed:      req.Confirm,
-			ReadOnlyMode:   s.opts.ReadOnly,
-			RequiresReview: statementsRequireReview(statements),
-			RowCount:       result.RowCount,
-			ElapsedMS:      result.ElapsedMS,
-			CommandTag:     result.CommandTag,
-		}), err)
-		if err != nil {
-			payload := map[string]any{"error": err.Error()}
-			var confirmErr confirmationError
-			if errors.As(err, &confirmErr) {
-				payload["requiresConfirmation"] = true
-				payload["confirmMessage"] = "This CockroachDB statement can change data or schema. Review it before running."
-			}
-			if err := enc.Encode(payload); err != nil {
-				return err
-			}
-			continue
-		}
-		if err := enc.Encode(result); err != nil {
-			return err
-		}
-	}
+	return sqlconsole.Stream[sqldb.QueryResult]{
+		Policy:         s.policy(),
+		ConfirmMessage: "This CockroachDB statement can change data or schema. Review it before running.",
+		Execute: func(ctx context.Context, req sqldb.QueryRequest) (sqldb.QueryResult, error) {
+			return executeQueryRequest(ctx, s, req)
+		},
+	}.Serve(rc, client)
+}
+
+func (s *Session) policy() sqlconsole.Policy {
+	return sqlconsole.Policy{ReadOnly: s.opts.ReadOnly, RequireConfirm: s.opts.RequireConfirm, IsReadOnly: sqldb.IsReadOnlyStatement, IsDestructive: sqldb.IsDestructiveStatement}
 }
 
 func executeQueryRequest(parent context.Context, s *Session, req sqldb.QueryRequest) (sqldb.QueryResult, error) {
-	statements := sqldb.SplitStatements(req.Query)
-	if len(statements) == 0 {
-		return sqldb.QueryResult{}, fmt.Errorf("%w: query is empty", plugin.ErrInvalidInput)
+	statements, err := s.policy().Statements(req.Query, req.Confirm)
+	if err != nil {
+		return sqldb.QueryResult{}, err
 	}
-	if s.opts.ReadOnly {
-		for _, st := range statements {
-			if !sqldb.IsReadOnlyStatement(st) {
-				return sqldb.QueryResult{}, fmt.Errorf("%w: read-only mode blocks write statements", plugin.ErrForbidden)
-			}
-		}
+	ctx, release := s.running.Begin(parent, s.opts.QueryTimeout)
+	defer release()
+	results, err := sqlconsole.Each(ctx, statements, func(ctx context.Context, statement string) (sqldb.StatementResult, error) {
+		return executeStatement(ctx, s, statement)
+	})
+	if err != nil {
+		return sqldb.QueryResult{}, err
 	}
-	if s.opts.RequireConfirm && !req.Confirm {
-		for _, st := range statements {
-			if sqldb.IsDestructiveStatement(st) {
-				return sqldb.QueryResult{}, confirmationError{message: "statement requires confirmation"}
-			}
-		}
-	}
-	ctx, cancel := context.WithTimeout(parent, s.opts.QueryTimeout)
-	id := req.RequestID
-	if id == "" {
-		id = uuid.NewString()
-	}
-	s.track(id, cancel)
-	defer func() {
-		cancel()
-		s.untrack(id)
-	}()
-	results := make([]sqldb.StatementResult, 0, len(statements))
-	for _, st := range statements {
-		res, err := executeStatement(ctx, s, st)
-		if err != nil {
-			return sqldb.QueryResult{}, err
-		}
-		results = append(results, res)
-	}
-	out := sqldb.QueryResult{Statements: results}
-	if len(results) > 0 {
-		last := results[len(results)-1]
-		out.Columns = last.Columns
-		out.Rows = last.Rows
-		out.RowCount = last.RowCount
-		out.ElapsedMS = last.ElapsedMS
-		out.Statement = last.Statement
-		out.CommandTag = last.CommandTag
-	}
-	return out, nil
-}
-
-func queryAuditResult(err error) plugin.AuditResult {
-	if err == nil {
-		return plugin.AuditAllowed
-	}
-	var confirmErr confirmationError
-	if errors.As(err, &confirmErr) {
-		return plugin.AuditDenied
-	}
-	return plugin.AuditError
-}
-
-func statementsRequireReview(statements []string) bool {
-	for _, st := range statements {
-		if sqldb.IsDestructiveStatement(st) {
-			return true
-		}
-	}
-	return false
+	return sqldb.Summarize(results), nil
 }
 
 func executeStatement(ctx context.Context, s *Session, statement string) (sqldb.StatementResult, error) {
@@ -1784,17 +1464,10 @@ func executeStatement(ctx context.Context, s *Session, statement string) (sqldb.
 		return sqldb.StatementResult{}, cockroachErr(err)
 	}
 	defer rows.Close()
-	fields := rows.FieldDescriptions()
-	out := sqldb.StatementResult{Statement: statement, Columns: fieldNames(fields)}
-	for rows.Next() {
-		values, err := rows.Values()
-		if err != nil {
-			return sqldb.StatementResult{}, cockroachErr(err)
-		}
-		out.Rows = append(out.Rows, sqldb.DisplayValues(out.Columns, values))
-		if len(out.Rows) >= s.opts.RowLimit {
-			break
-		}
+	out := sqldb.StatementResult{Statement: statement, Columns: fieldNames(rows.FieldDescriptions())}
+	out.Rows, _, err = sqlexec.Collect(rows, out.Columns, s.opts.RowLimit)
+	if err != nil {
+		return sqldb.StatementResult{}, cockroachErr(err)
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
@@ -1816,9 +1489,9 @@ func queryRows(ctx context.Context, s *Session, sqlText string, args []any) ([]r
 	return rows, err
 }
 
-// queryRowsCapped stops materializing at max and reports whether the result set
-// still had rows.
-func queryRowsCapped(ctx context.Context, s *Session, sqlText string, args []any, max int) ([]row, bool, error) {
+// queryRowsCapped stops materializing at limit and reports whether the result
+// set still had rows.
+func queryRowsCapped(ctx context.Context, s *Session, sqlText string, args []any, limit int) ([]row, bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, s.opts.QueryTimeout)
 	defer cancel()
 	rows, err := s.pool.Query(ctx, sqlText, args...)
@@ -1826,46 +1499,8 @@ func queryRowsCapped(ctx context.Context, s *Session, sqlText string, args []any
 		return nil, false, cockroachErr(err)
 	}
 	defer rows.Close()
-	fields := rows.FieldDescriptions()
-	names := fieldNames(fields)
-	out := []row{}
-	truncated := false
-	for rows.Next() {
-		if len(out) >= max {
-			truncated = true
-			break
-		}
-		values, err := rows.Values()
-		if err != nil {
-			return nil, false, cockroachErr(err)
-		}
-		r := row{}
-		for i, name := range names {
-			if i < len(values) {
-				r[name] = sqldb.DisplayValue(name, values[i])
-			}
-		}
-		out = append(out, r)
-	}
-	if !truncated {
-		if err := rows.Err(); err != nil {
-			return nil, false, cockroachErr(err)
-		}
-	}
-	return out, truncated, nil
-}
-
-func redactRows(rows []row, patterns []string) {
-	for _, r := range rows {
-		for key, value := range r {
-			if key == "_key" {
-				continue
-			}
-			if value != nil && sqldb.RedactColumn(key, patterns) {
-				r[key] = sqldb.RedactedValue
-			}
-		}
-	}
+	out, truncated, err := sqlexec.CollectRows(rows, fieldNames(rows.FieldDescriptions()), limit)
+	return out, truncated, cockroachErr(err)
 }
 
 func fieldNames(fields []pgconn.FieldDescription) []string {
@@ -1877,66 +1512,27 @@ func fieldNames(fields []pgconn.FieldDescription) []string {
 }
 
 func pageRows(rc *plugin.RequestContext, rows []row) (plugin.Page[row], error) {
-	return pageScannedRows(rc, rows, false)
+	return sqlrows.Page(rc, rows, false)
 }
 
-// pageScannedRows slices an in-memory listing. A truncated scan omits Total so
-// the grid never shows a count it knows is short.
-func pageScannedRows(rc *plugin.RequestContext, rows []row, truncated bool) (plugin.Page[row], error) {
-	req, err := rc.Page()
-	if err != nil {
-		return plugin.Page[row]{}, err
+// pageScoped stamps each row with the table it belongs to before paging.
+func pageScoped(rc *plugin.RequestContext, rows []row, schema, table string) (plugin.Page[row], error) {
+	for _, r := range rows {
+		r["schema"], r["table"] = schema, table
 	}
-	rows = filterRows(rows, req.Search())
-	sortRows(rows, req.Sort)
-	start, err := cursorOffset(req.Cursor)
-	if err != nil {
-		return plugin.Page[row]{}, err
-	}
-	if start > len(rows) {
-		start = len(rows)
-	}
-	end := min(start+req.Limit, len(rows))
-	next := ""
-	if end < len(rows) {
-		next = strconv.Itoa(end)
-	}
-	page := plugin.Page[row]{Items: rows[start:end], NextCursor: next}
-	if !truncated {
-		total := len(rows)
-		page.Total = &total
-	}
-	return page, nil
+	return pageRows(rc, rows)
 }
 
 func treeFromPage(rc *plugin.RequestContext, kind string, iconName string, labelKey string, load func(*plugin.RequestContext) (any, error)) (any, error) {
-	res, err := load(rc)
+	page, err := sqltree.PageOf(load(rc))
 	if err != nil {
 		return nil, err
 	}
-	page, ok := res.(plugin.Page[row])
-	if !ok {
-		return nil, fmt.Errorf("%w: tree source returned invalid page", plugin.ErrUnavailable)
+	scope := "schema"
+	if kind == "database" {
+		scope = ""
 	}
-	nodes := make([]plugin.TreeNode, 0, len(page.Items))
-	for _, r := range page.Items {
-		ref, _ := r["ref"].(plugin.ResourceIdentity)
-		if ref.Kind == "" {
-			continue
-		}
-		label := fmt.Sprint(r[labelKey])
-		if schema := fmt.Sprint(r["schema"]); schema != "" && schema != "<nil>" && kind != "database" {
-			label = schema + "." + label
-		}
-		nodes = append(nodes, plugin.TreeNode{
-			Key:   kind + ":" + ref.UID,
-			Label: label,
-			Icon:  icon(iconName),
-			Ref:   &ref,
-			Leaf:  true,
-		})
-	}
-	return plugin.Page[plugin.TreeNode]{Items: nodes, NextCursor: page.NextCursor, Total: page.Total}, nil
+	return sqltree.ScopedLeaves(page, kind, labelKey, scope, plugin.Lucide(iconName)), nil
 }
 
 func overviewFromRows(rc *plugin.RequestContext, param string, key string, load func(*plugin.RequestContext) (any, error)) (any, error) {
@@ -1944,13 +1540,9 @@ func overviewFromRows(rc *plugin.RequestContext, param string, key string, load 
 	if want == "" {
 		return nil, fmt.Errorf("%w: %s is required", plugin.ErrInvalidInput, param)
 	}
-	res, err := load(rc)
+	page, err := sqltree.PageOf(load(rc))
 	if err != nil {
 		return nil, err
-	}
-	page, ok := res.(plugin.Page[row])
-	if !ok {
-		return nil, fmt.Errorf("%w: overview source returned invalid page", plugin.ErrUnavailable)
 	}
 	for _, item := range page.Items {
 		if fmt.Sprint(item[key]) == want {
@@ -2050,50 +1642,17 @@ func boolFromAny(value any) bool {
 	}
 }
 
-func filterRows(rows []row, q string) []row {
-	return plugin.FilterRows(rows, q)
-}
-
-func sortRows(rows []row, keys []plugin.SortKey) {
-	if len(keys) == 0 {
-		return
-	}
-	key := keys[0]
-	sort.SliceStable(rows, func(i, j int) bool {
-		a, b := fmt.Sprint(rows[i][key.Field]), fmt.Sprint(rows[j][key.Field])
-		if key.Desc {
-			return a > b
-		}
-		return a < b
-	})
-}
-
-func cursorOffset(raw string) (int, error) {
-	if raw == "" {
-		return 0, nil
-	}
-	n, err := strconv.Atoi(raw)
-	if err != nil || n < 0 {
-		return 0, fmt.Errorf("%w: cursor must be an offset", plugin.ErrInvalidInput)
-	}
-	return n, nil
-}
-
 func ensureWritable(s *Session) error {
-	if s.opts.ReadOnly {
-		return fmt.Errorf("%w: read-only mode blocks write operations", plugin.ErrForbidden)
-	}
-	return nil
+	return plugin.CheckWritable(s.opts.ReadOnly)
 }
 
 func cockroachErr(err error) error {
-	if err == nil {
-		return nil
-	}
-	if err == pgx.ErrNoRows {
-		return plugin.ErrNotFound
-	}
-	return fmt.Errorf("%w: %v", plugin.ErrUnavailable, err)
+	return sqlexec.Unavailable(err, pgx.ErrNoRows)
+}
+
+func (s *Session) exec(ctx context.Context, statement string) error {
+	_, err := s.pool.Exec(ctx, statement)
+	return cockroachErr(err)
 }
 
 func tableIdent(rc *plugin.RequestContext) (string, string, error) {

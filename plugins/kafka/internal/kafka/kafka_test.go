@@ -237,3 +237,40 @@ func (t *recordingNetTransport) callSnapshot() []string {
 	defer t.mu.Unlock()
 	return append([]string(nil), t.calls...)
 }
+
+func TestTopicDeleteIsCriticalAndActionsNameTheirTarget(t *testing.T) {
+	critical := map[string]bool{}
+	for _, r := range New().Routes() {
+		critical[r.ID] = r.Critical
+	}
+	if !critical["kafka.topic.delete"] {
+		t.Error("kafka.topic.delete must be critical")
+	}
+	for _, id := range []string{"kafka.group.delete", "kafka.group.reset_offsets", "kafka.topic.add_partitions"} {
+		if critical[id] {
+			t.Errorf("route %q must not be critical", id)
+		}
+	}
+	want := map[string]string{
+		"kafka.topic.delete":        "topic ${resource.name}",
+		"kafka.group.delete":        "consumer group ${resource.name}",
+		"kafka.group.reset_offsets": "consumer group ${resource.name}",
+	}
+	for _, a := range New().Manifest().Actions {
+		if target, ok := want[a.ID]; ok && a.Target != target {
+			t.Errorf("action %q target = %q, want %q", a.ID, a.Target, target)
+		}
+	}
+}
+
+func TestTLSVerifiesEachBrokerByItsOwnName(t *testing.T) {
+	opts, err := parseOptions(plugin.ConnectConfig{Config: map[string]any{
+		"brokers": "kafka-1.example:9093, kafka-2.example:9093", "tls_mode": "verify-full",
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if opts.TLSConfig == nil || opts.TLSConfig.InsecureSkipVerify || opts.TLSConfig.ServerName != "" {
+		t.Fatalf("tls = %+v; each broker must be verified under its own name", opts.TLSConfig)
+	}
+}

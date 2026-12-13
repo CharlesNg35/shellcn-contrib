@@ -2,10 +2,13 @@ package surrealdb
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 	surrealdb "github.com/surrealdb/surrealdb.go"
 )
@@ -38,7 +41,7 @@ type tableRow struct {
 // SurrealDB exposes the schema via INFO FOR DB, whose "tables" field maps table
 // name -> DEFINE statement; the mode comes from that definition.
 func listTables(rc *plugin.RequestContext) (any, error) {
-	db, err := sess(rc).client(rc.Ctx)
+	db, err := dbClient(rc)
 	if err != nil {
 		return nil, err
 	}
@@ -63,13 +66,9 @@ func listTables(rc *plugin.RequestContext) (any, error) {
 	sort.Strings(names)
 
 	total := len(names)
-	start := 0
-	if page.Cursor != "" {
-		parsed, err := strconv.Atoi(page.Cursor)
-		if err != nil || parsed < 0 {
-			return nil, fmt.Errorf("%w: invalid cursor", plugin.ErrInvalidInput)
-		}
-		start = parsed
+	start, err := paging.Offset(page.Cursor)
+	if err != nil {
+		return nil, err
 	}
 	if start > total {
 		start = total
@@ -105,7 +104,7 @@ func treeTables(rc *plugin.RequestContext) (any, error) {
 	nodes := make([]plugin.TreeNode, 0, len(page.Items))
 	for _, t := range page.Items {
 		nodes = append(nodes, plugin.TreeNode{
-			Key: "table:" + t.Name, Label: t.Name, Icon: icon("table"),
+			Key: "table:" + t.Name, Label: t.Name, Icon: plugin.Lucide("table"),
 			Ref:  &plugin.ResourceIdentity{Kind: "table", Name: t.Name, UID: t.Name},
 			Leaf: true,
 		})
@@ -130,7 +129,7 @@ func defineTable(rc *plugin.RequestContext) (any, error) {
 	if strings.EqualFold(in.Schema, "schemafull") {
 		mode = "SCHEMAFULL"
 	}
-	db, err := sess(rc).client(rc.Ctx)
+	db, err := dbClient(rc)
 	if err != nil {
 		return nil, err
 	}
@@ -145,7 +144,7 @@ func removeTable(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	db, err := sess(rc).client(rc.Ctx)
+	db, err := dbClient(rc)
 	if err != nil {
 		return nil, err
 	}
@@ -180,7 +179,7 @@ func writeDefSection(b *strings.Builder, label string, defs map[string]any) {
 	if len(defs) == 0 {
 		return
 	}
-	names := sortedKeys(defs)
+	names := slices.Sorted(maps.Keys(defs))
 	fmt.Fprintf(b, "\n### %s\n\n```surql\n", label)
 	for _, n := range names {
 		if def, ok := defs[n].(string); ok {
@@ -226,7 +225,7 @@ func tableFields(rc *plugin.RequestContext) (any, error) {
 	}
 	defs := section(info, "fields")
 	rows := make([]fieldRow, 0, len(defs))
-	for _, name := range sortedKeys(defs) {
+	for _, name := range slices.Sorted(maps.Keys(defs)) {
 		def, _ := defs[name].(string)
 		rows = append(rows, fieldRow{
 			Name: name, Type: parseFieldType(def), Definition: def, Table: table,
@@ -258,7 +257,7 @@ func tableColumnsRoute(rc *plugin.RequestContext) (any, error) {
 	}
 	cols := []columnRow{{Name: "id", Label: "ID", ReadOnly: true}}
 	defs := section(info, "fields")
-	for _, name := range sortedKeys(defs) {
+	for _, name := range slices.Sorted(maps.Keys(defs)) {
 		def, _ := defs[name].(string)
 		fieldType := parseFieldType(def)
 		readOnly := strings.Contains(strings.ToUpper(def), " READONLY")
@@ -294,7 +293,7 @@ func tableDefSection(rc *plugin.RequestContext, sectionKey string) (any, error) 
 	}
 	defs := section(info, sectionKey)
 	rows := make([]defRow, 0, len(defs))
-	for _, name := range sortedKeys(defs) {
+	for _, name := range slices.Sorted(maps.Keys(defs)) {
 		def, _ := defs[name].(string)
 		rows = append(rows, defRow{
 			Name: name, Definition: def, Table: table,
@@ -415,7 +414,7 @@ func removeIndex(rc *plugin.RequestContext) (any, error) {
 // dbOverview renders INFO FOR DB as a markdown document for the Overview tab and
 // the header "Database info" dialog.
 func dbOverview(rc *plugin.RequestContext) (any, error) {
-	db, err := sess(rc).client(rc.Ctx)
+	db, err := dbClient(rc)
 	if err != nil {
 		return nil, err
 	}
@@ -426,8 +425,12 @@ func dbOverview(rc *plugin.RequestContext) (any, error) {
 	var b strings.Builder
 	b.WriteString("## Database overview\n")
 	for _, sec := range []struct{ key, label string }{
-		{"tables", "Tables"}, {"functions", "Functions"}, {"params", "Params"},
-		{"analyzers", "Analyzers"}, {"accesses", "Accesses"}, {"users", "Users"},
+		{"tables", "Tables"},
+		{"functions", "Functions"},
+		{"params", "Params"},
+		{"analyzers", "Analyzers"},
+		{"accesses", "Accesses"},
+		{"users", "Users"},
 		{"models", "Models"},
 	} {
 		defs := section(info, sec.key)
@@ -437,7 +440,7 @@ func dbOverview(rc *plugin.RequestContext) (any, error) {
 			continue
 		}
 		b.WriteString("\n```surql\n")
-		for _, n := range sortedKeys(defs) {
+		for _, n := range slices.Sorted(maps.Keys(defs)) {
 			if def, ok := defs[n].(string); ok {
 				fmt.Fprintf(&b, "%s\n", def)
 			}
@@ -445,30 +448,6 @@ func dbOverview(rc *plugin.RequestContext) (any, error) {
 		b.WriteString("```\n")
 	}
 	return map[string]any{"content": b.String(), "format": "markdown"}, nil
-}
-
-func sortedKeys(m map[string]any) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	return keys
-}
-
-func toInt64(v any) int64 {
-	switch x := v.(type) {
-	case int64:
-		return x
-	case int:
-		return int64(x)
-	case float64:
-		return int64(x)
-	case uint64:
-		return int64(x)
-	default:
-		return 0
-	}
 }
 
 // parseFieldType pulls the TYPE clause out of a DEFINE FIELD statement for the

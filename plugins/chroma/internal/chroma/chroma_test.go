@@ -3,6 +3,7 @@ package chroma
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -11,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -41,11 +43,98 @@ func TestRouteContract(t *testing.T) {
 			t.Errorf("route %s: permission %q must be namespaced", id, route.Permission)
 		}
 	}
-	destructive := []string{rid("collection.delete"), rid("database.delete"), rid("records.delete"), rid("history.clear"), rid("queries.delete")}
+	destructive := []string{rid("collection.delete"), rid("database.delete"), rid("records.delete"), rid("records.delete_where"), rid("history.clear"), rid("queries.delete")}
+	critical := map[string]bool{rid("collection.delete"): true, rid("database.delete"): true, rid("records.delete_where"): true}
 	for _, id := range destructive {
 		if routes[id].Risk != plugin.RiskDestructive {
 			t.Errorf("route %s must be destructive, got %q", id, routes[id].Risk)
 		}
+		if routes[id].Critical != critical[id] {
+			t.Errorf("route %s critical = %v, want %v", id, routes[id].Critical, critical[id])
+		}
+	}
+}
+
+func TestDeleteActionsNameTheirTarget(t *testing.T) {
+	want := map[string][2]string{
+		rid("database.delete"):   {"database ${record.tenant}/${record.name}", "${record.name}"},
+		rid("collection.delete"): {"collection ${resource.namespace}/${resource.name}", "${resource.name}"},
+		rid("record.delete"):     {"record ${resource.name}", ""},
+		rid("query.delete"):      {"saved query ${record.name}", ""},
+	}
+	for _, a := range actions() {
+		w, ok := want[a.ID]
+		if !ok {
+			continue
+		}
+		if a.Target != w[0] || a.ConfirmPhrase != w[1] {
+			t.Errorf("%s target/phrase = %q/%q, want %q/%q", a.ID, a.Target, a.ConfirmPhrase, w[0], w[1])
+		}
+	}
+}
+
+func TestDeleteBodySeparatesIDsFromFilters(t *testing.T) {
+	var req recordsDeleteRequest
+	req.Key.ID = "a"
+	body, err := deleteBody(req, []string{"b"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ids := body["ids"].([]string); len(ids) != 2 || ids[0] != "a" || ids[1] != "b" {
+		t.Fatalf("unexpected ids: %#v", body)
+	}
+	filtered := recordsDeleteRequest{Where: map[string]any{"tag": "x"}}
+	if _, err := deleteBody(filtered, nil, false); !errors.Is(err, plugin.ErrInvalidInput) {
+		t.Fatalf("a filter delete must go through the critical route: %v", err)
+	}
+	if body, err := deleteBody(filtered, nil, true); err != nil || body["where"] == nil {
+		t.Fatalf("filter delete body: %#v %v", body, err)
+	}
+	if _, err := deleteBody(recordsDeleteRequest{IDs: []string{"a"}}, nil, true); !errors.Is(err, plugin.ErrInvalidInput) {
+		t.Fatalf("the filter route must require a filter: %v", err)
+	}
+}
+
+func TestMetricsStreamsServeFrames(t *testing.T) {
+	sess, _ := newTestSession(t)
+	routes := plugintest.RouteMap(New().Routes())
+	server := plugintest.OpenStream(t, plugin.NewRequestContext(context.Background(), plugin.User{}, sess, nil, nil, nil), routes[rid("server.metrics")].Stream)
+	frame := server.Next()
+	if frame["heartbeatMs"] == nil || frame["ts"] == nil || frame["collections"] != float64(1) {
+		t.Fatalf("unexpected server metrics frame: %#v", frame)
+	}
+	params := map[string]string{"collection": "docs"}
+	col := plugintest.OpenStream(t, plugin.NewRequestContext(context.Background(), plugin.User{}, sess, params, nil, nil), routes[rid("collection.metrics")].Stream)
+	frame = col.Next()
+	if frame["records"] != float64(3) || frame["dimension"] != float64(3) || frame["ts"] == nil {
+		t.Fatalf("unexpected collection metrics frame: %#v", frame)
+	}
+}
+
+func TestMetricsStreamReportsAnUnreachableServer(t *testing.T) {
+	var down atomic.Bool
+	fake := &fakeChroma{t: t}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if down.Load() {
+			http.Error(w, `{"error":"Unavailable","message":"down"}`, http.StatusServiceUnavailable)
+			return
+		}
+		fake.ServeHTTP(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	sess, err := New().Connect(context.Background(), plugin.ConnectConfig{
+		Config: map[string]any{"endpoint": srv.URL},
+		Net:    plugintest.DirectTransport(),
+	})
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	t.Cleanup(func() { _ = sess.Close() })
+	down.Store(true)
+	route := plugintest.RouteMap(New().Routes())[rid("server.metrics")]
+	frame := plugintest.OpenStream(t, plugin.NewRequestContext(context.Background(), plugin.User{}, sess, nil, nil, nil), route.Stream).Next()
+	if frame["metricsAvailable"] != false || frame["message"] == "" {
+		t.Fatalf("a failed heartbeat must mark metrics unavailable: %#v", frame)
 	}
 }
 
@@ -99,7 +188,7 @@ func TestConfigSchemaVisibility(t *testing.T) {
 	}
 }
 
-func TestAuthHeaders(t *testing.T) {
+func TestParseAuth(t *testing.T) {
 	cases := []struct {
 		name   string
 		config map[string]any
@@ -111,18 +200,18 @@ func TestAuthHeaders(t *testing.T) {
 		{"basic", map[string]any{"auth": "basic", "username": "u", "password": "p"}, "Authorization", "Basic dTpw"},
 	}
 	for _, tc := range cases {
-		headers, err := authHeaders(plugin.ConnectConfig{Config: tc.config})
+		auth, err := parseAuth(plugin.ConnectConfig{Config: tc.config})
 		if err != nil {
 			t.Fatalf("%s: %v", tc.name, err)
 		}
-		if headers[tc.header] != tc.value {
-			t.Fatalf("%s: got %q, want %q", tc.name, headers[tc.header], tc.value)
+		if auth.Header != tc.header || auth.Value != tc.value {
+			t.Fatalf("%s: got %s=%q, want %s=%q", tc.name, auth.Header, auth.Value, tc.header, tc.value)
 		}
 	}
-	if _, err := authHeaders(plugin.ConnectConfig{Config: map[string]any{"auth": "token"}}); err == nil {
+	if _, err := parseAuth(plugin.ConnectConfig{Config: map[string]any{"auth": "token"}}); err == nil {
 		t.Fatal("expected a missing token to fail")
 	}
-	if _, err := authHeaders(plugin.ConnectConfig{Config: map[string]any{"auth": "wat"}}); err == nil {
+	if _, err := parseAuth(plugin.ConnectConfig{Config: map[string]any{"auth": "wat"}}); err == nil {
 		t.Fatal("expected an unknown auth mode to fail")
 	}
 }
@@ -812,8 +901,10 @@ func testSample() sample {
 		set.Metadatas = append(set.Metadatas, map[string]any{"tag": doc[:1]})
 		set.Embeddings = append(set.Embeddings, vectors[i])
 	}
-	col := collection{ID: "col", Name: "docs", Tenant: "t", Database: "d",
-		Configuration: configuration{HNSW: &indexParams{Space: spaceCosine}}}
+	col := collection{
+		ID: "col", Name: "docs", Tenant: "t", Database: "d",
+		Configuration: configuration{HNSW: &indexParams{Space: spaceCosine}},
+	}
 	out := sample{Collection: col, Records: set}
 	for i := range set.IDs {
 		out.Vectors = append(out.Vectors, set.Embeddings[i])
@@ -831,8 +922,10 @@ func largeSample(n int) sample {
 		set.Metadatas = append(set.Metadatas, map[string]any{"row": i})
 		set.Embeddings = append(set.Embeddings, []float64{float64(i % 37), float64(i / 37), float64(i%11) / 3})
 	}
-	col := collection{ID: "big", Name: "big", Tenant: "t", Database: "d",
-		Configuration: configuration{HNSW: &indexParams{Space: spaceL2}}}
+	col := collection{
+		ID: "big", Name: "big", Tenant: "t", Database: "d",
+		Configuration: configuration{HNSW: &indexParams{Space: spaceL2}},
+	}
 	out := sample{Collection: col, Records: set}
 	for i := range set.IDs {
 		out.Vectors = append(out.Vectors, set.Embeddings[i])

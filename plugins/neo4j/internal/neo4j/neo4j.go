@@ -10,6 +10,7 @@ import (
 	driver "github.com/neo4j/neo4j-go-driver/v6/neo4j"
 	"github.com/neo4j/neo4j-go-driver/v6/neo4j/config"
 
+	"github.com/charlesng35/shellcn-contrib/shared/cockpit"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -31,25 +32,22 @@ type actionResult struct {
 func New() *Plugin { return &Plugin{} }
 
 func (p *Plugin) Manifest() plugin.Manifest {
-	return plugin.Manifest{
-		APIVersion:          plugin.CurrentAPIVersion,
-		Name:                protocolName,
-		Version:             "0.1.0",
-		Title:               "Neo4j",
-		Description:         "Neo4j graph cockpit with databases, labels, relationship types, graph visualization, schema, Cypher editor, and guarded graph mutations.",
-		Icon:                plugin.Icon{Type: plugin.IconSVG, Value: neo4jIconSVG},
-		Category:            plugin.CategoryDatabases,
-		Config:              configSchema(),
-		Capabilities:        []plugin.Capability{"graph", "cypher", "schema", "nodes", "relationships"},
-		SupportedTransports: []plugin.Transport{plugin.TransportDirect},
-		Layout:              plugin.LayoutSidebarTree,
-		Tree:                tree(),
-		Resources:           resources(),
-		Actions:             actions(),
+	return cockpit.DirectTree(plugin.Manifest{
+		Name:         protocolName,
+		Version:      "0.2.0",
+		Title:        "Neo4j",
+		Description:  "Neo4j graph cockpit with databases, labels, relationship types, graph visualization, schema, Cypher editor, and guarded graph mutations.",
+		Icon:         plugin.Icon{Type: plugin.IconSVG, Value: neo4jIconSVG},
+		Category:     plugin.CategoryDatabases,
+		Config:       configSchema(),
+		Capabilities: []plugin.Capability{"graph", "cypher", "schema", "nodes", "relationships"},
+		Tree:         tree(),
+		Resources:    resources(),
+		Actions:      actions(),
 		Streams: []plugin.Stream{
 			{ID: rid("query"), Kind: plugin.StreamQuery, RouteID: rid("query")},
 		},
-	}
+	})
 }
 
 func (p *Plugin) Routes() []plugin.Route { return routes() }
@@ -133,20 +131,7 @@ func authToken(opts options) (driver.AuthToken, error) {
 }
 
 func unwrap(sess plugin.Session) (*Session, error) {
-	if s, ok := sess.(*Session); ok {
-		return s, nil
-	}
-	// rc.Session is the core's borrowed Handle, which exposes the live session.
-	if h, ok := sess.(interface{ Session() plugin.Session }); ok {
-		if s, ok := h.Session().(*Session); ok {
-			return s, nil
-		}
-	}
-	return nil, plugin.ErrInvalidInput
-}
-
-func icon(name string) plugin.Icon {
-	return plugin.Icon{Type: plugin.IconLucide, Value: name}
+	return plugin.SessionAs[*Session](sess, nil)
 }
 
 func rid(name string) string { return protocolName + "." + name }

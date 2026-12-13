@@ -37,7 +37,7 @@ func (Plugin) Manifest() plugin.Manifest {
 	return plugin.Manifest{
 		APIVersion:  plugin.CurrentAPIVersion,
 		Name:        protocolName,
-		Version:     "0.1.0",
+		Version:     "0.2.0",
 		Title:       "Pinecone",
 		Description: "Pinecone cockpit: serverless and pod indexes, index configuration and stats, namespaces, vector browsing and CRUD, metadata-filtered similarity search, and backup collections.",
 		Icon:        plugin.Icon{Type: plugin.IconSVG, Value: iconSVG},

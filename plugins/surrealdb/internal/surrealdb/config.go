@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/charlesng35/shellcn/sdk/plugin"
+	"github.com/charlesng35/shellcn/sdk/plugin/fields"
 )
 
 const (
@@ -49,9 +50,9 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 		database:  strings.TrimSpace(cfg.String("database")),
 		username:  strings.TrimSpace(cfg.String("username")),
 		password:  cfg.String("password"),
-		readOnly:  boolValue(cfg.Config["read_only"], true),
-		timeout:   durationValue(cfg.Config["query_timeout"], defaultQueryTimeout),
-		rowLimit:  intValue(cfg.Config["row_limit"], defaultRowLimit, 1, plugin.MaxPageLimit),
+		readOnly:  cfg.BoolOr("read_only", true),
+		timeout:   cfg.Duration("query_timeout", defaultQueryTimeout),
+		rowLimit:  cfg.IntIn("row_limit", defaultRowLimit, 1, plugin.MaxPageLimit),
 	}
 	if o.host == "" {
 		o.host = defaultHost
@@ -62,7 +63,7 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 		o.port = defaultPort
 	}
 	o.scheme = "http"
-	if tls, _ := cfg.Config["tls"].(bool); tls {
+	if cfg.Bool("tls") {
 		o.scheme = "https"
 	}
 
@@ -101,10 +102,7 @@ func configSchema() plugin.Schema {
 		{
 			Name: "Safety",
 			Fields: []plugin.Field{
-				{
-					Key: "read_only", Label: "Read-only mode", Type: plugin.FieldToggle, Default: true,
-					Help: "Blocks write, delete, DEFINE, REMOVE, UPDATE, CREATE, RELATE, and other mutating SurrealQL.",
-				},
+				fields.ReadOnlyToggle("Blocks write, delete, DEFINE, REMOVE, UPDATE, CREATE, RELATE, and other mutating SurrealQL."),
 				{
 					Key: "query_timeout", Label: "Query timeout", Type: plugin.FieldDuration, Default: defaultQueryTimeout.String(),
 				},
@@ -135,46 +133,6 @@ func configSchema() plugin.Schema {
 			},
 		},
 	}}
-}
-
-func boolValue(v any, fallback bool) bool {
-	if b, ok := v.(bool); ok {
-		return b
-	}
-	return fallback
-}
-
-func durationValue(v any, fallback time.Duration) time.Duration {
-	switch x := v.(type) {
-	case time.Duration:
-		if x > 0 {
-			return x
-		}
-	case string:
-		if d, err := time.ParseDuration(strings.TrimSpace(x)); err == nil && d > 0 {
-			return d
-		}
-	}
-	return fallback
-}
-
-func intValue(v any, fallback, min, max int) int {
-	n := 0
-	switch x := v.(type) {
-	case int:
-		n = x
-	case int64:
-		n = int(x)
-	case float64:
-		n = int(x)
-	}
-	if n < min {
-		n = fallback
-	}
-	if n > max {
-		n = max
-	}
-	return n
 }
 
 // createRecordSchema validates the "New record" form (and the create route).

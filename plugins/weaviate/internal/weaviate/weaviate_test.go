@@ -115,18 +115,18 @@ const nodesFixture = `{"nodes":[{"name":"node1","status":"HEALTHY","version":"1.
 func fixtureHandler(t *testing.T) http.HandlerFunc {
 	t.Helper()
 	return func(w http.ResponseWriter, r *http.Request) {
-		switch {
-		case r.URL.Path == "/v1/.well-known/ready":
+		switch r.URL.Path {
+		case "/v1/.well-known/ready":
 			w.WriteHeader(http.StatusOK)
-		case r.URL.Path == "/v1/meta":
+		case "/v1/meta":
 			_, _ = w.Write([]byte(`{"version":"1.38.6","hostname":"http://[::]:8080","modules":{"backup-filesystem":{"backupsPath":"/tmp"},"text2vec-openai":{"name":"OpenAI Module"}}}`))
-		case r.URL.Path == "/v1/schema":
+		case "/v1/schema":
 			_, _ = w.Write([]byte(schemaFixture))
-		case r.URL.Path == "/v1/schema/Article":
+		case "/v1/schema/Article":
 			_, _ = w.Write([]byte(`{"class":"Article","vectorizer":"none","vectorIndexType":"hnsw","vectorIndexConfig":{"distance":"cosine"},"properties":[{"name":"title","dataType":["text"]},{"name":"author","dataType":["Author"]}]}`))
-		case r.URL.Path == "/v1/nodes":
+		case "/v1/nodes":
 			_, _ = w.Write([]byte(nodesFixture))
-		case r.URL.Path == "/v1/graphql":
+		case "/v1/graphql":
 			_, _ = w.Write([]byte(`{"data":{"Get":{"Article":[{"title":"Ada","_additional":{"id":"11111111-1111-1111-1111-111111111111","creationTimeUnix":1700000000000,"lastUpdateTimeUnix":1700000001000}}]}}}`))
 		default:
 			http.NotFound(w, r)
@@ -509,23 +509,33 @@ func TestIdentifierValidationRejectsInjection(t *testing.T) {
 func TestMetricsFrameSummarisesCluster(t *testing.T) {
 	sess, _ := newTestSession(t, fixtureHandler(t))
 	rc := plugin.NewRequestContext(context.Background(), plugin.User{}, sess, nil, nil, nil)
-	frame := metricsFrame(rc, "")
+	frame, err := metricsFrame(rc, "")
+	if err != nil {
+		t.Fatalf("cluster frame: %v", err)
+	}
 	if frame["nodes"] != 1 || frame["healthyNodes"] != 1 || frame["objects"] != int64(7) || frame["collections"] != 2 {
 		t.Fatalf("unexpected cluster frame: %#v", frame)
 	}
-	scoped := metricsFrame(rc, "node1")
+	scoped, err := metricsFrame(rc, "node1")
+	if err != nil {
+		t.Fatalf("node frame: %v", err)
+	}
 	if scoped["shards"] != int64(2) || scoped["rate"] != int64(3) {
 		t.Fatalf("unexpected node frame: %#v", scoped)
 	}
-	if missing := metricsFrame(rc, "ghost"); missing["error"] == nil {
-		t.Fatalf("unknown node should report an error frame: %#v", missing)
+	if _, err := metricsFrame(rc, "ghost"); err == nil {
+		t.Fatal("an unknown node must mark the sample unavailable")
 	}
 }
 
 func TestProjectPCASeparatesClusters(t *testing.T) {
 	vectors := [][]float32{
-		{1, 0, 0}, {1.05, 0.02, 0}, {0.98, -0.01, 0},
-		{-1, 0, 0}, {-1.02, 0.01, 0}, {-0.97, -0.02, 0},
+		{1, 0, 0},
+		{1.05, 0.02, 0},
+		{0.98, -0.01, 0},
+		{-1, 0, 0},
+		{-1.02, 0.01, 0},
+		{-0.97, -0.02, 0},
 	}
 	coords, variance := projectPCA(vectors)
 	if len(coords) != len(vectors) {

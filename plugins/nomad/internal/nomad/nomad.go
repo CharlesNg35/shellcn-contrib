@@ -17,7 +17,7 @@ func (p *Plugin) Manifest() plugin.Manifest {
 	return plugin.Manifest{
 		APIVersion:          plugin.CurrentAPIVersion,
 		Name:                protocolName,
-		Version:             "0.1.0",
+		Version:             "0.2.0",
 		Title:               "Nomad",
 		Description:         "HashiCorp Nomad workload orchestrator: jobs, allocations, clients, deployments, live logs, and exec.",
 		Icon:                plugin.Icon{Type: plugin.IconSVG, Value: nomadIconSVG},

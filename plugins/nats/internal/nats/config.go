@@ -5,15 +5,15 @@ import (
 	"crypto/tls"
 	"fmt"
 	"net"
+	"net/url"
 	"strings"
 	"time"
 
 	natsclient "github.com/nats-io/nats.go"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
 	"github.com/charlesng35/shellcn-contrib/shared/dbcred"
-	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
+	"github.com/charlesng35/shellcn/sdk/plugin/fields"
 )
 
 const (
@@ -44,55 +44,43 @@ func configSchema() plugin.Schema {
 			{Key: "name", Label: "Client name", Type: plugin.FieldText, Default: plugin.DefaultClientName},
 		}},
 		{Name: "Authentication", Fields: []plugin.Field{
-			{Key: "auth", Label: "Authentication", Type: plugin.FieldSelect, Required: true, Default: "none", Options: []plugin.Option{
+			{Key: fields.Auth, Label: "Authentication", Type: plugin.FieldSelect, Required: true, Default: "none", Options: []plugin.Option{
 				{Label: "None", Value: "none"},
 				{Label: "Username and password", Value: "password"},
 				{Label: "Token", Value: "token"},
 				{Label: "Stored username and password", Value: "stored_password"},
 				{Label: "Stored token", Value: "stored_token"},
 			}},
-			{Key: "username", Label: "Username", Type: plugin.FieldText, VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: "password"}}}},
-			{Key: "password", Label: "Password", Type: plugin.FieldPassword, Secret: true, VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: "password"}}}},
-			{Key: "token", Label: "Token", Type: plugin.FieldPassword, Secret: true, VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: "token"}}}},
-			{Key: basicCredentialField, Label: "Stored username and password", Type: plugin.FieldCredentialRef, Required: true, Credential: &plugin.CredentialSelector{
-				Kind: plugin.CredentialKindBasicAuth, Protocols: []string{protocolName},
-			}, VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: "stored_password"}}}},
-			{Key: tokenCredentialField, Label: "Stored token", Type: plugin.FieldCredentialRef, Required: true, Credential: &plugin.CredentialSelector{
-				Kind: plugin.CredentialKindBearerToken, Protocols: []string{protocolName},
-			}, VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: "stored_token"}}}},
+			{Key: "username", Label: "Username", Type: plugin.FieldText, VisibleWhen: fields.Equals(fields.Auth, "password")},
+			{Key: "password", Label: "Password", Type: plugin.FieldPassword, Secret: true, VisibleWhen: fields.Equals(fields.Auth, "password")},
+			{Key: "token", Label: "Token", Type: plugin.FieldPassword, Secret: true, VisibleWhen: fields.Equals(fields.Auth, "token")},
+			{Key: basicCredentialField, Label: "Stored username and password", Type: plugin.FieldCredentialRef, Required: true, Credential: &plugin.CredentialSelector{Kind: plugin.CredentialKindBasicAuth, Protocols: []string{protocolName}}, VisibleWhen: fields.Equals(fields.Auth, "stored_password")},
+			{Key: tokenCredentialField, Label: "Stored token", Type: plugin.FieldCredentialRef, Required: true, Credential: &plugin.CredentialSelector{Kind: plugin.CredentialKindBearerToken, Protocols: []string{protocolName}}, VisibleWhen: fields.Equals(fields.Auth, "stored_token")},
 		}},
-		{Name: "TLS", Fields: []plugin.Field{
-			{Key: "tls_mode", Label: "TLS mode", Type: plugin.FieldSelect, Required: true, Default: "disable", Options: []plugin.Option{
-				{Label: "Disable", Value: "disable"},
-				{Label: "Require", Value: "require"},
-				{Label: "Verify CA", Value: "verify-ca"},
-				{Label: "Verify full", Value: "verify-full"},
-			}},
-			{Key: "ca_certificate", Label: "CA certificate", Type: plugin.FieldTextarea, Secret: true, VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "tls_mode", Op: plugin.OpIn, Value: []any{"verify-ca", "verify-full"}}}}},
-		}},
+		fields.TLSGroup("", ""),
 		{Name: "Safety", Fields: []plugin.Field{
-			{Key: "read_only", Label: "Read-only mode", Type: plugin.FieldToggle, Default: true, Help: "Blocks publish, stream create, purge, and delete operations."},
+			fields.ReadOnlyToggle("Blocks publish, stream create, purge, and delete operations."),
 			{Key: "confirm_writes", Label: "Confirm write operations", Type: plugin.FieldToggle, Default: true},
-			{Key: "timeout", Label: "Request timeout", Type: plugin.FieldDuration, Default: "5s"},
+			fields.Timeout("timeout", "Request timeout", 5*time.Second),
 			{Key: "message_limit", Label: "Message limit", Type: plugin.FieldNumber, Default: defaultMessageLimit, Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 1}, {Type: plugin.ValidatorMax, Value: plugin.MaxPageLimit}}},
 		}},
 	}}
 }
 
 func parseOptions(cfg plugin.ConnectConfig) (options, error) {
-	urls := splitURLs(cfg.String("urls"))
+	urls := cfg.List("urls")
 	if len(urls) == 0 {
 		return options{}, fmt.Errorf("%w: at least one NATS server is required", plugin.ErrInvalidInput)
 	}
 	opts := options{
 		URLs:          urls,
-		Name:          broker.StringValue(cfg.Config, "name", plugin.DefaultClientName),
-		Timeout:       broker.DurationValue(cfg.Config, "timeout", defaultTimeout),
-		MessageLimit:  broker.IntValue(cfg.Config, "message_limit", defaultMessageLimit, 1, plugin.MaxPageLimit),
-		ReadOnly:      broker.BoolValue(cfg.Config, "read_only", true),
-		ConfirmWrites: broker.BoolValue(cfg.Config, "confirm_writes", true),
+		Name:          cfg.StringOr("name", plugin.DefaultClientName),
+		Timeout:       cfg.Duration("timeout", defaultTimeout),
+		MessageLimit:  cfg.IntIn("message_limit", defaultMessageLimit, 1, plugin.MaxPageLimit),
+		ReadOnly:      cfg.BoolOr("read_only", true),
+		ConfirmWrites: cfg.BoolOr("confirm_writes", true),
 	}
-	switch auth := broker.StringValue(cfg.Config, "auth", "none"); auth {
+	switch auth := cfg.StringOr("auth", "none"); auth {
 	case "none":
 	case "password":
 		opts.Username, opts.Password = cfg.String("username"), cfg.String("password")
@@ -106,15 +94,27 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 	default:
 		return options{}, fmt.Errorf("%w: unsupported authentication mode %q", plugin.ErrInvalidInput, auth)
 	}
-	tlsConfig, err := sqldb.TLSConfig(sqldb.TLSOptions{
-		Mode:          broker.StringValue(cfg.Config, "tls_mode", "disable"),
-		CACertificate: cfg.String("ca_certificate"),
-	})
+	tlsConfig, err := fields.TLSSettings(cfg, serverHost(urls[0]), "").Config()
 	if err != nil {
 		return options{}, err
 	}
+	if tlsConfig != nil {
+		// The client verifies each server it dials under that server's own name.
+		tlsConfig.ServerName = ""
+	}
 	opts.TLSConfig = tlsConfig
 	return opts, nil
+}
+
+func serverHost(raw string) string {
+	if !strings.Contains(raw, "://") {
+		raw = "nats://" + raw
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	return u.Hostname()
 }
 
 type pluginDialer struct {
@@ -143,19 +143,6 @@ func connectOptions(cfg plugin.ConnectConfig, opts options) []natsclient.Option 
 	}
 	if opts.TLSConfig != nil {
 		out = append(out, natsclient.Secure(opts.TLSConfig))
-	}
-	return out
-}
-
-func splitURLs(raw string) []string {
-	parts := strings.FieldsFunc(raw, func(r rune) bool {
-		return r == ',' || r == '\n' || r == '\r' || r == '\t'
-	})
-	out := make([]string, 0, len(parts))
-	for _, part := range parts {
-		if s := strings.TrimSpace(part); s != "" {
-			out = append(out, s)
-		}
 	}
 	return out
 }

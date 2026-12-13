@@ -516,7 +516,7 @@ func TestChangesStreamEmitsLogFrames(t *testing.T) {
 	if !strings.Contains(string(out), `"action":"conflicted"`) {
 		t.Fatalf("a multi-leaf change must be flagged as conflicted: %s", out)
 	}
-	if !strings.Contains(string(out), "Feed closed at sequence") {
+	if !strings.Contains(string(out), plugin.LogNoticeMark+"Feed closed at sequence") {
 		t.Fatalf("the closing sequence must be reported: %s", out)
 	}
 }
@@ -707,7 +707,7 @@ func TestMetricsStreamComputesRequestRate(t *testing.T) {
 	if err := json.Unmarshal([]byte(strings.SplitN(strings.TrimSpace(string(out)), "\n", 2)[0]), &frame); err != nil {
 		t.Fatalf("decode metrics frame: %v", err)
 	}
-	for _, key := range []string{"requests", "reads", "writes", "memPct", "activeTasks", "uptime"} {
+	for _, key := range []string{"ts", "requests", "reads", "writes", "memPct", "activeTasks", "uptime"} {
 		if frame[key] == nil {
 			t.Fatalf("metric %q missing from frame %#v", key, frame)
 		}
@@ -998,16 +998,23 @@ type fakeCouch struct {
 func newFakeCouch() *fakeCouch {
 	return &fakeCouch{dbs: map[string]map[string]row{
 		"orders": {
-			"doc-a": {"_id": "doc-a", "_rev": "1-a", "customer": "ada", "total": float64(12),
+			"doc-a": {
+				"_id": "doc-a", "_rev": "1-a", "customer": "ada", "total": float64(12),
 				"_attachments": row{"invoice.pdf": row{
 					"content_type": "application/pdf", "length": float64(2048),
-					"revpos": float64(1), "digest": "md5-deadbeef", "stub": true}}},
-			"doc-b": {"_id": "doc-b", "_rev": "2-b1", "customer": "bob", "total": float64(7),
-				"_conflicts": []any{"2-b2"}},
+					"revpos": float64(1), "digest": "md5-deadbeef", "stub": true,
+				}},
+			},
+			"doc-b": {
+				"_id": "doc-b", "_rev": "2-b1", "customer": "bob", "total": float64(7),
+				"_conflicts": []any{"2-b2"},
+			},
 		},
 		"_replicator": {
-			"orders-backup": {"_id": "orders-backup", "_rev": "1-r", "source": "orders",
-				"target": "https://admin:hunter2@remote:5984/orders", "continuous": true},
+			"orders-backup": {
+				"_id": "orders-backup", "_rev": "1-r", "source": "orders",
+				"target": "https://admin:hunter2@remote:5984/orders", "continuous": true,
+			},
 		},
 	}}
 }
@@ -1041,8 +1048,10 @@ func (f *fakeCouch) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	segments := splitPath(r.URL.Path)
 	switch {
 	case len(segments) == 0:
-		writeJSON(w, http.StatusOK, row{"couchdb": "Welcome", "version": "3.5.2", "git_sha": "deadbeef",
-			"vendor": row{"name": "The Apache Software Foundation"}, "features": []any{"scheduler"}})
+		writeJSON(w, http.StatusOK, row{
+			"couchdb": "Welcome", "version": "3.5.2", "git_sha": "deadbeef",
+			"vendor": row{"name": "The Apache Software Foundation"}, "features": []any{"scheduler"},
+		})
 	case segments[0] == "_up":
 		writeJSON(w, http.StatusOK, row{"status": "ok"})
 	case segments[0] == "_all_dbs":
@@ -1052,20 +1061,26 @@ func (f *fakeCouch) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case segments[0] == "_membership":
 		writeJSON(w, http.StatusOK, row{"all_nodes": []any{"couchdb@127.0.0.1"}, "cluster_nodes": []any{"couchdb@127.0.0.1"}})
 	case segments[0] == "_active_tasks":
-		writeJSON(w, http.StatusOK, []any{row{"type": "indexer", "database": "orders", "pid": "<0.1.0>",
+		writeJSON(w, http.StatusOK, []any{row{
+			"type": "indexer", "database": "orders", "pid": "<0.1.0>",
 			"design_document": "_design/orders", "changes_done": float64(1), "total_changes": float64(2),
-			"started_on": float64(time.Now().Add(-time.Minute).Unix())}})
+			"started_on": float64(time.Now().Add(-time.Minute).Unix()),
+		}})
 	case segments[0] == "_scheduler" && len(segments) > 1 && segments[1] == "docs":
-		writeJSON(w, http.StatusOK, row{"docs": []any{row{"database": "_replicator", "doc_id": "orders-backup",
+		writeJSON(w, http.StatusOK, row{"docs": []any{row{
+			"database": "_replicator", "doc_id": "orders-backup",
 			"id": "job-1", "node": "couchdb@127.0.0.1", "state": "running", "error_count": float64(0),
 			"source": "orders", "target": "https://admin:hunter2@remote:5984/orders",
 			"start_time": "2026-01-01T00:00:00Z",
-			"info":       row{"docs_written": float64(4), "docs_read": float64(4), "changes_pending": float64(0)}}}})
+			"info":       row{"docs_written": float64(4), "docs_read": float64(4), "changes_pending": float64(0)},
+		}}})
 	case segments[0] == "_scheduler" && len(segments) > 1 && segments[1] == "jobs":
-		writeJSON(w, http.StatusOK, row{"jobs": []any{row{"id": "job-1", "doc_id": "orders-backup",
+		writeJSON(w, http.StatusOK, row{"jobs": []any{row{
+			"id": "job-1", "doc_id": "orders-backup",
 			"database": "_replicator", "node": "couchdb@127.0.0.1", "source": "orders",
 			"target": "https://admin:hunter2@remote:5984/orders", "start_time": "2026-01-01T00:00:00Z",
-			"history": []any{row{"timestamp": "2026-01-01T00:00:00Z", "type": "started"}}}}})
+			"history": []any{row{"timestamp": "2026-01-01T00:00:00Z", "type": "started"}},
+		}}})
 	case segments[0] == "_node":
 		f.serveNode(w, segments)
 	default:
@@ -1076,8 +1091,10 @@ func (f *fakeCouch) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (f *fakeCouch) serveNode(w http.ResponseWriter, segments []string) {
 	switch segments[len(segments)-1] {
 	case "_system":
-		writeJSON(w, http.StatusOK, row{"uptime": float64(1200), "run_queue": float64(1),
-			"process_count": float64(400), "memory": row{"total": float64(2000), "processes": float64(500)}})
+		writeJSON(w, http.StatusOK, row{
+			"uptime": float64(1200), "run_queue": float64(1),
+			"process_count": float64(400), "memory": row{"total": float64(2000), "processes": float64(500)},
+		})
 	case "_stats":
 		writeJSON(w, http.StatusOK, row{"couchdb": row{
 			"httpd":          row{"requests": row{"value": float64(120), "type": "counter"}},
@@ -1124,9 +1141,11 @@ func (f *fakeCouch) serveDatabase(w http.ResponseWriter, r *http.Request, segmen
 		f.mu.Lock()
 		count := len(docs)
 		f.mu.Unlock()
-		writeJSON(w, http.StatusOK, row{"db_name": db, "doc_count": float64(count), "doc_del_count": float64(0),
+		writeJSON(w, http.StatusOK, row{
+			"db_name": db, "doc_count": float64(count), "doc_del_count": float64(0),
 			"update_seq": "5-x", "purge_seq": "0", "sizes": row{"file": float64(1000), "active": float64(400)},
-			"compact_running": false, "cluster": row{"q": float64(2), "n": float64(1)}})
+			"compact_running": false, "cluster": row{"q": float64(2), "n": float64(1)},
+		})
 	case rest[0] == "_all_docs":
 		f.serveAllDocs(w, r, db)
 	case rest[0] == "_design_docs":
@@ -1134,7 +1153,8 @@ func (f *fakeCouch) serveDatabase(w http.ResponseWriter, r *http.Request, segmen
 	case rest[0] == "_index":
 		writeJSON(w, http.StatusOK, row{"total_rows": float64(1), "indexes": []any{row{
 			"ddoc": "_design/mango-indexes", "name": "by-customer", "type": "json",
-			"def": row{"fields": []any{row{"customer": "asc"}}}}}})
+			"def": row{"fields": []any{row{"customer": "asc"}}},
+		}}})
 	case rest[0] == "_find":
 		f.serveFind(w, db)
 	case rest[0] == "_explain":

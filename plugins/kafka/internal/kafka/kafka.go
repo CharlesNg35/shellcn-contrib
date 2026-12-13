@@ -24,7 +24,7 @@ func (p *Plugin) Manifest() plugin.Manifest {
 	return plugin.Manifest{
 		APIVersion:          plugin.CurrentAPIVersion,
 		Name:                protocolName,
-		Version:             "0.1.0",
+		Version:             "0.2.0",
 		Title:               "Kafka",
 		Description:         "Kafka cluster browser with brokers, topics, partitions, recent messages, consumer groups, offsets, and producers.",
 		Icon:                plugin.Icon{Type: plugin.IconSVG, Value: kafkaIconSVG},
@@ -57,18 +57,14 @@ func (p *Plugin) Connect(ctx context.Context, cfg plugin.ConnectConfig) (plugin.
 	return connect(ctx, cfg)
 }
 
-func icon(name string) plugin.Icon {
-	return plugin.Icon{Type: plugin.IconLucide, Value: name}
-}
-
 func objectDetailConfig() plugin.ObjectDetailConfig {
 	return plugin.ObjectDetailConfig{RawToggle: true}
 }
 
 func tree() []plugin.TreeGroup {
 	return []plugin.TreeGroup{
-		{Key: "topics", Label: "Topics", Icon: icon("radio-tower"), Source: plugin.DataSource{RouteID: "kafka.topics.tree"}, ResourceKind: "topic"},
-		{Key: "groups", Label: "Consumer groups", Icon: icon("users"), Source: plugin.DataSource{RouteID: "kafka.groups.tree"}, ResourceKind: "consumer_group"},
+		{Key: "topics", Label: "Topics", Icon: plugin.Lucide("radio-tower"), Source: plugin.DataSource{RouteID: "kafka.topics.tree"}, ResourceKind: "topic"},
+		{Key: "groups", Label: "Consumer groups", Icon: plugin.Lucide("users"), Source: plugin.DataSource{RouteID: "kafka.groups.tree"}, ResourceKind: "consumer_group"},
 	}
 }
 
@@ -83,10 +79,10 @@ func resources() []plugin.ResourceType {
 				Detail:  []string{"kafka.message.produce", "kafka.topic.alter_config", "kafka.topic.add_partitions", "kafka.topic.delete"},
 			},
 			Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}"}, Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "kafka.topic.overview", Params: map[string]string{"topic": "${resource.name}"}}, Config: objectDetailConfig()},
-				{Key: "partitions", Label: "Partitions", Icon: icon("columns-3"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "kafka.partitions.list", Params: map[string]string{"topic": "${resource.name}"}}, Config: plugin.TableConfig{Columns: partitionColumns(), ActionIDs: []string{"kafka.topic.add_partitions"}, Exportable: true}},
-				{Key: "messages", Label: "Messages", Icon: icon("mail"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "kafka.messages.list", Params: map[string]string{"topic": "${resource.name}"}}, Config: plugin.TableConfig{Columns: messageColumns(), ActionIDs: []string{"kafka.message.produce"}, Exportable: true}},
-				{Key: "config", Label: "Config", Icon: icon("settings"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "kafka.topic.config", Params: map[string]string{"topic": "${resource.name}"}}, Config: plugin.TableConfig{Columns: configColumns(), ActionIDs: []string{"kafka.topic.alter_config"}, Exportable: true}},
+				{Key: "overview", Label: "Overview", Icon: plugin.Lucide("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "kafka.topic.overview", Params: map[string]string{"topic": "${resource.name}"}}, Config: objectDetailConfig()},
+				{Key: "partitions", Label: "Partitions", Icon: plugin.Lucide("columns-3"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "kafka.partitions.list", Params: map[string]string{"topic": "${resource.name}"}}, Config: plugin.TableConfig{Columns: partitionColumns(), ActionIDs: []string{"kafka.topic.add_partitions"}, Exportable: true}},
+				{Key: "messages", Label: "Messages", Icon: plugin.Lucide("mail"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "kafka.messages.list", Params: map[string]string{"topic": "${resource.name}"}}, Config: plugin.TableConfig{Columns: messageColumns(), ActionIDs: []string{"kafka.message.produce"}, Exportable: true}},
+				{Key: "config", Label: "Config", Icon: plugin.Lucide("settings"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "kafka.topic.config", Params: map[string]string{"topic": "${resource.name}"}}, Config: plugin.TableConfig{Columns: configColumns(), ActionIDs: []string{"kafka.topic.alter_config"}, Exportable: true}},
 			}},
 		},
 		{
@@ -97,8 +93,8 @@ func resources() []plugin.ResourceType {
 				Detail: []string{"kafka.group.reset_offsets", "kafka.group.delete"},
 			},
 			Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}"}, Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "kafka.group.overview", Params: map[string]string{"group": "${resource.name}"}}, Config: objectDetailConfig()},
-				{Key: "offsets", Label: "Offsets", Icon: icon("gauge"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "kafka.group.offsets", Params: map[string]string{"group": "${resource.name}"}}, Config: plugin.TableConfig{Columns: offsetColumns(), ActionIDs: []string{"kafka.group.reset_offsets"}, Exportable: true}},
+				{Key: "overview", Label: "Overview", Icon: plugin.Lucide("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "kafka.group.overview", Params: map[string]string{"group": "${resource.name}"}}, Config: objectDetailConfig()},
+				{Key: "offsets", Label: "Offsets", Icon: plugin.Lucide("gauge"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "kafka.group.offsets", Params: map[string]string{"group": "${resource.name}"}}, Config: plugin.TableConfig{Columns: offsetColumns(), ActionIDs: []string{"kafka.group.reset_offsets"}, Exportable: true}},
 			}},
 		},
 	}
@@ -106,13 +102,13 @@ func resources() []plugin.ResourceType {
 
 func actions() []plugin.Action {
 	return []plugin.Action{
-		{ID: "kafka.topic.create", Label: "Create topic", Icon: icon("plus"), RouteID: "kafka.topic.create"},
-		{ID: "kafka.topic.alter_config", Label: "Alter config", Icon: icon("settings-2"), RouteID: "kafka.topic.alter_config", Params: map[string]string{"topic": "${resource.name}"}},
-		{ID: "kafka.topic.add_partitions", Label: "Add partitions", Icon: icon("columns-3"), RouteID: "kafka.topic.add_partitions", Params: map[string]string{"topic": "${resource.name}"}, Confirm: true, ConfirmText: "Add partitions? Increasing partitions is irreversible and can change key-to-partition routing."},
-		{ID: "kafka.topic.delete", Label: "Delete", Icon: icon("trash-2"), RouteID: "kafka.topic.delete", Params: map[string]string{"topic": "${resource.name}"}, Confirm: true, ConfirmText: "Delete this topic?", Bulk: true},
-		{ID: "kafka.message.produce", Label: "Produce", Icon: icon("send"), RouteID: "kafka.message.produce", Params: map[string]string{"topic": "${resource.name}"}, Confirm: true, ConfirmText: "Produce this record?"},
-		{ID: "kafka.group.delete", Label: "Delete", Icon: icon("trash-2"), RouteID: "kafka.group.delete", Params: map[string]string{"group": "${resource.name}"}, Confirm: true, ConfirmText: "Delete this consumer group?", Bulk: true},
-		{ID: "kafka.group.reset_offsets", Label: "Reset offsets", Icon: icon("history"), RouteID: "kafka.group.reset_offsets", Params: map[string]string{"group": "${resource.name}"}, Confirm: true, ConfirmText: "Reset this group's committed offsets?"},
+		{ID: "kafka.topic.create", Label: "Create topic", Icon: plugin.Lucide("plus"), RouteID: "kafka.topic.create"},
+		{ID: "kafka.topic.alter_config", Label: "Alter config", Icon: plugin.Lucide("settings-2"), RouteID: "kafka.topic.alter_config", Params: map[string]string{"topic": "${resource.name}"}},
+		{ID: "kafka.topic.add_partitions", Label: "Add partitions", Icon: plugin.Lucide("columns-3"), RouteID: "kafka.topic.add_partitions", Params: map[string]string{"topic": "${resource.name}"}, Target: "topic ${resource.name}", Confirm: true, ConfirmText: "Add partitions? Increasing partitions is irreversible and can change key-to-partition routing."},
+		{ID: "kafka.topic.delete", Label: "Delete", Icon: plugin.Lucide("trash-2"), RouteID: "kafka.topic.delete", Params: map[string]string{"topic": "${resource.name}"}, Target: "topic ${resource.name}", Confirm: true, ConfirmText: "Delete this topic?", Bulk: true},
+		{ID: "kafka.message.produce", Label: "Produce", Icon: plugin.Lucide("send"), RouteID: "kafka.message.produce", Params: map[string]string{"topic": "${resource.name}"}, Confirm: true, ConfirmText: "Produce this record?"},
+		{ID: "kafka.group.delete", Label: "Delete", Icon: plugin.Lucide("trash-2"), RouteID: "kafka.group.delete", Params: map[string]string{"group": "${resource.name}"}, Target: "consumer group ${resource.name}", Confirm: true, ConfirmText: "Delete this consumer group?", Bulk: true},
+		{ID: "kafka.group.reset_offsets", Label: "Reset offsets", Icon: plugin.Lucide("history"), RouteID: "kafka.group.reset_offsets", Params: map[string]string{"group": "${resource.name}"}, Target: "consumer group ${resource.name}", Confirm: true, ConfirmText: "Reset this group's committed offsets?"},
 	}
 }
 

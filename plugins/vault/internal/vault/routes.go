@@ -10,7 +10,7 @@ import (
 
 	vaultapi "github.com/hashicorp/vault/api"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -47,22 +47,22 @@ func routes() []plugin.Route {
 		{ID: "vault.secret.versions.delete", Method: plugin.MethodPost, Path: "/secrets/delete-versions", Permission: "vault.secrets.delete", Risk: plugin.RiskDestructive, AuditEvent: "vault.secret.versions.delete", Input: versionsSchema("Versions to delete", "Comma-separated KV v2 version numbers. A deleted version keeps its data until it is destroyed."), Handle: deleteSecretVersions},
 		{ID: "vault.secret.undelete", Method: plugin.MethodPost, Path: "/secrets/undelete", Permission: "vault.secrets.write", Risk: plugin.RiskWrite, AuditEvent: "vault.secret.undelete", Input: versionsSchema("Versions to undelete", "Comma-separated KV v2 version numbers."), Handle: undeleteSecret},
 		{ID: "vault.secret.destroy", Method: plugin.MethodPost, Path: "/secrets/destroy", Permission: "vault.secrets.delete", Risk: plugin.RiskDestructive, AuditEvent: "vault.secret.destroy", Input: versionsSchema("Versions to destroy", "Comma-separated KV v2 version numbers. Destroyed data cannot be recovered."), Handle: destroySecret},
-		{ID: "vault.secret.purge", Method: plugin.MethodDelete, Path: "/secrets/metadata", Permission: "vault.secrets.delete", Risk: plugin.RiskDestructive, AuditEvent: "vault.secret.purge", Handle: purgeSecret},
+		{ID: "vault.secret.purge", Method: plugin.MethodDelete, Path: "/secrets/metadata", Permission: "vault.secrets.delete", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: "vault.secret.purge", Handle: purgeSecret},
 
 		{ID: "vault.policies.list", Method: plugin.MethodGet, Path: "/policies", Permission: "vault.policies.read", Risk: plugin.RiskSafe, AuditEvent: "vault.policies.list", Handle: listPolicies},
 		{ID: "vault.policy.read", Method: plugin.MethodGet, Path: "/policies/detail", Permission: "vault.policies.read", Risk: plugin.RiskSafe, AuditEvent: "vault.policy.read", Handle: readPolicy},
-		{ID: "vault.policy.write", Method: plugin.MethodPut, Path: "/policies", Permission: "vault.policies.write", Risk: plugin.RiskWrite, AuditEvent: "vault.policy.write", Handle: writePolicy},
+		{ID: "vault.policy.write", Method: plugin.MethodPut, Path: "/policies", Permission: "vault.policies.write", Risk: plugin.RiskPrivileged, AuditEvent: "vault.policy.write", Handle: writePolicy},
 		{ID: "vault.policy.create", Method: plugin.MethodPost, Path: "/policies", Permission: "vault.policies.write", Risk: plugin.RiskWrite, AuditEvent: "vault.policy.create", Input: policyCreateSchema(), Handle: createPolicy},
 		{ID: "vault.policy.delete", Method: plugin.MethodDelete, Path: "/policies", Permission: "vault.policies.delete", Risk: plugin.RiskDestructive, AuditEvent: "vault.policy.delete", Handle: deletePolicy},
 
 		{ID: "vault.tokens.list", Method: plugin.MethodGet, Path: "/tokens", Permission: "vault.tokens.read", Risk: plugin.RiskSafe, AuditEvent: "vault.tokens.list", Handle: listTokens},
 		{ID: "vault.token.read", Method: plugin.MethodGet, Path: "/tokens/detail", Permission: "vault.tokens.read", Risk: plugin.RiskSafe, AuditEvent: "vault.token.read", Handle: readToken},
 		{ID: "vault.token.create", Method: plugin.MethodPost, Path: "/tokens", Permission: "vault.tokens.write", Risk: plugin.RiskWrite, AuditEvent: "vault.token.create", Input: tokenCreateSchema(), Handle: createToken},
-		{ID: "vault.token.revoke", Method: plugin.MethodDelete, Path: "/tokens", Permission: "vault.tokens.delete", Risk: plugin.RiskDestructive, AuditEvent: "vault.token.revoke", Handle: revokeToken},
+		{ID: "vault.token.revoke", Method: plugin.MethodDelete, Path: "/tokens", Permission: "vault.tokens.delete", Risk: plugin.RiskPrivileged, AuditEvent: "vault.token.revoke", Handle: revokeToken},
 
 		{ID: "vault.leases.list", Method: plugin.MethodGet, Path: "/leases", Permission: "vault.leases.read", Risk: plugin.RiskSafe, AuditEvent: "vault.leases.list", Handle: listLeases},
 		{ID: "vault.lease.read", Method: plugin.MethodGet, Path: "/leases/detail", Permission: "vault.leases.read", Risk: plugin.RiskSafe, AuditEvent: "vault.lease.read", Handle: readLease},
-		{ID: "vault.lease.revoke", Method: plugin.MethodPost, Path: "/leases/revoke", Permission: "vault.leases.write", Risk: plugin.RiskDestructive, AuditEvent: "vault.lease.revoke", Handle: revokeLease},
+		{ID: "vault.lease.revoke", Method: plugin.MethodPost, Path: "/leases/revoke", Permission: "vault.leases.write", Risk: plugin.RiskPrivileged, AuditEvent: "vault.lease.revoke", Handle: revokeLease},
 
 		{ID: "vault.namespaces.list", Method: plugin.MethodGet, Path: "/namespaces", Permission: "vault.read", Risk: plugin.RiskSafe, AuditEvent: "vault.namespaces.list", Handle: listNamespaces},
 		{ID: "vault.namespace.read", Method: plugin.MethodGet, Path: "/namespaces/detail", Permission: "vault.read", Risk: plugin.RiskSafe, AuditEvent: "vault.namespace.read", Handle: readNamespace},
@@ -80,14 +80,7 @@ const (
 	maxWalkRequests = 250
 )
 
-// scanPage extends the paged wire contract with the walk-cap signal: truncated
-// tells the browser the walk stopped before the hierarchy ended, so the listing
-// is a bounded prefix of it and the total counts only what was loaded.
-type scanPage struct {
-	plugin.Page[row]
-	Truncated bool `json:"truncated,omitempty"`
-	ScanLimit int  `json:"scanLimit,omitempty"`
-}
+type scanPage = paging.Capped[row]
 
 type call struct {
 	session *Session
@@ -96,8 +89,8 @@ type call struct {
 	cancel  context.CancelFunc
 }
 
-func begin(rc *plugin.RequestContext) (*call, error) {
-	s, err := unwrap(rc.Session)
+func begin(rc *plugin.RequestContext, checks ...func(*Session) error) (*call, error) {
+	s, err := plugin.SessionAs(rc.Session, nil, checks...)
 	if err != nil {
 		return nil, err
 	}
@@ -111,25 +104,12 @@ func begin(rc *plugin.RequestContext) (*call, error) {
 
 func (c *call) namespace() string { return c.client.Namespace() }
 
-// param reads a route value from the resolved params, falling back to the "p."
-// query form the grid uses for list requests.
-func param(rc *plugin.RequestContext, name string) string {
-	if v := strings.TrimSpace(rc.Param(name)); v != "" {
-		return v
-	}
-	return strings.TrimSpace(rc.Query().Get("p." + name))
-}
-
 // pageWindow slices one page out of an already filtered and ordered set. The
 // cursor is a plain offset and a next cursor is emitted only when rows remain.
 func pageWindow(req plugin.PageRequest, total int) (int, int, string, error) {
-	start := 0
-	if req.Cursor != "" {
-		parsed, err := strconv.Atoi(req.Cursor)
-		if err != nil || parsed < 0 {
-			return 0, 0, "", fmt.Errorf("%w: invalid cursor", plugin.ErrInvalidInput)
-		}
-		start = parsed
+	start, err := paging.Offset(req.Cursor)
+	if err != nil {
+		return 0, 0, "", err
 	}
 	if start > total {
 		start = total
@@ -368,7 +348,7 @@ func listMounts(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return broker.PageRows(rc, mountRows(mounts, "mount"))
+	return paging.Rows(rc, mountRows(mounts, "mount"))
 }
 
 func readMount(rc *plugin.RequestContext) (any, error) {
@@ -377,7 +357,7 @@ func readMount(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	defer c.cancel()
-	m, err := c.session.mountByPath(c.ctx, c.client, c.namespace(), param(rc, "mount"))
+	m, err := c.session.mountByPath(c.ctx, c.client, c.namespace(), rc.ParamOrQuery("mount"))
 	if err != nil {
 		return nil, err
 	}
@@ -405,7 +385,7 @@ func readMountConfig(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	defer c.cancel()
-	m, err := c.session.mountByPath(c.ctx, c.client, c.namespace(), param(rc, "mount"))
+	m, err := c.session.mountByPath(c.ctx, c.client, c.namespace(), rc.ParamOrQuery("mount"))
 	if err != nil {
 		return nil, err
 	}
@@ -453,7 +433,7 @@ func listAuth(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return broker.PageRows(rc, mountRows(mounts, "auth"))
+	return paging.Rows(rc, mountRows(mounts, "auth"))
 }
 
 func readAuth(rc *plugin.RequestContext) (any, error) {
@@ -462,7 +442,7 @@ func readAuth(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	defer c.cancel()
-	want := strings.Trim(param(rc, "mount"), "/") + "/"
+	want := strings.Trim(rc.ParamOrQuery("mount"), "/") + "/"
 	mounts, err := authMounts(c.ctx, c.client)
 	if err != nil {
 		return nil, err
@@ -486,7 +466,7 @@ func readAuth(rc *plugin.RequestContext) (any, error) {
 		}
 		return out, nil
 	}
-	return nil, fmt.Errorf("%w: auth method %q is not enabled", plugin.ErrNotFound, param(rc, "mount"))
+	return nil, fmt.Errorf("%w: auth method %q is not enabled", plugin.ErrNotFound, rc.ParamOrQuery("mount"))
 }
 
 func treeMounts(rc *plugin.RequestContext) (any, error) {
@@ -516,7 +496,7 @@ func treeMounts(rc *plugin.RequestContext) (any, error) {
 		node := plugin.TreeNode{
 			Key:   "mount:" + path,
 			Label: name,
-			Icon:  icon("database"),
+			Icon:  plugin.Lucide("database"),
 			Ref:   &plugin.ResourceIdentity{Kind: "mount", Name: name, UID: path},
 			Leaf:  m.KVVersion == 0,
 			Data:  map[string]any{"type": m.Type, "kv": m.KVVersion > 0},
@@ -553,7 +533,7 @@ func treeAuth(rc *plugin.RequestContext) (any, error) {
 		nodes = append(nodes, plugin.TreeNode{
 			Key:   "auth:" + path,
 			Label: name,
-			Icon:  icon("key-round"),
+			Icon:  plugin.Lucide("key-round"),
 			Ref:   &plugin.ResourceIdentity{Kind: "auth", Name: name, UID: path},
 			Leaf:  true,
 		})
@@ -607,14 +587,11 @@ func readPolicy(rc *plugin.RequestContext) (any, error) {
 }
 
 func writePolicy(rc *plugin.RequestContext) (any, error) {
-	c, err := begin(rc)
+	c, err := begin(rc, ensureWritable)
 	if err != nil {
 		return nil, err
 	}
 	defer c.cancel()
-	if err := ensureWritable(c.session); err != nil {
-		return nil, err
-	}
 	name, err := policyName(rc)
 	if err != nil {
 		return nil, err
@@ -641,14 +618,11 @@ func writePolicy(rc *plugin.RequestContext) (any, error) {
 }
 
 func createPolicy(rc *plugin.RequestContext) (any, error) {
-	c, err := begin(rc)
+	c, err := begin(rc, ensureWritable)
 	if err != nil {
 		return nil, err
 	}
 	defer c.cancel()
-	if err := ensureWritable(c.session); err != nil {
-		return nil, err
-	}
 	var req struct {
 		Name   string `json:"name" validate:"required"`
 		Policy string `json:"policy" validate:"required"`
@@ -667,14 +641,11 @@ func createPolicy(rc *plugin.RequestContext) (any, error) {
 }
 
 func deletePolicy(rc *plugin.RequestContext) (any, error) {
-	c, err := begin(rc)
+	c, err := begin(rc, ensureWritable)
 	if err != nil {
 		return nil, err
 	}
 	defer c.cancel()
-	if err := ensureWritable(c.session); err != nil {
-		return nil, err
-	}
 	name, err := policyName(rc)
 	if err != nil {
 		return nil, err
@@ -689,7 +660,7 @@ func deletePolicy(rc *plugin.RequestContext) (any, error) {
 }
 
 func policyName(rc *plugin.RequestContext) (string, error) {
-	name := strings.Trim(param(rc, "name"), "/")
+	name := strings.Trim(rc.ParamOrQuery("name"), "/")
 	if name == "" {
 		return "", fmt.Errorf("%w: policy name is required", plugin.ErrInvalidInput)
 	}
@@ -733,7 +704,7 @@ func readToken(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	defer c.cancel()
-	accessor := strings.TrimSpace(param(rc, "accessor"))
+	accessor := strings.TrimSpace(rc.ParamOrQuery("accessor"))
 	if accessor == "" {
 		return nil, fmt.Errorf("%w: token accessor is required", plugin.ErrInvalidInput)
 	}
@@ -765,14 +736,11 @@ func tokenRow(accessor string, data map[string]any) row {
 }
 
 func createToken(rc *plugin.RequestContext) (any, error) {
-	c, err := begin(rc)
+	c, err := begin(rc, ensureWritable)
 	if err != nil {
 		return nil, err
 	}
 	defer c.cancel()
-	if err := ensureWritable(c.session); err != nil {
-		return nil, err
-	}
 	var req struct {
 		DisplayName    string `json:"display_name"`
 		Policies       string `json:"policies"`
@@ -791,7 +759,7 @@ func createToken(rc *plugin.RequestContext) (any, error) {
 	}
 	create := &vaultapi.TokenCreateRequest{
 		DisplayName:    strings.TrimSpace(req.DisplayName),
-		Policies:       splitList(req.Policies),
+		Policies:       plugin.SplitList(req.Policies),
 		TTL:            strings.TrimSpace(req.TTL),
 		ExplicitMaxTTL: strings.TrimSpace(req.ExplicitMaxTTL),
 		NumUses:        req.NumUses,
@@ -819,15 +787,12 @@ func createToken(rc *plugin.RequestContext) (any, error) {
 }
 
 func revokeToken(rc *plugin.RequestContext) (any, error) {
-	c, err := begin(rc)
+	c, err := begin(rc, ensureWritable)
 	if err != nil {
 		return nil, err
 	}
 	defer c.cancel()
-	if err := ensureWritable(c.session); err != nil {
-		return nil, err
-	}
-	accessor := strings.TrimSpace(param(rc, "accessor"))
+	accessor := strings.TrimSpace(rc.ParamOrQuery("accessor"))
 	if accessor == "" {
 		return nil, fmt.Errorf("%w: token accessor is required", plugin.ErrInvalidInput)
 	}
@@ -843,7 +808,7 @@ func listLeases(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	defer c.cancel()
-	prefix := normalizeFolder(param(rc, "prefix"))
+	prefix := normalizeFolder(rc.ParamOrQuery("prefix"))
 	ids, truncated, err := c.session.scan(c.ctx, scanKey("leases", c.namespace(), prefix), func(ctx context.Context) ([]string, bool, error) {
 		return walkKeyspace(ctx, c.client, prefix, func(folder string) string { return "sys/leases/lookup/" + folder })
 	})
@@ -865,7 +830,7 @@ func readLease(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	defer c.cancel()
-	id := strings.TrimSpace(param(rc, "lease_id"))
+	id := strings.TrimSpace(rc.ParamOrQuery("lease_id"))
 	if id == "" {
 		return nil, fmt.Errorf("%w: lease id is required", plugin.ErrInvalidInput)
 	}
@@ -880,15 +845,12 @@ func readLease(rc *plugin.RequestContext) (any, error) {
 }
 
 func revokeLease(rc *plugin.RequestContext) (any, error) {
-	c, err := begin(rc)
+	c, err := begin(rc, ensureWritable)
 	if err != nil {
 		return nil, err
 	}
 	defer c.cancel()
-	if err := ensureWritable(c.session); err != nil {
-		return nil, err
-	}
-	id := strings.TrimSpace(param(rc, "lease_id"))
+	id := strings.TrimSpace(rc.ParamOrQuery("lease_id"))
 	if id == "" {
 		return nil, fmt.Errorf("%w: lease id is required", plugin.ErrInvalidInput)
 	}
@@ -954,7 +916,7 @@ func readNamespace(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	defer c.cancel()
-	path := normalizeNamespace(param(rc, "path"))
+	path := normalizeNamespace(rc.ParamOrQuery("path"))
 	if path == "" {
 		return nil, fmt.Errorf("%w: namespace path is required", plugin.ErrInvalidInput)
 	}
@@ -1013,7 +975,7 @@ func listAudit(rc *plugin.RequestContext) (any, error) {
 	for _, path := range paths {
 		rows = append(rows, auditRow(path, devices[path]))
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func readAudit(rc *plugin.RequestContext) (any, error) {
@@ -1022,7 +984,7 @@ func readAudit(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	defer c.cancel()
-	want := strings.Trim(param(rc, "path"), "/") + "/"
+	want := strings.Trim(rc.ParamOrQuery("path"), "/") + "/"
 	devices, err := c.client.Sys().ListAuditWithContext(c.ctx)
 	if err != nil {
 		return nil, vaultErr(err)
@@ -1032,7 +994,7 @@ func readAudit(rc *plugin.RequestContext) (any, error) {
 			return auditRow(path, device), nil
 		}
 	}
-	return nil, fmt.Errorf("%w: audit device %q is not enabled", plugin.ErrNotFound, param(rc, "path"))
+	return nil, fmt.Errorf("%w: audit device %q is not enabled", plugin.ErrNotFound, rc.ParamOrQuery("path"))
 }
 
 func auditRow(path string, device *vaultapi.Audit) row {
@@ -1082,17 +1044,6 @@ func normalizeFolder(raw string) string {
 func isUnsupportedPath(err error) bool {
 	message := strings.ToLower(vaultMessage(err))
 	return strings.Contains(message, "unsupported path") || strings.Contains(message, "unsupported operation")
-}
-
-func splitList(raw string) []string {
-	parts := strings.FieldsFunc(raw, func(r rune) bool { return r == ',' || r == '\n' || r == '\r' || r == '\t' })
-	out := make([]string, 0, len(parts))
-	for _, part := range parts {
-		if trimmed := strings.TrimSpace(part); trimmed != "" {
-			out = append(out, trimmed)
-		}
-	}
-	return out
 }
 
 func ptr[T any](v T) *T { return &v }

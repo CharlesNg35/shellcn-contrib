@@ -7,11 +7,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
+	"github.com/charlesng35/shellcn-contrib/shared/sessionroute"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
-const clusterUID = "cluster"
+const (
+	clusterUID      = "cluster"
+	metricsInterval = 5 * time.Second
+)
 
 type poolNode struct {
 	Hostname          string   `json:"hostname"`
@@ -186,16 +190,10 @@ func clusterList(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return broker.PageRows(rc, []row{item})
+	return paging.Rows(rc, []row{item})
 }
 
-func clusterOverview(rc *plugin.RequestContext) (any, error) {
-	s, err := session(rc)
-	if err != nil {
-		return nil, err
-	}
-	return s.clusterOverview(rc.Ctx)
-}
+var clusterOverview = sessionroute.Read(session, (*Session).clusterOverview)
 
 // clusterWatch pushes the overview snapshot so the object-detail panel stays
 // live without the operator refreshing it.
@@ -214,20 +212,7 @@ func clusterWatch(rc *plugin.RequestContext, client plugin.ClientStream) error {
 	})
 }
 
-func clusterMetrics(rc *plugin.RequestContext, client plugin.ClientStream) error {
-	s, err := session(rc)
-	if err != nil {
-		return err
-	}
-	enc := json.NewEncoder(client)
-	return tick(rc, client, 5*time.Second, func() error {
-		frame, err := s.clusterFrame(rc.Ctx)
-		if err != nil {
-			return nil
-		}
-		return enc.Encode(frame)
-	})
-}
+var clusterMetrics = sessionroute.Metrics(session, metricsInterval, (*Session).clusterFrame)
 
 func (s *Session) clusterFrame(ctx context.Context) (map[string]any, error) {
 	overview, err := s.clusterOverview(ctx)
@@ -291,7 +276,7 @@ func nodesList(rc *plugin.RequestContext) (any, error) {
 			"uptime":             uptime,
 		})
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 type logEntry struct {
@@ -396,7 +381,7 @@ func eventsList(rc *plugin.RequestContext) (any, error) {
 	for _, entry := range entries {
 		rows = append(rows, entry.row())
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func eventsWatch(rc *plugin.RequestContext, client plugin.ClientStream) error {

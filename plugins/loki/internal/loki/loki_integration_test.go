@@ -150,15 +150,6 @@ func waitForLokiLabels(ctx context.Context, t *testing.T, h *contribtest.Harness
 	}
 }
 
-func call(ctx context.Context, t *testing.T, route plugin.Route, sess plugin.Session, params map[string]string, query url.Values, body []byte) any {
-	t.Helper()
-	out, err := route.Handle(plugin.NewRequestContext(ctx, plugin.User{}, sess, params, query, body))
-	if err != nil {
-		t.Fatalf("%s: %v", route.ID, err)
-	}
-	return out
-}
-
 func pageItems(page any) []map[string]any {
 	data, _ := json.Marshal(page)
 	var decoded struct {

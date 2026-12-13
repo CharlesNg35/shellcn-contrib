@@ -1,3 +1,4 @@
+// Command shellcn-plugin-pulsar runs the Pulsar plugin.
 package main
 
 import (

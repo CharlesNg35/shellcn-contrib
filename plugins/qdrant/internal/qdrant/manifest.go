@@ -1,8 +1,8 @@
 package qdrant
 
-import "github.com/charlesng35/shellcn/sdk/plugin"
-
-func icon(name string) plugin.Icon { return plugin.Icon{Type: plugin.IconLucide, Value: name} }
+import (
+	"github.com/charlesng35/shellcn/sdk/plugin"
+)
 
 func rid(suffix string) string { return protocolName + "." + suffix }
 
@@ -12,8 +12,8 @@ func objectDetailConfig() plugin.ObjectDetailConfig {
 
 func tree() []plugin.TreeGroup {
 	return []plugin.TreeGroup{
-		{Key: "overview", Label: "Overview", Icon: icon("layout-dashboard"), Ref: &plugin.ResourceIdentity{Kind: "server", Name: "Qdrant", UID: "server"}},
-		{Key: "collections", Label: "Collections", Icon: icon("database"), Source: plugin.DataSource{RouteID: rid("collections.tree")}, ResourceKind: "collection"},
+		{Key: "overview", Label: "Overview", Icon: plugin.Lucide("layout-dashboard"), Ref: &plugin.ResourceIdentity{Kind: "server", Name: "Qdrant", UID: "server"}},
+		{Key: "collections", Label: "Collections", Icon: plugin.Lucide("database"), Source: plugin.DataSource{RouteID: rid("collections.tree")}, ResourceKind: "collection"},
 	}
 }
 
@@ -22,8 +22,8 @@ func resources() []plugin.ResourceType {
 		{
 			Kind: "server", Title: "Qdrant", List: plugin.DataSource{RouteID: rid("overview")},
 			Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}"}, Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Overview", Icon: icon("layout-dashboard"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid("overview")}, Config: objectDetailConfig()},
-				{Key: "collections", Label: "Collections", Icon: icon("database"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("collections.list")}, Config: plugin.TableConfig{Columns: collectionColumns(), Exportable: true}},
+				{Key: "overview", Label: "Overview", Icon: plugin.Lucide("layout-dashboard"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid("overview")}, Config: objectDetailConfig()},
+				{Key: "collections", Label: "Collections", Icon: plugin.Lucide("database"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("collections.list")}, Config: plugin.TableConfig{Columns: collectionColumns(), Exportable: true}},
 			}},
 		},
 		{
@@ -35,11 +35,11 @@ func resources() []plugin.ResourceType {
 				Detail:  []string{rid("point.upsert"), rid("payload.index.create"), rid("alias.create"), rid("snapshot.create"), rid("collection.delete")},
 			},
 			Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}"}, Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid("collection.read"), Params: collectionParams()}, Config: objectDetailConfig()},
-				{Key: "points", Label: "Points", Icon: icon("braces"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("points.list"), Params: collectionParams()}, Config: plugin.TableConfig{Columns: pointColumns(), RowActionIDs: []string{rid("point.delete")}, Exportable: true}},
-				{Key: "query", Label: "Query", Icon: icon("search"), Type: plugin.PanelQueryEditor, Source: &plugin.DataSource{RouteID: rid("query"), Method: plugin.MethodWS, Params: collectionParams()}, Config: queryConfig()},
-				{Key: "aliases", Label: "Aliases", Icon: icon("tags"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("collection.aliases"), Params: collectionParams()}, Config: plugin.TableConfig{Columns: aliasColumns(), RowActionIDs: []string{rid("alias.delete")}, Exportable: true}},
-				{Key: "snapshots", Label: "Snapshots", Icon: icon("archive"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("snapshots.list"), Params: collectionParams()}, Config: plugin.TableConfig{Columns: snapshotColumns(), Exportable: true}},
+				{Key: "overview", Label: "Overview", Icon: plugin.Lucide("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid("collection.read"), Params: collectionParams()}, Config: objectDetailConfig()},
+				{Key: "points", Label: "Points", Icon: plugin.Lucide("braces"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("points.list"), Params: collectionParams()}, Config: plugin.TableConfig{Columns: pointColumns(), RowActionIDs: []string{rid("point.delete")}, Exportable: true}},
+				{Key: "query", Label: "Query", Icon: plugin.Lucide("search"), Type: plugin.PanelQueryEditor, Source: &plugin.DataSource{RouteID: rid("query"), Method: plugin.MethodWS, Params: collectionParams()}, Config: queryConfig()},
+				{Key: "aliases", Label: "Aliases", Icon: plugin.Lucide("tags"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("collection.aliases"), Params: collectionParams()}, Config: plugin.TableConfig{Columns: aliasColumns(), RowActionIDs: []string{rid("alias.delete")}, Exportable: true}},
+				{Key: "snapshots", Label: "Snapshots", Icon: plugin.Lucide("archive"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("snapshots.list"), Params: collectionParams()}, Config: plugin.TableConfig{Columns: snapshotColumns(), Exportable: true}},
 			}},
 		},
 		{
@@ -47,7 +47,7 @@ func resources() []plugin.ResourceType {
 			Columns: pointColumns(),
 			Actions: plugin.ResourceActions{Detail: []string{rid("point.delete")}},
 			Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.namespace}/${resource.name}"}, Tabs: []plugin.Panel{
-				{Key: "document", Label: "Point", Icon: icon("braces"), Type: plugin.PanelDocument, Source: &plugin.DataSource{RouteID: rid("point.read"), Params: pointParams()}},
+				{Key: "document", Label: "Point", Icon: plugin.Lucide("braces"), Type: plugin.PanelDocument, Source: &plugin.DataSource{RouteID: rid("point.read"), Params: pointParams()}},
 			}},
 		},
 	}
@@ -55,21 +55,23 @@ func resources() []plugin.ResourceType {
 
 func actions() []plugin.Action {
 	return []plugin.Action{
-		{ID: rid("collection.create"), Label: "Create collection", Icon: icon("plus"), RouteID: rid("collection.create")},
-		{ID: rid("collection.delete"), Label: "Delete", Icon: icon("trash-2"), RouteID: rid("collection.delete"), Params: collectionParams(), Confirm: true, ConfirmText: "Delete this Qdrant collection and all points?", Bulk: true},
-		{ID: rid("point.upsert"), Label: "Upsert points", Icon: icon("plus"), RouteID: rid("point.upsert"), Params: collectionParams(), Open: plugin.OpenDialog, Panel: plugin.PanelCodeEditor, Config: plugin.CodeEditorConfig{Language: "json", InitialContent: "{\n  \"points\": [\n    {\"id\": 1, \"vector\": [0.1, 0.2, 0.3, 0.4], \"payload\": {\"text\": \"example\"}}\n  ]\n}", SaveRouteID: rid("point.upsert"), SaveMethod: plugin.MethodPut, SaveParams: collectionParams(), SaveBodyKey: "body"}},
-		{ID: rid("point.delete"), Label: "Delete", Icon: icon("trash"), RouteID: rid("point.delete"), Params: pointParams(), Confirm: true, ConfirmText: "Delete this point?", Bulk: true},
-		{ID: rid("payload.index.create"), Label: "Create payload index", Icon: icon("list-plus"), RouteID: rid("payload.index.create"), Params: collectionParams()},
-		{ID: rid("alias.create"), Label: "Create alias", Icon: icon("tag"), RouteID: rid("alias.create"), Params: collectionParams()},
-		{ID: rid("alias.delete"), Label: "Delete", Icon: icon("trash"), RouteID: rid("alias.delete"), Params: aliasParams(), Confirm: true, ConfirmText: "Delete this alias?", Bulk: true},
-		{ID: rid("snapshot.create"), Label: "Create snapshot", Icon: icon("archive"), RouteID: rid("snapshot.create"), Params: collectionParams(), Confirm: true, ConfirmText: "Create a snapshot for this collection?"},
+		{ID: rid("collection.create"), Label: "Create collection", Icon: plugin.Lucide("plus"), RouteID: rid("collection.create")},
+		{ID: rid("collection.delete"), Label: "Delete", Icon: plugin.Lucide("trash-2"), RouteID: rid("collection.delete"), Params: collectionParams(), Target: "collection ${resource.name}", Confirm: true, ConfirmText: "Delete this Qdrant collection and all points?", Bulk: true},
+		{ID: rid("point.upsert"), Label: "Upsert points", Icon: plugin.Lucide("plus"), RouteID: rid("point.upsert"), Params: collectionParams(), Open: plugin.OpenDialog, Panel: plugin.PanelCodeEditor, Config: plugin.CodeEditorConfig{Language: "json", InitialContent: "{\n  \"points\": [\n    {\"id\": 1, \"vector\": [0.1, 0.2, 0.3, 0.4], \"payload\": {\"text\": \"example\"}}\n  ]\n}", SaveRouteID: rid("point.upsert"), SaveMethod: plugin.MethodPut, SaveParams: collectionParams(), SaveBodyKey: "body"}},
+		{ID: rid("point.delete"), Label: "Delete", Icon: plugin.Lucide("trash"), RouteID: rid("point.delete"), Params: pointParams(), Target: "point ${resource.name} in ${resource.namespace}", Confirm: true, ConfirmText: "Delete this point?", Bulk: true},
+		{ID: rid("payload.index.create"), Label: "Create payload index", Icon: plugin.Lucide("list-plus"), RouteID: rid("payload.index.create"), Params: collectionParams()},
+		{ID: rid("alias.create"), Label: "Create alias", Icon: plugin.Lucide("tag"), RouteID: rid("alias.create"), Params: collectionParams()},
+		{ID: rid("alias.delete"), Label: "Delete", Icon: plugin.Lucide("trash"), RouteID: rid("alias.delete"), Params: aliasParams(), Target: "alias ${record.alias_name} of ${record.collection_name}", Confirm: true, ConfirmText: "Delete this alias? The collection it points to is kept.", Bulk: true},
+		{ID: rid("snapshot.create"), Label: "Create snapshot", Icon: plugin.Lucide("archive"), RouteID: rid("snapshot.create"), Params: collectionParams(), Confirm: true, ConfirmText: "Create a snapshot for this collection?"},
 	}
 }
 
 func collectionParams() map[string]string { return map[string]string{"collection": "${resource.name}"} }
+
 func aliasParams() map[string]string {
 	return map[string]string{"collection": "${record.collection_name}", "alias": "${record.alias_name}"}
 }
+
 func pointParams() map[string]string {
 	return map[string]string{"collection": "${resource.namespace}", "point": "${resource.name}"}
 }

@@ -1,15 +1,16 @@
 package weaviate
 
 import (
+	"cmp"
 	"context"
-	"encoding/json"
 	"fmt"
 	"slices"
 	"sort"
 	"strings"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/decimals"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 	"github.com/go-openapi/strfmt"
 	wvalias "github.com/weaviate/weaviate-go-client/v5/weaviate/alias"
@@ -43,7 +44,7 @@ func (c *clusterSnapshot) HealthyPct() float64 {
 	if c == nil || c.Nodes == 0 {
 		return 0
 	}
-	return round(float64(c.Healthy)/float64(c.Nodes)*100, 1)
+	return decimals.Round(float64(c.Healthy)/float64(c.Nodes)*100, 1)
 }
 
 // clusterStats returns the shard-level cluster snapshot. It is served from the
@@ -120,31 +121,19 @@ func worseIndexingStatus(current, candidate string) string {
 }
 
 func metricsStream(rc *plugin.RequestContext, client plugin.ClientStream) error {
-	enc := json.NewEncoder(client)
 	node := strings.TrimSpace(rc.Param("node"))
-	ticker := time.NewTicker(metricsInterval)
-	defer ticker.Stop()
-	for {
-		if err := enc.Encode(metricsFrame(rc, node)); err != nil {
-			return nil
-		}
-		select {
-		case <-client.Context().Done():
-			return nil
-		case <-rc.Ctx.Done():
-			return nil
-		case <-ticker.C:
-		}
-	}
+	return plugin.ServeMetrics(rc, client, metricsInterval, func(context.Context, time.Time) (map[string]any, error) {
+		return metricsFrame(rc, node)
+	})
 }
 
 // metricsFrame ticks on the cheap node roll-call; the shard-level totals come
 // from the cached snapshot so an open panel cannot pull the whole shard table
 // every interval.
-func metricsFrame(rc *plugin.RequestContext, node string) row {
+func metricsFrame(rc *plugin.RequestContext, node string) (row, error) {
 	live, err := liveStats(rc)
 	if err != nil {
-		return row{"error": err.Error()}
+		return nil, err
 	}
 	shards, _ := clusterStats(rc)
 	if node != "" {
@@ -162,19 +151,19 @@ func metricsFrame(rc *plugin.RequestContext, node string) row {
 		frame["objects"] = shards.Objects
 		frame["collections"] = len(shards.Classes)
 	}
-	return frame
+	return frame, nil
 }
 
-func nodeMetricsFrame(live, shards *clusterSnapshot, name string) row {
+func nodeMetricsFrame(live, shards *clusterSnapshot, name string) (row, error) {
 	status := nodeStatusOf(live, name)
 	if status == nil {
-		return row{"error": "node " + name + " is not reporting"}
+		return nil, fmt.Errorf("node %s is not reporting", name)
 	}
 	healthy := map[bool]int{true: 1, false: 0}[status.Status != nil && strings.EqualFold(*status.Status, "healthy")]
 	frame := row{
 		"nodes":        1,
 		"healthyNodes": healthy,
-		"nodesPct":     round(float64(healthy)*100, 1),
+		"nodesPct":     decimals.Round(float64(healthy)*100, 1),
 	}
 	if status.BatchStats != nil {
 		if status.BatchStats.QueueLength != nil {
@@ -189,7 +178,7 @@ func nodeMetricsFrame(live, shards *clusterSnapshot, name string) row {
 			frame["shards"] = detail.Stats.ShardCount
 		}
 	}
-	return frame
+	return frame, nil
 }
 
 func nodeStatusOf(snap *clusterSnapshot, name string) *models.NodeStatus {
@@ -232,7 +221,7 @@ func listNodes(rc *plugin.RequestContext) (any, error) {
 		rows = append(rows, nodeRow(status))
 	}
 	sort.Slice(rows, func(i, j int) bool { return text(rows[i]["name"]) < text(rows[j]["name"]) })
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func nodeRow(status *models.NodeStatus) row {
@@ -310,7 +299,7 @@ func listNodeShards(rc *plugin.RequestContext) (any, error) {
 			"replicationFactor":    shard.ReplicationFactor,
 		})
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func listShards(rc *plugin.RequestContext) (any, error) {
@@ -361,7 +350,7 @@ func listShards(rc *plugin.RequestContext) (any, error) {
 			"node":            nodeByShard[shard.Name],
 		})
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func updateShard(rc *plugin.RequestContext) (any, error) {
@@ -417,7 +406,7 @@ func listTenants(rc *plugin.RequestContext) (any, error) {
 	}
 	// The snapshot is shared across requests and PageRows sorts what it is
 	// given in place, so the cache never leaves this call as the backing array.
-	return broker.PageRows(rc, slices.Clone(snap.rows))
+	return paging.Rows(rc, slices.Clone(snap.rows))
 }
 
 const tenantCacheTTL = 10 * time.Second
@@ -450,7 +439,7 @@ func (s *Session) tenants(ctx context.Context, class string) (*tenantSnapshot, e
 		rows = append(rows, row{
 			"name":           tenant.Name,
 			"collection":     class,
-			"activityStatus": strings.ToUpper(defaultString(tenant.ActivityStatus, "ACTIVE")),
+			"activityStatus": strings.ToUpper(cmp.Or(strings.TrimSpace(tenant.ActivityStatus), "ACTIVE")),
 		})
 	}
 	snap := &tenantSnapshot{class: class, rows: rows, takenAt: time.Now()}
@@ -488,7 +477,7 @@ func createTenant(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	tenant := models.Tenant{Name: tenantName, ActivityStatus: strings.ToUpper(defaultString(req.ActivityStatus, "ACTIVE"))}
+	tenant := models.Tenant{Name: tenantName, ActivityStatus: strings.ToUpper(cmp.Or(strings.TrimSpace(req.ActivityStatus), "ACTIVE"))}
 	if err := s.client.schema.TenantsCreator().WithClassName(name).WithTenants(tenant).Do(rc.Ctx); err != nil {
 		return nil, mapError(err)
 	}
@@ -580,7 +569,7 @@ func listAliases(rc *plugin.RequestContext) (any, error) {
 		rows = append(rows, aliasRow(item))
 	}
 	sort.Slice(rows, func(i, j int) bool { return text(rows[i]["name"]) < text(rows[j]["name"]) })
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func aliasRow(item wvalias.Alias) row {
@@ -724,7 +713,7 @@ func listBackups(rc *plugin.RequestContext) (any, error) {
 		}
 	}
 	sort.Slice(rows, func(i, j int) bool { return text(rows[i]["startedAt"]) > text(rows[j]["startedAt"]) })
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func readBackup(rc *plugin.RequestContext) (any, error) {

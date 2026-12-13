@@ -8,6 +8,8 @@ import (
 
 	driver "github.com/arangodb/go-driver/v2/arangodb"
 
+	"github.com/charlesng35/shellcn-contrib/shared/deref"
+	"github.com/charlesng35/shellcn-contrib/shared/sessionroute"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -26,13 +28,7 @@ func clusterList(rc *plugin.RequestContext) (any, error) {
 	return pageRows(rc, []row{overview})
 }
 
-func clusterRead(rc *plugin.RequestContext) (any, error) {
-	s, err := session(rc)
-	if err != nil {
-		return nil, err
-	}
-	return s.clusterOverview(rc.Ctx)
-}
+var clusterRead = sessionroute.Read(session, (*Session).clusterOverview)
 
 func (s *Session) clusterOverview(ctx context.Context) (row, error) {
 	tctx, cancel := context.WithTimeout(ctx, s.opts.Timeout)
@@ -62,13 +58,13 @@ func (s *Session) clusterOverview(ctx context.Context) (row, error) {
 		out["server_id"] = id
 	}
 	if status, err := s.client.GetServerStatus(tctx, s.opts.Database); err == nil {
-		out["status"] = strings.ToLower(stringOrEmpty(status.ServerInfo.State))
-		out["host"] = stringOrEmpty(status.Hostname)
-		out["pid"] = intOrZero(status.Pid)
-		out["mode"] = stringOrEmpty(status.Mode)
-		out["maintenance"] = boolOrFalse(status.ServerInfo.Maintenance)
-		out["server_read_only"] = boolOrFalse(status.ServerInfo.ReadOnly)
-		out["foxx_api"] = boolOrFalse(status.FoxxApi)
+		out["status"] = strings.ToLower(deref.Value(status.ServerInfo.State))
+		out["host"] = deref.Value(status.Hostname)
+		out["pid"] = deref.Value(status.Pid)
+		out["mode"] = deref.Value(status.OperationMode)
+		out["maintenance"] = deref.Value(status.ServerInfo.Maintenance)
+		out["server_read_only"] = deref.Value(status.ServerInfo.ReadOnly)
+		out["foxx_api"] = deref.Value(status.FoxxApi)
 	}
 	if mode, err := s.client.ServerMode(tctx); err == nil {
 		out["server_mode"] = string(mode)
@@ -101,7 +97,7 @@ func (s *Session) clusterOverview(ctx context.Context) (row, error) {
 	if endpoints, err := s.client.ClusterEndpoints(tctx); err == nil {
 		list := make([]string, 0, len(endpoints.Endpoints))
 		for _, endpoint := range endpoints.Endpoints {
-			list = append(list, stringOrEmpty(endpoint.Endpoint))
+			list = append(list, deref.Value(endpoint.Endpoint))
 		}
 		out["endpoints"] = joinStrings(list)
 	}
@@ -149,8 +145,8 @@ func clusterServers(rc *plugin.RequestContext) (any, error) {
 			"engine":         string(server.Engine),
 			"sync_status":    string(server.SyncStatus),
 			"can_be_deleted": server.CanBeDeleted,
-			"last_heartbeat": heartbeat(server.LastHeartbeatAcked),
-			"leader":         stringOrEmpty(server.Leader),
+			"last_heartbeat": heartbeat(server.LastAckedTime),
+			"leader":         deref.Value(server.Leader),
 		})
 	}
 	return pageRows(rc, rows)
@@ -165,8 +161,13 @@ func sortedServerIDs(health map[driver.ServerID]driver.ServerHealth) []driver.Se
 	return ids
 }
 
-func heartbeat(at time.Time) string {
-	if at.IsZero() {
+// heartbeat formats the supervision's last acknowledged heartbeat, which
+// coordinators and DB-Servers report as a timestamp and agents as elapsed
+// seconds; only the timestamp form is shown.
+func heartbeat(acked any) string {
+	text, _ := acked.(string)
+	at, err := time.Parse(time.RFC3339Nano, text)
+	if err != nil {
 		return ""
 	}
 	return at.UTC().Format(time.RFC3339)

@@ -30,10 +30,6 @@ const (
 // is portable across both backends.
 var bucketNameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$`)
 
-func icon(name string) plugin.Icon {
-	return plugin.Icon{Type: plugin.IconLucide, Value: name}
-}
-
 func routeID(protocol, suffix string) string {
 	return protocol + "." + suffix
 }
@@ -44,7 +40,7 @@ func routeID(protocol, suffix string) string {
 // the account's buckets here.
 func BucketTab(protocol string) plugin.Panel {
 	return plugin.Panel{
-		Key: "buckets", Label: "Buckets", Icon: icon("database"),
+		Key: "buckets", Label: "Buckets", Icon: plugin.Lucide("database"),
 		Type:   plugin.PanelTable,
 		Source: &plugin.DataSource{RouteID: routeID(protocol, "buckets.list")},
 		Config: plugin.TableConfig{
@@ -72,9 +68,9 @@ func bucketColumns() []plugin.Column {
 
 func Actions(protocol string) []plugin.Action {
 	return []plugin.Action{
-		{ID: routeID(protocol, "bucket.create"), Label: "Create bucket", Icon: icon("plus"), RouteID: routeID(protocol, "bucket.create")},
-		{ID: routeID(protocol, "bucket.delete"), Label: "Delete", Icon: icon("trash-2"), RouteID: routeID(protocol, "bucket.delete"), Params: bucketParams(), Confirm: true, ConfirmText: "Delete this bucket? The bucket must be empty.", Bulk: true},
-		{ID: routeID(protocol, "bucket.versioning.set"), Label: "Set versioning", Icon: icon("history"), RouteID: routeID(protocol, "bucket.versioning.set"), Params: bucketParams()},
+		{ID: routeID(protocol, "bucket.create"), Label: "Create bucket", Icon: plugin.Lucide("plus"), RouteID: routeID(protocol, "bucket.create")},
+		{ID: routeID(protocol, "bucket.delete"), Label: "Delete", Icon: plugin.Lucide("trash-2"), RouteID: routeID(protocol, "bucket.delete"), Params: bucketParams(), Target: "bucket ${record.name}", Confirm: true, ConfirmText: "Delete this bucket? The bucket must be empty.", Bulk: true},
+		{ID: routeID(protocol, "bucket.versioning.set"), Label: "Set versioning", Icon: plugin.Lucide("history"), RouteID: routeID(protocol, "bucket.versioning.set"), Params: bucketParams()},
 	}
 }
 
@@ -86,7 +82,7 @@ func AdminRoutes(protocol string) []plugin.Route {
 	return []plugin.Route{
 		{ID: routeID(protocol, "buckets.list"), Method: plugin.MethodGet, Path: "/buckets", Permission: protocol + ".buckets.read", Risk: plugin.RiskSafe, AuditEvent: routeID(protocol, "buckets.list"), Handle: listBuckets},
 		{ID: routeID(protocol, "bucket.create"), Method: plugin.MethodPost, Path: "/buckets", Permission: protocol + ".buckets.write", Risk: plugin.RiskWrite, AuditEvent: routeID(protocol, "bucket.create"), Input: bucketCreateSchema(), Handle: createBucket},
-		{ID: routeID(protocol, "bucket.delete"), Method: plugin.MethodDelete, Path: "/buckets/{bucket}", Permission: protocol + ".buckets.delete", Risk: plugin.RiskDestructive, AuditEvent: routeID(protocol, "bucket.delete"), Handle: deleteBucket},
+		{ID: routeID(protocol, "bucket.delete"), Method: plugin.MethodDelete, Path: "/buckets/{bucket}", Permission: protocol + ".buckets.delete", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: routeID(protocol, "bucket.delete"), Handle: deleteBucket},
 		{ID: routeID(protocol, "bucket.versioning"), Method: plugin.MethodGet, Path: "/buckets/{bucket}/versioning", Permission: protocol + ".buckets.read", Risk: plugin.RiskSafe, AuditEvent: routeID(protocol, "bucket.versioning"), Handle: getVersioning},
 		{ID: routeID(protocol, "bucket.versioning.set"), Method: plugin.MethodPut, Path: "/buckets/{bucket}/versioning", Permission: protocol + ".buckets.write", Risk: plugin.RiskWrite, AuditEvent: routeID(protocol, "bucket.versioning.set"), Input: versioningSchema(), Handle: setVersioning},
 		{ID: routeID(protocol, "bucket.versions"), Method: plugin.MethodGet, Path: "/buckets/{bucket}/versions", Permission: protocol + ".buckets.read", Risk: plugin.RiskSafe, AuditEvent: routeID(protocol, "bucket.versions"), Handle: listVersions},
@@ -403,18 +399,13 @@ func presignResult(url, method string, expiry time.Duration) map[string]any {
 	}
 }
 
-// adminClient unwraps the request's session to the bucket-scoped client. Mirrors
-// the borrowed-handle unwrap used across the shared plugins.
+// adminClient unwraps the request's session to the bucket-scoped client.
 func adminClient(rc *plugin.RequestContext) (*Client, error) {
-	if s, ok := rc.Session.(*Session); ok {
-		return s.fs, nil
+	s, err := plugin.SessionAs[*Session](rc.Session, nil)
+	if err != nil {
+		return nil, err
 	}
-	if h, ok := rc.Session.(interface{ Session() plugin.Session }); ok {
-		if s, ok := h.Session().(*Session); ok {
-			return s.fs, nil
-		}
-	}
-	return nil, fmt.Errorf("%w: object store session unavailable", plugin.ErrUnavailable)
+	return s.fs, nil
 }
 
 func validateBucketName(raw string) (string, error) {

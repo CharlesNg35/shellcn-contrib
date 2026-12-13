@@ -1,37 +1,32 @@
 package mssql
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
-	"encoding/json"
-	"errors"
 	"fmt"
-	"io"
-	"slices"
-	"sort"
 	"strconv"
 	"strings"
-	"time"
 
-	"github.com/google/uuid"
-
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
+	"github.com/charlesng35/shellcn-contrib/shared/sqlaction"
+	"github.com/charlesng35/shellcn-contrib/shared/sqlconsole"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
+	"github.com/charlesng35/shellcn-contrib/shared/sqlexec"
+	"github.com/charlesng35/shellcn-contrib/shared/sqlplugin"
+	"github.com/charlesng35/shellcn-contrib/shared/sqlrows"
+	"github.com/charlesng35/shellcn-contrib/shared/sqltree"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
 type row = plugin.TableRow
 
-type actionResult struct {
-	OK bool `json:"ok"`
-}
+type actionResult = sqlaction.Result
 
-type confirmationError struct {
-	message string
-}
-
-func (e confirmationError) Error() string { return e.message }
-
-var dialect = sqldb.Dialect{QuoteIdent: quoteIdent, Placeholder: sqldb.AtPlaceholder}
+var (
+	names   = sqldb.Quoted{Quote: quoteIdent, Forbidden: "\x00[]:"}
+	dialect = sqldb.Dialect{QuoteIdent: quoteIdent, Placeholder: sqldb.AtPlaceholder}
+)
 
 // Scan ceilings. scanCap bounds any catalog listing materialized in memory; the
 // graph caps bound the ERD payload shipped to the browser.
@@ -80,9 +75,9 @@ func routes() []plugin.Route {
 		{ID: "mssql.table.row.update", Method: plugin.MethodPatch, Path: "/objects/{id}/rows", Permission: "mssql.tables.data.write", Risk: plugin.RiskWrite, AuditEvent: "mssql.table.row.update", Handle: updateRow},
 		{ID: "mssql.table.row.delete", Method: plugin.MethodDelete, Path: "/objects/{id}/rows", Permission: "mssql.tables.data.delete", Risk: plugin.RiskDestructive, AuditEvent: "mssql.table.row.delete", Handle: deleteRow},
 		{ID: "mssql.database.create", Method: plugin.MethodPost, Path: "/databases", Permission: "mssql.databases.write", Risk: plugin.RiskWrite, AuditEvent: "mssql.database.create", Input: databaseCreateSchema(), Handle: createDatabase},
-		{ID: "mssql.database.drop", Method: plugin.MethodDelete, Path: "/databases/{database}", Permission: "mssql.databases.delete", Risk: plugin.RiskDestructive, AuditEvent: "mssql.database.drop", Handle: dropDatabase},
+		{ID: "mssql.database.drop", Method: plugin.MethodDelete, Path: "/databases/{database}", Permission: "mssql.databases.delete", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: "mssql.database.drop", Handle: dropDatabase},
 		{ID: "mssql.schema.create", Method: plugin.MethodPost, Path: "/databases/{database}/schemas", Permission: "mssql.schemas.write", Risk: plugin.RiskWrite, AuditEvent: "mssql.schema.create", Input: schemaCreateSchema(), Handle: createSchema},
-		{ID: "mssql.schema.drop", Method: plugin.MethodDelete, Path: "/schemas/{database}/{schema}", Permission: "mssql.schemas.delete", Risk: plugin.RiskDestructive, AuditEvent: "mssql.schema.drop", Handle: dropSchema},
+		{ID: "mssql.schema.drop", Method: plugin.MethodDelete, Path: "/schemas/{database}/{schema}", Permission: "mssql.schemas.delete", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: "mssql.schema.drop", Handle: dropSchema},
 		{ID: "mssql.table.create", Method: plugin.MethodPost, Path: "/schemas/{database}/{schema}/tables", Permission: "mssql.tables.write", Risk: plugin.RiskWrite, AuditEvent: "mssql.table.create", Input: tableCreateSchema(), Handle: createTable},
 		{ID: "mssql.table.rename", Method: plugin.MethodPost, Path: "/objects/{id}/rename", Permission: "mssql.tables.write", Risk: plugin.RiskWrite, AuditEvent: "mssql.table.rename", Input: tableRenameSchema(), Handle: renameTable},
 		{ID: "mssql.column.add", Method: plugin.MethodPost, Path: "/objects/{id}/columns", Permission: "mssql.tables.write", Risk: plugin.RiskWrite, AuditEvent: "mssql.column.add", Input: columnAddSchema(), Handle: addColumn},
@@ -92,8 +87,8 @@ func routes() []plugin.Route {
 		{ID: "mssql.constraint.drop", Method: plugin.MethodPost, Path: "/objects/{id}/constraints/drop", Permission: "mssql.tables.write", Risk: plugin.RiskDestructive, AuditEvent: "mssql.constraint.drop", Handle: dropConstraint},
 		{ID: "mssql.index.create", Method: plugin.MethodPost, Path: "/objects/{id}/indexes", Permission: "mssql.tables.write", Risk: plugin.RiskWrite, AuditEvent: "mssql.index.create", Input: indexCreateSchema(), Handle: createIndex},
 		{ID: "mssql.index.drop", Method: plugin.MethodPost, Path: "/objects/{id}/indexes/drop", Permission: "mssql.tables.write", Risk: plugin.RiskDestructive, AuditEvent: "mssql.index.drop", Handle: dropIndex},
-		{ID: "mssql.table.truncate", Method: plugin.MethodPost, Path: "/objects/{id}/truncate", Permission: "mssql.tables.delete", Risk: plugin.RiskDestructive, AuditEvent: "mssql.table.truncate", Handle: truncateTable},
-		{ID: "mssql.table.drop", Method: plugin.MethodDelete, Path: "/objects/{id}", Permission: "mssql.tables.delete", Risk: plugin.RiskDestructive, AuditEvent: "mssql.table.drop", Handle: dropTable},
+		{ID: "mssql.table.truncate", Method: plugin.MethodPost, Path: "/objects/{id}/truncate", Permission: "mssql.tables.delete", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: "mssql.table.truncate", Handle: truncateTable},
+		{ID: "mssql.table.drop", Method: plugin.MethodDelete, Path: "/objects/{id}", Permission: "mssql.tables.delete", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: "mssql.table.drop", Handle: dropTable},
 		{ID: "mssql.query", Method: plugin.MethodWS, Path: "/query", Permission: "mssql.query.execute", Risk: plugin.RiskPrivileged, AuditEvent: "mssql.query", Stream: queryStream},
 		{ID: "mssql.query.cancel", Method: plugin.MethodPost, Path: "/query/cancel", Permission: "mssql.query.cancel", Risk: plugin.RiskWrite, AuditEvent: "mssql.query.cancel", Handle: cancelQuery},
 	}
@@ -103,70 +98,56 @@ func mssqlSession(rc *plugin.RequestContext) (*Session, error) {
 	return unwrap(rc.Session)
 }
 
+func writableSession(rc *plugin.RequestContext) (*Session, error) {
+	return plugin.SessionAs[*Session](rc.Session, nil, ensureWritable)
+}
+
+func objectColumns() *plugin.DataSource {
+	return &plugin.DataSource{RouteID: "mssql.table.columns", Params: objectParams()}
+}
+
 func databaseCreateSchema() *plugin.Schema {
-	return &plugin.Schema{Groups: []plugin.Group{{Name: "Database", Fields: []plugin.Field{
-		{Key: "name", Label: "Database name", Type: plugin.FieldText, Required: true, Validators: []plugin.Validator{{Type: plugin.ValidatorRegex, Value: sqldb.IdentifierPattern}}},
-	}}}}
+	return sqlplugin.Form("Database", sqlplugin.NameField("Database name"))
 }
 
 func tableCreateSchema() *plugin.Schema {
-	return &plugin.Schema{Groups: []plugin.Group{{Name: "Table", Fields: []plugin.Field{
-		{Key: "name", Label: "Table name", Type: plugin.FieldText, Required: true, Validators: []plugin.Validator{{Type: plugin.ValidatorRegex, Value: sqldb.IdentifierPattern}}},
+	return sqlplugin.Form("Table",
+		sqlplugin.NameField("Table name"),
 		sqldb.ColumnsArrayField(sqldb.ColumnsField{TypePlaceholder: "bigint", TypeSuggestions: []string{"int", "bigint", "smallint", "tinyint", "bit", "decimal(18,2)", "money", "float", "real", "char(1)", "varchar(255)", "varchar(max)", "nvarchar(255)", "nvarchar(max)", "text", "date", "datetime2", "datetime", "time", "uniqueidentifier", "varbinary(max)"}, Default: true, Primary: true, Unique: true}),
-	}}}}
+	)
 }
 
 func columnAddSchema() *plugin.Schema {
-	return &plugin.Schema{Groups: []plugin.Group{{Name: "Column", Fields: []plugin.Field{
-		{Key: "name", Label: "Column name", Type: plugin.FieldText, Required: true, Validators: []plugin.Validator{{Type: plugin.ValidatorRegex, Value: sqldb.IdentifierPattern}}},
-		{Key: "type", Label: "Type", Type: plugin.FieldText, Required: true, Default: "nvarchar(255)"},
-		{Key: "nullable", Label: "Nullable", Type: plugin.FieldToggle, Default: true},
-		{Key: "default", Label: "Default expression", Type: plugin.FieldText},
-	}}}}
+	return sqlplugin.ColumnSchema("nvarchar(255)", true)
 }
 
 func indexCreateSchema() *plugin.Schema {
-	return &plugin.Schema{Groups: []plugin.Group{{Name: "Index", Fields: []plugin.Field{
-		{Key: "name", Label: "Index name", Type: plugin.FieldText, Required: true, Validators: []plugin.Validator{{Type: plugin.ValidatorRegex, Value: sqldb.IdentifierPattern}}},
-		{Key: "columns", Label: "Columns", Type: plugin.FieldMultiSelect, Required: true, OptionsSource: &plugin.DataSource{RouteID: "mssql.table.columns", Params: objectParams()}},
-		{Key: "unique", Label: "Unique", Type: plugin.FieldToggle},
-	}}}}
+	return sqlplugin.IndexSchema(objectColumns())
 }
 
 func schemaCreateSchema() *plugin.Schema {
-	return &plugin.Schema{Groups: []plugin.Group{{Name: "Schema", Fields: []plugin.Field{
-		{Key: "name", Label: "Schema name", Type: plugin.FieldText, Required: true, Validators: []plugin.Validator{{Type: plugin.ValidatorRegex, Value: sqldb.IdentifierPattern}}},
-	}}}}
+	return sqlplugin.Form("Schema", sqlplugin.NameField("Schema name"))
 }
 
 func tableRenameSchema() *plugin.Schema {
-	return &plugin.Schema{Groups: []plugin.Group{{Name: "Rename", Fields: []plugin.Field{
-		{Key: "name", Label: "New table name", Type: plugin.FieldText, Required: true, Validators: []plugin.Validator{{Type: plugin.ValidatorRegex, Value: sqldb.IdentifierPattern}}},
-	}}}}
+	return sqlplugin.Form("Rename", sqlplugin.NameField("New table name"))
 }
 
 func columnAlterSchema() *plugin.Schema {
-	return &plugin.Schema{Groups: []plugin.Group{{Name: "Column", Fields: []plugin.Field{
-		{Key: "name", Label: "Column", Type: plugin.FieldMultiSelect, Required: true, OptionsSource: &plugin.DataSource{RouteID: "mssql.table.columns", Params: objectParams()}},
-		{Key: "type", Label: "New type", Type: plugin.FieldText, Required: true, Default: "nvarchar(255)"},
-		{Key: "nullable", Label: "Nullable", Type: plugin.FieldToggle, Default: true},
-	}}}}
+	return sqlplugin.Form("Column",
+		plugin.Field{Key: "name", Label: "Column", Type: plugin.FieldMultiSelect, Required: true, OptionsSource: objectColumns()},
+		plugin.Field{Key: "type", Label: "New type", Type: plugin.FieldText, Required: true, Default: "nvarchar(255)"},
+		plugin.Field{Key: "nullable", Label: "Nullable", Type: plugin.FieldToggle, Default: true},
+	)
 }
 
 func constraintAddSchema() *plugin.Schema {
-	return &plugin.Schema{Groups: []plugin.Group{{Name: "Constraint", Fields: []plugin.Field{
-		{Key: "name", Label: "Constraint name", Type: plugin.FieldText, Required: true, Validators: []plugin.Validator{{Type: plugin.ValidatorRegex, Value: sqldb.IdentifierPattern}}},
-		{Key: "type", Label: "Type", Type: plugin.FieldSelect, Required: true, Default: "PRIMARY KEY", Options: []plugin.Option{
-			{Label: "Primary key", Value: "PRIMARY KEY"},
-			{Label: "Unique", Value: "UNIQUE"},
-			{Label: "Check", Value: "CHECK"},
-			{Label: "Foreign key", Value: "FOREIGN KEY"},
-		}},
-		{Key: "columns", Label: "Columns", Type: plugin.FieldMultiSelect, OptionsSource: &plugin.DataSource{RouteID: "mssql.table.columns", Params: objectParams()}, Help: "Columns for PRIMARY KEY, UNIQUE, or FOREIGN KEY."},
-		{Key: "check", Label: "Check expression", Type: plugin.FieldText, Help: "Boolean expression for a CHECK constraint, e.g. [age] >= 0."},
-		{Key: "ref_table", Label: "Referenced table", Type: plugin.FieldText, Help: "Schema-qualified target for a FOREIGN KEY, e.g. dbo.people."},
-		{Key: "ref_columns", Label: "Referenced columns", Type: plugin.FieldText, Help: "Comma-separated referenced columns for a FOREIGN KEY."},
-	}}}}
+	return sqlplugin.ConstraintSchema(objectColumns(), sqlplugin.ConstraintHelp{
+		Columns:    "Columns for PRIMARY KEY, UNIQUE, or FOREIGN KEY.",
+		Check:      "Boolean expression for a CHECK constraint, e.g. [age] >= 0.",
+		RefTable:   "Schema-qualified target for a FOREIGN KEY, e.g. dbo.people.",
+		RefColumns: "Comma-separated referenced columns for a FOREIGN KEY.",
+	})
 }
 
 func userCreateSchema() *plugin.Schema {
@@ -197,72 +178,23 @@ func userGrantSchema() *plugin.Schema {
 // treeDatabases → treeSchemas → treeRelations form the hierarchical drill-down
 // (database → schema → table/view), TablePlus-style.
 func treeDatabases(rc *plugin.RequestContext) (any, error) {
-	res, err := listDatabases(rc)
+	page, err := sqltree.PageOf(listDatabases(rc))
 	if err != nil {
 		return nil, err
 	}
-	page := res.(plugin.Page[row])
-	nodes := make([]plugin.TreeNode, 0, len(page.Items))
-	for _, r := range page.Items {
-		name := fmt.Sprint(r["name"])
-		nodes = append(nodes, plugin.TreeNode{
-			Key:            "db:" + name,
-			Label:          name,
-			Icon:           icon("database"),
-			Ref:            &plugin.ResourceIdentity{Kind: "database", Name: name, UID: name},
-			ChildrenSource: &plugin.DataSource{RouteID: "mssql.schemas.tree", Params: map[string]string{"database": name}},
-		})
-	}
-	return plugin.Page[plugin.TreeNode]{Items: nodes, NextCursor: page.NextCursor, Total: page.Total}, nil
+	return sqltree.NamedBranches(page, "database", "db:", plugin.Lucide("database"), "mssql.schemas.tree", "database"), nil
 }
 
 func treeSchemas(rc *plugin.RequestContext) (any, error) {
-	res, err := listSchemas(rc)
+	page, err := sqltree.PageOf(listSchemas(rc))
 	if err != nil {
 		return nil, err
 	}
-	page := res.(plugin.Page[row])
-	nodes := make([]plugin.TreeNode, 0, len(page.Items))
-	for _, r := range page.Items {
-		ref, ok := r["ref"].(plugin.ResourceIdentity)
-		if !ok {
-			continue
-		}
-		database, name := fmt.Sprint(r["database"]), fmt.Sprint(r["name"])
-		nodes = append(nodes, plugin.TreeNode{
-			Key:            "schema:" + ref.UID,
-			Label:          name,
-			Icon:           icon("folder-tree"),
-			Ref:            &ref,
-			ChildrenSource: &plugin.DataSource{RouteID: "mssql.relations.tree", Params: map[string]string{"database": database, "schema": name}},
-		})
-	}
-	return plugin.Page[plugin.TreeNode]{Items: nodes, NextCursor: page.NextCursor, Total: page.Total}, nil
+	return sqltree.ScopedBranches(page, "schema:", "name", "database", "schema", plugin.Lucide("folder-tree"), "mssql.relations.tree"), nil
 }
 
 func treeRelations(rc *plugin.RequestContext) (any, error) {
-	tables, err := listTables(rc)
-	if err != nil {
-		return nil, err
-	}
-	views, err := listViews(rc)
-	if err != nil {
-		return nil, err
-	}
-	nodes := []plugin.TreeNode{}
-	add := func(res any, iconName string) {
-		for _, r := range res.(plugin.Page[row]).Items {
-			ref, ok := r["ref"].(plugin.ResourceIdentity)
-			if !ok || ref.Kind == "" {
-				continue
-			}
-			nodes = append(nodes, plugin.TreeNode{Key: ref.Kind + ":" + ref.UID, Label: fmt.Sprint(r["name"]), Icon: icon(iconName), Ref: &ref, Leaf: true})
-		}
-	}
-	add(tables, "table-2")
-	add(views, "panel-top")
-	total := len(nodes)
-	return plugin.Page[plugin.TreeNode]{Items: nodes, Total: &total}, nil
+	return sqltree.RelationsOf(rc, listTables, listViews, plugin.Lucide("table-2"), plugin.Lucide("panel-top"))
 }
 
 func treeProcedures(rc *plugin.RequestContext) (any, error) {
@@ -298,7 +230,7 @@ ORDER BY name`, nil)
 }
 
 func databaseOverview(rc *plugin.RequestContext) (any, error) {
-	database, err := safeIdent(rc.Param("database"))
+	database, err := names.Ident(rc.Param("database"))
 	if err != nil {
 		return nil, err
 	}
@@ -306,24 +238,38 @@ func databaseOverview(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, err := queryRows(rc.Ctx, s, `
+	return sqlrows.First(queryRows(rc.Ctx, s, `
 SELECT DB_NAME(database_id) AS name,
        SUM(size) * 8192 AS size,
        SUM(CASE WHEN type_desc = 'ROWS' THEN size ELSE 0 END) * 8192 AS data_size,
        SUM(CASE WHEN type_desc = 'LOG' THEN size ELSE 0 END) * 8192 AS log_size
 FROM sys.master_files
 WHERE database_id = DB_ID(@p1)
-GROUP BY database_id`, []any{database})
-	if err != nil {
-		return nil, err
-	}
-	if len(rows) == 0 {
-		return nil, plugin.ErrNotFound
-	}
-	return rows[0], nil
+GROUP BY database_id`, []any{database}))
 }
 
 func listSchemas(rc *plugin.RequestContext) (any, error) {
+	return eachDatabase(rc, func(database string) (string, []any) {
+		return fmt.Sprintf(`
+SELECT s.name, DB_NAME(DB_ID(%s)) AS [database], dp.name AS owner,
+       SUM(CASE WHEN o.type = 'U' THEN 1 ELSE 0 END) AS tables,
+       SUM(CASE WHEN o.type = 'V' THEN 1 ELSE 0 END) AS views
+FROM %s.sys.schemas s
+LEFT JOIN %s.sys.database_principals dp ON dp.principal_id = s.principal_id
+LEFT JOIN %s.sys.objects o ON o.schema_id = s.schema_id
+WHERE s.name NOT IN ('sys', 'INFORMATION_SCHEMA')
+GROUP BY s.name, dp.name
+ORDER BY s.name`, quoteLiteral(database), quoteIdent(database), quoteIdent(database), quoteIdent(database)), nil
+	}, func(database string, r row) {
+		name := fmt.Sprint(r["name"])
+		r["database"] = database
+		r["ref"] = plugin.ResourceIdentity{Kind: "schema", Namespace: database, Name: name, UID: objectID(database, name, "")}
+	})
+}
+
+// eachDatabase lists rows from every database in scope, decorating each row
+// with its database.
+func eachDatabase(rc *plugin.RequestContext, query func(database string) (string, []any), decorate func(database string, r row)) (any, error) {
 	s, err := mssqlSession(rc)
 	if err != nil {
 		return nil, err
@@ -334,35 +280,37 @@ func listSchemas(rc *plugin.RequestContext) (any, error) {
 	}
 	out := []row{}
 	for _, database := range databases {
-		rows, err := queryRows(rc.Ctx, s, fmt.Sprintf(`
-SELECT s.name, DB_NAME(DB_ID(%s)) AS [database], dp.name AS owner,
-       SUM(CASE WHEN o.type = 'U' THEN 1 ELSE 0 END) AS tables,
-       SUM(CASE WHEN o.type = 'V' THEN 1 ELSE 0 END) AS views
-FROM %s.sys.schemas s
-LEFT JOIN %s.sys.database_principals dp ON dp.principal_id = s.principal_id
-LEFT JOIN %s.sys.objects o ON o.schema_id = s.schema_id
-WHERE s.name NOT IN ('sys', 'INFORMATION_SCHEMA')
-GROUP BY s.name, dp.name
-ORDER BY s.name`, quoteLiteral(database), quoteIdent(database), quoteIdent(database), quoteIdent(database)), nil)
+		sqlText, args := query(database)
+		rows, err := queryRows(rc.Ctx, s, sqlText, args)
 		if err != nil {
 			return nil, err
 		}
 		for _, r := range rows {
-			name := fmt.Sprint(r["name"])
-			r["database"] = database
-			r["ref"] = plugin.ResourceIdentity{Kind: "schema", Namespace: database, Name: name, UID: objectID(database, name, "")}
-			out = append(out, r)
+			decorate(database, r)
 		}
+		out = append(out, rows...)
 	}
 	return pageRows(rc, out)
 }
 
+// schemaObject decorates a schema-scoped object row with its kind's ref.
+func schemaObject(kind string) func(database string, r row) {
+	return func(database string, r row) {
+		name, schema := fmt.Sprint(r["name"]), fmt.Sprint(r["schema"])
+		r["ref"] = objectRef(kind, database, schema, name)
+	}
+}
+
+func objectRef(kind, database, schema, name string) plugin.ResourceIdentity {
+	return plugin.ResourceIdentity{Kind: kind, Namespace: database, Name: quoteIdent(schema) + "." + quoteIdent(name), UID: objectID(database, schema, name)}
+}
+
 func schemaOverview(rc *plugin.RequestContext) (any, error) {
-	database, err := safeIdent(rc.Param("database"))
+	database, err := names.Ident(rc.Param("database"))
 	if err != nil {
 		return nil, err
 	}
-	schema, err := safeIdent(rc.Param("schema"))
+	schema, err := names.Ident(rc.Param("schema"))
 	if err != nil {
 		return nil, err
 	}
@@ -373,18 +321,11 @@ func listTables(rc *plugin.RequestContext) (any, error) {
 	return relationList(rc, "U", "table")
 }
 
-// graphPayload is the ERD plus a truncated flag telling the panel the diagram
-// stopped at the cap; the embedded payload keeps the (nodes, edges) wire contract.
-type graphPayload struct {
-	sqldb.GraphPayload
-	Truncated bool `json:"truncated,omitempty"`
-}
-
 // graphDatabase resolves the one database the ERD is built from. The graph never
 // fans out across every database on the instance: without an explicit scope it
 // falls back to the session's database.
 func graphDatabase(rc *plugin.RequestContext, s *Session) (string, error) {
-	database, err := optionalIdent(rc.Query().Get("p.database"))
+	database, err := names.Optional(rc.Query().Get("p.database"))
 	if err != nil {
 		return "", err
 	}
@@ -394,7 +335,7 @@ func graphDatabase(rc *plugin.RequestContext, s *Session) (string, error) {
 	if s.opts.Database == "" {
 		return "", fmt.Errorf("%w: database is required", plugin.ErrInvalidInput)
 	}
-	return safeIdent(s.opts.Database)
+	return names.Ident(s.opts.Database)
 }
 
 func relationGraph(rc *plugin.RequestContext) (any, error) {
@@ -406,7 +347,7 @@ func relationGraph(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	schema, err := optionalIdent(rc.Query().Get("p.schema"))
+	schema, err := names.Optional(rc.Query().Get("p.schema"))
 	if err != nil {
 		return nil, err
 	}
@@ -435,16 +376,8 @@ ORDER BY fk.name, fkc.constraint_column_id`, quoteIdent(database)), []any{schema
 	if err != nil {
 		return nil, err
 	}
-	columns := make([]sqldb.TableColumn, 0, len(colRows))
-	for _, r := range colRows {
-		columns = append(columns, sqldb.TableColumnFromRow(r))
-	}
-	fks := make([]sqldb.ForeignKey, 0, len(fkRows))
-	for _, r := range fkRows {
-		fks = append(fks, sqldb.ForeignKeyFromRow(r))
-	}
 	truncated := colCapped || fkCapped || len(colRows) >= graphColumnCap || len(fkRows) >= graphEdgeCap
-	return graphPayload{GraphPayload: sqldb.RelationGraph(columns, fks), Truncated: truncated}, nil
+	return sqldb.GraphFromRows(colRows, fkRows, truncated), nil
 }
 
 func listViews(rc *plugin.RequestContext) (any, error) {
@@ -452,103 +385,52 @@ func listViews(rc *plugin.RequestContext) (any, error) {
 }
 
 func relationList(rc *plugin.RequestContext, objectType string, refKind string) (any, error) {
-	s, err := mssqlSession(rc)
+	schema, err := names.Optional(rc.Query().Get("p.schema"))
 	if err != nil {
 		return nil, err
 	}
-	databases, err := targetDatabases(rc, s)
-	if err != nil {
-		return nil, err
-	}
-	schema, err := optionalIdent(rc.Query().Get("p.schema"))
-	if err != nil {
-		return nil, err
-	}
-	out := []row{}
-	for _, database := range databases {
-		rows, err := queryRows(rc.Ctx, s, fmt.Sprintf(`
+	return eachDatabase(rc, func(database string) (string, []any) {
+		return fmt.Sprintf(`
 SELECT o.name, SCHEMA_NAME(o.schema_id) AS [schema], %s AS [database], o.create_date AS created, o.modify_date AS modified,
        COALESCE(SUM(ps.row_count), 0) AS [rows], COALESCE(SUM(ps.reserved_page_count), 0) * 8192 AS size
 FROM %s.sys.objects o
 LEFT JOIN %s.sys.dm_db_partition_stats ps ON ps.object_id = o.object_id AND ps.index_id IN (0,1)
 WHERE o.type = @p1 AND (@p2 = '' OR SCHEMA_NAME(o.schema_id) = @p2)
 GROUP BY o.name, o.schema_id, o.create_date, o.modify_date
-ORDER BY SCHEMA_NAME(o.schema_id), o.name`, quoteLiteral(database), quoteIdent(database), quoteIdent(database)), []any{objectType, schema})
-		if err != nil {
-			return nil, err
-		}
-		for _, r := range rows {
-			name, schemaName := fmt.Sprint(r["name"]), fmt.Sprint(r["schema"])
-			r["ref"] = plugin.ResourceIdentity{Kind: refKind, Namespace: database, Name: quoteIdent(schemaName) + "." + quoteIdent(name), UID: objectID(database, schemaName, name)}
-			out = append(out, r)
-		}
-	}
-	return pageRows(rc, out)
+ORDER BY SCHEMA_NAME(o.schema_id), o.name`, quoteLiteral(database), quoteIdent(database), quoteIdent(database)), []any{objectType, schema}
+	}, schemaObject(refKind))
 }
 
 func listProcedures(rc *plugin.RequestContext) (any, error) {
-	s, err := mssqlSession(rc)
+	schema, err := names.Optional(rc.Query().Get("p.schema"))
 	if err != nil {
 		return nil, err
 	}
-	databases, err := targetDatabases(rc, s)
-	if err != nil {
-		return nil, err
-	}
-	schema, err := optionalIdent(rc.Query().Get("p.schema"))
-	if err != nil {
-		return nil, err
-	}
-	out := []row{}
-	for _, database := range databases {
-		rows, err := queryRows(rc.Ctx, s, fmt.Sprintf(`
+	return eachDatabase(rc, func(database string) (string, []any) {
+		return fmt.Sprintf(`
 SELECT o.name, SCHEMA_NAME(o.schema_id) AS [schema], %s AS [database], o.create_date AS created, o.modify_date AS modified
 FROM %s.sys.objects o
 WHERE o.type IN ('P', 'PC') AND (@p1 = '' OR SCHEMA_NAME(o.schema_id) = @p1)
-ORDER BY SCHEMA_NAME(o.schema_id), o.name`, quoteLiteral(database), quoteIdent(database)), []any{schema})
-		if err != nil {
-			return nil, err
-		}
-		for _, r := range rows {
-			name, schemaName := fmt.Sprint(r["name"]), fmt.Sprint(r["schema"])
-			r["ref"] = plugin.ResourceIdentity{Kind: "procedure", Namespace: database, Name: quoteIdent(schemaName) + "." + quoteIdent(name), UID: objectID(database, schemaName, name)}
-			out = append(out, r)
-		}
-	}
-	return pageRows(rc, out)
+ORDER BY SCHEMA_NAME(o.schema_id), o.name`, quoteLiteral(database), quoteIdent(database)), []any{schema}
+	}, schemaObject("procedure"))
 }
 
 func listUsers(rc *plugin.RequestContext) (any, error) {
-	s, err := mssqlSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	databases, err := targetDatabases(rc, s)
-	if err != nil {
-		return nil, err
-	}
-	out := []row{}
-	for _, database := range databases {
-		rows, err := queryRows(rc.Ctx, s, fmt.Sprintf(`
+	return eachDatabase(rc, func(database string) (string, []any) {
+		return fmt.Sprintf(`
 SELECT dp.name, %s AS [database], dp.type_desc AS [type], sp.name AS [login], dp.create_date AS created
 FROM %s.sys.database_principals dp
 LEFT JOIN sys.server_principals sp ON sp.sid = dp.sid
 WHERE dp.type IN ('S','U','G','E','X') AND dp.name NOT IN ('dbo','guest','INFORMATION_SCHEMA','sys')
-ORDER BY dp.name`, quoteLiteral(database), quoteIdent(database)), nil)
-		if err != nil {
-			return nil, err
-		}
-		for _, r := range rows {
-			name := fmt.Sprint(r["name"])
-			r["ref"] = plugin.ResourceIdentity{Kind: "user", Namespace: database, Name: name, UID: objectID(database, "", name)}
-			out = append(out, r)
-		}
-	}
-	return pageRows(rc, out)
+ORDER BY dp.name`, quoteLiteral(database), quoteIdent(database)), nil
+	}, func(database string, r row) {
+		name := fmt.Sprint(r["name"])
+		r["ref"] = plugin.ResourceIdentity{Kind: "user", Namespace: database, Name: name, UID: objectID(database, "", name)}
+	})
 }
 
 func userOverview(rc *plugin.RequestContext) (any, error) {
-	database, err := safeIdent(rc.Param("database"))
+	database, err := names.Ident(rc.Param("database"))
 	if err != nil {
 		return nil, err
 	}
@@ -560,18 +442,11 @@ func userOverview(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, err := queryRows(rc.Ctx, s, fmt.Sprintf(`
+	return sqlrows.First(queryRows(rc.Ctx, s, fmt.Sprintf(`
 SELECT dp.name, %s AS [database], dp.type_desc AS [type], sp.name AS [login], dp.create_date AS created, dp.modify_date AS modified
 FROM %s.sys.database_principals dp
 LEFT JOIN sys.server_principals sp ON sp.sid = dp.sid
-WHERE dp.name = @p1`, quoteLiteral(database), quoteIdent(database)), []any{user})
-	if err != nil {
-		return nil, err
-	}
-	if len(rows) == 0 {
-		return nil, plugin.ErrNotFound
-	}
-	return rows[0], nil
+WHERE dp.name = @p1`, quoteLiteral(database), quoteIdent(database)), []any{user}))
 }
 
 func listJobs(rc *plugin.RequestContext) (any, error) {
@@ -600,18 +475,11 @@ func jobOverview(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, err := queryRows(rc.Ctx, s, `
+	return sqlrows.First(queryRows(rc.Ctx, s, `
 SELECT CONVERT(varchar(36), j.job_id) AS id, j.name, j.enabled, sp.name AS owner, j.description, j.date_created AS created, j.date_modified AS modified
 FROM msdb.dbo.sysjobs j
 LEFT JOIN sys.server_principals sp ON sp.sid = j.owner_sid
-WHERE CONVERT(varchar(36), j.job_id) = @p1`, []any{id})
-	if err != nil {
-		return nil, err
-	}
-	if len(rows) == 0 {
-		return nil, plugin.ErrNotFound
-	}
-	return rows[0], nil
+WHERE CONVERT(varchar(36), j.job_id) = @p1`, []any{id}))
 }
 
 // jobName resolves the SQL Agent job name from the route param. SQL Agent job
@@ -629,14 +497,7 @@ func jobName(rc *plugin.RequestContext) (string, error) {
 }
 
 func startJob(rc *plugin.RequestContext) (any, error) {
-	s, name, err := jobMutation(rc)
-	if err != nil {
-		return nil, err
-	}
-	if _, err := s.db.ExecContext(rc.Ctx, "EXEC msdb.dbo.sp_start_job @job_name = @job_name", sql.Named("job_name", name)); err != nil {
-		return nil, mssqlErr(err)
-	}
-	return actionResult{OK: true}, nil
+	return jobProcedure(rc, "EXEC msdb.dbo.sp_start_job @job_name = @job_name")
 }
 
 func enableJob(rc *plugin.RequestContext) (any, error) {
@@ -648,33 +509,26 @@ func disableJob(rc *plugin.RequestContext) (any, error) {
 }
 
 func setJobEnabled(rc *plugin.RequestContext, enabled bool) (any, error) {
-	s, name, err := jobMutation(rc)
-	if err != nil {
-		return nil, err
-	}
 	flag := 0
 	if enabled {
 		flag = 1
 	}
-	if _, err := s.db.ExecContext(rc.Ctx, "EXEC msdb.dbo.sp_update_job @job_name = @job_name, @enabled = @enabled", sql.Named("job_name", name), sql.Named("enabled", flag)); err != nil {
-		return nil, mssqlErr(err)
-	}
-	return actionResult{OK: true}, nil
+	return jobProcedure(rc, "EXEC msdb.dbo.sp_update_job @job_name = @job_name, @enabled = @enabled", sql.Named("enabled", flag))
 }
 
-func jobMutation(rc *plugin.RequestContext) (*Session, string, error) {
-	s, err := mssqlSession(rc)
+func jobProcedure(rc *plugin.RequestContext, statement string, args ...any) (any, error) {
+	s, err := writableSession(rc)
 	if err != nil {
-		return nil, "", err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, "", err
+		return nil, err
 	}
 	name, err := jobName(rc)
 	if err != nil {
-		return nil, "", err
+		return nil, err
 	}
-	return s, name, nil
+	if _, err := s.execArgs(rc.Ctx, statement, append([]any{sql.Named("job_name", name)}, args...)...); err != nil {
+		return nil, err
+	}
+	return actionResult{OK: true}, nil
 }
 
 // createUser creates a database-scoped user. When a password is supplied it
@@ -682,11 +536,8 @@ func jobMutation(rc *plugin.RequestContext) (*Session, string, error) {
 // it; otherwise it creates a user for the named existing login, or a contained
 // user without a login when neither is given.
 func createUser(rc *plugin.RequestContext) (any, error) {
-	s, err := mssqlSession(rc)
+	s, err := writableSession(rc)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	var req struct {
@@ -698,11 +549,11 @@ func createUser(rc *plugin.RequestContext) (any, error) {
 	if err := rc.Bind(&req); err != nil {
 		return nil, err
 	}
-	database, err := safeIdent(req.Database)
+	database, err := names.Ident(req.Database)
 	if err != nil {
 		return nil, err
 	}
-	name, err := safeIdent(req.Name)
+	name, err := names.Ident(req.Name)
 	if err != nil {
 		return nil, err
 	}
@@ -711,12 +562,12 @@ func createUser(rc *plugin.RequestContext) (any, error) {
 	var userStmt string
 	switch {
 	case password != "":
-		if _, err := s.db.ExecContext(rc.Ctx, "CREATE LOGIN "+quoteIdent(name)+" WITH PASSWORD = "+quoteLiteral(password)); err != nil {
-			return nil, mssqlErr(err)
+		if err := s.exec(rc.Ctx, "CREATE LOGIN "+quoteIdent(name)+" WITH PASSWORD = "+quoteLiteral(password)); err != nil {
+			return nil, err
 		}
 		userStmt = "CREATE USER " + quoteIdent(name) + " FOR LOGIN " + quoteIdent(name)
 	case login != "":
-		loginName, err := safeIdent(login)
+		loginName, err := names.Ident(login)
 		if err != nil {
 			return nil, err
 		}
@@ -724,68 +575,58 @@ func createUser(rc *plugin.RequestContext) (any, error) {
 	default:
 		userStmt = "CREATE USER " + quoteIdent(name) + " WITHOUT LOGIN"
 	}
-	// CREATE USER must run in the target database; wrap it in a USE-prefixed batch.
-	stmt := "USE " + quoteIdent(database) + "; EXEC(" + quoteLiteral(userStmt) + ")"
-	if _, err := s.db.ExecContext(rc.Ctx, stmt); err != nil {
-		return nil, mssqlErr(err)
+	if err := s.exec(rc.Ctx, inDatabase(database, userStmt)); err != nil {
+		return nil, err
 	}
 	return actionResult{OK: true}, nil
+}
+
+// inDatabase wraps statement in a USE-prefixed batch so it runs in database;
+// CREATE USER and CREATE SCHEMA cannot use three-part names and must lead
+// their batch.
+func inDatabase(database, statement string) string {
+	return "USE " + quoteIdent(database) + "; EXEC(" + quoteLiteral(statement) + ")"
+}
+
+// userDDL runs build's statement for the route's database user in its database.
+func userDDL(rc *plugin.RequestContext, build func(user string) (string, error)) (any, error) {
+	return runDDL(rc, "", func() (string, error) {
+		database, err := names.Ident(rc.Param("database"))
+		if err != nil {
+			return "", err
+		}
+		user, err := names.Ident(rc.Param("user"))
+		if err != nil {
+			return "", err
+		}
+		statement, err := build(quoteIdent(user))
+		if err != nil {
+			return "", err
+		}
+		return inDatabase(database, statement), nil
+	})
 }
 
 func dropUser(rc *plugin.RequestContext) (any, error) {
-	s, err := mssqlSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	database, err := safeIdent(rc.Param("database"))
-	if err != nil {
-		return nil, err
-	}
-	user, err := safeIdent(rc.Param("user"))
-	if err != nil {
-		return nil, err
-	}
-	stmt := "USE " + quoteIdent(database) + "; EXEC(" + quoteLiteral("DROP USER "+quoteIdent(user)) + ")"
-	if _, err := s.db.ExecContext(rc.Ctx, stmt); err != nil {
-		return nil, mssqlErr(err)
-	}
-	return actionResult{OK: true}, nil
+	return userDDL(rc, func(user string) (string, error) {
+		return "DROP USER " + user, nil
+	})
 }
 
 func grantUser(rc *plugin.RequestContext) (any, error) {
-	s, err := mssqlSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	database, err := safeIdent(rc.Param("database"))
-	if err != nil {
-		return nil, err
-	}
-	user, err := safeIdent(rc.Param("user"))
-	if err != nil {
-		return nil, err
-	}
-	var req struct {
-		Permission string `json:"permission" validate:"required"`
-	}
-	if err := rc.Bind(&req); err != nil {
-		return nil, err
-	}
-	permission, err := grantPermission(req.Permission)
-	if err != nil {
-		return nil, err
-	}
-	stmt := "USE " + quoteIdent(database) + "; EXEC(" + quoteLiteral("GRANT "+permission+" TO "+quoteIdent(user)) + ")"
-	if _, err := s.db.ExecContext(rc.Ctx, stmt); err != nil {
-		return nil, mssqlErr(err)
-	}
-	return actionResult{OK: true}, nil
+	return userDDL(rc, func(user string) (string, error) {
+		var req struct {
+			Permission string `json:"permission" validate:"required"`
+		}
+		if err := rc.Bind(&req); err != nil {
+			return "", err
+		}
+		permission, err := grantPermission(req.Permission)
+		if err != nil {
+			return "", err
+		}
+		return "GRANT " + permission + " TO " + user, nil
+	})
 }
 
 // grantPermission validates a database-scoped permission against a fixed
@@ -813,11 +654,8 @@ func tableRows(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	limit := req.Limit
-	if limit > s.opts.RowLimit {
-		limit = s.opts.RowLimit
-	}
-	offset, err := offsetCursor(req.Cursor)
+	limit := min(req.Limit, s.opts.RowLimit)
+	offset, err := paging.Offset(req.Cursor)
 	if err != nil {
 		return nil, err
 	}
@@ -831,7 +669,7 @@ func tableRows(rc *plugin.RequestContext) (any, error) {
 	}
 	orderBy := " ORDER BY (SELECT NULL)"
 	if len(req.Sort) > 0 {
-		col, err := safeIdent(req.Sort[0].Field)
+		col, err := names.Ident(req.Sort[0].Field)
 		if err != nil {
 			return nil, err
 		}
@@ -863,13 +701,13 @@ func tableRows(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	attachRowKeys(rows, pk, s.opts.RedactPatterns)
+	sqlrows.AttachKeys(rows, pk, s.opts.RedactPatterns)
 	fks, err := foreignKeys(rc.Ctx, s, database, schema, table)
 	if err != nil {
 		return nil, err
 	}
-	attachForeignKeys(rows, fks)
-	redactRows(rows, s.opts.RedactPatterns)
+	sqlrows.AttachLinks(rows, fks)
+	sqlrows.Redact(rows, s.opts.RedactPatterns)
 	return plugin.Page[row]{Items: rows, NextCursor: next}, nil
 }
 
@@ -878,31 +716,21 @@ func tableRows(rc *plugin.RequestContext) (any, error) {
 func foreignKeys(ctx context.Context, s *Session, database, schema, table string) (map[string]plugin.ResourceIdentity, error) {
 	rows, err := queryRows(ctx, s, fmt.Sprintf(`
 SELECT pc.name AS col, SCHEMA_NAME(rt.schema_id) AS ref_schema, rt.name AS ref_table
-FROM %s.sys.foreign_keys fk
-JOIN %s.sys.foreign_key_columns fkc ON fkc.constraint_object_id = fk.object_id
-JOIN %s.sys.objects o ON o.object_id = fk.parent_object_id
-JOIN %s.sys.schemas sc ON sc.schema_id = o.schema_id
-JOIN %s.sys.columns pc ON pc.object_id = fk.parent_object_id AND pc.column_id = fkc.parent_column_id
-JOIN %s.sys.objects rt ON rt.object_id = fk.referenced_object_id
-WHERE sc.name = @p1 AND o.name = @p2`, quoteIdent(database), quoteIdent(database), quoteIdent(database), quoteIdent(database), quoteIdent(database), quoteIdent(database)), []any{schema, table})
+FROM %[1]s.sys.foreign_keys fk
+JOIN %[1]s.sys.foreign_key_columns fkc ON fkc.constraint_object_id = fk.object_id
+JOIN %[1]s.sys.objects o ON o.object_id = fk.parent_object_id
+JOIN %[1]s.sys.schemas sc ON sc.schema_id = o.schema_id
+JOIN %[1]s.sys.columns pc ON pc.object_id = fk.parent_object_id AND pc.column_id = fkc.parent_column_id
+JOIN %[1]s.sys.objects rt ON rt.object_id = fk.referenced_object_id
+WHERE sc.name = @p1 AND o.name = @p2`, quoteIdent(database)), []any{schema, table})
 	if err != nil {
 		return nil, err
 	}
 	out := map[string]plugin.ResourceIdentity{}
 	for _, r := range rows {
-		col, refSchema, refTable := fmt.Sprint(r["col"]), fmt.Sprint(r["ref_schema"]), fmt.Sprint(r["ref_table"])
-		out[col] = plugin.ResourceIdentity{Kind: "table", Namespace: database, Name: quoteIdent(refSchema) + "." + quoteIdent(refTable), UID: objectID(database, refSchema, refTable)}
+		out[fmt.Sprint(r["col"])] = objectRef("table", database, fmt.Sprint(r["ref_schema"]), fmt.Sprint(r["ref_table"]))
 	}
 	return out, nil
-}
-
-func attachForeignKeys(rows []row, fks map[string]plugin.ResourceIdentity) {
-	if len(fks) == 0 {
-		return
-	}
-	for _, r := range rows {
-		r["_links"] = fks
-	}
 }
 
 func tableColumnsRoute(rc *plugin.RequestContext) (any, error) {
@@ -917,13 +745,13 @@ func tableColumnsRoute(rc *plugin.RequestContext) (any, error) {
 	rows, err := queryRows(rc.Ctx, s, fmt.Sprintf(`
 SELECT c.name, CONCAT(t.name, CASE WHEN t.name IN ('varchar','char','nvarchar','nchar','varbinary','binary') THEN CONCAT('(', CASE WHEN c.max_length = -1 THEN 'max' ELSE CONVERT(varchar(20), c.max_length) END, ')') ELSE '' END) AS [type],
        c.is_nullable AS nullable, c.is_identity AS [identity], dc.definition AS [default], c.column_id AS position
-FROM %s.sys.columns c
-JOIN %s.sys.objects o ON o.object_id = c.object_id
-JOIN %s.sys.schemas s ON s.schema_id = o.schema_id
-JOIN %s.sys.types t ON t.user_type_id = c.user_type_id
-LEFT JOIN %s.sys.default_constraints dc ON dc.parent_object_id = c.object_id AND dc.parent_column_id = c.column_id
+FROM %[1]s.sys.columns c
+JOIN %[1]s.sys.objects o ON o.object_id = c.object_id
+JOIN %[1]s.sys.schemas s ON s.schema_id = o.schema_id
+JOIN %[1]s.sys.types t ON t.user_type_id = c.user_type_id
+LEFT JOIN %[1]s.sys.default_constraints dc ON dc.parent_object_id = c.object_id AND dc.parent_column_id = c.column_id
 WHERE s.name = @p1 AND o.name = @p2
-ORDER BY c.column_id`, quoteIdent(database), quoteIdent(database), quoteIdent(database), quoteIdent(database), quoteIdent(database)), []any{schema, table})
+ORDER BY c.column_id`, quoteIdent(database)), []any{schema, table})
 	if err != nil {
 		return nil, err
 	}
@@ -931,84 +759,67 @@ ORDER BY c.column_id`, quoteIdent(database), quoteIdent(database), quoteIdent(da
 	if err != nil {
 		return nil, err
 	}
+	sqlrows.AnnotateColumns(rows, map[string]any{"id": rc.Param("id")}, pk, s.opts.RedactPatterns, func(r row) bool {
+		return sqldb.Boolish(r["identity"])
+	})
+	return pageRows(rc, rows)
+}
+
+// objectDetailRows lists rows about the route's object, each stamped with its id.
+func objectDetailRows(rc *plugin.RequestContext, query string) (any, error) {
+	database, schema, table, err := objectIdent(rc)
+	if err != nil {
+		return nil, err
+	}
+	s, err := mssqlSession(rc)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := queryRows(rc.Ctx, s, fmt.Sprintf(query, quoteIdent(database)), []any{schema, table})
+	if err != nil {
+		return nil, err
+	}
 	id := rc.Param("id")
-	for i := range rows {
-		rows[i]["id"] = id
-		name := fmt.Sprint(rows[i]["name"])
-		readOnly := slices.Contains(pk, name) ||
-			boolish(rows[i]["identity"]) ||
-			sqldb.RedactColumn(name, s.opts.RedactPatterns)
-		sqldb.AnnotateTableColumn(rows[i], fmt.Sprint(rows[i]["type"]), readOnly)
+	for _, r := range rows {
+		r["id"] = id
 	}
 	return pageRows(rc, rows)
 }
 
 func tableIndexes(rc *plugin.RequestContext) (any, error) {
-	database, schema, table, err := objectIdent(rc)
-	if err != nil {
-		return nil, err
-	}
-	s, err := mssqlSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	rows, err := queryRows(rc.Ctx, s, fmt.Sprintf(`
+	return objectDetailRows(rc, `
 SELECT i.name, STRING_AGG(c.name, ', ') WITHIN GROUP (ORDER BY ic.key_ordinal) AS columns,
        i.is_unique AS [unique], i.is_primary_key AS [primary], i.type_desc AS [type]
-FROM %s.sys.indexes i
-JOIN %s.sys.objects o ON o.object_id = i.object_id
-JOIN %s.sys.schemas s ON s.schema_id = o.schema_id
-LEFT JOIN %s.sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id
-LEFT JOIN %s.sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
+FROM %[1]s.sys.indexes i
+JOIN %[1]s.sys.objects o ON o.object_id = i.object_id
+JOIN %[1]s.sys.schemas s ON s.schema_id = o.schema_id
+LEFT JOIN %[1]s.sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id
+LEFT JOIN %[1]s.sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
 WHERE i.name IS NOT NULL AND s.name = @p1 AND o.name = @p2
 GROUP BY i.name, i.is_unique, i.is_primary_key, i.type_desc
-ORDER BY i.name`, quoteIdent(database), quoteIdent(database), quoteIdent(database), quoteIdent(database), quoteIdent(database)), []any{schema, table})
-	if err != nil {
-		return nil, err
-	}
-	id := rc.Param("id")
-	for i := range rows {
-		rows[i]["id"] = id
-	}
-	return pageRows(rc, rows)
+ORDER BY i.name`)
 }
 
 func tableConstraints(rc *plugin.RequestContext) (any, error) {
-	database, schema, table, err := objectIdent(rc)
-	if err != nil {
-		return nil, err
-	}
-	s, err := mssqlSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	rows, err := queryRows(rc.Ctx, s, fmt.Sprintf(`
+	return objectDetailRows(rc, `
 SELECT kc.name, kc.type_desc AS [type], c.name AS [column], NULL AS referenced
-FROM %s.sys.key_constraints kc
-JOIN %s.sys.objects o ON o.object_id = kc.parent_object_id
-JOIN %s.sys.schemas s ON s.schema_id = o.schema_id
-LEFT JOIN %s.sys.index_columns ic ON ic.object_id = kc.parent_object_id AND ic.index_id = kc.unique_index_id
-LEFT JOIN %s.sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
+FROM %[1]s.sys.key_constraints kc
+JOIN %[1]s.sys.objects o ON o.object_id = kc.parent_object_id
+JOIN %[1]s.sys.schemas s ON s.schema_id = o.schema_id
+LEFT JOIN %[1]s.sys.index_columns ic ON ic.object_id = kc.parent_object_id AND ic.index_id = kc.unique_index_id
+LEFT JOIN %[1]s.sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
 WHERE s.name = @p1 AND o.name = @p2
 UNION ALL
 SELECT fk.name, fk.type_desc, pc.name, CONCAT(rs.name, '.', ro.name, '.', rc.name)
-FROM %s.sys.foreign_keys fk
-JOIN %s.sys.foreign_key_columns fkc ON fkc.constraint_object_id = fk.object_id
-JOIN %s.sys.objects po ON po.object_id = fk.parent_object_id
-JOIN %s.sys.schemas ps ON ps.schema_id = po.schema_id
-JOIN %s.sys.columns pc ON pc.object_id = po.object_id AND pc.column_id = fkc.parent_column_id
-JOIN %s.sys.objects ro ON ro.object_id = fk.referenced_object_id
-JOIN %s.sys.schemas rs ON rs.schema_id = ro.schema_id
-JOIN %s.sys.columns rc ON rc.object_id = ro.object_id AND rc.column_id = fkc.referenced_column_id
-WHERE ps.name = @p1 AND po.name = @p2`, quoteIdent(database), quoteIdent(database), quoteIdent(database), quoteIdent(database), quoteIdent(database), quoteIdent(database), quoteIdent(database), quoteIdent(database), quoteIdent(database), quoteIdent(database), quoteIdent(database), quoteIdent(database), quoteIdent(database)), []any{schema, table})
-	if err != nil {
-		return nil, err
-	}
-	id := rc.Param("id")
-	for i := range rows {
-		rows[i]["id"] = id
-	}
-	return pageRows(rc, rows)
+FROM %[1]s.sys.foreign_keys fk
+JOIN %[1]s.sys.foreign_key_columns fkc ON fkc.constraint_object_id = fk.object_id
+JOIN %[1]s.sys.objects po ON po.object_id = fk.parent_object_id
+JOIN %[1]s.sys.schemas ps ON ps.schema_id = po.schema_id
+JOIN %[1]s.sys.columns pc ON pc.object_id = po.object_id AND pc.column_id = fkc.parent_column_id
+JOIN %[1]s.sys.objects ro ON ro.object_id = fk.referenced_object_id
+JOIN %[1]s.sys.schemas rs ON rs.schema_id = ro.schema_id
+JOIN %[1]s.sys.columns rc ON rc.object_id = ro.object_id AND rc.column_id = fkc.referenced_column_id
+WHERE ps.name = @p1 AND po.name = @p2`)
 }
 
 func objectDefinition(rc *plugin.RequestContext) (any, error) {
@@ -1020,19 +831,12 @@ func objectDefinition(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, err := queryRows(rc.Ctx, s, fmt.Sprintf(`
+	return sqlrows.First(queryRows(rc.Ctx, s, fmt.Sprintf(`
 SELECT m.definition
-FROM %s.sys.sql_modules m
-JOIN %s.sys.objects o ON o.object_id = m.object_id
-JOIN %s.sys.schemas s ON s.schema_id = o.schema_id
-WHERE s.name = @p1 AND o.name = @p2`, quoteIdent(database), quoteIdent(database), quoteIdent(database)), []any{schema, name})
-	if err != nil {
-		return nil, err
-	}
-	if len(rows) == 0 {
-		return nil, plugin.ErrNotFound
-	}
-	return rows[0], nil
+FROM %[1]s.sys.sql_modules m
+JOIN %[1]s.sys.objects o ON o.object_id = m.object_id
+JOIN %[1]s.sys.schemas s ON s.schema_id = o.schema_id
+WHERE s.name = @p1 AND o.name = @p2`, quoteIdent(database)), []any{schema, name}))
 }
 
 func completionRoute(rc *plugin.RequestContext) (any, error) {
@@ -1040,164 +844,131 @@ func completionRoute(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	items := []sqldb.CompletionItem{
-		{Label: "SELECT", Type: "keyword"},
-		{Label: "FROM", Type: "keyword"},
-		{Label: "WHERE", Type: "keyword"},
-		{Label: "ORDER BY", Type: "keyword"},
-		{Label: "TOP", Type: "keyword"},
-		{Label: "INSERT", Type: "keyword"},
-		{Label: "UPDATE", Type: "keyword"},
-		{Label: "DELETE", Type: "keyword"},
-		{Label: "CREATE TABLE", Type: "keyword"},
-		{Label: "ALTER TABLE", Type: "keyword"},
-	}
+	items := sqldb.NewCompletions("SELECT", "FROM", "WHERE", "ORDER BY", "TOP", "INSERT", "UPDATE", "DELETE", "CREATE TABLE", "ALTER TABLE")
 	rows, err := queryRows(rc.Ctx, s, `
 SELECT TOP (500) TABLE_SCHEMA AS [schema], TABLE_NAME AS [table], COLUMN_NAME AS [column]
 FROM INFORMATION_SCHEMA.COLUMNS
 ORDER BY TABLE_SCHEMA, TABLE_NAME, ORDINAL_POSITION`, nil)
 	if err == nil {
-		seen := map[string]bool{}
 		for _, r := range rows {
-			for _, item := range []sqldb.CompletionItem{
-				{Label: fmt.Sprint(r["schema"]), Type: "namespace", Detail: "schema"},
-				{Label: fmt.Sprint(r["table"]), Type: "table", Detail: fmt.Sprint(r["schema"])},
-				{Label: fmt.Sprint(r["column"]), Type: "property", Detail: fmt.Sprint(r["schema"]) + "." + fmt.Sprint(r["table"])},
-			} {
-				key := item.Type + ":" + item.Detail + ":" + item.Label
-				if !seen[key] {
-					seen[key] = true
-					items = append(items, item)
-				}
-			}
+			schema, table := fmt.Sprint(r["schema"]), fmt.Sprint(r["table"])
+			items.Add(
+				sqldb.CompletionItem{Label: schema, Type: "namespace", Detail: "schema"},
+				sqldb.CompletionItem{Label: table, Type: "table", Detail: schema},
+				sqldb.CompletionItem{Label: fmt.Sprint(r["column"]), Type: "property", Detail: schema + "." + table},
+			)
 		}
 	}
-	return items, nil
+	return items.Items(), nil
 }
 
 func createDatabase(rc *plugin.RequestContext) (any, error) {
-	s, err := mssqlSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
+	return runDDL(rc, "", func() (string, error) {
+		name, err := boundName(rc)
+		if err != nil {
+			return "", err
+		}
+		return "CREATE DATABASE " + quoteIdent(name), nil
+	})
+}
+
+// boundName decodes the request's required identifier "name".
+func boundName(rc *plugin.RequestContext) (string, error) {
 	var req struct {
 		Name string `json:"name" validate:"required"`
 	}
 	if err := rc.Bind(&req); err != nil {
-		return nil, err
+		return "", err
 	}
-	name, err := safeIdent(req.Name)
-	if err != nil {
-		return nil, err
-	}
-	if _, err := s.db.ExecContext(rc.Ctx, "CREATE DATABASE "+quoteIdent(name)); err != nil {
-		return nil, mssqlErr(err)
-	}
-	return actionResult{OK: true}, nil
+	return names.Ident(req.Name)
 }
 
 func createTable(rc *plugin.RequestContext) (any, error) {
-	s, err := mssqlSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	database, err := safeIdent(rc.Param("database"))
-	if err != nil {
-		return nil, err
-	}
-	schema, err := safeIdent(rc.Param("schema"))
-	if err != nil {
-		return nil, err
-	}
-	var req struct {
-		Name    string `json:"name" validate:"required"`
-		Columns any    `json:"columns" validate:"required"`
-	}
-	if err := rc.Bind(&req); err != nil {
-		return nil, err
-	}
-	table, err := safeIdent(req.Name)
-	if err != nil {
-		return nil, err
-	}
-	columns, err := parseDDLColumns(req.Columns)
-	if err != nil {
-		return nil, err
-	}
-	if _, err := s.db.ExecContext(rc.Ctx, "CREATE TABLE "+qualified(database, schema, table)+" ("+strings.Join(columns, ", ")+")"); err != nil {
-		return nil, mssqlErr(err)
-	}
-	return actionResult{OK: true}, nil
+	return runDDL(rc, "", func() (string, error) {
+		database, err := names.Ident(rc.Param("database"))
+		if err != nil {
+			return "", err
+		}
+		schema, err := names.Ident(rc.Param("schema"))
+		if err != nil {
+			return "", err
+		}
+		var req struct {
+			Name    string `json:"name" validate:"required"`
+			Columns any    `json:"columns" validate:"required"`
+		}
+		if err := rc.Bind(&req); err != nil {
+			return "", err
+		}
+		table, err := names.Ident(req.Name)
+		if err != nil {
+			return "", err
+		}
+		columns, err := sqldb.ParseColumnSpecs(req.Columns, ddlColumn)
+		if err != nil {
+			return "", err
+		}
+		return "CREATE TABLE " + qualified(database, schema, table) + " (" + strings.Join(columns, ", ") + ")", nil
+	})
 }
 
 func addColumn(rc *plugin.RequestContext) (any, error) {
-	s, err := mssqlSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	database, schema, table, err := objectIdent(rc)
-	if err != nil {
-		return nil, err
-	}
-	var req struct {
-		Name     string `json:"name" validate:"required"`
-		Type     string `json:"type" validate:"required"`
-		Nullable bool   `json:"nullable"`
-		Default  string `json:"default"`
-	}
-	if err := rc.Bind(&req); err != nil {
-		return nil, err
-	}
-	column, err := ddlColumn(sqldb.ColumnSpec{Name: req.Name, Type: req.Type, Nullable: req.Nullable, Default: req.Default})
-	if err != nil {
-		return nil, err
-	}
-	if _, err := s.db.ExecContext(rc.Ctx, "ALTER TABLE "+qualified(database, schema, table)+" ADD "+column); err != nil {
-		return nil, mssqlErr(err)
-	}
-	return actionResult{OK: true}, nil
+	return alterObject(rc, func() (string, error) {
+		var req sqldb.NewColumn
+		if err := rc.Bind(&req); err != nil {
+			return "", err
+		}
+		column, err := ddlColumn(req.Spec())
+		if err != nil {
+			return "", err
+		}
+		return "ADD " + column, nil
+	})
+}
+
+// alterObject runs ALTER TABLE on the route's object with the clause build returns.
+func alterObject(rc *plugin.RequestContext, build func() (string, error)) (any, error) {
+	return objectDDL(rc, func(table string) (string, error) {
+		clause, err := build()
+		if err != nil {
+			return "", err
+		}
+		return "ALTER TABLE " + table + " " + clause, nil
+	})
+}
+
+// objectDDL runs the statement build returns for the route's qualified object.
+func objectDDL(rc *plugin.RequestContext, build func(table string) (string, error)) (any, error) {
+	return runDDL(rc, "", func() (string, error) {
+		database, schema, table, err := objectIdent(rc)
+		if err != nil {
+			return "", err
+		}
+		return build(qualified(database, schema, table))
+	})
+}
+
+// dropNamed drops the clause kind (COLUMN, CONSTRAINT) named by the route.
+func dropNamed(rc *plugin.RequestContext, kind string) (any, error) {
+	return alterObject(rc, func() (string, error) {
+		name, err := names.Ident(rc.Param("name"))
+		if err != nil {
+			return "", err
+		}
+		return "DROP " + kind + " " + quoteIdent(name), nil
+	})
 }
 
 func dropColumn(rc *plugin.RequestContext) (any, error) {
-	s, err := mssqlSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	database, schema, table, err := objectIdent(rc)
-	if err != nil {
-		return nil, err
-	}
-	column, err := safeIdent(rc.Param("name"))
-	if err != nil {
-		return nil, err
-	}
-	if _, err := s.db.ExecContext(rc.Ctx, "ALTER TABLE "+qualified(database, schema, table)+" DROP COLUMN "+quoteIdent(column)); err != nil {
-		return nil, mssqlErr(err)
-	}
-	return actionResult{OK: true}, nil
+	return dropNamed(rc, "COLUMN")
 }
 
 func dropDatabase(rc *plugin.RequestContext) (any, error) {
-	s, err := mssqlSession(rc)
+	s, err := writableSession(rc)
 	if err != nil {
 		return nil, err
 	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	name, err := safeIdent(rc.Param("database"))
+	name, err := names.Ident(rc.Param("database"))
 	if err != nil {
 		return nil, err
 	}
@@ -1206,258 +977,130 @@ func dropDatabase(rc *plugin.RequestContext) (any, error) {
 	}
 	// SQL Server refuses DROP DATABASE while sessions hold it; force it offline
 	// (rolling back open transactions) first so the drop succeeds cleanly.
-	if _, err := s.db.ExecContext(rc.Ctx, "ALTER DATABASE "+quoteIdent(name)+" SET SINGLE_USER WITH ROLLBACK IMMEDIATE"); err != nil {
-		return nil, mssqlErr(err)
+	if err := s.exec(rc.Ctx, "ALTER DATABASE "+quoteIdent(name)+" SET SINGLE_USER WITH ROLLBACK IMMEDIATE"); err != nil {
+		return nil, err
 	}
-	if _, err := s.db.ExecContext(rc.Ctx, "DROP DATABASE "+quoteIdent(name)); err != nil {
-		return nil, mssqlErr(err)
+	if err := s.exec(rc.Ctx, "DROP DATABASE "+quoteIdent(name)); err != nil {
+		return nil, err
 	}
 	return actionResult{OK: true}, nil
 }
 
 func createSchema(rc *plugin.RequestContext) (any, error) {
-	s, err := mssqlSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	database, err := safeIdent(rc.Param("database"))
-	if err != nil {
-		return nil, err
-	}
-	var req struct {
-		Name string `json:"name" validate:"required"`
-	}
-	if err := rc.Bind(&req); err != nil {
-		return nil, err
-	}
-	name, err := safeIdent(req.Name)
-	if err != nil {
-		return nil, err
-	}
-	// CREATE SCHEMA must be the first statement in its batch, so it is run in the
-	// target database via a USE-prefixed batch rather than three-part naming.
-	stmt := "USE " + quoteIdent(database) + "; EXEC(" + quoteLiteral("CREATE SCHEMA "+quoteIdent(name)) + ")"
-	if _, err := s.db.ExecContext(rc.Ctx, stmt); err != nil {
-		return nil, mssqlErr(err)
-	}
-	return actionResult{OK: true}, nil
+	return runDDL(rc, "", func() (string, error) {
+		database, err := names.Ident(rc.Param("database"))
+		if err != nil {
+			return "", err
+		}
+		name, err := boundName(rc)
+		if err != nil {
+			return "", err
+		}
+		return inDatabase(database, "CREATE SCHEMA "+quoteIdent(name)), nil
+	})
 }
 
 func dropSchema(rc *plugin.RequestContext) (any, error) {
-	s, err := mssqlSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	database, err := safeIdent(rc.Param("database"))
-	if err != nil {
-		return nil, err
-	}
-	schema, err := safeIdent(rc.Param("schema"))
-	if err != nil {
-		return nil, err
-	}
-	stmt := "USE " + quoteIdent(database) + "; EXEC(" + quoteLiteral("DROP SCHEMA "+quoteIdent(schema)) + ")"
-	if _, err := s.db.ExecContext(rc.Ctx, stmt); err != nil {
-		return nil, mssqlErr(err)
-	}
-	return actionResult{OK: true}, nil
+	return runDDL(rc, "", func() (string, error) {
+		database, err := names.Ident(rc.Param("database"))
+		if err != nil {
+			return "", err
+		}
+		schema, err := names.Ident(rc.Param("schema"))
+		if err != nil {
+			return "", err
+		}
+		return inDatabase(database, "DROP SCHEMA "+quoteIdent(schema)), nil
+	})
 }
 
 func renameTable(rc *plugin.RequestContext) (any, error) {
-	s, err := mssqlSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	database, schema, table, err := objectIdent(rc)
-	if err != nil {
-		return nil, err
-	}
-	var req struct {
-		Name string `json:"name" validate:"required"`
-	}
-	if err := rc.Bind(&req); err != nil {
-		return nil, err
-	}
-	newName, err := safeIdent(req.Name)
-	if err != nil {
-		return nil, err
-	}
-	// sp_rename takes the qualified current name and the bare new name; the new
-	// name is passed literally so it can never carry separators.
-	current := quoteLiteral(schema + "." + table)
-	target := quoteLiteral(newName)
-	stmt := "USE " + quoteIdent(database) + "; EXEC sp_rename " + current + ", " + target
-	if _, err := s.db.ExecContext(rc.Ctx, stmt); err != nil {
-		return nil, mssqlErr(err)
-	}
-	return actionResult{OK: true}, nil
+	return runDDL(rc, "", func() (string, error) {
+		database, schema, table, err := objectIdent(rc)
+		if err != nil {
+			return "", err
+		}
+		newName, err := boundName(rc)
+		if err != nil {
+			return "", err
+		}
+		// sp_rename takes the qualified current name and the bare new name; the new
+		// name is passed literally so it can never carry separators.
+		return "USE " + quoteIdent(database) + "; EXEC sp_rename " + quoteLiteral(schema+"."+table) + ", " + quoteLiteral(newName), nil
+	})
 }
 
 func alterColumn(rc *plugin.RequestContext) (any, error) {
-	s, err := mssqlSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	database, schema, table, err := objectIdent(rc)
-	if err != nil {
-		return nil, err
-	}
-	var req struct {
-		Name     any    `json:"name" validate:"required"`
-		Type     string `json:"type" validate:"required"`
-		Nullable bool   `json:"nullable"`
-	}
-	if err := rc.Bind(&req); err != nil {
-		return nil, err
-	}
-	column, err := singleIdentValue(req.Name)
-	if err != nil {
-		return nil, err
-	}
-	dataType := strings.TrimSpace(req.Type)
-	if !sqldb.SafeType(dataType) {
-		return nil, fmt.Errorf("%w: unsafe column type", plugin.ErrInvalidInput)
-	}
-	null := "NOT NULL"
-	if req.Nullable {
-		null = "NULL"
-	}
-	stmt := "ALTER TABLE " + qualified(database, schema, table) + " ALTER COLUMN " + quoteIdent(column) + " " + dataType + " " + null
-	if _, err := s.db.ExecContext(rc.Ctx, stmt); err != nil {
-		return nil, mssqlErr(err)
-	}
-	return actionResult{OK: true}, nil
+	return alterObject(rc, func() (string, error) {
+		var req struct {
+			Name     any    `json:"name" validate:"required"`
+			Type     string `json:"type" validate:"required"`
+			Nullable bool   `json:"nullable"`
+		}
+		if err := rc.Bind(&req); err != nil {
+			return "", err
+		}
+		column, err := names.Single(req.Name)
+		if err != nil {
+			return "", err
+		}
+		dataType := strings.TrimSpace(req.Type)
+		if !sqldb.SafeType(dataType) {
+			return "", fmt.Errorf("%w: unsafe column type", plugin.ErrInvalidInput)
+		}
+		null := "NOT NULL"
+		if req.Nullable {
+			null = "NULL"
+		}
+		return "ALTER COLUMN " + quoteIdent(column) + " " + dataType + " " + null, nil
+	})
 }
 
 func addConstraint(rc *plugin.RequestContext) (any, error) {
-	s, err := mssqlSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	database, schema, table, err := objectIdent(rc)
-	if err != nil {
-		return nil, err
-	}
-	var req struct {
-		Name       string `json:"name" validate:"required"`
-		Type       string `json:"type" validate:"required"`
-		Columns    any    `json:"columns"`
-		Check      string `json:"check"`
-		RefTable   string `json:"ref_table"`
-		RefColumns string `json:"ref_columns"`
-	}
-	if err := rc.Bind(&req); err != nil {
-		return nil, err
-	}
-	clause, err := constraintClause(req.Name, req.Type, req.Columns, req.Check, req.RefTable, req.RefColumns)
-	if err != nil {
-		return nil, err
-	}
-	stmt := "ALTER TABLE " + qualified(database, schema, table) + " ADD " + clause
-	if _, err := s.db.ExecContext(rc.Ctx, stmt); err != nil {
-		return nil, mssqlErr(err)
-	}
-	return actionResult{OK: true}, nil
+	return alterObject(rc, func() (string, error) {
+		var req sqldb.Constraint
+		if err := rc.Bind(&req); err != nil {
+			return "", err
+		}
+		clause, err := names.Constraint(req)
+		if err != nil {
+			return "", err
+		}
+		return "ADD " + clause, nil
+	})
 }
 
 func dropConstraint(rc *plugin.RequestContext) (any, error) {
-	s, err := mssqlSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	database, schema, table, err := objectIdent(rc)
-	if err != nil {
-		return nil, err
-	}
-	name, err := safeIdent(rc.Param("name"))
-	if err != nil {
-		return nil, err
-	}
-	stmt := "ALTER TABLE " + qualified(database, schema, table) + " DROP CONSTRAINT " + quoteIdent(name)
-	if _, err := s.db.ExecContext(rc.Ctx, stmt); err != nil {
-		return nil, mssqlErr(err)
-	}
-	return actionResult{OK: true}, nil
+	return dropNamed(rc, "CONSTRAINT")
 }
 
 func createIndex(rc *plugin.RequestContext) (any, error) {
-	s, err := mssqlSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	database, schema, table, err := objectIdent(rc)
-	if err != nil {
-		return nil, err
-	}
-	var req struct {
-		Name    string `json:"name" validate:"required"`
-		Columns any    `json:"columns" validate:"required"`
-		Unique  bool   `json:"unique"`
-	}
-	if err := rc.Bind(&req); err != nil {
-		return nil, err
-	}
-	name, err := safeIdent(req.Name)
-	if err != nil {
-		return nil, err
-	}
-	cols, err := sqldb.IdentifierListValue(req.Columns, quoteIdent)
-	if err != nil {
-		return nil, err
-	}
-	unique := ""
-	if req.Unique {
-		unique = "UNIQUE "
-	}
-	stmt := "CREATE " + unique + "INDEX " + quoteIdent(name) + " ON " + qualified(database, schema, table) + " (" + strings.Join(cols, ", ") + ")"
-	if _, err := s.db.ExecContext(rc.Ctx, stmt); err != nil {
-		return nil, mssqlErr(err)
-	}
-	return actionResult{OK: true}, nil
+	return objectDDL(rc, func(table string) (string, error) {
+		var req struct {
+			Name    string `json:"name" validate:"required"`
+			Columns any    `json:"columns" validate:"required"`
+			Unique  bool   `json:"unique"`
+		}
+		if err := rc.Bind(&req); err != nil {
+			return "", err
+		}
+		name, err := names.Ident(req.Name)
+		if err != nil {
+			return "", err
+		}
+		return sqldb.IndexStatement(quoteIdent, quoteIdent(name), table, req.Columns, req.Unique)
+	})
 }
 
 func dropIndex(rc *plugin.RequestContext) (any, error) {
-	s, err := mssqlSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	database, schema, table, err := objectIdent(rc)
-	if err != nil {
-		return nil, err
-	}
-	name, err := safeIdent(rc.Param("name"))
-	if err != nil {
-		return nil, err
-	}
-	// SQL Server drops an index relative to its table: DROP INDEX name ON table.
-	if _, err := s.db.ExecContext(rc.Ctx, "DROP INDEX "+quoteIdent(name)+" ON "+qualified(database, schema, table)); err != nil {
-		return nil, mssqlErr(err)
-	}
-	return actionResult{OK: true}, nil
+	return objectDDL(rc, func(table string) (string, error) {
+		name, err := names.Ident(rc.Param("name"))
+		if err != nil {
+			return "", err
+		}
+		// SQL Server drops an index relative to its table: DROP INDEX name ON table.
+		return "DROP INDEX " + quoteIdent(name) + " ON " + table, nil
+	})
 }
 
 func insertRow(rc *plugin.RequestContext) (any, error) {
@@ -1465,14 +1108,7 @@ func insertRow(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	stmt, args, err := dialect.Insert(qualified(database, schema, table), m.Values)
-	if err != nil {
-		return nil, err
-	}
-	if _, err := s.db.ExecContext(rc.Ctx, stmt, args...); err != nil {
-		return nil, mssqlErr(err)
-	}
-	return actionResult{OK: true}, nil
+	return sqlaction.Insert(rc.Ctx, s.execArgs, dialect, qualified(database, schema, table), m, "")
 }
 
 func updateRow(rc *plugin.RequestContext) (any, error) {
@@ -1484,11 +1120,8 @@ func deleteRow(rc *plugin.RequestContext) (any, error) {
 }
 
 func rowMutationInput(rc *plugin.RequestContext) (*Session, string, string, string, sqldb.RowMutation, error) {
-	s, err := mssqlSession(rc)
+	s, err := writableSession(rc)
 	if err != nil {
-		return nil, "", "", "", sqldb.RowMutation{}, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, "", "", "", sqldb.RowMutation{}, err
 	}
 	database, schema, table, err := objectIdent(rc)
@@ -1513,29 +1146,7 @@ func keyedRowMutation(rc *plugin.RequestContext, del bool) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := sqldb.ValidateRowKey(pk, m.Key); err != nil {
-		return nil, err
-	}
-	qual := qualified(database, schema, table)
-	var stmt string
-	var args []any
-	if del {
-		stmt, args, err = dialect.Delete(qual, m.Key)
-	} else {
-		stmt, args, err = dialect.Update(qual, m.Key, m.Values)
-	}
-	if err != nil {
-		return nil, err
-	}
-	res, err := s.db.ExecContext(rc.Ctx, stmt, args...)
-	if err != nil {
-		return nil, mssqlErr(err)
-	}
-	affected, _ := res.RowsAffected()
-	if affected == 0 {
-		return nil, fmt.Errorf("%w: row no longer matches (it may have changed)", plugin.ErrNotFound)
-	}
-	return actionResult{OK: true}, nil
+	return sqlaction.Keyed(rc.Ctx, s.execArgs, dialect, qualified(database, schema, table), pk, m, del)
 }
 
 // columnNames returns a table's column names in order, for the data grid's
@@ -1543,94 +1154,46 @@ func keyedRowMutation(rc *plugin.RequestContext, del bool) (any, error) {
 func columnNames(ctx context.Context, s *Session, database, schema, table string) ([]string, error) {
 	rows, err := queryRows(ctx, s, fmt.Sprintf(`
 SELECT c.name AS name
-FROM %s.sys.columns c
-JOIN %s.sys.objects o ON o.object_id = c.object_id
-JOIN %s.sys.schemas sc ON sc.schema_id = o.schema_id
+FROM %[1]s.sys.columns c
+JOIN %[1]s.sys.objects o ON o.object_id = c.object_id
+JOIN %[1]s.sys.schemas sc ON sc.schema_id = o.schema_id
 WHERE sc.name = @p1 AND o.name = @p2
-ORDER BY c.column_id`, quoteIdent(database), quoteIdent(database), quoteIdent(database)), []any{schema, table})
-	if err != nil {
-		return nil, err
-	}
-	out := make([]string, 0, len(rows))
-	for _, r := range rows {
-		out = append(out, fmt.Sprint(r["name"]))
-	}
-	return out, nil
+ORDER BY c.column_id`, quoteIdent(database)), []any{schema, table})
+	return sqlrows.Strings(rows, "name"), err
 }
 
 func primaryKeyColumns(ctx context.Context, s *Session, database, schema, table string) ([]string, error) {
 	rows, err := queryRows(ctx, s, fmt.Sprintf(`
 SELECT c.name AS name
-FROM %s.sys.indexes i
-JOIN %s.sys.objects o ON o.object_id = i.object_id
-JOIN %s.sys.schemas sc ON sc.schema_id = o.schema_id
-JOIN %s.sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id
-JOIN %s.sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
+FROM %[1]s.sys.indexes i
+JOIN %[1]s.sys.objects o ON o.object_id = i.object_id
+JOIN %[1]s.sys.schemas sc ON sc.schema_id = o.schema_id
+JOIN %[1]s.sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id
+JOIN %[1]s.sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
 WHERE i.is_primary_key = 1 AND sc.name = @p1 AND o.name = @p2
-ORDER BY ic.key_ordinal`, quoteIdent(database), quoteIdent(database), quoteIdent(database), quoteIdent(database), quoteIdent(database)), []any{schema, table})
-	if err != nil {
-		return nil, err
-	}
-	out := make([]string, 0, len(rows))
-	for _, r := range rows {
-		out = append(out, fmt.Sprint(r["name"]))
-	}
-	return out, nil
-}
-
-// attachRowKeys tags each row with the primary-key map the editable grid echoes
-// back for UPDATE/DELETE. The grid stays read-only when the table has no primary
-// key or when a key column is itself sensitive (so a redacted value is never
-// shipped raw inside _key).
-func attachRowKeys(rows []row, pk, patterns []string) {
-	if len(pk) == 0 || sqldb.AnyColumnRedacted(pk, patterns) {
-		return
-	}
-	for _, r := range rows {
-		key := map[string]any{}
-		for _, col := range pk {
-			key[col] = r[col]
-		}
-		r["_key"] = key
-	}
+ORDER BY ic.key_ordinal`, quoteIdent(database)), []any{schema, table})
+	return sqlrows.Strings(rows, "name"), err
 }
 
 func truncateTable(rc *plugin.RequestContext) (any, error) {
-	database, schema, table, err := objectIdent(rc)
-	if err != nil {
-		return nil, err
-	}
-	return execDDL(rc, "TRUNCATE TABLE "+qualified(database, schema, table))
+	return objectDDL(rc, prefixed("TRUNCATE TABLE "))
 }
 
 func dropTable(rc *plugin.RequestContext) (any, error) {
-	database, schema, table, err := objectIdent(rc)
-	if err != nil {
-		return nil, err
-	}
-	return execDDL(rc, "DROP TABLE "+qualified(database, schema, table))
+	return objectDDL(rc, prefixed("DROP TABLE "))
 }
 
 func dropView(rc *plugin.RequestContext) (any, error) {
-	database, schema, view, err := objectIdent(rc)
-	if err != nil {
-		return nil, err
-	}
-	return execDDL(rc, "DROP VIEW "+qualified(database, schema, view))
+	return objectDDL(rc, prefixed("DROP VIEW "))
 }
 
-func execDDL(rc *plugin.RequestContext, sqlText string) (any, error) {
-	s, err := mssqlSession(rc)
+// runDDL runs the statement build returns on a writable connection.
+func runDDL(rc *plugin.RequestContext, message string, build func() (string, error)) (any, error) {
+	s, err := writableSession(rc)
 	if err != nil {
 		return nil, err
 	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	if _, err := s.db.ExecContext(rc.Ctx, sqlText); err != nil {
-		return nil, mssqlErr(err)
-	}
-	return actionResult{OK: true}, nil
+	return sqlaction.Run(rc.Ctx, s.exec, message, build)
 }
 
 func cancelQuery(rc *plugin.RequestContext) (any, error) {
@@ -1638,7 +1201,7 @@ func cancelQuery(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return actionResult{OK: s.cancelAll()}, nil
+	return actionResult{OK: len(s.running.CancelAll()) > 0}, nil
 }
 
 func queryStream(rc *plugin.RequestContext, client plugin.ClientStream) error {
@@ -1646,151 +1209,40 @@ func queryStream(rc *plugin.RequestContext, client plugin.ClientStream) error {
 	if err != nil {
 		return err
 	}
-	dec := json.NewDecoder(client)
-	enc := json.NewEncoder(client)
-	for {
-		var req sqldb.QueryRequest
-		if err := dec.Decode(&req); err != nil {
-			if client.Context().Err() != nil || errors.Is(err, io.EOF) {
-				return nil
-			}
-			if err := enc.Encode(map[string]any{"error": "Invalid query request."}); err != nil {
-				return err
-			}
-			continue
-		}
-		database := stringDefault(rc.Param("database"), s.opts.Database)
-		statements := sqldb.SplitStatements(req.Query)
-		result, err := executeQueryRequest(client.Context(), s, database, req)
-		rc.Audit(queryAuditResult(err), sqldb.AuditParams(sqldb.QueryAudit{
-			Query: req.Query, Statements: statements, Confirmed: req.Confirm, ReadOnlyMode: s.opts.ReadOnly,
-			RequiresReview: statementsRequireReview(statements), RowCount: result.RowCount, ElapsedMS: result.ElapsedMS, CommandTag: result.CommandTag,
-		}), err)
-		if err != nil {
-			payload := map[string]any{"error": err.Error()}
-			var confirmErr confirmationError
-			if errors.As(err, &confirmErr) {
-				payload["requiresConfirmation"] = true
-				payload["confirmMessage"] = "This T-SQL statement can change data, schema, or privileges. Review it before running."
-			}
-			if err := enc.Encode(payload); err != nil {
-				return err
-			}
-			continue
-		}
-		if err := enc.Encode(result); err != nil {
-			return err
-		}
-	}
+	database := cmp.Or(strings.TrimSpace(rc.Param("database")), s.opts.Database)
+	return sqlconsole.Stream[sqldb.QueryResult]{
+		Policy:         s.policy(),
+		ConfirmMessage: "This T-SQL statement can change data, schema, or privileges. Review it before running.",
+		Denied:         []func(error) bool{plugin.ErrorIs(plugin.ErrForbidden)},
+		Execute: func(ctx context.Context, req sqldb.QueryRequest) (sqldb.QueryResult, error) {
+			return executeQueryRequest(ctx, s, database, req)
+		},
+	}.Serve(rc, client)
 }
 
-type sqlRunner interface {
-	ExecContext(context.Context, string, ...any) (sql.Result, error)
-	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+func (s *Session) policy() sqlconsole.Policy {
+	return sqlconsole.Policy{ReadOnly: s.opts.ReadOnly, RequireConfirm: s.opts.RequireConfirm, IsReadOnly: isReadOnlyStatement, IsDestructive: isDestructiveStatement}
 }
 
+// executeQueryRequest runs the editor's statements on one connection switched
+// to database, so a USE inside the script carries over to later statements.
 func executeQueryRequest(parent context.Context, s *Session, database string, req sqldb.QueryRequest) (sqldb.QueryResult, error) {
-	statements := sqldb.SplitStatements(req.Query)
-	if len(statements) == 0 {
-		return sqldb.QueryResult{}, fmt.Errorf("%w: query is empty", plugin.ErrInvalidInput)
-	}
-	if s.opts.ReadOnly {
-		for _, st := range statements {
-			if !isReadOnlyStatement(st) {
-				return sqldb.QueryResult{}, fmt.Errorf("%w: read-only mode blocks write statements", plugin.ErrForbidden)
-			}
-		}
-	}
-	if s.opts.RequireConfirm && !req.Confirm {
-		for _, st := range statements {
-			if isDestructiveStatement(st) {
-				return sqldb.QueryResult{}, confirmationError{message: "statement requires confirmation"}
-			}
-		}
-	}
-	ctx, cancel := context.WithTimeout(parent, s.opts.QueryTimeout)
-	id := req.RequestID
-	if id == "" {
-		id = uuid.NewString()
-	}
-	s.track(id, cancel)
-	defer func() {
-		cancel()
-		s.untrack(id)
-	}()
-	conn, err := s.db.Conn(ctx)
+	statements, err := s.policy().Statements(req.Query, req.Confirm)
 	if err != nil {
-		return sqldb.QueryResult{}, mssqlErr(err)
+		return sqldb.QueryResult{}, err
 	}
-	defer func() { _ = conn.Close() }()
+	ctx, release := s.running.Begin(parent, s.opts.QueryTimeout)
+	defer release()
+	setup := ""
 	if database != "" {
-		if _, err := conn.ExecContext(ctx, "USE "+quoteIdent(database)); err != nil {
-			return sqldb.QueryResult{}, mssqlErr(err)
-		}
+		setup = "USE " + quoteIdent(database)
 	}
-	results := make([]sqldb.StatementResult, 0, len(statements))
-	for _, st := range statements {
-		res, err := executeStatement(ctx, conn, s, st)
-		if err != nil {
-			return sqldb.QueryResult{}, err
-		}
-		results = append(results, res)
-	}
-	out := sqldb.QueryResult{Statements: results}
-	if len(results) > 0 {
-		last := results[len(results)-1]
-		out.Columns, out.Rows, out.RowCount = last.Columns, last.Rows, last.RowCount
-		out.ElapsedMS, out.Statement, out.CommandTag = last.ElapsedMS, last.Statement, last.CommandTag
-	}
-	return out, nil
-}
-
-func executeStatement(ctx context.Context, runner sqlRunner, s *Session, statement string) (sqldb.StatementResult, error) {
-	start := time.Now()
-	if !statementReturnsRows(statement) {
-		res, err := runner.ExecContext(ctx, statement)
-		if err != nil {
-			return sqldb.StatementResult{}, mssqlErr(err)
-		}
-		affected, _ := res.RowsAffected()
-		out := sqldb.StatementResult{Statement: statement, RowCount: affected, ElapsedMS: time.Since(start).Milliseconds(), CommandTag: sqldb.FirstKeyword(statement)}
-		if affected >= 0 {
-			out.CommandTag += " " + strconv.FormatInt(affected, 10)
-		}
-		return out, nil
-	}
-	rows, err := runner.QueryContext(ctx, statement)
-	if err != nil {
-		return sqldb.StatementResult{}, mssqlErr(err)
-	}
-	columns, err := rows.Columns()
-	if err != nil {
-		_ = rows.Close()
-		return sqldb.StatementResult{}, mssqlErr(err)
-	}
-	out := sqldb.StatementResult{Statement: statement, Columns: columns}
-	for rows.Next() {
-		values, err := scanValues(rows, columns)
-		if err != nil {
-			_ = rows.Close()
-			return sqldb.StatementResult{}, mssqlErr(err)
-		}
-		out.Rows = append(out.Rows, values)
-		if len(out.Rows) >= s.opts.RowLimit {
-			break
-		}
-	}
-	if err := rows.Close(); err != nil {
-		return sqldb.StatementResult{}, mssqlErr(err)
-	}
-	if err := rows.Err(); err != nil {
-		return sqldb.StatementResult{}, mssqlErr(err)
-	}
-	out.RowCount = int64(len(out.Rows))
-	out.Rows = sqldb.RedactRows(out.Columns, out.Rows, s.opts.RedactPatterns)
-	out.CommandTag = sqldb.FirstKeyword(statement)
-	out.ElapsedMS = time.Since(start).Milliseconds()
-	return out, nil
+	result, err := sqlexec.Pinned(ctx, s.db, setup, func(r sqlexec.Runner) (sqldb.QueryResult, error) {
+		return sqlexec.Script(ctx, r, statements, func(statement string) sqlexec.Statement {
+			return sqlexec.Statement{ReturnsRows: statementReturnsRows(statement), RowLimit: s.opts.RowLimit, RedactPatterns: s.opts.RedactPatterns}
+		})
+	})
+	return result, mssqlErr(err)
 }
 
 func queryRows(ctx context.Context, s *Session, sqlText string, args []any) ([]row, error) {
@@ -1798,58 +1250,11 @@ func queryRows(ctx context.Context, s *Session, sqlText string, args []any) ([]r
 	return rows, err
 }
 
-// queryRowsCapped stops materializing at max and reports whether the result set
-// still had rows.
-func queryRowsCapped(ctx context.Context, s *Session, sqlText string, args []any, max int) ([]row, bool, error) {
-	ctx, cancel := context.WithTimeout(ctx, s.opts.QueryTimeout)
-	defer cancel()
-	rows, err := s.db.QueryContext(ctx, sqlText, args...)
-	if err != nil {
-		return nil, false, mssqlErr(err)
-	}
-	defer func() { _ = rows.Close() }()
-	columns, err := rows.Columns()
-	if err != nil {
-		return nil, false, mssqlErr(err)
-	}
-	out := []row{}
-	truncated := false
-	for rows.Next() {
-		if len(out) >= max {
-			truncated = true
-			break
-		}
-		values, err := scanValues(rows, columns)
-		if err != nil {
-			return nil, false, mssqlErr(err)
-		}
-		r := row{}
-		for i, name := range columns {
-			if i < len(values) {
-				r[name] = values[i]
-			}
-		}
-		out = append(out, r)
-	}
-	if !truncated {
-		if err := rows.Err(); err != nil {
-			return nil, false, mssqlErr(err)
-		}
-	}
-	return out, truncated, nil
-}
-
-func scanValues(rows *sql.Rows, columns []string) ([]any, error) {
-	values := make([]any, len(columns))
-	ptrs := make([]any, len(columns))
-	for i := range values {
-		ptrs[i] = &values[i]
-	}
-	if err := rows.Scan(ptrs...); err != nil {
-		return nil, err
-	}
-	values = sqldb.DisplayValues(columns, values)
-	return values, nil
+// queryRowsCapped stops materializing at limit and reports whether the result
+// set still had rows.
+func queryRowsCapped(ctx context.Context, s *Session, sqlText string, args []any, limit int) ([]row, bool, error) {
+	rows, truncated, err := sqlexec.Query(ctx, s.db, s.opts.QueryTimeout, limit, sqlText, args...)
+	return rows, truncated, mssqlErr(err)
 }
 
 func statementReturnsRows(statement string) bool {
@@ -1869,77 +1274,20 @@ func isDestructiveStatement(statement string) bool {
 	return !isReadOnlyStatement(statement)
 }
 
-func queryAuditResult(err error) plugin.AuditResult {
-	if err == nil {
-		return plugin.AuditAllowed
-	}
-	var confirmErr confirmationError
-	if errors.As(err, &confirmErr) || errors.Is(err, plugin.ErrForbidden) {
-		return plugin.AuditDenied
-	}
-	return plugin.AuditError
-}
-
-func statementsRequireReview(statements []string) bool {
-	for _, st := range statements {
-		if isDestructiveStatement(st) {
-			return true
-		}
-	}
-	return false
-}
-
 // pageRows slices a listing materialized by queryRows, which stops at scanCap. A
 // full scan window means the catalog may have had more rows, so the page is
 // reported as truncated rather than counted.
 func pageRows(rc *plugin.RequestContext, rows []row) (plugin.Page[row], error) {
-	return pageScannedRows(rc, rows, len(rows) >= scanCap)
-}
-
-// pageScannedRows slices an in-memory listing. A truncated scan omits Total so
-// the grid never shows a count it knows is short.
-func pageScannedRows(rc *plugin.RequestContext, rows []row, truncated bool) (plugin.Page[row], error) {
-	req, err := rc.Page()
-	if err != nil {
-		return plugin.Page[row]{}, err
-	}
-	rows = filterRows(rows, req.Search())
-	sortRows(rows, req.Sort)
-	start, err := offsetCursor(req.Cursor)
-	if err != nil {
-		return plugin.Page[row]{}, err
-	}
-	if start > len(rows) {
-		start = len(rows)
-	}
-	end := min(start+req.Limit, len(rows))
-	next := ""
-	if end < len(rows) {
-		next = strconv.Itoa(end)
-	}
-	page := plugin.Page[row]{Items: rows[start:end], NextCursor: next}
-	if !truncated {
-		total := len(rows)
-		page.Total = &total
-	}
-	return page, nil
+	return sqlrows.Page(rc, rows, len(rows) >= scanCap)
 }
 
 func treeFromPage(rc *plugin.RequestContext, kind string, iconName string, labelKey string, load func(*plugin.RequestContext) (any, error)) (any, error) {
-	res, err := load(rc)
+	page, err := sqltree.PageOf(load(rc))
 	if err != nil {
 		return nil, err
 	}
-	page, ok := res.(plugin.Page[row])
-	if !ok {
-		return nil, fmt.Errorf("%w: tree source returned invalid page", plugin.ErrUnavailable)
-	}
-	nodes := make([]plugin.TreeNode, 0, len(page.Items))
-	for _, r := range page.Items {
-		ref, _ := r["ref"].(plugin.ResourceIdentity)
-		if ref.Kind == "" {
-			continue
-		}
+	return sqltree.Nodes(page, func(r row) (plugin.TreeNode, bool) {
+		ref, ok := sqltree.Ref(r)
 		label := fmt.Sprint(r[labelKey])
 		if database := fmt.Sprint(r["database"]); database != "" && database != "<nil>" && kind != "database" {
 			if schema := fmt.Sprint(r["schema"]); schema != "" && schema != "<nil>" && schema != label {
@@ -1948,111 +1296,31 @@ func treeFromPage(rc *plugin.RequestContext, kind string, iconName string, label
 				label = database + "." + label
 			}
 		}
-		nodes = append(nodes, plugin.TreeNode{Key: kind + ":" + ref.UID, Label: label, Icon: icon(iconName), Ref: &ref, Leaf: true})
-	}
-	return plugin.Page[plugin.TreeNode]{Items: nodes, NextCursor: page.NextCursor, Total: page.Total}, nil
-}
-
-func filterRows(rows []row, q string) []row {
-	return plugin.FilterRows(rows, q)
-}
-
-func sortRows(rows []row, keys []plugin.SortKey) {
-	if len(keys) == 0 {
-		return
-	}
-	key := keys[0]
-	sort.SliceStable(rows, func(i, j int) bool {
-		a, b := fmt.Sprint(rows[i][key.Field]), fmt.Sprint(rows[j][key.Field])
-		if key.Desc {
-			return a > b
-		}
-		return a < b
-	})
-}
-
-func redactRows(rows []row, patterns []string) {
-	for _, r := range rows {
-		for key, value := range r {
-			if key == "_key" {
-				continue
-			}
-			if value != nil && sqldb.RedactColumn(key, patterns) {
-				r[key] = sqldb.RedactedValue
-			}
-		}
-	}
+		node := sqltree.Leaf(ref, label, plugin.Lucide(iconName))
+		node.Key = kind + ":" + ref.UID
+		return node, ok
+	}), nil
 }
 
 func targetDatabases(rc *plugin.RequestContext, s *Session) ([]string, error) {
-	if database, err := optionalIdent(rc.Query().Get("p.database")); err != nil {
+	if database, err := names.Optional(rc.Query().Get("p.database")); err != nil {
 		return nil, err
 	} else if database != "" {
 		return []string{database}, nil
 	}
-	res, err := listDatabases(rc)
+	page, err := sqltree.PageOf(listDatabases(rc))
 	if err != nil {
 		return nil, err
 	}
-	page := res.(plugin.Page[row])
-	out := make([]string, 0, len(page.Items))
-	for _, r := range page.Items {
-		out = append(out, fmt.Sprint(r["name"]))
-	}
+	out := sqlrows.Strings(page.Items, "name")
 	if len(out) == 0 && s.opts.Database != "" {
 		out = append(out, s.opts.Database)
 	}
 	return out, nil
 }
 
-func parseDDLColumns(value any) ([]string, error) {
-	raw, err := sqldb.NormalizeJSONValue(value)
-	if err != nil {
-		return nil, err
-	}
-	var specs []sqldb.ColumnSpec
-	if err := json.Unmarshal(raw, &specs); err != nil || len(specs) == 0 {
-		return nil, fmt.Errorf("%w: columns must be a non-empty JSON array", plugin.ErrInvalidInput)
-	}
-	out := make([]string, 0, len(specs))
-	for _, spec := range specs {
-		col, err := ddlColumn(spec)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, col)
-	}
-	return out, nil
-}
-
 func ddlColumn(spec sqldb.ColumnSpec) (string, error) {
-	name, err := safeIdent(spec.Name)
-	if err != nil {
-		return "", err
-	}
-	dataType := strings.TrimSpace(spec.Type)
-	if !sqldb.SafeType(dataType) {
-		return "", fmt.Errorf("%w: unsafe column type", plugin.ErrInvalidInput)
-	}
-	parts := []string{quoteIdent(name), dataType}
-	if !spec.Nullable || spec.Primary {
-		parts = append(parts, "NOT NULL")
-	} else {
-		parts = append(parts, "NULL")
-	}
-	if strings.TrimSpace(spec.Default) != "" {
-		if !sqldb.SafeDefault(spec.Default) {
-			return "", fmt.Errorf("%w: unsafe default expression", plugin.ErrInvalidInput)
-		}
-		parts = append(parts, "DEFAULT "+strings.TrimSpace(spec.Default))
-	}
-	if spec.Primary {
-		parts = append(parts, "PRIMARY KEY")
-	}
-	if spec.Unique {
-		parts = append(parts, "UNIQUE")
-	}
-	return strings.Join(parts, " "), nil
+	return names.Column(spec, true)
 }
 
 func objectIdent(rc *plugin.RequestContext) (string, string, string, error) {
@@ -2068,38 +1336,19 @@ func parseObjectID(id string) (string, string, string, error) {
 	if len(parts) != 3 {
 		return "", "", "", fmt.Errorf("%w: object id is invalid", plugin.ErrInvalidInput)
 	}
-	database, err := safeIdent(parts[0])
+	database, err := names.Ident(parts[0])
 	if err != nil {
 		return "", "", "", err
 	}
-	schema, err := optionalIdent(parts[1])
+	schema, err := names.Optional(parts[1])
 	if err != nil {
 		return "", "", "", err
 	}
-	name, err := safeIdent(parts[2])
+	name, err := names.Ident(parts[2])
 	if err != nil {
 		return "", "", "", err
 	}
 	return database, schema, name, nil
-}
-
-func safeIdent(name string) (string, error) {
-	name = strings.TrimSpace(name)
-	if name == "" {
-		return "", fmt.Errorf("%w: identifier is required", plugin.ErrInvalidInput)
-	}
-	if strings.ContainsAny(name, "\x00[]:") {
-		return "", fmt.Errorf("%w: identifier is invalid", plugin.ErrInvalidInput)
-	}
-	return name, nil
-}
-
-func optionalIdent(name string) (string, error) {
-	name = strings.TrimSpace(name)
-	if name == "" {
-		return "", nil
-	}
-	return safeIdent(name)
 }
 
 func qualified(database, schema, name string) string {
@@ -2114,144 +1363,28 @@ func quoteLiteral(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", "''") + "'"
 }
 
-// singleIdentValue accepts a single identifier that the generic form may submit
-// either as a bare string or as a one-element multiselect array.
-func singleIdentValue(v any) (string, error) {
-	switch t := v.(type) {
-	case string:
-		return safeIdent(t)
-	case []any:
-		if len(t) != 1 {
-			return "", fmt.Errorf("%w: exactly one column is required", plugin.ErrInvalidInput)
-		}
-		return safeIdent(fmt.Sprint(t[0]))
-	case []string:
-		if len(t) != 1 {
-			return "", fmt.Errorf("%w: exactly one column is required", plugin.ErrInvalidInput)
-		}
-		return safeIdent(t[0])
-	default:
-		return "", fmt.Errorf("%w: a column is required", plugin.ErrInvalidInput)
-	}
-}
-
-// constraintClause builds the "CONSTRAINT name <body>" fragment for ALTER TABLE
-// ADD across the four structural constraint kinds, validating every identifier
-// and rejecting unsafe CHECK expressions.
-func constraintClause(name, kind string, columns any, check, refTable, refColumns string) (string, error) {
-	cname, err := safeIdent(name)
-	if err != nil {
-		return "", err
-	}
-	prefix := "CONSTRAINT " + quoteIdent(cname) + " "
-	switch strings.ToUpper(strings.TrimSpace(kind)) {
-	case "PRIMARY KEY", "UNIQUE":
-		cols, err := sqldb.IdentifierListValue(columns, quoteIdent)
-		if err != nil {
-			return "", err
-		}
-		if len(cols) == 0 {
-			return "", fmt.Errorf("%w: at least one column is required", plugin.ErrInvalidInput)
-		}
-		body := "PRIMARY KEY"
-		if strings.EqualFold(kind, "UNIQUE") {
-			body = "UNIQUE"
-		}
-		return prefix + body + " (" + strings.Join(cols, ", ") + ")", nil
-	case "CHECK":
-		expr := strings.TrimSpace(check)
-		if expr == "" {
-			return "", fmt.Errorf("%w: a check expression is required", plugin.ErrInvalidInput)
-		}
-		if !sqldb.SafeDefault(expr) {
-			return "", fmt.Errorf("%w: unsafe check expression", plugin.ErrInvalidInput)
-		}
-		return prefix + "CHECK (" + expr + ")", nil
-	case "FOREIGN KEY":
-		cols, err := sqldb.IdentifierListValue(columns, quoteIdent)
-		if err != nil {
-			return "", err
-		}
-		if len(cols) == 0 {
-			return "", fmt.Errorf("%w: at least one column is required", plugin.ErrInvalidInput)
-		}
-		ref, err := refTableClause(refTable)
-		if err != nil {
-			return "", err
-		}
-		refCols, err := sqldb.IdentifierListValue(refColumns, quoteIdent)
-		if err != nil {
-			return "", err
-		}
-		if len(refCols) == 0 {
-			return "", fmt.Errorf("%w: at least one referenced column is required", plugin.ErrInvalidInput)
-		}
-		return prefix + "FOREIGN KEY (" + strings.Join(cols, ", ") + ") REFERENCES " + ref + " (" + strings.Join(refCols, ", ") + ")", nil
-	default:
-		return "", fmt.Errorf("%w: unsupported constraint type %q", plugin.ErrInvalidInput, kind)
-	}
-}
-
-// refTableClause quotes a (optionally schema-qualified) referenced table name.
-func refTableClause(raw string) (string, error) {
-	raw = strings.TrimSpace(raw)
-	if raw == "" {
-		return "", fmt.Errorf("%w: a referenced table is required", plugin.ErrInvalidInput)
-	}
-	parts := strings.Split(raw, ".")
-	if len(parts) > 2 {
-		return "", fmt.Errorf("%w: referenced table is invalid", plugin.ErrInvalidInput)
-	}
-	quoted := make([]string, 0, len(parts))
-	for _, p := range parts {
-		ident, err := safeIdent(p)
-		if err != nil {
-			return "", err
-		}
-		quoted = append(quoted, quoteIdent(ident))
-	}
-	return strings.Join(quoted, "."), nil
-}
-
-func offsetCursor(raw string) (int, error) {
-	if raw == "" {
-		return 0, nil
-	}
-	n, err := strconv.Atoi(raw)
-	if err != nil || n < 0 {
-		return 0, fmt.Errorf("%w: cursor must be an offset", plugin.ErrInvalidInput)
-	}
-	return n, nil
-}
-
 func ensureWritable(s *Session) error {
-	if s.opts.ReadOnly {
-		return fmt.Errorf("%w: read-only mode blocks write operations", plugin.ErrForbidden)
-	}
-	return nil
-}
-
-func boolish(v any) bool {
-	switch x := v.(type) {
-	case bool:
-		return x
-	case int64:
-		return x != 0
-	case int:
-		return x != 0
-	case string:
-		return x == "1" || strings.EqualFold(x, "YES") || strings.EqualFold(x, "TRUE")
-	default:
-		return false
-	}
+	return plugin.CheckWritable(s.opts.ReadOnly)
 }
 
 func mssqlErr(err error) error {
-	if err == nil {
-		return nil
+	return sqlexec.Unavailable(err)
+}
+
+func (s *Session) exec(ctx context.Context, statement string) error {
+	_, err := s.execArgs(ctx, statement)
+	return err
+}
+
+func (s *Session) execArgs(ctx context.Context, statement string, args ...any) (int64, error) {
+	res, err := s.db.ExecContext(ctx, statement, args...)
+	if err != nil {
+		return 0, mssqlErr(err)
 	}
-	if errors.Is(err, sql.ErrNoRows) {
-		return plugin.ErrNotFound
-	}
-	return fmt.Errorf("%w: %v", plugin.ErrUnavailable, err)
+	affected, _ := res.RowsAffected()
+	return affected, nil
+}
+
+func prefixed(prefix string) func(string) (string, error) {
+	return func(table string) (string, error) { return prefix + table, nil }
 }

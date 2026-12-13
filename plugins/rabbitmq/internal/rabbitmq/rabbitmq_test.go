@@ -124,7 +124,7 @@ func TestListPagedAcceptsZeroCursorAndFiltersUnnamedItems(t *testing.T) {
 }
 
 func TestExchangesPageDropsDefaultExchangeFromTheTotal(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"items": []map[string]any{
 				{"name": "", "vhost": "/"},

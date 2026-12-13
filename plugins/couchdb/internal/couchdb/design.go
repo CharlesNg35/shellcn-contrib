@@ -1,13 +1,16 @@
 package couchdb
 
 import (
+	"cmp"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -29,19 +32,12 @@ func designDocRow(db string, id string, rev string, doc row) row {
 	}
 	return row{
 		"name":       name,
-		"language":   defaultString(stringOf(doc["language"]), "javascript"),
+		"language":   cmp.Or(strings.TrimSpace(stringOf(doc["language"])), "javascript"),
 		"views":      len(views),
 		"has_reduce": reduce,
 		"rev":        rev,
 		"ref":        designRef(db, name),
 	}
-}
-
-func defaultString(value, fallback string) string {
-	if strings.TrimSpace(value) == "" {
-		return fallback
-	}
-	return value
 }
 
 func listDesignDocs(rc *plugin.RequestContext) (any, error) {
@@ -61,7 +57,7 @@ func listDesignDocs(rc *plugin.RequestContext) (any, error) {
 		}
 		rows = append(rows, designDocRow(db, entry.ID, stringOf(entry.Value["rev"]), entry.Doc))
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func readDesignDoc(rc *plugin.RequestContext) (any, error) {
@@ -148,7 +144,7 @@ func validateDesignDoc(doc row) error {
 	if doc["views"] != nil && views == nil {
 		return fmt.Errorf("%w: \"views\" must be an object of view definitions", plugin.ErrInvalidInput)
 	}
-	for _, name := range sortedKeys(views) {
+	for _, name := range slices.Sorted(maps.Keys(views)) {
 		view := mapOf(views[name])
 		if view == nil {
 			return fmt.Errorf("%w: view %q must be an object with a \"map\" function", plugin.ErrInvalidInput, name)
@@ -226,10 +222,10 @@ func listViews(rc *plugin.RequestContext) (any, error) {
 	}
 	views := mapOf(doc["views"])
 	rows := make([]row, 0, len(views))
-	for _, name := range sortedKeys(views) {
+	for _, name := range slices.Sorted(maps.Keys(views)) {
 		rows = append(rows, viewRow(db, ddoc, name, mapOf(views[name])))
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 type viewResponse struct {
@@ -275,11 +271,9 @@ func viewRows(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	limit := s.boundedLimit(page.Limit)
-	skip := 0
-	if page.Cursor != "" {
-		if skip, err = strconv.Atoi(page.Cursor); err != nil || skip < 0 {
-			return nil, fmt.Errorf("%w: invalid cursor", plugin.ErrInvalidInput)
-		}
+	skip, err := paging.Offset(page.Cursor)
+	if err != nil {
+		return nil, err
 	}
 	query := url.Values{
 		"limit":  []string{strconv.Itoa(limit)},
@@ -338,7 +332,7 @@ func viewReduce(rc *plugin.RequestContext) (any, error) {
 	for _, entry := range res.Rows {
 		items = append(items, row{"key": entry.Key, "value": entry.Value})
 	}
-	return broker.PageRows(rc, items)
+	return paging.Rows(rc, items)
 }
 
 func viewDefinition(rc *plugin.RequestContext) (any, error) {
@@ -354,7 +348,7 @@ func viewDefinition(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	language := defaultString(stringOf(doc["language"]), "javascript")
+	language := cmp.Or(strings.TrimSpace(stringOf(doc["language"])), "javascript")
 
 	var b strings.Builder
 	fmt.Fprintf(&b, "## %s/%s\n\nLanguage: `%s`\n\n### Map\n\n```%s\n%s\n```\n",

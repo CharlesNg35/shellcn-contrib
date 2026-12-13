@@ -3,35 +3,31 @@ package trino
 import (
 	"context"
 	"database/sql"
-	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"slices"
-	"strconv"
 	"strings"
-	"sync/atomic"
 	"time"
 
+	"github.com/charlesng35/shellcn-contrib/shared/sqlaction"
+	"github.com/charlesng35/shellcn-contrib/shared/sqlconsole"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
+	"github.com/charlesng35/shellcn-contrib/shared/sqlexec"
+	"github.com/charlesng35/shellcn-contrib/shared/sqlpage"
+	"github.com/charlesng35/shellcn-contrib/shared/sqlrows"
+	"github.com/charlesng35/shellcn-contrib/shared/sqltree"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
 type row = plugin.TableRow
 
-type actionResult struct {
-	OK      bool   `json:"ok"`
-	Message string `json:"message,omitempty"`
-}
+const metricsInterval = 5 * time.Second
 
-type confirmationError struct {
-	message string
-}
+type actionResult = sqlaction.Result
 
-func (e confirmationError) Error() string { return e.message }
+var dialect = sqldb.Dialect{QuoteIdent: sqldb.QuoteIdent, Placeholder: sqldb.QuestionPlaceholder}
 
-var dialect = sqldb.Dialect{QuoteIdent: quoteIdent, Placeholder: sqldb.QuestionPlaceholder}
+var cursor = sqlpage.Cursor("o")
 
 // scanCap bounds the SHOW-style listings that Trino cannot page in SQL. Those
 // results are structurally small (session properties, per-column statistics,
@@ -49,8 +45,6 @@ const (
 )
 
 const progressPeriod = 250 * time.Millisecond
-
-var requestSeq atomic.Uint64
 
 func routes() []plugin.Route {
 	return []plugin.Route{
@@ -83,14 +77,14 @@ func routes() []plugin.Route {
 		{ID: "trino.queries.list", Method: plugin.MethodGet, Path: "/queries", Permission: "trino.queries.read", Risk: plugin.RiskSafe, AuditEvent: "trino.queries.list", Handle: listQueries},
 		{ID: "trino.query.overview", Method: plugin.MethodGet, Path: "/queries/{query}", Permission: "trino.queries.read", Risk: plugin.RiskSafe, AuditEvent: "trino.query.overview", Handle: queryOverview},
 		{ID: "trino.query.statement", Method: plugin.MethodGet, Path: "/queries/{query}/statement", Permission: "trino.queries.read", Risk: plugin.RiskSafe, AuditEvent: "trino.query.statement", Handle: queryStatement},
-		{ID: "trino.query.kill", Method: plugin.MethodPost, Path: "/queries/{query}/kill", Permission: "trino.queries.kill", Risk: plugin.RiskDestructive, AuditEvent: "trino.query.kill", Handle: killQuery},
+		{ID: "trino.query.kill", Method: plugin.MethodPost, Path: "/queries/{query}/kill", Permission: "trino.queries.kill", Risk: plugin.RiskPrivileged, AuditEvent: "trino.query.kill", Handle: killQuery},
 		{ID: "trino.session.list", Method: plugin.MethodGet, Path: "/session", Permission: "trino.cluster.read", Risk: plugin.RiskSafe, AuditEvent: "trino.session.list", Handle: listSessionProperties},
 
 		{ID: "trino.schema.create", Method: plugin.MethodPost, Path: "/catalogs/{catalog}/schemas", Permission: "trino.schemas.write", Risk: plugin.RiskWrite, AuditEvent: "trino.schema.create", Input: schemaCreateSchema(), Handle: createSchema},
-		{ID: "trino.schema.drop", Method: plugin.MethodDelete, Path: "/catalogs/{catalog}/schemas/{schema}", Permission: "trino.schemas.delete", Risk: plugin.RiskDestructive, AuditEvent: "trino.schema.drop", Handle: dropSchema},
+		{ID: "trino.schema.drop", Method: plugin.MethodDelete, Path: "/catalogs/{catalog}/schemas/{schema}", Permission: "trino.schemas.delete", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: "trino.schema.drop", Handle: dropSchema},
 		{ID: "trino.table.create", Method: plugin.MethodPost, Path: "/catalogs/{catalog}/schemas/{schema}/tables", Permission: "trino.tables.write", Risk: plugin.RiskWrite, AuditEvent: "trino.table.create", Input: tableCreateSchema(), Handle: createTable},
 		{ID: "trino.table.rename", Method: plugin.MethodPost, Path: "/catalogs/{catalog}/schemas/{schema}/tables/{table}/rename", Permission: "trino.tables.write", Risk: plugin.RiskWrite, AuditEvent: "trino.table.rename", Input: tableRenameSchema(), Handle: renameTable},
-		{ID: "trino.table.drop", Method: plugin.MethodDelete, Path: "/catalogs/{catalog}/schemas/{schema}/tables/{table}", Permission: "trino.tables.delete", Risk: plugin.RiskDestructive, AuditEvent: "trino.table.drop", Handle: dropTable},
+		{ID: "trino.table.drop", Method: plugin.MethodDelete, Path: "/catalogs/{catalog}/schemas/{schema}/tables/{table}", Permission: "trino.tables.delete", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: "trino.table.drop", Handle: dropTable},
 		{ID: "trino.view.drop", Method: plugin.MethodDelete, Path: "/catalogs/{catalog}/schemas/{schema}/views/{table}", Permission: "trino.views.delete", Risk: plugin.RiskDestructive, AuditEvent: "trino.view.drop", Handle: dropView},
 
 		{ID: "trino.completion", Method: plugin.MethodGet, Path: "/completion", Permission: "trino.catalogs.read", Risk: plugin.RiskSafe, AuditEvent: "trino.completion", Handle: completionRoute},
@@ -101,6 +95,10 @@ func routes() []plugin.Route {
 
 func trinoSession(rc *plugin.RequestContext) (*Session, error) {
 	return unwrap(rc.Session)
+}
+
+func writableSession(rc *plugin.RequestContext) (*Session, error) {
+	return plugin.SessionAs[*Session](rc.Session, nil, ensureWritable)
 }
 
 func schemaCreateSchema() *plugin.Schema {
@@ -131,95 +129,49 @@ func tableRenameSchema() *plugin.Schema {
 }
 
 func treeCatalogs(rc *plugin.RequestContext) (any, error) {
-	page, err := pageOf(listCatalogs(rc))
+	page, err := sqltree.PageOf(listCatalogs(rc))
 	if err != nil {
 		return nil, err
 	}
-	nodes := make([]plugin.TreeNode, 0, len(page.Items))
-	for _, r := range page.Items {
-		ref, ok := r["ref"].(plugin.ResourceIdentity)
-		if !ok || ref.Kind == "" {
-			continue
-		}
+	return sqltree.Nodes(page, func(r row) (plugin.TreeNode, bool) {
+		ref, ok := sqltree.Ref(r)
 		name := fmt.Sprint(r["catalog"])
-		nodes = append(nodes, plugin.TreeNode{
-			Key:            "catalog:" + name,
-			Label:          name,
-			Icon:           icon("library-big"),
-			Ref:            &ref,
-			ChildrenSource: &plugin.DataSource{RouteID: "trino.schemas.tree", Params: map[string]string{"catalog": name}},
-		})
-	}
-	return plugin.Page[plugin.TreeNode]{Items: nodes, NextCursor: page.NextCursor, Total: page.Total}, nil
+		return sqltree.Branch("catalog:"+name, name, plugin.Lucide("library-big"), ref, "trino.schemas.tree", map[string]string{"catalog": name}), ok
+	}), nil
 }
 
 func treeSchemas(rc *plugin.RequestContext) (any, error) {
-	page, err := pageOf(listSchemas(rc))
+	page, err := sqltree.PageOf(listSchemas(rc))
 	if err != nil {
 		return nil, err
 	}
-	nodes := make([]plugin.TreeNode, 0, len(page.Items))
-	for _, r := range page.Items {
-		ref, ok := r["ref"].(plugin.ResourceIdentity)
-		if !ok || ref.Kind == "" {
-			continue
-		}
-		catalog, schema := fmt.Sprint(r["catalog"]), fmt.Sprint(r["schema"])
-		nodes = append(nodes, plugin.TreeNode{
-			Key:            "schema:" + ref.UID,
-			Label:          schema,
-			Icon:           icon("folder-tree"),
-			Ref:            &ref,
-			ChildrenSource: &plugin.DataSource{RouteID: "trino.relations.tree", Params: map[string]string{"catalog": catalog, "schema": schema}},
-		})
-	}
-	return plugin.Page[plugin.TreeNode]{Items: nodes, NextCursor: page.NextCursor, Total: page.Total}, nil
+	return sqltree.ScopedBranches(page, "schema:", "schema", "catalog", "schema", plugin.Lucide("folder-tree"), "trino.relations.tree"), nil
 }
 
 // treeRelations lists a schema's tables and views from one paged query so the
 // merged listing keeps a single, resumable cursor.
 func treeRelations(rc *plugin.RequestContext) (any, error) {
-	page, err := pageOf(relationList(rc, ""))
+	page, err := sqltree.PageOf(relationList(rc, ""))
 	if err != nil {
 		return nil, err
 	}
-	nodes := make([]plugin.TreeNode, 0, len(page.Items))
-	for _, r := range page.Items {
-		ref, ok := r["ref"].(plugin.ResourceIdentity)
-		if !ok || ref.Kind == "" {
-			continue
-		}
-		name := icon("table-2")
-		if ref.Kind == "view" {
-			name = icon("panel-top")
-		}
-		nodes = append(nodes, plugin.TreeNode{Key: ref.Kind + ":" + ref.UID, Label: ref.Name, Icon: name, Ref: &ref, Leaf: true})
-	}
-	return plugin.Page[plugin.TreeNode]{Items: nodes, NextCursor: page.NextCursor, Total: page.Total}, nil
+	return sqltree.RelationLeaves(page, plugin.Lucide("table-2"), plugin.Lucide("panel-top")), nil
 }
 
 func treeNodes(rc *plugin.RequestContext) (any, error) {
-	return treeFrom(rc, listNodes, "node_id", "server")
-}
-
-func treeQueries(rc *plugin.RequestContext) (any, error) {
-	return treeFrom(rc, listQueries, "query_id", "activity")
-}
-
-func treeFrom(rc *plugin.RequestContext, load func(*plugin.RequestContext) (any, error), labelKey, iconName string) (any, error) {
-	page, err := pageOf(load(rc))
+	page, err := sqltree.PageOf(listNodes(rc))
 	if err != nil {
 		return nil, err
 	}
-	nodes := make([]plugin.TreeNode, 0, len(page.Items))
-	for _, r := range page.Items {
-		ref, ok := r["ref"].(plugin.ResourceIdentity)
-		if !ok || ref.Kind == "" {
-			continue
-		}
-		nodes = append(nodes, plugin.TreeNode{Key: ref.Kind + ":" + ref.UID, Label: fmt.Sprint(r[labelKey]), Icon: icon(iconName), Ref: &ref, Leaf: true})
+	return sqltree.ScopedLeaves(page, "node", "node_id", "", plugin.Lucide("server")), nil
+}
+
+func treeQueries(rc *plugin.RequestContext) (any, error) {
+	page, err := sqltree.PageOf(listQueries(rc))
+	if err != nil {
+		return nil, err
 	}
-	return plugin.Page[plugin.TreeNode]{Items: nodes, NextCursor: page.NextCursor, Total: page.Total}, nil
+	return sqltree.ScopedLeaves(page, "query", "query_id", "", plugin.Lucide("activity")), nil
 }
 
 func listCatalogs(rc *plugin.RequestContext) (any, error) {
@@ -256,7 +208,7 @@ func catalogOverview(rc *plugin.RequestContext) (any, error) {
 		return nil, fmt.Errorf("%w: catalog %q", plugin.ErrNotFound, catalog)
 	}
 	out := rows[0]
-	count, err := queryRows(rc.Ctx, s, `SELECT count(*) AS "schemas" FROM `+quoteIdent(catalog)+`.information_schema.schemata`, nil)
+	count, err := queryRows(rc.Ctx, s, `SELECT count(*) AS "schemas" FROM `+sqldb.QuoteIdent(catalog)+`.information_schema.schemata`, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -277,7 +229,7 @@ func listSchemas(rc *plugin.RequestContext) (any, error) {
 	}
 	return pageSQL(rc, s, listSpec{
 		Select:      `schema_name AS "schema"`,
-		From:        quoteIdent(catalog) + ".information_schema.schemata",
+		From:        sqldb.QuoteIdent(catalog) + ".information_schema.schemata",
 		SearchCols:  []string{"schema_name"},
 		SortCols:    []string{"schema"},
 		DefaultSort: `"schema"`,
@@ -324,7 +276,7 @@ func relationList(rc *plugin.RequestContext, tableType string) (any, error) {
 	}
 	return pageSQL(rc, s, listSpec{
 		Select:      `table_name AS "name", table_schema AS "schema", table_type AS "type"`,
-		From:        quoteIdent(catalog) + ".information_schema.tables",
+		From:        sqldb.QuoteIdent(catalog) + ".information_schema.tables",
 		Where:       where,
 		Args:        args,
 		SearchCols:  []string{"table_name", "table_schema"},
@@ -355,7 +307,7 @@ func tableRows(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	limit := min(req.Limit, s.opts.RowLimit)
-	offset, err := cursorOffset(req.Cursor)
+	offset, err := cursor.Offset(req.Cursor)
 	if err != nil {
 		return nil, err
 	}
@@ -383,7 +335,7 @@ func tableRows(rc *plugin.RequestContext) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		orderBy = " ORDER BY " + quoteIdent(col)
+		orderBy = " ORDER BY " + sqldb.QuoteIdent(col)
 		if req.Sort[0].Desc {
 			orderBy += " DESC"
 		}
@@ -398,21 +350,14 @@ func tableRows(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	next := ""
-	if len(rows) > limit {
-		rows = rows[:limit]
-		next = encodeCursor(offset + limit)
-	}
-	redactRows(rows, s.opts.RedactPatterns)
-	return plugin.Page[row]{Items: rows, NextCursor: next}, nil
+	page := cursor.Page(rows, offset, limit)
+	sqlrows.Redact(page.Items, s.opts.RedactPatterns)
+	return page, nil
 }
 
 func insertRow(rc *plugin.RequestContext) (any, error) {
-	s, err := trinoSession(rc)
+	s, err := writableSession(rc)
 	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
 		return nil, err
 	}
 	catalog, schema, table, err := tableScope(rc, s)
@@ -430,19 +375,14 @@ func insertRow(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := ensureWritableColumns(columns, m.Values, s.opts.RedactPatterns); err != nil {
+	known := make([]string, 0, len(columns))
+	for _, c := range columns {
+		known = append(known, c.Name)
+	}
+	if err := sqlrows.Writable(m.Values, s.opts.RedactPatterns, known); err != nil {
 		return nil, err
 	}
-	stmt, args, err := dialect.Insert(qualified(catalog, schema, table), m.Values)
-	if err != nil {
-		return nil, err
-	}
-	ctx, cancel := context.WithTimeout(rc.Ctx, s.opts.QueryTimeout)
-	defer cancel()
-	if _, err := s.db.ExecContext(ctx, stmt, args...); err != nil {
-		return nil, trinoErr(err)
-	}
-	return actionResult{OK: true, Message: "Row inserted."}, nil
+	return sqlaction.Insert(rc.Ctx, s.execArgs, dialect, qualified(catalog, schema, table), m, "Row inserted.")
 }
 
 func tableColumnsRoute(rc *plugin.RequestContext) (any, error) {
@@ -463,21 +403,10 @@ func tableColumnsRoute(rc *plugin.RequestContext) (any, error) {
 	}
 	rows := make([]row, 0, len(columns))
 	for _, c := range columns {
-		r := row{
-			"name":     c.Name,
-			"type":     c.DataType,
-			"nullable": c.Nullable,
-			"default":  c.Default,
-			"position": c.Position,
-			"comment":  c.Comment,
-			"catalog":  catalog,
-			"schema":   schema,
-			"table":    table,
-		}
-		sqldb.AnnotateTableColumn(r, c.DataType, sqldb.RedactColumn(c.Name, s.opts.RedactPatterns))
-		rows = append(rows, r)
+		rows = append(rows, row{"name": c.Name, "type": c.DataType, "nullable": c.Nullable, "default": c.Default, "position": c.Position, "comment": c.Comment})
 	}
-	return pageScanned(rc, rows, false)
+	sqlrows.AnnotateColumns(rows, map[string]any{"catalog": catalog, "schema": schema, "table": table}, nil, s.opts.RedactPatterns, nil)
+	return sqlrows.Page(rc, rows, false)
 }
 
 func tableStats(rc *plugin.RequestContext) (any, error) {
@@ -493,7 +422,7 @@ func tableStats(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return pageScanned(rc, rows, truncated)
+	return sqlrows.Page(rc, rows, truncated)
 }
 
 func tableDDL(rc *plugin.RequestContext) (any, error) {
@@ -647,7 +576,7 @@ func listSessionProperties(rc *plugin.RequestContext) (any, error) {
 		}
 		rows[i] = lowered
 	}
-	return pageScanned(rc, rows, truncated)
+	return sqlrows.Page(rc, rows, truncated)
 }
 
 func clusterOverview(rc *plugin.RequestContext) (any, error) {
@@ -708,34 +637,24 @@ func clusterMetrics(rc *plugin.RequestContext, client plugin.ClientStream) error
 	if err != nil {
 		return err
 	}
-	enc := json.NewEncoder(client)
-	ticker := time.NewTicker(5 * time.Second)
-	defer ticker.Stop()
-	for {
-		counts, err := clusterCounts(client.Context(), s)
-		if err != nil {
-			if client.Context().Err() != nil {
-				return nil
-			}
-			counts = row{}
-		}
-		frame := map[string]any{
-			"runningQueries": counts["running_queries"],
-			"queuedQueries":  counts["queued_queries"],
-			"failedQueries":  counts["failed_queries"],
-			"activeNodes":    counts["active_nodes"],
-			"totalNodes":     counts["total_nodes"],
-			"catalogs":       counts["catalogs"],
-		}
-		if err := enc.Encode(frame); err != nil {
-			return nil
-		}
-		select {
-		case <-client.Context().Done():
-			return nil
-		case <-ticker.C:
-		}
+	return plugin.ServeMetrics(rc, client, metricsInterval, func(ctx context.Context, _ time.Time) (map[string]any, error) {
+		return metricsSample(ctx, s)
+	})
+}
+
+func metricsSample(ctx context.Context, s *Session) (map[string]any, error) {
+	counts, err := clusterCounts(ctx, s)
+	if err != nil {
+		return nil, err
 	}
+	return map[string]any{
+		"runningQueries": counts["running_queries"],
+		"queuedQueries":  counts["queued_queries"],
+		"failedQueries":  counts["failed_queries"],
+		"activeNodes":    counts["active_nodes"],
+		"totalNodes":     counts["total_nodes"],
+		"catalogs":       counts["catalogs"],
+	}, nil
 }
 
 func createSchema(rc *plugin.RequestContext) (any, error) {
@@ -762,7 +681,7 @@ func createSchema(rc *plugin.RequestContext) (any, error) {
 	if in.IfNotExists {
 		stmt += "IF NOT EXISTS "
 	}
-	return execStatement(rc, stmt+quoteIdent(catalog)+"."+quoteIdent(name))
+	return execStatement(rc, stmt+sqldb.Qualified(catalog, name))
 }
 
 func dropSchema(rc *plugin.RequestContext) (any, error) {
@@ -774,7 +693,7 @@ func dropSchema(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return execStatement(rc, "DROP SCHEMA IF EXISTS "+quoteIdent(catalog)+"."+quoteIdent(schema))
+	return execStatement(rc, "DROP SCHEMA IF EXISTS "+sqldb.Qualified(catalog, schema))
 }
 
 func createTable(rc *plugin.RequestContext) (any, error) {
@@ -799,7 +718,7 @@ func createTable(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	columns, err := parseDDLColumns(in.Columns)
+	columns, err := sqldb.ParseColumnSpecs(in.Columns, ddlColumn)
 	if err != nil {
 		return nil, err
 	}
@@ -868,30 +787,9 @@ func completionRoute(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	items := []sqldb.CompletionItem{
-		{Label: "SELECT", Type: "keyword"},
-		{Label: "FROM", Type: "keyword"},
-		{Label: "WHERE", Type: "keyword"},
-		{Label: "GROUP BY", Type: "keyword"},
-		{Label: "ORDER BY", Type: "keyword"},
-		{Label: "LIMIT", Type: "keyword"},
-		{Label: "OFFSET", Type: "keyword"},
-		{Label: "SHOW CATALOGS", Type: "keyword"},
-		{Label: "SHOW SCHEMAS", Type: "keyword"},
-		{Label: "SHOW TABLES", Type: "keyword"},
-		{Label: "SHOW STATS FOR", Type: "keyword"},
-		{Label: "EXPLAIN", Type: "keyword"},
-		{Label: "EXPLAIN ANALYZE", Type: "keyword"},
-	}
-	seen := map[string]bool{}
-	add := func(item sqldb.CompletionItem) {
-		key := item.Type + ":" + item.Label + ":" + item.Detail
-		if seen[key] {
-			return
-		}
-		seen[key] = true
-		items = append(items, item)
-	}
+	completions := sqldb.NewCompletions("SELECT", "FROM", "WHERE", "GROUP BY", "ORDER BY", "LIMIT", "OFFSET",
+		"SHOW CATALOGS", "SHOW SCHEMAS", "SHOW TABLES", "SHOW STATS FOR", "EXPLAIN", "EXPLAIN ANALYZE")
+	add := completions.Add
 	catalogs, err := queryRows(rc.Ctx, s, "SELECT catalog_name FROM system.metadata.catalogs ORDER BY catalog_name LIMIT 500", nil)
 	if err != nil {
 		return nil, err
@@ -901,9 +799,9 @@ func completionRoute(rc *plugin.RequestContext) (any, error) {
 	}
 	catalog, err := optionalIdentifier(scopeValue(rc, "catalog", s.opts.Catalog))
 	if err != nil || catalog == "" {
-		return items, nil //nolint:nilerr // completion stays best-effort without a catalog scope
+		return completions.Items(), nil //nolint:nilerr // completion stays best-effort without a catalog scope
 	}
-	schemas, err := queryRows(rc.Ctx, s, "SELECT schema_name FROM "+quoteIdent(catalog)+".information_schema.schemata ORDER BY schema_name LIMIT 500", nil)
+	schemas, err := queryRows(rc.Ctx, s, "SELECT schema_name FROM "+sqldb.QuoteIdent(catalog)+".information_schema.schemata ORDER BY schema_name LIMIT 500", nil)
 	if err != nil {
 		return nil, err
 	}
@@ -912,9 +810,9 @@ func completionRoute(rc *plugin.RequestContext) (any, error) {
 	}
 	schema, err := optionalIdentifier(scopeValue(rc, "schema", s.opts.Schema))
 	if err != nil || schema == "" {
-		return items, nil //nolint:nilerr // completion stays best-effort without a schema scope
+		return completions.Items(), nil //nolint:nilerr // completion stays best-effort without a schema scope
 	}
-	columns, err := queryRows(rc.Ctx, s, "SELECT table_name, column_name FROM "+quoteIdent(catalog)+".information_schema.columns WHERE table_schema = ? ORDER BY table_name, ordinal_position LIMIT 2000", []any{schema})
+	columns, err := queryRows(rc.Ctx, s, "SELECT table_name, column_name FROM "+sqldb.QuoteIdent(catalog)+".information_schema.columns WHERE table_schema = ? ORDER BY table_name, ordinal_position LIMIT 2000", []any{schema})
 	if err != nil {
 		return nil, err
 	}
@@ -923,7 +821,7 @@ func completionRoute(rc *plugin.RequestContext) (any, error) {
 		add(sqldb.CompletionItem{Label: table, Type: "table", Detail: catalog + "." + schema, Apply: qualified(catalog, schema, table)})
 		add(sqldb.CompletionItem{Label: fmt.Sprint(r["column_name"]), Type: "property", Detail: schema + "." + table})
 	}
-	return items, nil
+	return completions.Items(), nil
 }
 
 func cancelQuery(rc *plugin.RequestContext) (any, error) {
@@ -973,153 +871,52 @@ func queryStream(rc *plugin.RequestContext, client plugin.ClientStream) error {
 	if err != nil {
 		return err
 	}
-	dec := json.NewDecoder(client)
-	enc := json.NewEncoder(client)
-	for {
-		var req sqldb.QueryRequest
-		if err := dec.Decode(&req); err != nil {
-			if client.Context().Err() != nil || errors.Is(err, io.EOF) {
-				return nil
-			}
-			// A JSON decoder cannot resynchronise after a malformed frame, so the
-			// stream reports it once and closes instead of spinning on the same bytes.
-			_ = enc.Encode(map[string]any{"error": "Invalid query request."})
-			return nil
-		}
-		statements := sqldb.SplitStatements(req.Query)
-		result, err := executeQueryRequest(client.Context(), s, scope, req)
-		rc.Audit(queryAuditResult(err), sqldb.AuditParams(sqldb.QueryAudit{
-			Query:          req.Query,
-			Statements:     statements,
-			Confirmed:      req.Confirm,
-			ReadOnlyMode:   s.opts.ReadOnly,
-			RequiresReview: statementsRequireReview(statements),
-			RowCount:       result.RowCount,
-			ElapsedMS:      result.ElapsedMS,
-			CommandTag:     result.CommandTag,
-		}), err)
-		if err != nil {
-			payload := map[string]any{"error": err.Error()}
-			var confirmErr confirmationError
-			if errors.As(err, &confirmErr) {
-				payload["requiresConfirmation"] = true
-				payload["confirmMessage"] = "This Trino statement can change data, schema, privileges, or cluster state. Review it before running."
-			}
-			if err := enc.Encode(payload); err != nil {
-				return err
-			}
-			continue
-		}
-		if err := enc.Encode(result); err != nil {
-			return err
-		}
-	}
+	return sqlconsole.Stream[queryResult]{
+		Policy:         s.policy(),
+		ConfirmMessage: "This Trino statement can change data, schema, privileges, or cluster state. Review it before running.",
+		Execute: func(ctx context.Context, req sqldb.QueryRequest) (queryResult, error) {
+			return executeQueryRequest(ctx, s, scope, req)
+		},
+	}.Serve(rc, client)
+}
+
+func (s *Session) policy() sqlconsole.Policy {
+	return sqlconsole.Policy{ReadOnly: s.opts.ReadOnly, RequireConfirm: s.opts.RequireConfirm, IsReadOnly: isReadOnlyStatement, IsDestructive: isDestructiveStatement}
 }
 
 func executeQueryRequest(parent context.Context, s *Session, scope queryScope, req sqldb.QueryRequest) (queryResult, error) {
-	statements := sqldb.SplitStatements(req.Query)
-	if len(statements) == 0 {
-		return queryResult{}, fmt.Errorf("%w: query is empty", plugin.ErrInvalidInput)
-	}
-	if s.opts.ReadOnly {
-		for _, st := range statements {
-			if !isReadOnlyStatement(st) {
-				return queryResult{}, fmt.Errorf("%w: read-only mode blocks write statements", plugin.ErrForbidden)
-			}
-		}
-	}
-	if s.opts.RequireConfirm && !req.Confirm {
-		for _, st := range statements {
-			if isDestructiveStatement(st) {
-				return queryResult{}, confirmationError{message: "statement requires confirmation"}
-			}
-		}
-	}
-	ctx, cancel := context.WithTimeout(parent, s.opts.QueryTimeout)
-	id := req.RequestID
-	if id == "" {
-		id = nextRequestID()
+	statements, err := s.policy().Statements(req.Query, req.Confirm)
+	if err != nil {
+		return queryResult{}, err
 	}
 	progress := &progressCollector{}
-	s.track(id, runningQuery{cancel: cancel, progress: progress})
-	defer func() {
-		cancel()
-		s.untrack(id)
-	}()
-	results := make([]sqldb.StatementResult, 0, len(statements))
-	for _, st := range statements {
-		res, err := executeStatement(ctx, s, scope, st, progress)
-		if err != nil {
-			return queryResult{}, err
-		}
-		results = append(results, res)
+	ctx, release := s.running.BeginWith(parent, s.opts.QueryTimeout, progress)
+	defer release()
+	results, err := sqlconsole.Each(ctx, statements, func(ctx context.Context, st string) (sqldb.StatementResult, error) {
+		return executeStatement(ctx, s, scope, st, progress)
+	})
+	if err != nil {
+		return queryResult{}, err
 	}
-	out := queryResult{Catalog: scope.Catalog, Schema: scope.Schema}
-	out.Statements = results
-	if len(results) > 0 {
-		last := results[len(results)-1]
-		out.Columns = last.Columns
-		out.Rows = last.Rows
-		out.RowCount = last.RowCount
-		out.ElapsedMS = last.ElapsedMS
-		out.Statement = last.Statement
-		out.CommandTag = last.CommandTag
-	}
+	out := queryResult{QueryResult: sqldb.Summarize(results), Catalog: scope.Catalog, Schema: scope.Schema}
 	out.QueryID, out.Stats = progress.snapshot()
 	return out, nil
 }
 
 func executeStatement(ctx context.Context, s *Session, scope queryScope, statement string, progress *progressCollector) (sqldb.StatementResult, error) {
-	start := time.Now()
 	args := scope.args()
 	if progress != nil {
 		args = append(args, sql.Named(progressCallbackParam, progress), sql.Named(progressCallbackPeriodParam, progressPeriod))
 	}
-	if !statementReturnsRows(statement) {
-		res, err := s.db.ExecContext(ctx, statement, args...)
-		if err != nil {
-			return sqldb.StatementResult{}, trinoErr(err)
-		}
-		affected, _ := res.RowsAffected()
-		out := sqldb.StatementResult{Statement: statement, RowCount: affected, ElapsedMS: time.Since(start).Milliseconds()}
-		out.CommandTag = sqldb.FirstKeyword(statement)
-		if affected > 0 {
-			out.CommandTag += " " + strconv.FormatInt(affected, 10)
-		}
-		return out, nil
-	}
-	rows, err := s.db.QueryContext(ctx, statement, args...)
-	if err != nil {
-		return sqldb.StatementResult{}, trinoErr(err)
-	}
-	columns, err := rows.Columns()
-	if err != nil {
-		_ = rows.Close()
-		return sqldb.StatementResult{}, trinoErr(err)
-	}
-	out := sqldb.StatementResult{Statement: statement, Columns: columns}
-	for rows.Next() {
-		values, err := scanValues(rows, columns)
-		if err != nil {
-			_ = rows.Close()
-			return sqldb.StatementResult{}, trinoErr(err)
-		}
-		out.Rows = append(out.Rows, values)
-		if len(out.Rows) >= s.opts.RowLimit {
-			break
-		}
-	}
-	if err := rows.Close(); err != nil {
-		return sqldb.StatementResult{}, trinoErr(err)
-	}
-	if err := rows.Err(); err != nil {
-		return sqldb.StatementResult{}, trinoErr(err)
-	}
-	out.RowCount = int64(len(out.Rows))
-	out.CommandTag = sqldb.FirstKeyword(statement)
-	out.Rows = sqldb.RedactRows(out.Columns, out.Rows, s.opts.RedactPatterns)
-	out.ElapsedMS = time.Since(start).Milliseconds()
-	return out, nil
+	res, err := sqlexec.Run(ctx, s.db, sqlexec.Statement{
+		SQL:            statement,
+		Args:           args,
+		ReturnsRows:    statementReturnsRows(statement),
+		RowLimit:       s.opts.RowLimit,
+		RedactPatterns: s.opts.RedactPatterns,
+		OmitZeroCount:  true,
+	})
+	return res, trinoErr(err)
 }
 
 func statementReturnsRows(statement string) bool {
@@ -1161,40 +958,28 @@ func isDestructiveStatement(statement string) bool {
 	}
 }
 
-func statementsRequireReview(statements []string) bool {
-	for _, st := range statements {
-		if isDestructiveStatement(st) {
-			return true
-		}
-	}
-	return false
-}
-
-func queryAuditResult(err error) plugin.AuditResult {
-	if err == nil {
-		return plugin.AuditAllowed
-	}
-	var confirmErr confirmationError
-	if errors.As(err, &confirmErr) {
-		return plugin.AuditDenied
-	}
-	return plugin.AuditError
-}
-
 func execStatement(rc *plugin.RequestContext, statement string) (any, error) {
-	s, err := trinoSession(rc)
+	s, err := writableSession(rc)
 	if err != nil {
 		return nil, err
 	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	ctx, cancel := context.WithTimeout(rc.Ctx, s.opts.QueryTimeout)
+	return sqlaction.Run(rc.Ctx, s.exec, "", sqlaction.Statement(statement))
+}
+
+func (s *Session) exec(ctx context.Context, statement string) error {
+	_, err := s.execArgs(ctx, statement)
+	return err
+}
+
+func (s *Session) execArgs(ctx context.Context, statement string, args ...any) (int64, error) {
+	ctx, cancel := context.WithTimeout(ctx, s.opts.QueryTimeout)
 	defer cancel()
-	if _, err := s.db.ExecContext(ctx, statement); err != nil {
-		return nil, trinoErr(err)
+	res, err := s.db.ExecContext(ctx, statement, args...)
+	if err != nil {
+		return 0, trinoErr(err)
 	}
-	return actionResult{OK: true}, nil
+	affected, _ := res.RowsAffected()
+	return affected, nil
 }
 
 type listSpec struct {
@@ -1219,7 +1004,7 @@ func pageSQL(rc *plugin.RequestContext, s *Session, spec listSpec, decorate func
 	if err != nil {
 		return plugin.Page[row]{}, err
 	}
-	offset, err := cursorOffset(req.Cursor)
+	offset, err := cursor.Offset(req.Cursor)
 	if err != nil {
 		return plugin.Page[row]{}, err
 	}
@@ -1230,7 +1015,7 @@ func pageSQL(rc *plugin.RequestContext, s *Session, spec listSpec, decorate func
 		if clause == "" {
 			return plugin.Page[row]{Items: []row{}}, nil
 		}
-		where = andClause(where, clause)
+		where = sqlpage.And(where, clause)
 		args = append(args, searchArgs...)
 	}
 	order := spec.DefaultSort
@@ -1239,7 +1024,7 @@ func pageSQL(rc *plugin.RequestContext, s *Session, spec listSpec, decorate func
 		if !slices.Contains(spec.SortCols, field) {
 			return plugin.Page[row]{}, fmt.Errorf("%w: cannot sort by %q", plugin.ErrInvalidInput, field)
 		}
-		order = quoteIdent(field)
+		order = sqldb.QuoteIdent(field)
 		if req.Sort[0].Desc {
 			order += " DESC"
 		}
@@ -1264,53 +1049,11 @@ func pageSQL(rc *plugin.RequestContext, s *Session, spec listSpec, decorate func
 	if err != nil {
 		return plugin.Page[row]{}, err
 	}
-	next := ""
-	if len(rows) > req.Limit {
-		rows = rows[:req.Limit]
-		next = encodeCursor(offset + req.Limit)
-	}
+	page := cursor.Page(rows, offset, req.Limit)
 	if decorate != nil {
-		for _, r := range rows {
+		for _, r := range page.Items {
 			decorate(r)
 		}
-	}
-	return plugin.Page[row]{Items: rows, NextCursor: next}, nil
-}
-
-// pageScanned pages a listing Trino can only return whole (SHOW output). The
-// rows are materialized per request, so sorting them in place is safe; a
-// truncated scan drops Total rather than reporting a count it knows is short.
-func pageScanned(rc *plugin.RequestContext, rows []row, truncated bool) (plugin.Page[row], error) {
-	req, err := rc.Page()
-	if err != nil {
-		return plugin.Page[row]{}, err
-	}
-	rows = plugin.SortRows(plugin.FilterRows(rows, req.Search()), req.Sort)
-	start, err := cursorOffset(req.Cursor)
-	if err != nil {
-		return plugin.Page[row]{}, err
-	}
-	start = min(start, len(rows))
-	end := min(start+req.Limit, len(rows))
-	next := ""
-	if end < len(rows) {
-		next = encodeCursor(end)
-	}
-	page := plugin.Page[row]{Items: rows[start:end], NextCursor: next}
-	if !truncated {
-		total := len(rows)
-		page.Total = &total
-	}
-	return page, nil
-}
-
-func pageOf(res any, err error) (plugin.Page[row], error) {
-	if err != nil {
-		return plugin.Page[row]{}, err
-	}
-	page, ok := res.(plugin.Page[row])
-	if !ok {
-		return plugin.Page[row]{}, fmt.Errorf("%w: list source returned an unexpected page", plugin.ErrUnavailable)
 	}
 	return page, nil
 }
@@ -1320,67 +1063,11 @@ func queryRows(ctx context.Context, s *Session, statement string, args []any) ([
 	return rows, err
 }
 
-// queryRowsCapped stops materializing at max and reports whether the result set
-// still had rows.
-func queryRowsCapped(ctx context.Context, s *Session, statement string, args []any, max int) ([]row, bool, error) {
-	ctx, cancel := context.WithTimeout(ctx, s.opts.QueryTimeout)
-	defer cancel()
-	rows, err := s.db.QueryContext(ctx, statement, args...)
-	if err != nil {
-		return nil, false, trinoErr(err)
-	}
-	defer func() { _ = rows.Close() }()
-	columns, err := rows.Columns()
-	if err != nil {
-		return nil, false, trinoErr(err)
-	}
-	out := []row{}
-	truncated := false
-	for rows.Next() {
-		if len(out) >= max {
-			truncated = true
-			break
-		}
-		values, err := scanValues(rows, columns)
-		if err != nil {
-			return nil, false, trinoErr(err)
-		}
-		r := row{}
-		for i, name := range columns {
-			if i < len(values) {
-				r[name] = values[i]
-			}
-		}
-		out = append(out, r)
-	}
-	if !truncated {
-		if err := rows.Err(); err != nil {
-			return nil, false, trinoErr(err)
-		}
-	}
-	return out, truncated, nil
-}
-
-func scanValues(rows *sql.Rows, columns []string) ([]any, error) {
-	values := make([]any, len(columns))
-	ptrs := make([]any, len(columns))
-	for i := range values {
-		ptrs[i] = &values[i]
-	}
-	if err := rows.Scan(ptrs...); err != nil {
-		return nil, err
-	}
-	return sqldb.DisplayValues(columns, values), nil
-}
-
-func redactRows(rows []row, patterns []string) {
-	for _, r := range rows {
-		for key, value := range r {
-			if value != nil && sqldb.RedactColumn(key, patterns) {
-				r[key] = sqldb.RedactedValue
-			}
-		}
-	}
+// queryRowsCapped stops materializing at limit and reports whether the result
+// set still had rows.
+func queryRowsCapped(ctx context.Context, s *Session, statement string, args []any, limit int) ([]row, bool, error) {
+	rows, truncated, err := sqlexec.Query(ctx, s.db, s.opts.QueryTimeout, limit, statement, args...)
+	return rows, truncated, trinoErr(err)
 }
 
 type columnMeta struct {
@@ -1395,7 +1082,7 @@ type columnMeta struct {
 func tableColumnMeta(ctx context.Context, s *Session, catalog, schema, table string) ([]columnMeta, error) {
 	rows, err := queryRows(ctx, s, `
 SELECT column_name, data_type, is_nullable, column_default, ordinal_position, comment
-FROM `+quoteIdent(catalog)+`.information_schema.columns
+FROM `+sqldb.QuoteIdent(catalog)+`.information_schema.columns
 WHERE table_schema = ? AND table_name = ?
 ORDER BY ordinal_position`, []any{schema, table})
 	if err != nil {
@@ -1404,12 +1091,12 @@ ORDER BY ordinal_position`, []any{schema, table})
 	out := make([]columnMeta, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, columnMeta{
-			Name:     text(r["column_name"]),
-			DataType: text(r["data_type"]),
-			Nullable: truthy(r["is_nullable"]),
-			Default:  text(r["column_default"]),
-			Position: number(r["ordinal_position"]),
-			Comment:  text(r["comment"]),
+			Name:     sqlrows.Text(r["column_name"]),
+			DataType: sqlrows.Text(r["data_type"]),
+			Nullable: sqldb.Boolish(r["is_nullable"]),
+			Default:  sqlrows.Text(r["column_default"]),
+			Position: int64(sqlrows.Float(r["ordinal_position"])),
+			Comment:  sqlrows.Text(r["comment"]),
 		})
 	}
 	return out, nil
@@ -1445,7 +1132,7 @@ func rowSearchClause(columns []string, term string) (string, []any) {
 		if err != nil {
 			continue
 		}
-		parts = append(parts, "UPPER(CAST("+quoteIdent(col)+" AS VARCHAR)) LIKE UPPER(?)")
+		parts = append(parts, "UPPER(CAST("+sqldb.QuoteIdent(col)+" AS VARCHAR)) LIKE UPPER(?)")
 		args = append(args, "%"+term+"%")
 	}
 	if len(parts) == 0 {
@@ -1481,42 +1168,6 @@ func sortColumn(columns []columnMeta, field string, patterns []string) (string, 
 	return "", fmt.Errorf("%w: cannot sort by %q", plugin.ErrInvalidInput, field)
 }
 
-func ensureWritableColumns(columns []columnMeta, values map[string]any, patterns []string) error {
-	known := make(map[string]bool, len(columns))
-	for _, c := range columns {
-		known[c.Name] = true
-	}
-	for name := range values {
-		if !known[name] {
-			return fmt.Errorf("%w: unknown column %q", plugin.ErrInvalidInput, name)
-		}
-		if sqldb.RedactColumn(name, patterns) {
-			return fmt.Errorf("%w: column %q is redacted and cannot be written", plugin.ErrForbidden, name)
-		}
-	}
-	return nil
-}
-
-func parseDDLColumns(value any) ([]string, error) {
-	raw, err := sqldb.NormalizeJSONValue(value)
-	if err != nil {
-		return nil, err
-	}
-	var specs []sqldb.ColumnSpec
-	if err := json.Unmarshal(raw, &specs); err != nil || len(specs) == 0 {
-		return nil, fmt.Errorf("%w: columns must be a non-empty JSON array", plugin.ErrInvalidInput)
-	}
-	out := make([]string, 0, len(specs))
-	for _, spec := range specs {
-		col, err := ddlColumn(spec)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, col)
-	}
-	return out, nil
-}
-
 // ddlColumn renders one CREATE TABLE column. Trino has no column defaults, so
 // only the name, type, and nullability are emitted.
 func ddlColumn(spec sqldb.ColumnSpec) (string, error) {
@@ -1528,7 +1179,7 @@ func ddlColumn(spec sqldb.ColumnSpec) (string, error) {
 	if !sqldb.SafeType(dataType) {
 		return "", fmt.Errorf("%w: unsafe column type", plugin.ErrInvalidInput)
 	}
-	out := quoteIdent(name) + " " + dataType
+	out := sqldb.QuoteIdent(name) + " " + dataType
 	if !spec.Nullable {
 		out += " NOT NULL"
 	}
@@ -1536,23 +1187,14 @@ func ddlColumn(spec sqldb.ColumnSpec) (string, error) {
 }
 
 func ensureWritable(s *Session) error {
-	if s.opts.ReadOnly {
-		return fmt.Errorf("%w: read-only mode blocks write operations", plugin.ErrForbidden)
-	}
-	return nil
+	return plugin.CheckWritable(s.opts.ReadOnly)
 }
 
 func trinoErr(err error) error {
-	if err == nil {
-		return nil
-	}
-	if errors.Is(err, sql.ErrNoRows) {
-		return plugin.ErrNotFound
-	}
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return fmt.Errorf("%w: query cancelled or timed out", plugin.ErrUnavailable)
 	}
-	return fmt.Errorf("%w: %v", plugin.ErrUnavailable, err)
+	return sqlexec.Unavailable(err)
 }
 
 func catalogScope(rc *plugin.RequestContext, s *Session) (string, error) {
@@ -1614,65 +1256,12 @@ func scopeValue(rc *plugin.RequestContext, name, fallback string) string {
 	return ""
 }
 
-func andClause(left, right string) string {
-	switch {
-	case left == "":
-		return right
-	case right == "":
-		return left
-	default:
-		return "(" + left + ") AND " + right
-	}
-}
-
 func qualified(catalog, schema, name string) string {
-	return quoteIdent(catalog) + "." + quoteIdent(schema) + "." + quoteIdent(name)
-}
-
-func quoteIdent(s string) string {
-	return `"` + strings.ReplaceAll(s, `"`, `""`) + `"`
+	return sqldb.QuoteIdent(catalog) + "." + sqldb.Qualified(schema, name)
 }
 
 func quoteLiteral(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", "''") + "'"
-}
-
-// encodeCursor hides the offset behind an opaque token so the client cannot
-// treat it as a row count.
-func encodeCursor(offset int) string {
-	return base64.RawURLEncoding.EncodeToString([]byte("o" + strconv.Itoa(offset)))
-}
-
-// cursorOffset decodes an emitted cursor and still accepts the grid's plain
-// numeric offset fallback.
-func cursorOffset(raw string) (int, error) {
-	raw = strings.TrimSpace(raw)
-	if raw == "" {
-		return 0, nil
-	}
-	if n, err := strconv.Atoi(raw); err == nil {
-		if n < 0 {
-			return 0, errInvalidCursor()
-		}
-		return n, nil
-	}
-	decoded, err := base64.RawURLEncoding.DecodeString(raw)
-	if err != nil || len(decoded) < 2 || decoded[0] != 'o' {
-		return 0, errInvalidCursor()
-	}
-	n, err := strconv.Atoi(string(decoded[1:]))
-	if err != nil || n < 0 {
-		return 0, errInvalidCursor()
-	}
-	return n, nil
-}
-
-func errInvalidCursor() error {
-	return fmt.Errorf("%w: cursor is not a valid page token", plugin.ErrInvalidInput)
-}
-
-func nextRequestID() string {
-	return strconv.FormatInt(time.Now().UnixNano(), 36) + "-" + strconv.FormatUint(requestSeq.Add(1), 36)
 }
 
 // soleValue reads the single cell of a one-column result such as SHOW CREATE,
@@ -1680,47 +1269,11 @@ func nextRequestID() string {
 func soleValue(r row) string {
 	for key, value := range r {
 		if strings.HasPrefix(key, "Create") {
-			return text(value)
+			return sqlrows.Text(value)
 		}
 	}
 	for _, value := range r {
-		return text(value)
+		return sqlrows.Text(value)
 	}
 	return ""
-}
-
-func text(v any) string {
-	if v == nil {
-		return ""
-	}
-	return fmt.Sprint(v)
-}
-
-func number(v any) int64 {
-	switch n := v.(type) {
-	case int64:
-		return n
-	case int32:
-		return int64(n)
-	case int:
-		return int64(n)
-	case float64:
-		return int64(n)
-	case string:
-		parsed, _ := strconv.ParseInt(n, 10, 64)
-		return parsed
-	}
-	return 0
-}
-
-// truthy reads information_schema flags, which some connectors report as a
-// boolean and others as the SQL-standard 'YES'/'NO' text.
-func truthy(v any) bool {
-	switch value := v.(type) {
-	case bool:
-		return value
-	case string:
-		return strings.EqualFold(value, "YES") || strings.EqualFold(value, "TRUE")
-	}
-	return false
 }

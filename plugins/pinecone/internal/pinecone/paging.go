@@ -2,12 +2,10 @@ package pinecone
 
 import (
 	"context"
-	"encoding/base64"
-	"encoding/json"
 	"fmt"
-	"strconv"
 	"strings"
 
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -23,69 +21,7 @@ const serverPageSize = 100
 // continuation token for empty pages.
 const maxScanPages = 64
 
-// pagedResult is a page plus the scan-cap signal. The embedded page keeps the
-// wire contract (items, nextCursor, total) unchanged; truncated and scanLimit
-// tell the browser the listing stopped at the cap.
-type pagedResult struct {
-	plugin.Page[row]
-	Truncated bool `json:"truncated,omitempty"`
-	ScanLimit int  `json:"scanLimit,omitempty"`
-}
-
-func capped(page plugin.Page[row], truncated bool) pagedResult {
-	out := pagedResult{Page: page}
-	if truncated {
-		// The total only covers the prefix that was scanned, so the grid pages by
-		// cursor instead of asserting a count it knows is short.
-		out.Page.Total = nil
-		out.Truncated = true
-		out.ScanLimit = scanLimit
-	}
-	return out
-}
-
-// cursor addresses a position inside a token-paginated listing: the server token
-// that produced a page plus how many of that page's rows are already consumed.
-// It is opaque on the wire so the grid never depends on its shape.
-type cursor struct {
-	Token string `json:"t,omitempty"`
-	Skip  int    `json:"s,omitempty"`
-}
-
-func encodeCursor(c cursor) string {
-	if c.Token == "" && c.Skip <= 0 {
-		return ""
-	}
-	data, err := json.Marshal(c)
-	if err != nil {
-		return ""
-	}
-	return base64.RawURLEncoding.EncodeToString(data)
-}
-
-// decodeCursor accepts an opaque cursor and, because the grid falls back to a
-// numeric offset whenever it has no cursor of ours, a bare row offset too.
-func decodeCursor(raw string) (cursor, error) {
-	raw = strings.TrimSpace(raw)
-	if raw == "" {
-		return cursor{}, nil
-	}
-	if offset, err := strconv.Atoi(raw); err == nil {
-		if offset < 0 {
-			return cursor{}, fmt.Errorf("%w: invalid cursor", plugin.ErrInvalidInput)
-		}
-		return cursor{Skip: offset}, nil
-	}
-	data, err := base64.RawURLEncoding.DecodeString(raw)
-	if err != nil {
-		return cursor{}, fmt.Errorf("%w: invalid cursor", plugin.ErrInvalidInput)
-	}
-	var out cursor
-	if err := json.Unmarshal(data, &out); err != nil || out.Skip < 0 {
-		return cursor{}, fmt.Errorf("%w: invalid cursor", plugin.ErrInvalidInput)
-	}
-	return out, nil
-}
+type pagedResult = paging.Capped[row]
 
 // fetchPage reads one server page starting at token and returns its rows plus
 // the token for the following page ("" when the listing is exhausted).
@@ -99,7 +35,7 @@ type keepRow func(row) bool
 // returns resumes mid-page, so filtering never hides rows behind the page
 // boundary and the caller always gets a real continuation.
 func streamPage(ctx context.Context, req plugin.PageRequest, fetch fetchPage, keep keepRow) (plugin.Page[row], bool, error) {
-	start, err := decodeCursor(req.Cursor)
+	start, err := paging.DecodeToken(req.Cursor)
 	if err != nil {
 		return plugin.Page[row]{}, false, err
 	}
@@ -108,7 +44,7 @@ func streamPage(ctx context.Context, req plugin.PageRequest, fetch fetchPage, ke
 		limit = plugin.DefaultPageLimit
 	}
 	out := make([]row, 0, limit)
-	token, skip, scanned := start.Token, start.Skip, 0
+	token, skip, scanned := start.Token, start.Offset, 0
 	for pages := 0; pages < maxScanPages; pages++ {
 		rows, next, err := fetch(ctx, token, serverPageSize)
 		if err != nil {
@@ -128,7 +64,7 @@ func streamPage(ctx context.Context, req plugin.PageRequest, fetch fetchPage, ke
 				if len(out) == limit {
 					// One more match exists on this page: point the next cursor at it
 					// rather than at the next server page, so nothing is skipped.
-					return plugin.Page[row]{Items: out, NextCursor: encodeCursor(cursor{Token: token, Skip: i})}, false, nil
+					return plugin.Page[row]{Items: out, NextCursor: paging.Token{Token: token, Offset: i}.Encode()}, false, nil
 				}
 				out = append(out, rows[i])
 			}
@@ -140,11 +76,11 @@ func streamPage(ctx context.Context, req plugin.PageRequest, fetch fetchPage, ke
 		if scanned >= scanLimit {
 			// The scan spent its budget; hand back a real continuation so the rest
 			// of the listing stays reachable instead of dropping off the end.
-			return plugin.Page[row]{Items: out, NextCursor: encodeCursor(cursor{Token: next, Skip: skip})}, true, nil
+			return plugin.Page[row]{Items: out, NextCursor: paging.Token{Token: next, Offset: skip}.Encode()}, true, nil
 		}
 		token = next
 	}
-	return plugin.Page[row]{Items: out, NextCursor: encodeCursor(cursor{Token: token, Skip: skip})}, true, nil
+	return plugin.Page[row]{Items: out, NextCursor: paging.Token{Token: token, Offset: skip}.Encode()}, true, nil
 }
 
 // scanRows reads at most scanLimit rows so an in-memory sort can span the
@@ -185,15 +121,15 @@ func pageRows(req plugin.PageRequest, rows []row, truncated bool) (plugin.Page[r
 	if limit <= 0 {
 		limit = plugin.DefaultPageLimit
 	}
-	start, err := decodeCursor(req.Cursor)
+	start, err := paging.DecodeToken(req.Cursor)
 	if err != nil {
 		return plugin.Page[row]{}, err
 	}
-	begin := min(start.Skip, len(rows))
+	begin := min(start.Offset, len(rows))
 	end := min(begin+limit, len(rows))
 	next := ""
 	if end < len(rows) {
-		next = encodeCursor(cursor{Skip: end})
+		next = paging.Token{Offset: end}.Encode()
 	}
 	page := plugin.Page[row]{Items: rows[begin:end], NextCursor: next}
 	if !truncated {

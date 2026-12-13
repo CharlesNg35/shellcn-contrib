@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -13,7 +15,7 @@ import (
 
 	"github.com/hashicorp/consul/api"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -31,10 +33,6 @@ const (
 	kindACLPolicy     = "acl_policy"
 	kindACLRole       = "acl_role"
 )
-
-// secretPlaceholder stands in for material the gateway must never hand to a
-// browser; the value itself never leaves Consul.
-const secretPlaceholder = "hidden by ShellCN"
 
 // maxCheckOutput bounds the last-result text carried in list rows.
 const maxCheckOutput = 2048
@@ -57,7 +55,7 @@ func routes() []plugin.Route {
 		writeRoute("kv.write", plugin.MethodPut, "/kv/entry/{key}", "kv.write", plugin.RiskWrite, nil, kvWrite),
 		writeRoute("kv.put", plugin.MethodPost, "/kv/entry", "kv.write", plugin.RiskWrite, kvPutSchema(), kvPut),
 		writeRoute("kv.delete", plugin.MethodDelete, "/kv/entry/{key}", "kv.delete", plugin.RiskDestructive, nil, kvDelete),
-		writeRoute("kv.tree.delete", plugin.MethodDelete, "/kv/tree", "kv.delete", plugin.RiskDestructive, nil, kvDeleteTree),
+		critical(writeRoute("kv.tree.delete", plugin.MethodDelete, "/kv/tree", "kv.delete", plugin.RiskDestructive, nil, kvDeleteTree)),
 		streamRoute("kv.watch", "/kv/watch", "kv.read", kvWatch),
 
 		readRoute("catalog.tree", "/tree/catalog", "catalog.read", catalogTree),
@@ -91,11 +89,11 @@ func routes() []plugin.Route {
 
 		readRoute("intentions.list", "/intentions", "intentions.read", intentionsList),
 		readRoute("intention.read", "/intentions/entry", "intentions.read", intentionRead),
-		writeRoute("intention.toggle", plugin.MethodPost, "/intentions/toggle", "intentions.write", plugin.RiskWrite, nil, intentionToggle),
+		writeRoute("intention.toggle", plugin.MethodPost, "/intentions/toggle", "intentions.write", plugin.RiskPrivileged, nil, intentionToggle),
 		writeRoute("intention.delete", plugin.MethodDelete, "/intentions/entry", "intentions.delete", plugin.RiskDestructive, nil, intentionDelete),
 
 		readRoute("acl.tokens.list", "/acl/tokens", "acl.read", aclTokensList),
-		readRoute("acl.token.read", "/acl/tokens/{token}", "acl.read", aclTokenRead),
+		redactedReadRoute("acl.token.read", "/acl/tokens/{token}", "acl.read", aclTokenRead, "secret_id"),
 		readRoute("acl.policies.list", "/acl/policies", "acl.read", aclPoliciesList),
 		readRoute("acl.policy.read", "/acl/policies/{policy}", "acl.read", aclPolicyRead),
 		readRoute("acl.roles.list", "/acl/roles", "acl.read", aclRolesList),
@@ -110,11 +108,22 @@ func readRoute(id, path, permission string, handle plugin.Handler) plugin.Route 
 	}
 }
 
+func redactedReadRoute(id, path, permission string, handle plugin.Handler, redact ...string) plugin.Route {
+	r := readRoute(id, path, permission, handle)
+	r.Redact = redact
+	return r
+}
+
 func writeRoute(id string, method plugin.Method, path, permission string, risk plugin.RiskLevel, input *plugin.Schema, handle plugin.Handler) plugin.Route {
 	return plugin.Route{
 		ID: rid(id), Method: method, Path: path,
 		Permission: rid(permission), Risk: risk, AuditEvent: rid(id), Input: input, Handle: handle,
 	}
+}
+
+func critical(r plugin.Route) plugin.Route {
+	r.Critical = true
+	return r
 }
 
 func streamRoute(id, path, permission string, stream plugin.StreamHandler) plugin.Route {
@@ -317,12 +326,16 @@ func catalogTree(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	return treePage([]plugin.TreeNode{
-		{Key: "catalog:services", Label: "Services", Icon: icon("boxes"), ResourceKind: kindService,
-			ChildrenSource: &plugin.DataSource{RouteID: rid("services.tree")}},
-		{Key: "catalog:nodes", Label: "Nodes", Icon: icon("server"), Leaf: true, ResourceKind: kindNode},
-		{Key: "catalog:checks", Label: "Health checks", Icon: icon("heart-pulse"), ResourceKind: kindCheck,
+		{
+			Key: "catalog:services", Label: "Services", Icon: plugin.Lucide("boxes"), ResourceKind: kindService,
+			ChildrenSource: &plugin.DataSource{RouteID: rid("services.tree")},
+		},
+		{Key: "catalog:nodes", Label: "Nodes", Icon: plugin.Lucide("server"), Leaf: true, ResourceKind: kindNode},
+		{
+			Key: "catalog:checks", Label: "Health checks", Icon: plugin.Lucide("heart-pulse"), ResourceKind: kindCheck,
 			ListParams:     map[string]string{"state": api.HealthAny},
-			ChildrenSource: &plugin.DataSource{RouteID: rid("checks.tree")}},
+			ChildrenSource: &plugin.DataSource{RouteID: rid("checks.tree")},
+		},
 	}), nil
 }
 
@@ -352,11 +365,11 @@ func servicesTree(rc *plugin.RequestContext) (any, error) {
 	}
 	nodes := make([]plugin.TreeNode, 0, len(tags)+1)
 	nodes = append(nodes, plugin.TreeNode{
-		Key: "services:all", Label: "All services", Icon: icon("boxes"), Leaf: true, ResourceKind: kindService,
+		Key: "services:all", Label: "All services", Icon: plugin.Lucide("boxes"), Leaf: true, ResourceKind: kindService,
 	})
 	for _, tag := range tags {
 		nodes = append(nodes, plugin.TreeNode{
-			Key: "services:tag:" + tag, Label: tag, Icon: icon("tag"), Leaf: true,
+			Key: "services:tag:" + tag, Label: tag, Icon: plugin.Lucide("tag"), Leaf: true,
 			ResourceKind: kindService, ListParams: map[string]string{"tag": tag},
 			Data: map[string]any{"tag": tag},
 		})
@@ -381,7 +394,7 @@ func checksTree(rc *plugin.RequestContext) (any, error) {
 	nodes := make([]plugin.TreeNode, 0, len(states))
 	for _, entry := range states {
 		nodes = append(nodes, plugin.TreeNode{
-			Key: "checks:" + entry.state, Label: entry.label, Icon: icon(entry.icon), Leaf: true,
+			Key: "checks:" + entry.state, Label: entry.label, Icon: plugin.Lucide(entry.icon), Leaf: true,
 			ResourceKind: kindCheck, ListParams: map[string]string{"state": entry.state},
 			Data: map[string]any{"state": entry.state},
 		})
@@ -394,9 +407,9 @@ func meshTree(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	return treePage([]plugin.TreeNode{
-		{Key: "mesh:intentions", Label: "Intentions", Icon: icon("shield-check"), Leaf: true, ResourceKind: kindIntention},
-		{Key: "mesh:sessions", Label: "Sessions", Icon: icon("lock"), Leaf: true, ResourceKind: kindSession},
-		{Key: "mesh:queries", Label: "Prepared queries", Icon: icon("search"), Leaf: true, ResourceKind: kindPreparedQuery},
+		{Key: "mesh:intentions", Label: "Intentions", Icon: plugin.Lucide("shield-check"), Leaf: true, ResourceKind: kindIntention},
+		{Key: "mesh:sessions", Label: "Sessions", Icon: plugin.Lucide("lock"), Leaf: true, ResourceKind: kindSession},
+		{Key: "mesh:queries", Label: "Prepared queries", Icon: plugin.Lucide("search"), Leaf: true, ResourceKind: kindPreparedQuery},
 	}), nil
 }
 
@@ -405,9 +418,9 @@ func aclTree(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	return treePage([]plugin.TreeNode{
-		{Key: "acl:tokens", Label: "Tokens", Icon: icon("key-square"), Leaf: true, ResourceKind: kindACLToken},
-		{Key: "acl:policies", Label: "Policies", Icon: icon("scroll-text"), Leaf: true, ResourceKind: kindACLPolicy},
-		{Key: "acl:roles", Label: "Roles", Icon: icon("user-cog"), Leaf: true, ResourceKind: kindACLRole},
+		{Key: "acl:tokens", Label: "Tokens", Icon: plugin.Lucide("key-square"), Leaf: true, ResourceKind: kindACLToken},
+		{Key: "acl:policies", Label: "Policies", Icon: plugin.Lucide("scroll-text"), Leaf: true, ResourceKind: kindACLPolicy},
+		{Key: "acl:roles", Label: "Roles", Icon: plugin.Lucide("user-cog"), Leaf: true, ResourceKind: kindACLRole},
 	}), nil
 }
 
@@ -422,7 +435,7 @@ func servicesList(rc *plugin.RequestContext) (any, error) {
 		return nil, consulErr(err)
 	}
 	byService, _ := s.healthIndex(rc)
-	tag := paramOrQuery(rc, "tag")
+	tag := rc.ParamOrQuery("tag")
 	rows := make([]row, 0, len(services))
 	for name, tags := range services {
 		if tag != "" && !containsTag(tags, tag) {
@@ -479,8 +492,8 @@ func serviceRead(rc *plugin.RequestContext) (any, error) {
 		"status":     counts.status(),
 		"instances":  len(entries),
 		"nodes":      len(nodes),
-		"kinds":      strings.Join(sortedKeys(kinds), ", "),
-		"tags":       strings.Join(sortedKeys(tags), ", "),
+		"kinds":      strings.Join(slices.Sorted(maps.Keys(kinds)), ", "),
+		"tags":       strings.Join(slices.Sorted(maps.Keys(tags)), ", "),
 		"ports":      joinInts(sortedIntKeys(ports)),
 		"datacenter": entries[0].Node.Datacenter,
 		"meta":       meta,
@@ -491,7 +504,7 @@ func serviceRead(rc *plugin.RequestContext) (any, error) {
 }
 
 func serviceInstances(rc *plugin.RequestContext) (any, error) {
-	s, name, entries, err := serviceEntries(rc, paramOrQuery(rc, "tag"))
+	s, name, entries, err := serviceEntries(rc, rc.ParamOrQuery("tag"))
 	if err != nil {
 		return nil, err
 	}
@@ -529,19 +542,7 @@ func serviceInstances(rc *plugin.RequestContext) (any, error) {
 }
 
 func serviceChecks(rc *plugin.RequestContext) (any, error) {
-	s, err := session(rc)
-	if err != nil {
-		return nil, err
-	}
-	name, err := requiredParam(rc, "service")
-	if err != nil {
-		return nil, err
-	}
-	checks, _, err := s.client.Health().Checks(name, s.query(rc))
-	if err != nil {
-		return nil, consulErr(err)
-	}
-	return s.page(rc, checkRows(checks))
+	return checksOf(rc, "service", (*api.Health).Checks)
 }
 
 func instanceRead(rc *plugin.RequestContext) (any, error) {
@@ -736,15 +737,20 @@ func nodeServices(rc *plugin.RequestContext) (any, error) {
 }
 
 func nodeChecks(rc *plugin.RequestContext) (any, error) {
+	return checksOf(rc, "node", (*api.Health).Node)
+}
+
+// checksOf lists the health checks of the service or node the param names.
+func checksOf(rc *plugin.RequestContext, param string, fetch func(*api.Health, string, *api.QueryOptions) (api.HealthChecks, *api.QueryMeta, error)) (any, error) {
 	s, err := session(rc)
 	if err != nil {
 		return nil, err
 	}
-	name, err := requiredParam(rc, "node")
+	name, err := requiredParam(rc, param)
 	if err != nil {
 		return nil, err
 	}
-	checks, _, err := s.client.Health().Node(name, s.query(rc))
+	checks, _, err := fetch(s.client.Health(), name, s.query(rc))
 	if err != nil {
 		return nil, consulErr(err)
 	}
@@ -756,12 +762,12 @@ func checksList(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	state, err := checkState(paramOrQuery(rc, "state"))
+	state, err := checkState(rc.ParamOrQuery("state"))
 	if err != nil {
 		return nil, err
 	}
 	q := s.query(rc)
-	node, service := paramOrQuery(rc, "node"), paramOrQuery(rc, "service")
+	node, service := rc.ParamOrQuery("node"), rc.ParamOrQuery("service")
 	var (
 		checks api.HealthChecks
 		scoped bool
@@ -1005,7 +1011,7 @@ func intentionsList(rc *plugin.RequestContext) (any, error) {
 		}
 		return nil, consulErr(err)
 	}
-	source, destination := paramOrQuery(rc, "source"), paramOrQuery(rc, "destination")
+	source, destination := rc.ParamOrQuery("source"), rc.ParamOrQuery("destination")
 	rows := make([]row, 0, len(intentions))
 	for _, intention := range intentions {
 		src, dst := intention.SourceString(), intention.DestinationString()
@@ -1148,7 +1154,7 @@ func aclTokenRead(rc *plugin.RequestContext) (any, error) {
 	out := row{
 		"accessor_id":        token.AccessorID,
 		"description":        token.Description,
-		"secret_id":          secretPlaceholder,
+		"secret_id":          token.SecretID,
 		"local":              token.Local,
 		"auth_method":        token.AuthMethod,
 		"policies":           strings.Join(linkNames(token.Policies), ", "),
@@ -1314,7 +1320,7 @@ func exactIntention(rc *plugin.RequestContext) (*Session, *api.Intention, string
 // cursor stays valid across requests. The connection's page limit caps the slice
 // on top of the request limit, and the cursor it advertises stays reachable.
 func (s *Session) page(rc *plugin.RequestContext, rows []row) (plugin.Page[row], error) {
-	page, err := broker.PageRows(rc, rows)
+	page, err := paging.Rows(rc, rows)
 	if err != nil {
 		return plugin.Page[row]{}, err
 	}
@@ -1325,11 +1331,9 @@ func (s *Session) page(rc *plugin.RequestContext, rows []row) (plugin.Page[row],
 	if err != nil {
 		return plugin.Page[row]{}, err
 	}
-	start := 0
-	if req.Cursor != "" {
-		if start, err = strconv.Atoi(req.Cursor); err != nil {
-			return plugin.Page[row]{}, fmt.Errorf("%w: invalid cursor", plugin.ErrInvalidInput)
-		}
+	start, err := paging.Offset(req.Cursor)
+	if err != nil {
+		return plugin.Page[row]{}, err
 	}
 	page.Items = page.Items[:s.opts.PageLimit]
 	page.NextCursor = strconv.Itoa(start + s.opts.PageLimit)
@@ -1558,15 +1562,6 @@ func sortByKey(rows []row, key string) {
 	sort.SliceStable(rows, func(i, j int) bool {
 		return fmt.Sprint(rows[i][key]) < fmt.Sprint(rows[j][key])
 	})
-}
-
-func sortedKeys(set map[string]bool) []string {
-	out := make([]string, 0, len(set))
-	for key := range set {
-		out = append(out, key)
-	}
-	sort.Strings(out)
-	return out
 }
 
 func sortedIntKeys(set map[int]bool) []int {

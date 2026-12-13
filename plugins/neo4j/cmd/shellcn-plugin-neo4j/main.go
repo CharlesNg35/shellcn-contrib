@@ -1,3 +1,4 @@
+// Command shellcn-plugin-neo4j runs the Neo4j plugin.
 package main
 
 import (

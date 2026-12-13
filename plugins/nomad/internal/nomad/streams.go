@@ -36,7 +36,7 @@ func streamAllocLogs(rc *plugin.RequestContext, client plugin.ClientStream) erro
 }
 
 func streamAllocExec(rc *plugin.RequestContext, client plugin.ClientStream) error {
-	auditParams := map[string]string{"alloc": param(rc, "alloc"), "task": param(rc, "task")}
+	auditParams := map[string]string{"alloc": rc.ParamOrQuery("alloc"), "task": rc.ParamOrQuery("task")}
 	ch, err := rc.Session.OpenChannel(rc.Ctx, plugin.ChannelRequest{Kind: plugin.StreamTerminal, Params: streamParams(rc)})
 	if err != nil {
 		rc.Audit(plugin.AuditDenied, auditParams, err)
@@ -44,29 +44,7 @@ func streamAllocExec(rc *plugin.RequestContext, client plugin.ClientStream) erro
 	}
 	defer func() { _ = ch.Close() }()
 	rc.Audit(plugin.AuditAllowed, auditParams, nil)
-
-	output := make(chan error, 1)
-	go func() {
-		_, copyErr := io.Copy(client, ch)
-		output <- copyErr
-	}()
-	input := make(chan error, 1)
-	go func() { input <- plugin.CopyTerminalInput(ch, client) }()
-
-	select {
-	case <-client.Context().Done():
-		_ = ch.Close()
-		<-output
-		return nil
-	case err := <-output:
-		return endOfStream(err)
-	case err := <-input:
-		// The browser stopped sending. Close the task side and let the output
-		// copy finish so already-produced bytes still reach the terminal.
-		_ = ch.Close()
-		<-output
-		return endOfStream(err)
-	}
+	return plugin.ServeTerminal(client, ch)
 }
 
 func endOfStream(err error) error {
@@ -84,7 +62,7 @@ func streamParams(rc *plugin.RequestContext) map[string]string {
 		out = map[string]string{}
 	}
 	for _, name := range []string{"ns", "alloc", "task", "type", "tail", "command", "cols", "rows"} {
-		if value := param(rc, name); value != "" {
+		if value := rc.ParamOrQuery(name); value != "" {
 			out[name] = value
 		}
 	}
@@ -102,38 +80,45 @@ func streamAllocMetrics(rc *plugin.RequestContext, client plugin.ClientStream) e
 	}
 	cpuTotal, memoryTotal := allocatedResources(alloc.AllocatedResources)
 	q := s.objectQuery(rc)
-	return tickStream(rc, client, s.opts.MetricTick, func() (any, bool) {
-		frame := row{
-			"cpuTotal":    cpuTotal,
-			"memoryTotal": memoryTotal << 20,
-			"tasks":       len(alloc.TaskStates),
-		}
+	return plugin.ServeMetrics(rc, client, s.opts.MetricTick, func(context.Context, time.Time) (map[string]any, error) {
 		stats, err := s.client.Allocations().Stats(alloc, q)
-		if err != nil || stats == nil || stats.ResourceUsage == nil {
-			return frame, true
+		if err != nil {
+			return nil, nomadErr(err)
 		}
-		if cpu := stats.ResourceUsage.CpuStats; cpu != nil {
-			frame["cpuTicks"] = round2(cpu.TotalTicks)
-			frame["cpuUsed"] = round2(cpu.TotalTicks)
-			// The panel renders cpuPercent as cpuUsed of cpuTotal, so the gauge has
-			// to be ticks against the allocation's reservation. CpuStats.Percent is
-			// a share of the whole host and would contradict the numbers beside it.
-			if cpuTotal > 0 {
-				frame["cpuPercent"] = percent(cpu.TotalTicks, float64(cpuTotal))
-			} else {
-				frame["cpuPercent"] = round2(cpu.Percent)
-			}
-		}
-		if memory := stats.ResourceUsage.MemoryStats; memory != nil {
-			used := memory.Usage
-			if used == 0 {
-				used = memory.RSS
-			}
-			frame["memoryUsed"] = used
-			frame["memoryPercent"] = percent(float64(used), float64(memoryTotal)*(1<<20))
-		}
-		return frame, true
+		return allocMetricsFrame(stats, cpuTotal, memoryTotal, len(alloc.TaskStates)), nil
 	})
+}
+
+func allocMetricsFrame(stats *api.AllocResourceUsage, cpuTotal, memoryTotal int64, tasks int) row {
+	frame := row{
+		"cpuTotal":    cpuTotal,
+		"memoryTotal": memoryTotal << 20,
+		"tasks":       tasks,
+	}
+	if stats == nil || stats.ResourceUsage == nil {
+		return frame
+	}
+	if cpu := stats.ResourceUsage.CpuStats; cpu != nil {
+		frame["cpuTicks"] = round2(cpu.TotalTicks)
+		frame["cpuUsed"] = round2(cpu.TotalTicks)
+		// The panel renders cpuPercent as cpuUsed of cpuTotal, so the gauge has
+		// to be ticks against the allocation's reservation. CpuStats.Percent is
+		// a share of the whole host and would contradict the numbers beside it.
+		if cpuTotal > 0 {
+			frame["cpuPercent"] = percent(cpu.TotalTicks, float64(cpuTotal))
+		} else {
+			frame["cpuPercent"] = round2(cpu.Percent)
+		}
+	}
+	if memory := stats.ResourceUsage.MemoryStats; memory != nil {
+		used := memory.Usage
+		if used == 0 {
+			used = memory.RSS
+		}
+		frame["memoryUsed"] = used
+		frame["memoryPercent"] = percent(float64(used), float64(memoryTotal)*(1<<20))
+	}
+	return frame
 }
 
 func streamNodeMetrics(rc *plugin.RequestContext, client plugin.ClientStream) error {
@@ -147,34 +132,41 @@ func streamNodeMetrics(rc *plugin.RequestContext, client plugin.ClientStream) er
 	}
 	cpuTotal, memoryTotal, diskTotal := nodeCapacity(node.NodeResources)
 	q := (&api.QueryOptions{Region: regionOf(rc, s)}).WithContext(rc.Ctx)
-	return tickStream(rc, client, s.opts.MetricTick, func() (any, bool) {
-		frame := row{
-			"cpuTotal":    cpuTotal,
-			"memoryTotal": memoryTotal << 20,
-			"diskTotal":   diskTotal << 20,
-		}
+	return plugin.ServeMetrics(rc, client, s.opts.MetricTick, func(context.Context, time.Time) (map[string]any, error) {
 		stats, err := s.client.Nodes().Stats(node.ID, q)
-		if err != nil || stats == nil {
-			return frame, true
+		if err != nil {
+			return nil, nomadErr(err)
 		}
-		frame["uptime"] = stats.Uptime
-		frame["cpuTicks"] = round2(stats.CPUTicksConsumed)
-		frame["cpuUsed"] = round2(stats.CPUTicksConsumed)
-		if idle, ok := averageIdle(stats.CPU); ok {
-			frame["cpuPercent"] = round2(100 - idle)
-		}
-		if stats.Memory != nil && stats.Memory.Total > 0 {
-			frame["memoryUsed"] = stats.Memory.Used
-			frame["memoryTotal"] = stats.Memory.Total
-			frame["memoryPercent"] = percent(float64(stats.Memory.Used), float64(stats.Memory.Total))
-		}
-		if stats.AllocDirStats != nil && stats.AllocDirStats.Size > 0 {
-			frame["diskUsed"] = stats.AllocDirStats.Used
-			frame["diskTotal"] = stats.AllocDirStats.Size
-			frame["diskPercent"] = round2(stats.AllocDirStats.UsedPercent)
-		}
-		return frame, true
+		return nodeMetricsFrame(stats, cpuTotal, memoryTotal, diskTotal), nil
 	})
+}
+
+func nodeMetricsFrame(stats *api.HostStats, cpuTotal, memoryTotal, diskTotal int64) row {
+	frame := row{
+		"cpuTotal":    cpuTotal,
+		"memoryTotal": memoryTotal << 20,
+		"diskTotal":   diskTotal << 20,
+	}
+	if stats == nil {
+		return frame
+	}
+	frame["uptime"] = stats.Uptime
+	frame["cpuTicks"] = round2(stats.CPUTicksConsumed)
+	frame["cpuUsed"] = round2(stats.CPUTicksConsumed)
+	if idle, ok := averageIdle(stats.CPU); ok {
+		frame["cpuPercent"] = round2(100 - idle)
+	}
+	if stats.Memory != nil && stats.Memory.Total > 0 {
+		frame["memoryUsed"] = stats.Memory.Used
+		frame["memoryTotal"] = stats.Memory.Total
+		frame["memoryPercent"] = percent(float64(stats.Memory.Used), float64(stats.Memory.Total))
+	}
+	if stats.AllocDirStats != nil && stats.AllocDirStats.Size > 0 {
+		frame["diskUsed"] = stats.AllocDirStats.Used
+		frame["diskTotal"] = stats.AllocDirStats.Size
+		frame["diskPercent"] = round2(stats.AllocDirStats.UsedPercent)
+	}
+	return frame
 }
 
 func watchJob(rc *plugin.RequestContext, client plugin.ClientStream) error {
@@ -237,7 +229,7 @@ func watchResources(rc *plugin.RequestContext, client plugin.ClientStream) error
 	if err != nil {
 		return err
 	}
-	kind := param(rc, "kind")
+	kind := rc.ParamOrQuery("kind")
 	topic, ok := watchTopics[kind]
 	if !ok {
 		return fmt.Errorf("%w: %q has no change feed", plugin.ErrNotSupported, kind)

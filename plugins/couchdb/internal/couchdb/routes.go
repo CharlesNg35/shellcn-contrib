@@ -1,8 +1,6 @@
 package couchdb
 
 import (
-	"fmt"
-
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -26,7 +24,7 @@ func routes() []plugin.Route {
 		{ID: rid("database.read"), Method: plugin.MethodGet, Path: "/databases/{db}", Permission: "couchdb.databases.read", Risk: plugin.RiskSafe, AuditEvent: rid("database.read"), Handle: readDatabase},
 		{ID: rid("database.watch"), Method: plugin.MethodWS, Path: "/databases/{db}/watch", Permission: "couchdb.databases.read", Risk: plugin.RiskSafe, AuditEvent: rid("database.watch"), Stream: watchDatabase},
 		{ID: rid("database.create"), Method: plugin.MethodPut, Path: "/databases", Permission: "couchdb.databases.write", Risk: plugin.RiskWrite, AuditEvent: rid("database.create"), Input: createDatabaseSchema(), Handle: createDatabase},
-		{ID: rid("database.delete"), Method: plugin.MethodDelete, Path: "/databases/{db}", Permission: "couchdb.databases.delete", Risk: plugin.RiskDestructive, AuditEvent: rid("database.delete"), Handle: deleteDatabase},
+		{ID: rid("database.delete"), Method: plugin.MethodDelete, Path: "/databases/{db}", Permission: "couchdb.databases.delete", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: rid("database.delete"), Handle: deleteDatabase},
 		{ID: rid("database.compact"), Method: plugin.MethodPost, Path: "/databases/{db}/compact", Permission: "couchdb.databases.write", Risk: plugin.RiskWrite, AuditEvent: rid("database.compact"), Handle: compactDatabase},
 		{ID: rid("database.viewcleanup"), Method: plugin.MethodPost, Path: "/databases/{db}/view-cleanup", Permission: "couchdb.databases.write", Risk: plugin.RiskWrite, AuditEvent: rid("database.viewcleanup"), Handle: cleanupViews},
 		{ID: rid("database.security.read"), Method: plugin.MethodGet, Path: "/databases/{db}/security", Permission: "couchdb.security.read", Risk: plugin.RiskSafe, AuditEvent: rid("database.security.read"), Handle: readSecurity},
@@ -57,13 +55,13 @@ func routes() []plugin.Route {
 		{ID: rid("mango.complete"), Method: plugin.MethodGet, Path: "/databases/{db}/complete", Permission: "couchdb.query.execute", Risk: plugin.RiskSafe, AuditEvent: rid("mango.complete"), Handle: completeMango},
 		{ID: rid("indexes.list"), Method: plugin.MethodGet, Path: "/databases/{db}/indexes", Permission: "couchdb.indexes.read", Risk: plugin.RiskSafe, AuditEvent: rid("indexes.list"), Handle: listIndexes},
 		{ID: rid("index.create"), Method: plugin.MethodPost, Path: "/databases/{db}/indexes", Permission: "couchdb.indexes.write", Risk: plugin.RiskWrite, AuditEvent: rid("index.create"), Input: createIndexSchema(), Handle: createIndex},
-		{ID: rid("index.delete"), Method: plugin.MethodDelete, Path: "/databases/{db}/indexes/{ddoc}/{name}", Permission: "couchdb.indexes.delete", Risk: plugin.RiskDestructive, AuditEvent: rid("index.delete"), Handle: deleteIndex},
+		{ID: rid("index.delete"), Method: plugin.MethodDelete, Path: "/databases/{db}/indexes/{ddoc}/{name}", Permission: "couchdb.indexes.delete", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: rid("index.delete"), Handle: deleteIndex},
 
 		{ID: rid("designdocs.list"), Method: plugin.MethodGet, Path: "/databases/{db}/design-docs", Permission: "couchdb.designdocs.read", Risk: plugin.RiskSafe, AuditEvent: rid("designdocs.list"), Handle: listDesignDocs},
 		{ID: rid("designdoc.read"), Method: plugin.MethodGet, Path: "/databases/{db}/design-docs/{ddoc}", Permission: "couchdb.designdocs.read", Risk: plugin.RiskSafe, AuditEvent: rid("designdoc.read"), Handle: readDesignDoc},
 		{ID: rid("designdoc.create"), Method: plugin.MethodPost, Path: "/databases/{db}/design-docs", Permission: "couchdb.designdocs.write", Risk: plugin.RiskWrite, AuditEvent: rid("designdoc.create"), Input: contentSchema("Design document"), Handle: createDesignDoc},
 		{ID: rid("designdoc.save"), Method: plugin.MethodPut, Path: "/databases/{db}/design-docs/{ddoc}", Permission: "couchdb.designdocs.write", Risk: plugin.RiskWrite, AuditEvent: rid("designdoc.save"), Input: contentSchema("Design document"), Handle: saveDesignDoc},
-		{ID: rid("designdoc.delete"), Method: plugin.MethodDelete, Path: "/databases/{db}/design-docs/{ddoc}", Permission: "couchdb.designdocs.delete", Risk: plugin.RiskDestructive, AuditEvent: rid("designdoc.delete"), Handle: deleteDesignDoc},
+		{ID: rid("designdoc.delete"), Method: plugin.MethodDelete, Path: "/databases/{db}/design-docs/{ddoc}", Permission: "couchdb.designdocs.delete", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: rid("designdoc.delete"), Handle: deleteDesignDoc},
 		{ID: rid("views.list"), Method: plugin.MethodGet, Path: "/databases/{db}/design-docs/{ddoc}/views", Permission: "couchdb.designdocs.read", Risk: plugin.RiskSafe, AuditEvent: rid("views.list"), Handle: listViews},
 		{ID: rid("view.rows"), Method: plugin.MethodGet, Path: "/databases/{db}/design-docs/{ddoc}/views/{view}/rows", Permission: "couchdb.views.read", Risk: plugin.RiskSafe, AuditEvent: rid("view.rows"), Handle: viewRows},
 		{ID: rid("view.reduce"), Method: plugin.MethodGet, Path: "/databases/{db}/design-docs/{ddoc}/views/{view}/reduce", Permission: "couchdb.views.read", Risk: plugin.RiskSafe, AuditEvent: rid("view.reduce"), Handle: viewReduce},
@@ -113,7 +111,7 @@ func readOnlyGuard(next plugin.Handler) plugin.Handler {
 	return func(rc *plugin.RequestContext) (any, error) {
 		s, err := session(rc)
 		if err == nil && s.opts.readOnly {
-			return nil, fmt.Errorf("%w: this connection is read-only", plugin.ErrForbidden)
+			return nil, plugin.ErrReadOnly
 		}
 		return next(rc)
 	}
@@ -182,8 +180,10 @@ func createReplicationSchema() *plugin.Schema {
 			Help: "Attaches this connection's username and password to local endpoints. CouchDB stores them in clear text inside the _replicator document.",
 		},
 		{Key: "selector", Label: "Selector", Type: plugin.FieldJSON, Help: "Optional Mango selector restricting which documents replicate."},
-		{Key: "doc_ids", Label: "Document ids", Type: plugin.FieldArray, AddLabel: "Add document id", ItemLabel: "Document id",
-			Item: &plugin.Field{Key: "doc_id", Label: "Document id", Type: plugin.FieldText}},
+		{
+			Key: "doc_ids", Label: "Document ids", Type: plugin.FieldArray, AddLabel: "Add document id", ItemLabel: "Document id",
+			Item: &plugin.Field{Key: "doc_id", Label: "Document id", Type: plugin.FieldText},
+		},
 	}}}}
 }
 

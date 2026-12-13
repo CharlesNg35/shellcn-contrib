@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/charlesng35/shellcn-contrib/shared/jsonlist"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -103,18 +104,16 @@ type pagedList struct {
 }
 
 func (p *pagedList) UnmarshalJSON(data []byte) error {
-	if trimmed := bytes.TrimLeft(data, " \t\r\n"); len(trimmed) > 0 && trimmed[0] == '[' {
-		var items []row
-		if err := json.Unmarshal(data, &items); err != nil {
-			return err
-		}
+	type envelope pagedList
+	var items []row
+	var out envelope
+	bare, err := jsonlist.Decode(data, &items, &out)
+	if err != nil {
+		return err
+	}
+	if bare {
 		*p = pagedList{Items: items}
 		return nil
-	}
-	type envelope pagedList
-	var out envelope
-	if err := json.Unmarshal(data, &out); err != nil {
-		return err
 	}
 	*p = pagedList(out)
 	p.Paginated = true
@@ -139,32 +138,5 @@ func rabbitHTTPError(status int, data []byte) error {
 	if message == "" {
 		message = strings.TrimSpace(string(data))
 	}
-	if message == "" {
-		message = http.StatusText(status)
-	}
-	switch status {
-	case http.StatusNotFound:
-		return fmt.Errorf("%w: %s", plugin.ErrNotFound, message)
-	case http.StatusConflict:
-		return fmt.Errorf("%w: %s", plugin.ErrConflict, message)
-	case http.StatusUnauthorized:
-		return fmt.Errorf("%w: %s", plugin.ErrUnauthorized, message)
-	case http.StatusForbidden:
-		return fmt.Errorf("%w: %s", plugin.ErrForbidden, message)
-	default:
-		return fmt.Errorf("%w: RabbitMQ API returned %d: %s", plugin.ErrUnavailable, status, message)
-	}
-}
-
-func unwrap(sess plugin.Session) (*Session, error) {
-	if s, ok := sess.(*Session); ok {
-		return s, nil
-	}
-	// rc.Session is the core's borrowed Handle, which exposes the live session.
-	if h, ok := sess.(interface{ Session() plugin.Session }); ok {
-		if s, ok := h.Session().(*Session); ok {
-			return s, nil
-		}
-	}
-	return nil, plugin.ErrInvalidInput
+	return plugin.ErrorForHTTPStatus(status, message, nil)
 }

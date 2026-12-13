@@ -1,3 +1,4 @@
+// Command shellcn-plugin-etcd runs the etcd plugin.
 package main
 
 import (

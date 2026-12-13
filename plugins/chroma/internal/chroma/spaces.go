@@ -169,8 +169,10 @@ func (s *spacesScene) Frame() canvas.Frame {
 	c := paletteFor(s.theme)
 	commands := []canvas.Command{canvas.Clear{Color: c.Background}}
 	commands = append(commands,
-		canvas.Text{Paint: canvas.Paint{Fill: c.Text, Font: fontTitle}, X: 24, Y: 30,
-			Text: s.data.Collection.Name + " — distance space comparison"},
+		canvas.Text{
+			Paint: canvas.Paint{Fill: c.Text, Font: fontTitle}, X: 24, Y: 30,
+			Text: s.data.Collection.Name + " — distance space comparison",
+		},
 	)
 	if s.anchor < 0 {
 		commands = append(commands, canvas.TextBox{
@@ -182,11 +184,15 @@ func (s *spacesScene) Frame() canvas.Frame {
 	}
 
 	commands = append(commands,
-		canvas.Text{Paint: canvas.Paint{Fill: c.Muted, Font: fontBody}, X: 24, Y: 50,
+		canvas.Text{
+			Paint: canvas.Paint{Fill: c.Muted, Font: fontBody}, X: 24, Y: 50,
 			Text: fmt.Sprintf("anchor %s · %s · %d vectors sampled · configured space: %s",
-				truncate(s.data.id(s.anchor), 32), truncate(s.data.document(s.anchor), 46), s.data.len(), spaceLabel(s.data.Collection.space()))},
-		canvas.Text{Paint: canvas.Paint{Fill: c.Muted, Font: fontBody, TextAlign: canvas.TextAlignRight}, X: math.Max(s.width-24, 200), Y: 50,
-			Text: "click a card to re-anchor · ←/→ column · ↑/↓ anchor · r reset"},
+				truncate(s.data.id(s.anchor), 32), truncate(s.data.document(s.anchor), 46), s.data.len(), spaceLabel(s.data.Collection.space())),
+		},
+		canvas.Text{
+			Paint: canvas.Paint{Fill: c.Muted, Font: fontBody, TextAlign: canvas.TextAlignRight}, X: math.Max(s.width-24, 200), Y: 50,
+			Text: "click a card to re-anchor · ←/→ column · ↑/↓ anchor · r reset",
+		},
 	)
 
 	columnWidth := math.Max((s.width-48-2*cardGap*2)/float64(len(spaces())), 150)
@@ -201,10 +207,12 @@ func (s *spacesScene) Frame() canvas.Frame {
 			header = c.Accent
 		}
 		commands = append(commands,
-			canvas.Rect{Paint: canvas.Paint{Fill: header, Alpha: alpha(0.22)}, X: x, Y: top - 34, Width: columnWidth, Height: 28, Radius: 6},
+			canvas.Rect{Paint: canvas.Paint{Fill: header, Alpha: new(0.22)}, X: x, Y: top - 34, Width: columnWidth, Height: 28, Radius: 6},
 			canvas.Text{Paint: canvas.Paint{Fill: c.Text, Font: fontLabel}, X: x + 10, Y: top - 15, Text: spaceLabel(space)},
-			canvas.Text{Paint: canvas.Paint{Fill: c.Muted, Font: fontBody, TextAlign: canvas.TextAlignRight}, X: x + columnWidth - 10, Y: top - 15,
-				Text: fmt.Sprintf("ρ %.2f", s.agree[col])},
+			canvas.Text{
+				Paint: canvas.Paint{Fill: c.Muted, Font: fontBody, TextAlign: canvas.TextAlignRight}, X: x + columnWidth - 10, Y: top - 15,
+				Text: fmt.Sprintf("ρ %.2f", s.agree[col]),
+			},
 		)
 		if s.focused == col {
 			commands = append(commands, canvas.Rect{
@@ -227,10 +235,14 @@ func (s *spacesScene) Frame() canvas.Frame {
 				canvas.Rect{Paint: canvas.Paint{Fill: c.series(entry.Index)}, X: x, Y: y, Width: 3, Height: cardHeight, Radii: &canvas.Radii{TopLeft: 8, BottomLeft: 8}},
 				canvas.Text{Paint: canvas.Paint{Fill: c.Muted, Font: fontBody}, X: x + 12, Y: y + 17, Text: "#" + strconv.Itoa(i+1)},
 				canvas.Text{Paint: canvas.Paint{Fill: c.Text, Font: fontLabel}, X: x + 38, Y: y + 17, Text: truncate(id, int(columnWidth/8))},
-				canvas.Text{Paint: canvas.Paint{Fill: c.Muted, Font: fontMono}, X: x + 12, Y: y + 34,
-					Text: fmt.Sprintf("d %.5f", entry.Distance)},
-				canvas.Text{Paint: canvas.Paint{Fill: c.Muted, Font: fontBody, TextAlign: canvas.TextAlignRight}, X: x + columnWidth - 10, Y: y + 34,
-					Text: truncate(s.data.document(entry.Index), int(columnWidth/11))},
+				canvas.Text{
+					Paint: canvas.Paint{Fill: c.Muted, Font: fontMono}, X: x + 12, Y: y + 34,
+					Text: fmt.Sprintf("d %.5f", entry.Distance),
+				},
+				canvas.Text{
+					Paint: canvas.Paint{Fill: c.Muted, Font: fontBody, TextAlign: canvas.TextAlignRight}, X: x + columnWidth - 10, Y: y + 34,
+					Text: truncate(s.data.document(entry.Index), int(columnWidth/11)),
+				},
 			)
 			regions = append(regions, canvas.RectRegion(regionID, x, y, columnWidth, cardHeight,
 				canvas.WithCursor("pointer"),
@@ -265,7 +277,7 @@ func (s *spacesScene) ribbons(c palette, positions []map[string]float64, columnW
 				stroke = c.Warn
 			}
 			out = append(out, canvas.BezierCurve{
-				Paint: canvas.Paint{Stroke: stroke, LineWidth: 1.4, Alpha: alpha(0.5), NoFill: true},
+				Paint: canvas.Paint{Stroke: stroke, LineWidth: 1.4, Alpha: new(0.5), NoFill: true},
 				X0:    x1, Y0: y1,
 				CP1X: x1 + (x2-x1)/2, CP1Y: y1,
 				CP2X: x1 + (x2-x1)/2, CP2Y: y2,

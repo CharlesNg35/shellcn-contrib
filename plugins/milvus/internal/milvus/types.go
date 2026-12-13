@@ -2,7 +2,6 @@ package milvus
 
 import (
 	"fmt"
-	"math"
 	"strconv"
 	"strings"
 
@@ -14,8 +13,6 @@ import (
 // treeNodeLimit bounds sidebar fan-out; the paginated list views stay the
 // authority for large collections.
 const treeNodeLimit = 200
-
-func icon(name string) plugin.Icon { return plugin.Icon{Type: plugin.IconLucide, Value: name} }
 
 type graphField struct {
 	Name string `json:"name"`
@@ -166,13 +163,6 @@ func fieldTypeName(t entity.FieldType) string {
 		return "SparseFloatVector"
 	}
 	return t.Name()
-}
-
-func round1(v float64) float64 {
-	if math.IsNaN(v) || math.IsInf(v, 0) {
-		return 0
-	}
-	return math.Round(v*10) / 10
 }
 
 func parseInt(raw string) (int, bool) {

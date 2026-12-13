@@ -2,11 +2,13 @@ package couchdb
 
 import (
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -36,17 +38,19 @@ func listAttachments(rc *plugin.RequestContext) (any, error) {
 	}
 	attachments := mapOf(doc["_attachments"])
 	rows := make([]row, 0, len(attachments))
-	for _, name := range sortedKeys(attachments) {
+	for _, name := range slices.Sorted(maps.Keys(attachments)) {
 		meta := mapOf(attachments[name])
 		rows = append(rows, row{
 			"name":         name,
+			"database":     db,
+			"document":     id,
 			"content_type": stringOf(meta["content_type"]),
 			"length":       numberOf(meta["length"]),
 			"revpos":       numberOf(meta["revpos"]),
 			"digest":       stringOf(meta["digest"]),
 		})
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 // deleteAttachment removes one attachment and leaves the rest of the document

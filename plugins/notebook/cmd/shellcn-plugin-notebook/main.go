@@ -1,3 +1,4 @@
+// Command shellcn-plugin-notebook runs the Notebook plugin.
 package main
 
 import (

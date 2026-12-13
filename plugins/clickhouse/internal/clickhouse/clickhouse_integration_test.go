@@ -1,6 +1,7 @@
 package clickhouse
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -413,10 +414,10 @@ func configFromDSN(t *testing.T, raw string) map[string]any {
 	return map[string]any{
 		"host":      u.Hostname(),
 		"port":      port,
-		"database":  stringDefault(strings.TrimPrefix(u.Path, "/"), "default"),
-		"username":  stringDefault(u.User.Username(), "default"),
+		"database":  cmp.Or(strings.TrimSpace(strings.TrimPrefix(u.Path, "/")), "default"),
+		"username":  cmp.Or(strings.TrimSpace(u.User.Username()), "default"),
 		"password":  password,
-		"tls_mode":  stringDefault(u.Query().Get("tls"), "disable"),
+		"tls_mode":  cmp.Or(strings.TrimSpace(u.Query().Get("tls")), "disable"),
 		"read_only": false,
 	}
 }

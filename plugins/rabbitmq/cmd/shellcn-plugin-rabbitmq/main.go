@@ -1,3 +1,4 @@
+// Command shellcn-plugin-rabbitmq runs the RabbitMQ plugin.
 package main
 
 import (

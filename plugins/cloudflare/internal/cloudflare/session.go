@@ -82,13 +82,13 @@ func parseOptions(cfg plugin.ConnectConfig) (Options, error) {
 		Endpoint:      strings.TrimRight(u.String(), "/"),
 		AccountID:     strings.TrimSpace(cfg.String("account_id")),
 		ZoneFilter:    strings.TrimSpace(cfg.String("zone_filter")),
-		Timeout:       durationValue(cfg.Config, "timeout", defaultTimeout),
-		PageLimit:     intValue(cfg.Config, "page_limit", defaultPageLimit, 1, plugin.MaxPageLimit),
-		ReadOnly:      boolValue(cfg.Config, "read_only", true),
-		IncludeLegacy: boolValue(cfg.Config, "include_legacy_firewall", true),
+		Timeout:       cfg.Duration("timeout", defaultTimeout),
+		PageLimit:     cfg.IntIn("page_limit", defaultPageLimit, 1, plugin.MaxPageLimit),
+		ReadOnly:      cfg.BoolOr("read_only", true),
+		IncludeLegacy: cfg.BoolOr("include_legacy_firewall", true),
 	}
 
-	switch auth := stringValue(cfg.Config, "auth", "stored_token"); auth {
+	switch auth := cfg.StringOr("auth", "stored_token"); auth {
 	case "stored_token":
 		cred, err := cfg.RequiredCredentialFor(credentialField, plugin.CredentialKindAPIToken)
 		if err != nil {
@@ -110,60 +110,5 @@ func parseOptions(cfg plugin.ConnectConfig) (Options, error) {
 }
 
 func cfSession(rc *plugin.RequestContext) (*Session, error) {
-	if s, ok := rc.Session.(*Session); ok {
-		return s, nil
-	}
-	if h, ok := rc.Session.(interface{ Session() plugin.Session }); ok {
-		if s, ok := h.Session().(*Session); ok {
-			return s, nil
-		}
-	}
-	return nil, plugin.ErrInvalidInput
-}
-
-func stringValue(m map[string]any, key, fallback string) string {
-	if v, ok := m[key].(string); ok && strings.TrimSpace(v) != "" {
-		return v
-	}
-	return fallback
-}
-
-func boolValue(m map[string]any, key string, fallback bool) bool {
-	if v, ok := m[key].(bool); ok {
-		return v
-	}
-	return fallback
-}
-
-func intValue(m map[string]any, key string, fallback, min, max int) int {
-	switch v := m[key].(type) {
-	case int:
-		return clamp(v, fallback, min, max)
-	case int64:
-		return clamp(int(v), fallback, min, max)
-	case float64:
-		return clamp(int(v), fallback, min, max)
-	default:
-		return fallback
-	}
-}
-
-func durationValue(m map[string]any, key string, fallback time.Duration) time.Duration {
-	if v, ok := m[key].(string); ok && strings.TrimSpace(v) != "" {
-		d, err := time.ParseDuration(v)
-		if err == nil && d > 0 {
-			return d
-		}
-	}
-	return fallback
-}
-
-func clamp(v, fallback, min, max int) int {
-	if v < min {
-		return fallback
-	}
-	if v > max {
-		return max
-	}
-	return v
+	return plugin.SessionAs[*Session](rc.Session, nil)
 }

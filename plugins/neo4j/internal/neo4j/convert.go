@@ -5,12 +5,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 
 	driver "github.com/neo4j/neo4j-go-driver/v6/neo4j"
 
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -229,25 +229,13 @@ func decodeID3(encoded string) (string, string, string, error) {
 }
 
 func cursorOffset(cursor string) int {
-	if cursor == "" {
-		return 0
-	}
-	n, err := strconv.Atoi(cursor)
-	if err != nil || n < 0 {
-		return 0
-	}
+	n, _ := paging.Offset(cursor)
 	return n
-}
-
-func sortRows(rows []row, key string) {
-	sort.Slice(rows, func(i, j int) bool {
-		return strings.ToLower(fmt.Sprint(rows[i][key])) < strings.ToLower(fmt.Sprint(rows[j][key]))
-	})
 }
 
 func schemaIcon(kind string) plugin.Icon {
 	if kind == "constraint" {
-		return icon("shield-check")
+		return plugin.Lucide("shield-check")
 	}
-	return icon("list-tree")
+	return plugin.Lucide("list-tree")
 }

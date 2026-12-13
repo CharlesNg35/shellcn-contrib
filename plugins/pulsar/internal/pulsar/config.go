@@ -8,10 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
 	"github.com/charlesng35/shellcn-contrib/shared/dbcred"
-	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
+	"github.com/charlesng35/shellcn/sdk/plugin/fields"
 )
 
 const (
@@ -43,9 +42,6 @@ type options struct {
 }
 
 func configSchema() plugin.Schema {
-	authIs := func(mode string) *plugin.Condition {
-		return &plugin.Condition{AllOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: mode}}}
-	}
 	return plugin.Schema{Groups: []plugin.Group{
 		{Name: "Cluster", Fields: []plugin.Field{
 			{Key: "admin_url", Label: "Admin API URL", Type: plugin.FieldURL, Required: true, Default: defaultAdminURL, Placeholder: "https://pulsar.example.internal:8080", Help: "Broker or proxy web service URL that serves the /admin/v2 REST API."},
@@ -54,43 +50,28 @@ func configSchema() plugin.Schema {
 			{Key: "namespace", Label: "Default namespace", Type: plugin.FieldText, Default: defaultNamespace, Placeholder: defaultNamespace},
 		}},
 		{Name: "Authentication", Fields: []plugin.Field{
-			{Key: "auth", Label: "Authentication", Type: plugin.FieldSelect, Required: true, Default: "none", Options: []plugin.Option{
+			{Key: fields.Auth, Label: "Authentication", Type: plugin.FieldSelect, Required: true, Default: "none", Options: []plugin.Option{
 				{Label: "None", Value: "none"},
 				{Label: "JWT token", Value: "token"},
 				{Label: "Stored bearer token", Value: "token_credential"},
 				{Label: "Username and password", Value: "basic"},
 				{Label: "Stored username & password", Value: "basic_credential"},
 			}},
-			{Key: "token", Label: "JWT token", Type: plugin.FieldPassword, Secret: true, Required: true, VisibleWhen: authIs("token")},
-			{Key: tokenCredentialField, Label: "Stored bearer token", Type: plugin.FieldCredentialRef, Required: true, Credential: &plugin.CredentialSelector{
-				Kind: plugin.CredentialKindBearerToken, Protocols: []string{protocolName},
-			}, VisibleWhen: authIs("token_credential")},
-			{Key: "username", Label: "Username", Type: plugin.FieldText, Required: true, VisibleWhen: authIs("basic")},
-			{Key: "password", Label: "Password", Type: plugin.FieldPassword, Secret: true, Required: true, VisibleWhen: authIs("basic")},
-			{Key: plugin.CredentialRefField, Label: "Stored username & password", Type: plugin.FieldCredentialRef, Required: true, Credential: &plugin.CredentialSelector{
-				Kind: plugin.CredentialKindBasicAuth, Protocols: []string{protocolName},
-			}, VisibleWhen: authIs("basic_credential")},
+			{Key: "token", Label: "JWT token", Type: plugin.FieldPassword, Secret: true, Required: true, VisibleWhen: fields.Equals(fields.Auth, "token")},
+			{Key: tokenCredentialField, Label: "Stored bearer token", Type: plugin.FieldCredentialRef, Required: true, Credential: &plugin.CredentialSelector{Kind: plugin.CredentialKindBearerToken, Protocols: []string{protocolName}}, VisibleWhen: fields.Equals(fields.Auth, "token_credential")},
+			{Key: "username", Label: "Username", Type: plugin.FieldText, Required: true, VisibleWhen: fields.Equals(fields.Auth, "basic")},
+			{Key: "password", Label: "Password", Type: plugin.FieldPassword, Secret: true, Required: true, VisibleWhen: fields.Equals(fields.Auth, "basic")},
+			{Key: plugin.CredentialRefField, Label: "Stored username & password", Type: plugin.FieldCredentialRef, Required: true, Credential: &plugin.CredentialSelector{Kind: plugin.CredentialKindBasicAuth, Protocols: []string{protocolName}}, VisibleWhen: fields.Equals(fields.Auth, "basic_credential")},
 		}},
-		{Name: "TLS", Fields: []plugin.Field{
-			{Key: "tls_mode", Label: "TLS mode", Type: plugin.FieldSelect, Required: true, Default: "disable", Options: []plugin.Option{
-				{Label: "Disable", Value: "disable"},
-				{Label: "Require", Value: "require"},
-				{Label: "Verify CA", Value: "verify-ca"},
-				{Label: "Verify full", Value: "verify-full"},
-			}},
-			{Key: "ca_certificate", Label: "CA certificate", Type: plugin.FieldTextarea, Secret: true, Placeholder: "-----BEGIN CERTIFICATE-----",
-				VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "tls_mode", Op: plugin.OpIn, Value: []any{"verify-ca", "verify-full"}}}}},
-			{Key: clientCertField, Label: "Client certificate", Type: plugin.FieldCredentialRef, Credential: &plugin.CredentialSelector{
-				Kind: plugin.CredentialKindTLSClientCert, Protocols: []string{protocolName},
-			}, Help: "Optional mutual-TLS certificate presented to the broker.",
-				VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "tls_mode", Op: plugin.OpNeq, Value: "disable"}}}},
-		}},
+		fields.TLSGroup(clientCertField, protocolName),
 		{Name: "Safety", Fields: []plugin.Field{
-			{Key: "read_only", Label: "Read-only mode", Type: plugin.FieldToggle, Default: true, Help: "Blocks produce, create, cursor changes, and delete operations."},
+			fields.ReadOnlyToggle("Blocks produce, create, cursor changes, and delete operations."),
 			{Key: "include_system_topics", Label: "Show system topics", Type: plugin.FieldToggle, Default: false, Help: "Include the broker's internal topics (transaction, change events, health check) in topic listings."},
-			{Key: "timeout", Label: "Request timeout", Type: plugin.FieldDuration, Default: "10s"},
-			{Key: "message_limit", Label: "Message page size", Type: plugin.FieldNumber, Default: defaultMessageLimit, Help: "Upper bound on how many messages one browse request reads from a topic.",
-				Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 1}, {Type: plugin.ValidatorMax, Value: plugin.MaxPageLimit}}},
+			fields.Timeout("timeout", "Request timeout", 10*time.Second),
+			{
+				Key: "message_limit", Label: "Message page size", Type: plugin.FieldNumber, Default: defaultMessageLimit, Help: "Upper bound on how many messages one browse request reads from a topic.",
+				Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 1}, {Type: plugin.ValidatorMax, Value: plugin.MaxPageLimit}},
+			},
 		}},
 	}}
 }
@@ -106,15 +87,15 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 	}
 	opts := options{
 		AdminURL:     strings.TrimRight(adminURL.String(), "/"),
-		ServiceURL:   broker.StringValue(cfg.Config, "service_url", defaultServiceURL),
-		Tenant:       broker.StringValue(cfg.Config, "tenant", defaultTenant),
-		Namespace:    broker.StringValue(cfg.Config, "namespace", defaultNamespace),
-		Timeout:      broker.DurationValue(cfg.Config, "timeout", defaultTimeout),
-		MessageLimit: broker.IntValue(cfg.Config, "message_limit", defaultMessageLimit, 1, plugin.MaxPageLimit),
-		ReadOnly:     broker.BoolValue(cfg.Config, "read_only", true),
-		SystemTopics: broker.BoolValue(cfg.Config, "include_system_topics", false),
+		ServiceURL:   cfg.StringOr("service_url", defaultServiceURL),
+		Tenant:       cfg.StringOr("tenant", defaultTenant),
+		Namespace:    cfg.StringOr("namespace", defaultNamespace),
+		Timeout:      cfg.Duration("timeout", defaultTimeout),
+		MessageLimit: cfg.IntIn("message_limit", defaultMessageLimit, 1, plugin.MaxPageLimit),
+		ReadOnly:     cfg.BoolOr("read_only", true),
+		SystemTopics: cfg.BoolOr("include_system_topics", false),
 	}
-	switch auth := broker.StringValue(cfg.Config, "auth", "none"); auth {
+	switch auth := cfg.StringOr("auth", "none"); auth {
 	case "none":
 	case "token":
 		opts.Token = strings.TrimSpace(cfg.String("token"))
@@ -128,13 +109,13 @@ func parseOptions(cfg plugin.ConnectConfig) (options, error) {
 	default:
 		return options{}, fmt.Errorf("%w: unsupported authentication mode %q", plugin.ErrInvalidInput, auth)
 	}
-	tlsMode := broker.StringValue(cfg.Config, "tls_mode", "disable")
-	tlsConfig, err := sqldb.TLSConfig(sqldb.TLSOptions{
+	tlsMode := cfg.StringOr("tls_mode", "disable")
+	tlsConfig, err := plugin.TLSSettings{
 		Mode:              tlsMode,
 		Host:              adminURL.Hostname(),
 		CACertificate:     cfg.String("ca_certificate"),
 		ClientCertificate: dbcred.ResolvedClientCertificate(cfg, clientCertField),
-	})
+	}.Config()
 	if err != nil {
 		return options{}, err
 	}

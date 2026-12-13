@@ -237,3 +237,24 @@ func TestAuditParamsExcludeRawQuery(t *testing.T) {
 		}
 	}
 }
+
+func TestSummarize(t *testing.T) {
+	out := Summarize([]StatementResult{{Statement: "a"}, {Statement: "b", RowCount: 2, ElapsedMS: 3, CommandTag: "SELECT"}})
+	rows, elapsed, tag := out.AuditSummary()
+	if out.Statement != "b" || len(out.Statements) != 2 || rows != 2 || elapsed != 3 || tag != "SELECT" {
+		t.Fatalf("summary %+v", out)
+	}
+	if empty := Summarize(nil); empty.Statement != "" {
+		t.Fatalf("empty summary %+v", empty)
+	}
+}
+
+func TestParseColumnSpecs(t *testing.T) {
+	cols, err := ParseColumnSpecs(`[{"name":"a"},{"name":"b"}]`, func(c ColumnSpec) (string, error) { return c.Name + "!", nil })
+	if err != nil || len(cols) != 2 || cols[1] != "b!" {
+		t.Fatalf("cols %v, %v", cols, err)
+	}
+	if _, err := ParseColumnSpecs(`[]`, DDLColumn); err == nil {
+		t.Fatal("empty column list rejected")
+	}
+}

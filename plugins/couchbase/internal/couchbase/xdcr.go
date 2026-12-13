@@ -1,6 +1,7 @@
 package couchbase
 
 import (
+	"cmp"
 	"context"
 	"encoding/base64"
 	"fmt"
@@ -8,7 +9,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 	"github.com/charlesng35/shellcn/sdk/plugin/webproxy"
 )
@@ -91,7 +92,7 @@ func replicationsList(rc *plugin.RequestContext) (any, error) {
 		}
 		rows = append(rows, task.row())
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func replicationRead(rc *plugin.RequestContext) (any, error) {
@@ -152,10 +153,10 @@ func remotesList(rc *plugin.RequestContext) (any, error) {
 			"username":   remote.Username,
 			"status":     status,
 			"secure":     remote.SecureType != "" || remote.DemandEncr,
-			"encryption": stringDefault(remote.SecureType, "none"),
+			"encryption": cmp.Or(strings.TrimSpace(remote.SecureType), "none"),
 		})
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func usersList(rc *plugin.RequestContext) (any, error) {
@@ -206,7 +207,7 @@ func usersList(rc *plugin.RequestContext) (any, error) {
 			"password_date": user.PasswordChangeDate,
 		})
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func consoleURL(rc *plugin.RequestContext) (any, error) {

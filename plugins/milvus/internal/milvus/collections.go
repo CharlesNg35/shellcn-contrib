@@ -13,37 +13,23 @@ import (
 	"github.com/milvus-io/milvus/client/v2/index"
 	"github.com/milvus-io/milvus/client/v2/milvusclient"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/detailscan"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
 func listDatabases(rc *plugin.RequestContext) (any, error) {
-	s, c, err := clientOf(rc)
-	if err != nil {
-		return nil, err
+	list := func(ctx context.Context, c *milvusclient.Client) ([]string, error) {
+		return c.ListDatabase(ctx, milvusclient.NewListDatabaseOption())
 	}
-	ctx, cancel := withTimeout(rc, s)
-	defer cancel()
-	names, err := c.ListDatabase(ctx, milvusclient.NewListDatabaseOption())
-	if err != nil {
-		return nil, mapError(err)
-	}
-	sort.Strings(names)
-	rows := make([]row, 0, len(names))
-	for _, name := range names {
-		item := row{
-			"name":  name,
-			"value": name,
-			"label": name,
-			"ref":   plugin.ResourceIdentity{Kind: "database", Name: name, UID: name},
-		}
+	return listDescribed(rc, list, func(ctx context.Context, c *milvusclient.Client, name string) row {
+		item := namedRow("database", name)
 		if db, err := c.DescribeDatabase(ctx, milvusclient.NewDescribeDatabaseOption(name)); err == nil {
 			item["properties"] = db.Properties
 			item["property_count"] = len(db.Properties)
 		}
-		rows = append(rows, item)
-	}
-	return broker.PageRows(rc, rows)
+		return item
+	})
 }
 
 func readDatabase(rc *plugin.RequestContext) (any, error) {
@@ -165,38 +151,17 @@ func listCollections(rc *plugin.RequestContext) (any, error) {
 	// the describe call fills in, so those calls have to run before paging.
 	// Milvus allows tens of thousands of collections, so the comparison covers a
 	// bounded prefix of the name list and says so.
-	if req.Search() != "" || sortsOnCollectionDetail(req.Sort) {
-		scan := rows
-		truncated := false
-		if len(scan) > detailSortScan {
-			// Too many to describe: narrow by the columns the bare listing
-			// already carries, so a name search still spans every collection.
-			scan = plugin.FilterRows(scan, req.Search())
-			if len(scan) > detailSortScan {
-				scan = scan[:detailSortScan]
-				truncated = true
-			}
-		}
+	if detailscan.Needed(req, "name") {
+		scan, truncated := detailscan.Prefix(rows, req.Search(), detailSortScan)
 		describeCollections(ctx, c, scan)
-		page, err := broker.PageRows(rc, scan)
-		if err != nil {
-			return nil, err
-		}
-		out := collectionsPage{Page: page, Truncated: truncated}
-		if truncated {
-			// The count only covers the prefix that was described, so the grid
-			// pages by cursor instead of asserting a total it knows is short.
-			out.Page.Total = nil
-			out.ScanLimit = detailSortScan
-		}
-		return out, nil
+		return paging.CappedRows(rc, scan, truncated, detailSortScan)
 	}
-	page, err := broker.PageRows(rc, rows)
+	page, err := paging.Rows(rc, rows)
 	if err != nil {
 		return nil, err
 	}
 	describeCollections(ctx, c, page.Items)
-	return collectionsPage{Page: page}, nil
+	return paging.Cap(page, false, 0), nil
 }
 
 // detailSortScan caps how many collections a detail-column sort describes.
@@ -204,15 +169,6 @@ const detailSortScan = plugin.MaxPageLimit
 
 // describeConcurrency bounds the in-flight DescribeCollection fan-out.
 const describeConcurrency = 8
-
-// collectionsPage is the paged listing plus the describe cap signal. The
-// embedded page keeps the wire contract (items, nextCursor, total) unchanged;
-// truncated and scanLimit tell the browser the ordering stopped at the cap.
-type collectionsPage struct {
-	plugin.Page[row]
-	Truncated bool `json:"truncated,omitempty"`
-	ScanLimit int  `json:"scanLimit,omitempty"`
-}
 
 // describeCollections enriches rows in parallel; each goroutine owns one row,
 // so the maps are never shared.
@@ -229,15 +185,6 @@ func describeCollections(ctx context.Context, c *milvusclient.Client, rows []row
 		}(item)
 	}
 	wg.Wait()
-}
-
-func sortsOnCollectionDetail(keys []plugin.SortKey) bool {
-	for _, key := range keys {
-		if key.Field != "" && key.Field != "name" {
-			return true
-		}
-	}
-	return false
 }
 
 // describeCollectionInto enriches a collection row with schema, load and size
@@ -358,7 +305,7 @@ func listSchemaFields(rc *plugin.RequestContext) (any, error) {
 		item["index"] = strings.Join(byField[f.Name], ", ")
 		rows = append(rows, item)
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 // fieldIndexes maps each schema field to the indexes covering it. Milvus only
@@ -536,17 +483,7 @@ func addCollectionField(rc *plugin.RequestContext) (any, error) {
 }
 
 func renameCollection(rc *plugin.RequestContext) (any, error) {
-	collection, err := collectionParam(rc)
-	if err != nil {
-		return nil, err
-	}
-	var req struct {
-		Name string `json:"name" validate:"required"`
-	}
-	if err := rc.Bind(&req); err != nil {
-		return nil, err
-	}
-	target, err := identifier("collection", req.Name)
+	collection, target, err := boundName(rc, "collection")
 	if err != nil {
 		return nil, err
 	}
@@ -663,7 +600,7 @@ func listActivity(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return broker.PageRows(rc, s.activity.list())
+	return paging.Rows(rc, s.activity.list())
 }
 
 func consistencyLevel(name string) entity.ConsistencyLevel {

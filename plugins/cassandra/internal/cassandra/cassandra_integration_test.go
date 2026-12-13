@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/charlesng35/shellcn-contrib/shared/cql"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 	"github.com/charlesng35/shellcn/sdk/plugintest"
@@ -50,13 +51,13 @@ func TestCassandraPluginIntegration(t *testing.T) {
 		"durable_writes":     true,
 		"if_not_exists":      true,
 	}))
-	if _, err := createKeyspace(rc); err != nil {
+	if _, err := cql.Create[cql.KeyspaceRequest](ddl)(rc); err != nil {
 		t.Fatalf("create keyspace route: %v", err)
 	}
 	t.Cleanup(func() {
 		cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cleanupCancel()
-		_ = execCQL(cleanupCtx, s, `DROP KEYSPACE IF EXISTS "shellcn_it"`)
+		_ = s.Exec(cleanupCtx, `DROP KEYSPACE IF EXISTS "shellcn_it"`)
 	})
 
 	createTableRC := plugin.NewRequestContext(ctx, plugin.User{}, s, map[string]string{"keyspace": "shellcn_it"}, nil, mustJSON(t, map[string]any{
@@ -69,13 +70,13 @@ func TestCassandraPluginIntegration(t *testing.T) {
 		"primary_key":   "id",
 		"if_not_exists": true,
 	}))
-	if _, err := createTable(createTableRC); err != nil {
+	if _, err := cql.Create[cql.TableRequest](ddl)(createTableRC); err != nil {
 		t.Fatalf("create table route: %v", err)
 	}
-	if err := execCQL(ctx, s, `TRUNCATE "shellcn_it"."people"`); err != nil {
+	if err := s.Exec(ctx, `TRUNCATE "shellcn_it"."people"`); err != nil {
 		t.Fatalf("truncate table: %v", err)
 	}
-	if err := execCQL(ctx, s, `INSERT INTO "shellcn_it"."people" (id, name, access_token) VALUES (11111111-1111-1111-1111-111111111111, 'alice', 'secret-token')`); err != nil {
+	if err := s.Exec(ctx, `INSERT INTO "shellcn_it"."people" (id, name, access_token) VALUES (11111111-1111-1111-1111-111111111111, 'alice', 'secret-token')`); err != nil {
 		t.Fatalf("insert row: %v", err)
 	}
 
@@ -101,20 +102,20 @@ func TestCassandraPluginIntegration(t *testing.T) {
 		"durable_writes":     true,
 		"if_not_exists":      true,
 	}))
-	if _, err := createKeyspace(createDropKSRC); err != nil {
+	if _, err := cql.Create[cql.KeyspaceRequest](ddl)(createDropKSRC); err != nil {
 		t.Fatalf("create throwaway keyspace: %v", err)
 	}
 	t.Cleanup(func() {
 		cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cleanupCancel()
-		_ = execCQL(cleanupCtx, s, `DROP KEYSPACE IF EXISTS "`+dropKS+`"`)
+		_ = s.Exec(cleanupCtx, `DROP KEYSPACE IF EXISTS "`+dropKS+`"`)
 	})
 	if list, err := listKeyspaces(baseRC); err != nil {
 		t.Fatalf("list keyspaces before drop: %v", err)
 	} else if !pageHasName(list.(plugin.Page[row]), dropKS) {
 		t.Fatalf("throwaway keyspace %q was not listed before drop", dropKS)
 	}
-	if _, err := dropKeyspace(plugin.NewRequestContext(ctx, plugin.User{}, s, map[string]string{"keyspace": dropKS}, nil, nil)); err != nil {
+	if _, err := ddl.DropKeyspace(plugin.NewRequestContext(ctx, plugin.User{}, s, map[string]string{"keyspace": dropKS}, nil, nil)); err != nil {
 		t.Fatalf("drop keyspace: %v", err)
 	}
 	if list, err := listKeyspaces(baseRC); err != nil {
@@ -125,7 +126,7 @@ func TestCassandraPluginIntegration(t *testing.T) {
 
 	// UDT create/drop round-trip in shellcn_it: create a type via the handler,
 	// confirm it lists, drop it via the handler, confirm it's gone.
-	if _, err := createType(plugin.NewRequestContext(ctx, plugin.User{}, s, map[string]string{"keyspace": "shellcn_it"}, nil, mustJSON(t, map[string]any{
+	if _, err := cql.Create[cql.TypeRequest](ddl)(plugin.NewRequestContext(ctx, plugin.User{}, s, map[string]string{"keyspace": "shellcn_it"}, nil, mustJSON(t, map[string]any{
 		"name": "address",
 		"fields": []map[string]any{
 			{"name": "street", "type": "text"},
@@ -141,7 +142,7 @@ func TestCassandraPluginIntegration(t *testing.T) {
 	} else if !pageHasName(types.(plugin.Page[row]), "address") {
 		t.Fatalf("created type was not listed")
 	}
-	if _, err := dropType(plugin.NewRequestContext(ctx, plugin.User{}, s, map[string]string{"keyspace": "shellcn_it", "name": "address"}, nil, nil)); err != nil {
+	if _, err := ddl.DropType(plugin.NewRequestContext(ctx, plugin.User{}, s, map[string]string{"keyspace": "shellcn_it", "name": "address"}, nil, nil)); err != nil {
 		t.Fatalf("drop type: %v", err)
 	}
 	if types, err := listTypes(typeListRC); err != nil {
@@ -152,14 +153,14 @@ func TestCassandraPluginIntegration(t *testing.T) {
 
 	// Materialized view drop round-trip: create an MV, drop it via the handler.
 	// MVs are disabled by default in some Cassandra builds; skip this sub-check there.
-	if err := execCQL(ctx, s, `CREATE MATERIALIZED VIEW "shellcn_it"."people_by_name" AS SELECT * FROM "shellcn_it"."people" WHERE name IS NOT NULL AND id IS NOT NULL PRIMARY KEY (name, id)`); err != nil {
+	if err := s.Exec(ctx, `CREATE MATERIALIZED VIEW "shellcn_it"."people_by_name" AS SELECT * FROM "shellcn_it"."people" WHERE name IS NOT NULL AND id IS NOT NULL PRIMARY KEY (name, id)`); err != nil {
 		if strings.Contains(err.Error(), "Materialized views are disabled") {
 			t.Log("materialized views disabled in this Cassandra build; skipping MV drop round-trip")
 		} else {
 			t.Fatalf("seed materialized view: %v", err)
 		}
 	} else {
-		if _, err := dropView(plugin.NewRequestContext(ctx, plugin.User{}, s, map[string]string{"keyspace": "shellcn_it", "view": "people_by_name"}, nil, nil)); err != nil {
+		if _, err := ddl.DropView(plugin.NewRequestContext(ctx, plugin.User{}, s, map[string]string{"keyspace": "shellcn_it", "view": "people_by_name"}, nil, nil)); err != nil {
 			t.Fatalf("drop materialized view: %v", err)
 		}
 		views, err := listViews(plugin.NewRequestContext(ctx, plugin.User{}, s, nil, url.Values{"p.keyspace": {"shellcn_it"}}, nil))
@@ -206,7 +207,7 @@ func TestCassandraPluginIntegration(t *testing.T) {
 	mutationRC := func(body map[string]any) *plugin.RequestContext {
 		return plugin.NewRequestContext(ctx, plugin.User{}, s, map[string]string{"keyspace": "shellcn_it", "table": "people"}, nil, mustJSON(t, body))
 	}
-	if _, err := insertRow(mutationRC(map[string]any{"values": map[string]any{"id": rowID, "name": "bob", "access_token": "bob-token"}})); err != nil {
+	if _, err := ddl.InsertRow(mutationRC(map[string]any{"values": map[string]any{"id": rowID, "name": "bob", "access_token": "bob-token"}})); err != nil {
 		t.Fatalf("insert row: %v", err)
 	}
 	bob := findRowByName(ctx, t, s, "name", "bob")
@@ -217,7 +218,7 @@ func TestCassandraPluginIntegration(t *testing.T) {
 	if !ok || fmt.Sprint(rowKey["id"]) != rowID {
 		t.Fatalf("expected _key carrying id %s, got %#v", rowID, bob["_key"])
 	}
-	if _, err := updateRow(mutationRC(map[string]any{"key": map[string]any{"id": rowID}, "values": map[string]any{"name": "robert"}})); err != nil {
+	if _, err := ddl.UpdateRow(mutationRC(map[string]any{"key": map[string]any{"id": rowID}, "values": map[string]any{"name": "robert"}})); err != nil {
 		t.Fatalf("update row: %v", err)
 	}
 	if updated := findRowByName(ctx, t, s, "name", "robert"); updated == nil {
@@ -226,7 +227,7 @@ func TestCassandraPluginIntegration(t *testing.T) {
 	if stale := findRowByName(ctx, t, s, "name", "bob"); stale != nil {
 		t.Fatalf("row still has old name after update: %#v", stale)
 	}
-	if _, err := deleteRow(mutationRC(map[string]any{"key": map[string]any{"id": rowID}})); err != nil {
+	if _, err := ddl.DeleteRow(mutationRC(map[string]any{"key": map[string]any{"id": rowID}})); err != nil {
 		t.Fatalf("delete row: %v", err)
 	}
 	if gone := findRowByName(ctx, t, s, "name", "robert"); gone != nil {
@@ -253,13 +254,13 @@ func TestCassandraPluginIntegration(t *testing.T) {
 	dropRC := func(name string) *plugin.RequestContext {
 		return plugin.NewRequestContext(ctx, plugin.User{}, s, map[string]string{"keyspace": "shellcn_it", "table": "people", "name": name}, nil, nil)
 	}
-	if _, err := createIndex(ddlRC(map[string]any{"name": "ix_people_name", "column": "name"})); err != nil {
+	if _, err := cql.Create[cql.IndexRequest](ddl)(ddlRC(map[string]any{"name": "ix_people_name", "column": "name"})); err != nil {
 		t.Fatalf("create index: %v", err)
 	}
 	if _, err := dropIndex(dropRC("ix_people_name")); err != nil {
 		t.Fatalf("drop index: %v", err)
 	}
-	if _, err := dropColumn(dropRC("access_token")); err != nil {
+	if _, err := ddl.DropColumn(dropRC("access_token")); err != nil {
 		t.Fatalf("drop column: %v", err)
 	}
 }
@@ -278,7 +279,7 @@ func integrationConfig(ctx context.Context, t *testing.T) map[string]any {
 		return map[string]any{
 			"hosts":     host,
 			"port":      port,
-			"auth":      authNone,
+			"auth":      "none",
 			"tls_mode":  "disable",
 			"read_only": false,
 		}
@@ -310,7 +311,7 @@ func integrationConfig(ctx context.Context, t *testing.T) map[string]any {
 	cfg := map[string]any{
 		"hosts":       host,
 		"port":        port,
-		"auth":        authNone,
+		"auth":        "none",
 		"tls_mode":    "disable",
 		"read_only":   false,
 		"consistency": "LOCAL_ONE",

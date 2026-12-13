@@ -4,16 +4,18 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -97,7 +99,7 @@ func topicScope(rc *plugin.RequestContext) (*Session, topicRef, error) {
 	if err != nil {
 		return nil, topicRef{}, err
 	}
-	ref, err := parseTopic(param(rc, "topic"))
+	ref, err := parseTopic(rc.ParamOrQuery("topic"))
 	if err != nil {
 		return nil, topicRef{}, err
 	}
@@ -109,7 +111,7 @@ func writableTopic(rc *plugin.RequestContext) (*Session, topicRef, error) {
 	if err != nil {
 		return nil, topicRef{}, err
 	}
-	ref, err := parseTopic(param(rc, "topic"))
+	ref, err := parseTopic(rc.ParamOrQuery("topic"))
 	if err != nil {
 		return nil, topicRef{}, err
 	}
@@ -261,7 +263,7 @@ func topicsPage(rc *plugin.RequestContext, withStats bool) (plugin.Page[row], er
 		rows = append(rows, topicRow(ref, true, counts[key]))
 	}
 	sort.Slice(rows, func(i, j int) bool { return fmt.Sprint(rows[i]["topic"]) < fmt.Sprint(rows[j]["topic"]) })
-	page, err := broker.PageRows(rc, rows)
+	page, err := paging.Rows(rc, rows)
 	if err != nil {
 		return plugin.Page[row]{}, err
 	}
@@ -417,7 +419,7 @@ func listPartitions(rc *plugin.RequestContext) (any, error) {
 		rows = append(rows, item)
 	}
 	sort.Slice(rows, func(i, j int) bool { return rows[i]["partition"].(int) < rows[j]["partition"].(int) })
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func readTopicSchema(rc *plugin.RequestContext) (any, error) {
@@ -569,7 +571,7 @@ func listSubscriptions(rc *plugin.RequestContext) (any, error) {
 		rows = append(rows, subscriptionRow(ref, name, sub, partitions))
 	}
 	sort.Slice(rows, func(i, j int) bool { return fmt.Sprint(rows[i]["name"]) < fmt.Sprint(rows[j]["name"]) })
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func subscriptionRow(ref topicRef, name string, sub subscriptionStats, partitions int) row {
@@ -606,7 +608,7 @@ func readSubscription(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	name, err := simpleName("subscription", param(rc, "subscription"))
+	name, err := simpleName("subscription", rc.ParamOrQuery("subscription"))
 	if err != nil {
 		return nil, err
 	}
@@ -654,13 +656,13 @@ func listProducers(rc *plugin.RequestContext) (any, error) {
 	// per-partition documents are preferred because they attribute the producer
 	// to the partition it is connected to.
 	if partitions > 0 && len(stats.Partitions) > 0 {
-		for _, name := range sortedKeys(stats.Partitions) {
+		for _, name := range slices.Sorted(maps.Keys(stats.Partitions)) {
 			appendPublishers(name, stats.Partitions[name].Publishers)
 		}
 	} else {
 		appendPublishers(ref.String(), stats.Publishers)
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func listConsumers(rc *plugin.RequestContext) (any, error) {
@@ -674,9 +676,9 @@ func listConsumers(rc *plugin.RequestContext) (any, error) {
 	}
 	// A subscription tab scopes the listing to its own consumers instead of
 	// enumerating the topic and filtering afterwards.
-	wanted := strings.TrimSpace(param(rc, "subscription"))
+	wanted := strings.TrimSpace(rc.ParamOrQuery("subscription"))
 	rows := []row{}
-	for _, name := range sortedKeys(stats.Subscriptions) {
+	for _, name := range slices.Sorted(maps.Keys(stats.Subscriptions)) {
 		if wanted != "" && name != wanted {
 			continue
 		}
@@ -699,7 +701,7 @@ func listConsumers(rc *plugin.RequestContext) (any, error) {
 			})
 		}
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func subscriptionTarget(rc *plugin.RequestContext) (*Session, topicRef, string, error) {
@@ -707,7 +709,7 @@ func subscriptionTarget(rc *plugin.RequestContext) (*Session, topicRef, string, 
 	if err != nil {
 		return nil, topicRef{}, "", err
 	}
-	name, err := simpleName("subscription", param(rc, "subscription"))
+	name, err := simpleName("subscription", rc.ParamOrQuery("subscription"))
 	if err != nil {
 		return nil, topicRef{}, "", err
 	}
@@ -869,13 +871,4 @@ func epochMillis(ms int64) any {
 		return nil
 	}
 	return time.UnixMilli(ms).UTC()
-}
-
-func sortedKeys[V any](in map[string]V) []string {
-	out := make([]string, 0, len(in))
-	for key := range in {
-		out = append(out, key)
-	}
-	sort.Strings(out)
-	return out
 }

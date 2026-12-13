@@ -11,6 +11,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charlesng35/shellcn-contrib/shared/decimals"
+	"github.com/charlesng35/shellcn-contrib/shared/jsontext"
+	"github.com/charlesng35/shellcn-contrib/shared/publicerr"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -75,9 +78,10 @@ func queryStream(rc *plugin.RequestContext, client plugin.ClientStream) error {
 				}
 				continue
 			}
-			rc.Audit(plugin.AuditError, auditParams(frame, col, "error"), err)
+			message, audit := publicerr.Audited(err, auditParams(frame, col, "error"))
+			rc.Audit(plugin.AuditError, audit, err)
 			recordHistory(rc, col, frame.Query, nil, err)
-			if encErr := enc.Encode(row{"error": err.Error()}); encErr != nil {
+			if encErr := enc.Encode(row{"error": message}); encErr != nil {
 				return encErr
 			}
 			continue
@@ -179,7 +183,7 @@ func searchResult(rc *plugin.RequestContext, s *Session, sc scope, col collectio
 				roundAt(out.Distances, q, i),
 				similarityAt(col.space(), out.Distances, q, i),
 				documentAt(out.Documents, q, i),
-				jsonText(metadataAt(out.Metadatas, q, i)),
+				jsontext.Compact(metadataAt(out.Metadatas, q, i)),
 			})
 		}
 	}
@@ -233,7 +237,7 @@ func fetchResult(rc *plugin.RequestContext, s *Session, sc scope, col collection
 	}
 	rows := make([][]any, 0, out.len())
 	for i := range out.IDs {
-		values := []any{out.IDs[i], out.document(i), jsonText(out.metadata(i)), out.uri(i)}
+		values := []any{out.IDs[i], out.document(i), jsontext.Compact(out.metadata(i)), out.uri(i)}
 		if vectors {
 			values = append(values, len(out.embedding(i)))
 		}
@@ -264,19 +268,19 @@ func includeList(requested, fallback []string) []string {
 }
 
 func elapsed(start time.Time) float64 {
-	return round(float64(time.Since(start).Microseconds())/1000, 3)
+	return decimals.Round(float64(time.Since(start).Microseconds())/1000, 3)
 }
 
 func roundAt(values [][]*float64, q, i int) any {
 	if q < len(values) && i < len(values[q]) && values[q][i] != nil {
-		return round(*values[q][i], 6)
+		return decimals.Round(*values[q][i], 6)
 	}
 	return nil
 }
 
 func similarityAt(space string, values [][]*float64, q, i int) any {
 	if q < len(values) && i < len(values[q]) && values[q][i] != nil {
-		return round(similarity(space, *values[q][i]), 6)
+		return decimals.Round(similarity(space, *values[q][i]), 6)
 	}
 	return nil
 }
@@ -293,15 +297,4 @@ func metadataAt(values [][]map[string]any, q, i int) map[string]any {
 		return values[q][i]
 	}
 	return nil
-}
-
-func jsonText(v any) string {
-	if v == nil {
-		return ""
-	}
-	data, err := json.Marshal(v)
-	if err != nil {
-		return fmt.Sprint(v)
-	}
-	return string(data)
 }

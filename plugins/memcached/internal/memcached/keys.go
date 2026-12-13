@@ -15,6 +15,7 @@ import (
 
 	"github.com/bradfitz/gomemcache/memcache"
 
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -137,13 +138,9 @@ type keyPage struct {
 // kept for keySnapshotTTL instead, so advancing the cursor, changing the search
 // term, or re-sorting never touches the server.
 func (s *Session) browseKeys(ctx context.Context, class, term string, sortKeys []plugin.SortKey, cursor string, limit int) (keyPage, error) {
-	offset := 0
-	if cursor != "" {
-		parsed, err := strconv.Atoi(cursor)
-		if err != nil || parsed < 0 {
-			return keyPage{}, fmt.Errorf("%w: invalid cursor", plugin.ErrInvalidInput)
-		}
-		offset = parsed
+	offset, err := paging.Offset(cursor)
+	if err != nil {
+		return keyPage{}, err
 	}
 	if limit <= 0 || limit > s.opts.PageLimit {
 		limit = s.opts.PageLimit

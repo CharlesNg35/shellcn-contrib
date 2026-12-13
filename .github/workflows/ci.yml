@@ -21,13 +21,39 @@ jobs:
 
       - uses: actions/setup-go@v6
         with:
-          go-version: "1.26.5"
+          go-version: "1.26.12"
           cache: true
           cache-dependency-path: |
             plugins/*/go.sum
+            shared/go.sum
             shared/*/go.sum
+
+      - uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.12
+          install-only: true
+
+      - name: Check for duplicated code across modules
+        run: |
+          go install github.com/mibk/dupl@v1.1.0
+          ./scripts/dupl.sh
+
+      - name: Lint plugins
+        env:
+          GONOSUMDB: github.com/charlesng35/shellcn,github.com/charlesng35/shellcn/sdk
+        run: ./scripts/lint.sh
 
       - name: Check plugins
         env:
           GONOSUMDB: github.com/charlesng35/shellcn,github.com/charlesng35/shellcn/sdk
         run: ./scripts/check.sh
+
+      - name: Check every plugin manifest
+        env:
+          GONOSUMDB: github.com/charlesng35/shellcn,github.com/charlesng35/shellcn/sdk
+        run: ./scripts/manifest-check.sh
+
+      - name: Check the README plugin table is current
+        env:
+          GONOSUMDB: github.com/charlesng35/shellcn,github.com/charlesng35/shellcn/sdk
+        run: ./scripts/readme-plugins.sh --check

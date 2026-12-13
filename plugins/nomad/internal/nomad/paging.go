@@ -1,15 +1,11 @@
 package nomad
 
 import (
-	"encoding/base64"
-	"encoding/json"
-	"fmt"
 	"strconv"
-	"strings"
 
 	"github.com/hashicorp/nomad/api"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -18,58 +14,7 @@ type row = plugin.TableRow
 // scanChunk is how much of a bounded walk one upstream round trip asks for.
 const scanChunk = 200
 
-// listPage embeds the unchanged paged wire contract and adds the walk-cap
-// signal: truncated and scanLimit tell the browser a sorted or searched listing
-// stopped at the cap rather than at the end of the cluster's data.
-type listPage struct {
-	plugin.Page[row]
-	Truncated bool `json:"truncated,omitempty"`
-	ScanLimit int  `json:"scanLimit,omitempty"`
-}
-
-// cursor is the opaque wire cursor. Token resumes Nomad's own next_token paging
-// when the grid asks for raw cluster order; Offset addresses a row inside the
-// bounded walk that a sort or a search term forces.
-type cursor struct {
-	Token  string `json:"t,omitempty"`
-	Offset int    `json:"o,omitempty"`
-}
-
-func encodeCursor(c cursor) string {
-	if c.Token == "" {
-		return ""
-	}
-	data, err := json.Marshal(c)
-	if err != nil {
-		return ""
-	}
-	return base64.RawURLEncoding.EncodeToString(data)
-}
-
-// decodeCursor accepts both cursor forms this plugin emits and the grid's bare
-// numeric-offset fallback, so a restored or hand-built cursor still lands on the
-// rows it names.
-func decodeCursor(raw string) (cursor, error) {
-	raw = strings.TrimSpace(raw)
-	if raw == "" {
-		return cursor{}, nil
-	}
-	if offset, err := strconv.Atoi(raw); err == nil {
-		if offset < 0 {
-			return cursor{}, fmt.Errorf("%w: invalid cursor", plugin.ErrInvalidInput)
-		}
-		return cursor{Offset: offset}, nil
-	}
-	data, err := base64.RawURLEncoding.DecodeString(raw)
-	if err != nil {
-		return cursor{}, fmt.Errorf("%w: invalid cursor", plugin.ErrInvalidInput)
-	}
-	var out cursor
-	if err := json.Unmarshal(data, &out); err != nil || out.Offset < 0 {
-		return cursor{}, fmt.Errorf("%w: invalid cursor", plugin.ErrInvalidInput)
-	}
-	return out, nil
-}
+type listPage = paging.Capped[row]
 
 // tokenFetch reads one server-side page of a Nomad list endpoint and returns the
 // continuation token the cluster handed back.
@@ -110,7 +55,7 @@ func (s *Session) pageTokens(rc *plugin.RequestContext, base *api.QueryOptions, 
 	if err != nil {
 		return listPage{}, err
 	}
-	cur, err := decodeCursor(req.Cursor)
+	cur, err := paging.DecodeToken(req.Cursor)
 	if err != nil {
 		return listPage{}, err
 	}
@@ -122,7 +67,7 @@ func (s *Session) pageTokens(rc *plugin.RequestContext, base *api.QueryOptions, 
 		if err != nil {
 			return listPage{}, nomadErr(err)
 		}
-		return listPage{Page: plugin.Page[row]{Items: nonNilRows(rows), NextCursor: encodeCursor(cursor{Token: next})}}, nil
+		return listPage{Page: plugin.Page[row]{Items: nonNilRows(rows), NextCursor: paging.Token{Token: next}.Encode()}}, nil
 	}
 
 	// The budget never stops short of the page being asked for, so a deep page
@@ -175,7 +120,7 @@ func sliceRows(rows []row, req plugin.PageRequest, offset int, truncated bool, b
 // staticPage serves an endpoint Nomad returns whole: the response is already the
 // complete scoped set, so the shared grid helpers filter, sort, and slice it.
 func staticPage(rc *plugin.RequestContext, rows []row) (listPage, error) {
-	page, err := broker.PageRows(rc, rows)
+	page, err := paging.Rows(rc, rows)
 	if err != nil {
 		return listPage{}, err
 	}

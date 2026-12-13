@@ -2,7 +2,9 @@ package nomad
 
 import (
 	"fmt"
+	"maps"
 	"net"
+	"slices"
 	"sort"
 	"time"
 
@@ -377,7 +379,7 @@ func nodeDetail(node *api.Node) row {
 		"kernel":            node.Attributes["kernel.name"],
 		"arch":              node.Attributes["cpu.arch"],
 		"drivers":           healthyDrivers(node.Drivers),
-		"hostVolumes":       sortedKeys(node.HostVolumes),
+		"hostVolumes":       append([]string{}, slices.Sorted(maps.Keys(node.HostVolumes))...),
 		"cpu":               cpu,
 		"memory":            memory,
 		"disk":              disk,
@@ -496,7 +498,7 @@ func datacenterRows(nodes []*api.NodeListStub) []row {
 			"ready":     b.ready,
 			"eligible":  b.eligible,
 			"draining":  b.draining,
-			"nodePools": sortedKeys(b.pools),
+			"nodePools": append([]string{}, slices.Sorted(maps.Keys(b.pools))...),
 			"cpu":       b.cpu,
 			"memory":    b.memory,
 		})
@@ -767,15 +769,6 @@ func healthyDrivers(drivers map[string]*api.DriverInfo) []string {
 		if info != nil && info.Detected && info.Healthy {
 			out = append(out, name)
 		}
-	}
-	sort.Strings(out)
-	return out
-}
-
-func sortedKeys[V any](in map[string]V) []string {
-	out := make([]string, 0, len(in))
-	for key := range in {
-		out = append(out, key)
 	}
 	sort.Strings(out)
 	return out

@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/charlesng35/shellcn-contrib/shared/cql"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -65,7 +66,7 @@ func listSavedQueries(rc *plugin.RequestContext) (any, error) {
 	sort.Slice(out, func(i, j int) bool {
 		return strings.ToLower(fmt.Sprint(out[i]["name"])) < strings.ToLower(fmt.Sprint(out[j]["name"]))
 	})
-	return pageRows(rc, out)
+	return cql.PageRows(rc, out, scanCap)
 }
 
 func decodeSavedQuery(item plugin.StorageItem) (row, error) {
@@ -133,7 +134,7 @@ func deleteSavedQuery(rc *plugin.RequestContext) (any, error) {
 	if err := rc.Storage.Delete(rc.Ctx, scope, key); err != nil {
 		return nil, err
 	}
-	return actionResult{OK: true}, nil
+	return cql.ActionResult{OK: true}, nil
 }
 
 func savedQuerySchema() *plugin.Schema {

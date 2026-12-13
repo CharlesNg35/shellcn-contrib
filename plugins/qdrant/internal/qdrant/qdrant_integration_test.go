@@ -319,19 +319,6 @@ func startQdrantContainer(ctx context.Context, t *testing.T) string {
 	}
 }
 
-func call(ctx context.Context, t *testing.T, route plugin.Route, sess plugin.Session, params map[string]string, query url.Values, body []byte) any {
-	t.Helper()
-	out, err := route.Handle(plugin.NewRequestContext(ctx, plugin.User{}, sess, params, query, body))
-	if err != nil {
-		t.Fatalf("%s: %v", route.ID, err)
-	}
-	return out
-}
-
-func callNoFail(ctx context.Context, route plugin.Route, sess plugin.Session, params map[string]string) {
-	_, _ = route.Handle(plugin.NewRequestContext(ctx, plugin.User{}, sess, params, nil, nil))
-}
-
 func pageItems(page any) []map[string]any {
 	data, _ := json.Marshal(page)
 	var decoded struct {

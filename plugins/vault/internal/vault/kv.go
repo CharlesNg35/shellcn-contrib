@@ -10,7 +10,7 @@ import (
 
 	vaultapi "github.com/hashicorp/vault/api"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -24,7 +24,7 @@ type target struct {
 
 func (c *call) target(rc *plugin.RequestContext, key string) (target, error) {
 	if strings.TrimSpace(key) == "" {
-		key = param(rc, "key")
+		key = rc.ParamOrQuery("key")
 	}
 	m, rel, err := c.session.resolveMount(c.ctx, c.client, c.namespace(), key)
 	if err != nil {
@@ -64,14 +64,14 @@ func listSecrets(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	defer c.cancel()
-	m, err := c.session.mountByPath(c.ctx, c.client, c.namespace(), param(rc, "mount"))
+	m, err := c.session.mountByPath(c.ctx, c.client, c.namespace(), rc.ParamOrQuery("mount"))
 	if err != nil {
 		return nil, err
 	}
 	if m.KVVersion == 0 {
 		return plugin.Page[row]{Items: []row{}, Total: ptr(0)}, nil
 	}
-	prefix := normalizeFolder(param(rc, "path"))
+	prefix := normalizeFolder(rc.ParamOrQuery("path"))
 	paths, truncated, err := c.session.scan(c.ctx, scanKey("secrets", c.namespace(), m.Path, prefix), func(ctx context.Context) ([]string, bool, error) {
 		return walkKeyspace(ctx, c.client, prefix, func(folder string) string { return listPath(m, folder) })
 	})
@@ -98,11 +98,11 @@ func treePaths(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	defer c.cancel()
-	m, err := c.session.mountByPath(c.ctx, c.client, c.namespace(), param(rc, "mount"))
+	m, err := c.session.mountByPath(c.ctx, c.client, c.namespace(), rc.ParamOrQuery("mount"))
 	if err != nil {
 		return nil, err
 	}
-	prefix := normalizeFolder(param(rc, "path"))
+	prefix := normalizeFolder(rc.ParamOrQuery("path"))
 	folders := []string{}
 	if m.KVVersion > 0 {
 		secret, listErr := c.client.Logical().ListWithContext(c.ctx, listPath(m, prefix))
@@ -124,7 +124,7 @@ func treePaths(rc *plugin.RequestContext) (any, error) {
 		nodes = append(nodes, plugin.TreeNode{
 			Key:            "path:" + m.Path + folder,
 			Label:          strings.TrimSuffix(strings.TrimPrefix(folder, prefix), "/"),
-			Icon:           icon("folder"),
+			Icon:           plugin.Lucide("folder"),
 			ChildrenSource: &plugin.DataSource{RouteID: "vault.tree.paths", Params: map[string]string{"mount": m.Path, "path": folder}},
 			ResourceKind:   "secret",
 			ListParams:     map[string]string{"mount": m.Path, "path": folder},
@@ -208,14 +208,11 @@ func putSecret(rc *plugin.RequestContext) (any, error) {
 }
 
 func storeSecret(rc *plugin.RequestContext, key string, data map[string]any, cas *int) (any, error) {
-	c, err := begin(rc)
+	c, err := begin(rc, ensureWritable)
 	if err != nil {
 		return nil, err
 	}
 	defer c.cancel()
-	if err := ensureWritable(c.session); err != nil {
-		return nil, err
-	}
 	t, err := c.target(rc, key)
 	if err != nil {
 		return nil, err
@@ -271,28 +268,7 @@ func secretData(value any) (map[string]any, error) {
 }
 
 func deleteSecret(rc *plugin.RequestContext) (any, error) {
-	c, err := begin(rc)
-	if err != nil {
-		return nil, err
-	}
-	defer c.cancel()
-	if err := ensureWritable(c.session); err != nil {
-		return nil, err
-	}
-	t, err := c.target(rc, "")
-	if err != nil {
-		return nil, err
-	}
-	if t.mount.KVVersion == 1 {
-		err = t.kv1(c.client).Delete(c.ctx, t.path)
-	} else {
-		err = t.kv2(c.client).Delete(c.ctx, t.path)
-	}
-	if err != nil {
-		return nil, vaultErr(err)
-	}
-	c.session.dropScans()
-	return actionResult{OK: true}, nil
+	return removeSecret(rc, false)
 }
 
 // versionOp is the KV v2 operation a version list is submitted to. Soft delete
@@ -318,14 +294,11 @@ func destroySecret(rc *plugin.RequestContext) (any, error) {
 }
 
 func versionOperation(rc *plugin.RequestContext, op versionOp) (any, error) {
-	c, err := begin(rc)
+	c, err := begin(rc, ensureWritable)
 	if err != nil {
 		return nil, err
 	}
 	defer c.cancel()
-	if err := ensureWritable(c.session); err != nil {
-		return nil, err
-	}
 	t, err := c.target(rc, "")
 	if err != nil {
 		return nil, err
@@ -358,22 +331,28 @@ func versionOperation(rc *plugin.RequestContext, op versionOp) (any, error) {
 }
 
 func purgeSecret(rc *plugin.RequestContext) (any, error) {
-	c, err := begin(rc)
+	return removeSecret(rc, true)
+}
+
+// removeSecret deletes a secret's current data, or with purge its whole KV v2
+// version history and metadata. KV v1 keeps no history, so both just delete.
+func removeSecret(rc *plugin.RequestContext, purge bool) (any, error) {
+	c, err := begin(rc, ensureWritable)
 	if err != nil {
 		return nil, err
 	}
 	defer c.cancel()
-	if err := ensureWritable(c.session); err != nil {
-		return nil, err
-	}
 	t, err := c.target(rc, "")
 	if err != nil {
 		return nil, err
 	}
-	if t.mount.KVVersion == 2 {
-		err = t.kv2(c.client).DeleteMetadata(c.ctx, t.path)
-	} else {
+	switch {
+	case t.mount.KVVersion == 1:
 		err = t.kv1(c.client).Delete(c.ctx, t.path)
+	case purge:
+		err = t.kv2(c.client).DeleteMetadata(c.ctx, t.path)
+	default:
+		err = t.kv2(c.client).Delete(c.ctx, t.path)
 	}
 	if err != nil {
 		return nil, vaultErr(err)
@@ -383,7 +362,7 @@ func purgeSecret(rc *plugin.RequestContext) (any, error) {
 }
 
 func parseVersions(raw string) ([]int, error) {
-	parts := splitList(raw)
+	parts := plugin.SplitList(raw)
 	if len(parts) == 0 {
 		return nil, fmt.Errorf("%w: at least one version is required", plugin.ErrInvalidInput)
 	}
@@ -430,7 +409,7 @@ func listSecretVersions(rc *plugin.RequestContext) (any, error) {
 		}
 		rows = append(rows, item)
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func versionState(version vaultapi.KVVersionMetadata) string {

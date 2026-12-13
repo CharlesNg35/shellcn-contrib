@@ -177,21 +177,21 @@ func TestChromaPluginIntegration(t *testing.T) {
 	}
 
 	// Saved queries and history need the scoped storage surface.
-	callStored(t, h, ctx, rid("queries.save"), sess, storage, nil, mustJSON(t, map[string]any{
+	callStored(ctx, t, h, rid("queries.save"), sess, storage, nil, mustJSON(t, map[string]any{
 		"name": "Nearest to alpha", "query": `{"query_id":"alpha","n_results":5}`, "collection": collectionName,
 	}))
-	saved := pageItems(t, callStored(t, h, ctx, rid("queries.list"), sess, storage, nil, nil))
+	saved := pageItems(t, callStored(ctx, t, h, rid("queries.list"), sess, storage, nil, nil))
 	if len(saved) != 1 || saved[0]["name"] != "Nearest to alpha" {
 		t.Fatalf("unexpected saved queries: %#v", saved)
 	}
-	callStored(t, h, ctx, rid("queries.delete"), sess, storage, map[string]string{"id": saved[0]["id"].(string)}, nil)
+	callStored(ctx, t, h, rid("queries.delete"), sess, storage, map[string]string{"id": saved[0]["id"].(string)}, nil)
 
-	runStoredQuery(t, h, ctx, sess, storage, scoped, `{"query":"{\"limit\":5}"}`)
-	history := pageItems(t, callStored(t, h, ctx, rid("history.list"), sess, storage, scoped, nil))
+	runStoredQuery(ctx, t, h, sess, storage, scoped, `{"query":"{\"limit\":5}"}`)
+	history := pageItems(t, callStored(ctx, t, h, rid("history.list"), sess, storage, scoped, nil))
 	if len(history) != 1 || history[0]["title"] == nil {
 		t.Fatalf("unexpected history: %#v", history)
 	}
-	cleared := asMap(t, callStored(t, h, ctx, rid("history.clear"), sess, storage, scoped, nil))
+	cleared := asMap(t, callStored(ctx, t, h, rid("history.clear"), sess, storage, scoped, nil))
 	if cleared["deleted"] != float64(1) {
 		t.Fatalf("unexpected history clear: %#v", cleared)
 	}
@@ -296,7 +296,7 @@ func startChromaContainer(ctx context.Context, t *testing.T) string {
 	}
 }
 
-func callStored(t *testing.T, h *contribtest.Harness, ctx context.Context, id string, sess plugin.Session, storage plugin.Storage, params map[string]string, body []byte) any {
+func callStored(ctx context.Context, t *testing.T, h *contribtest.Harness, id string, sess plugin.Session, storage plugin.Storage, params map[string]string, body []byte) any {
 	t.Helper()
 	route := h.Route(id)
 	rc := plugin.NewRequestContext(ctx, plugin.User{}, sess, params, nil, body).WithStorage(storage)
@@ -307,7 +307,7 @@ func callStored(t *testing.T, h *contribtest.Harness, ctx context.Context, id st
 	return out
 }
 
-func runStoredQuery(t *testing.T, h *contribtest.Harness, ctx context.Context, sess plugin.Session, storage plugin.Storage, params map[string]string, frame string) {
+func runStoredQuery(ctx context.Context, t *testing.T, h *contribtest.Harness, sess plugin.Session, storage plugin.Storage, params map[string]string, frame string) {
 	t.Helper()
 	route := h.Route(rid("query"))
 	stream := newMemoryStream(frame + "\n")

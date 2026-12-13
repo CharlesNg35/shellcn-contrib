@@ -1,3 +1,4 @@
+// Command shellcn-plugin-oracle runs the Oracle plugin.
 package main
 
 import (

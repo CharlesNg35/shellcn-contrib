@@ -2,22 +2,18 @@ package scylladb
 
 import (
 	"context"
-	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"maps"
-	"net"
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/gocql/gocql"
-	"github.com/google/uuid"
 
+	"github.com/charlesng35/shellcn-contrib/shared/cql"
+	"github.com/charlesng35/shellcn-contrib/shared/jsontext"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
+	"github.com/charlesng35/shellcn-contrib/shared/sqlrows"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -30,20 +26,6 @@ const tokenColumn = "_token"
 // scanCap bounds every introspection read materialized in memory.
 const scanCap = plugin.MaxPageLimit * 20
 
-type actionResult struct {
-	OK bool `json:"ok"`
-}
-
-type confirmationError struct {
-	message string
-}
-
-func (e confirmationError) Error() string { return e.message }
-
-// dialect builds parameterized single-row CQL (quoted identifiers, ? binds) for
-// the editable data grid, reusing the driver-neutral SQL DML builder.
-var dialect = sqldb.Dialect{QuoteIdent: quoteIdent, Placeholder: sqldb.QuestionPlaceholder}
-
 func routes() []plugin.Route {
 	return append(clusterRoutes(), []plugin.Route{
 		{ID: "scylladb.keyspaces.tree", Method: plugin.MethodGet, Path: "/tree/keyspaces", Permission: "scylladb.keyspaces.read", Risk: plugin.RiskSafe, AuditEvent: "scylladb.keyspaces.tree", Handle: treeKeyspaces},
@@ -53,40 +35,40 @@ func routes() []plugin.Route {
 
 		{ID: "scylladb.keyspaces.list", Method: plugin.MethodGet, Path: "/keyspaces", Permission: "scylladb.keyspaces.read", Risk: plugin.RiskSafe, AuditEvent: "scylladb.keyspaces.list", Handle: listKeyspaces},
 		{ID: "scylladb.keyspace.overview", Method: plugin.MethodGet, Path: "/keyspaces/{keyspace}/overview", Permission: "scylladb.keyspaces.read", Risk: plugin.RiskSafe, AuditEvent: "scylladb.keyspace.overview", Handle: keyspaceOverview},
-		{ID: "scylladb.keyspace.create", Method: plugin.MethodPost, Path: "/keyspaces", Permission: "scylladb.keyspaces.write", Risk: plugin.RiskWrite, AuditEvent: "scylladb.keyspace.create", Input: keyspaceCreateSchema(), Handle: createKeyspace},
-		{ID: "scylladb.keyspace.drop", Method: plugin.MethodDelete, Path: "/keyspaces/{keyspace}", Permission: "scylladb.keyspaces.delete", Risk: plugin.RiskDestructive, AuditEvent: "scylladb.keyspace.drop", Handle: dropKeyspace},
+		{ID: "scylladb.keyspace.create", Method: plugin.MethodPost, Path: "/keyspaces", Permission: "scylladb.keyspaces.write", Risk: plugin.RiskWrite, AuditEvent: "scylladb.keyspace.create", Input: keyspaceCreateSchema(), Handle: cql.Create[keyspaceRequest](ddl)},
+		{ID: "scylladb.keyspace.drop", Method: plugin.MethodDelete, Path: "/keyspaces/{keyspace}", Permission: "scylladb.keyspaces.delete", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: "scylladb.keyspace.drop", Handle: ddl.DropKeyspace},
 
 		{ID: "scylladb.tables.list", Method: plugin.MethodGet, Path: "/tables", Permission: "scylladb.tables.read", Risk: plugin.RiskSafe, AuditEvent: "scylladb.tables.list", Handle: listTables},
-		{ID: "scylladb.table.create", Method: plugin.MethodPost, Path: "/keyspaces/{keyspace}/tables", Permission: "scylladb.tables.write", Risk: plugin.RiskWrite, AuditEvent: "scylladb.table.create", Input: tableCreateSchema(), Handle: createTable},
-		{ID: "scylladb.table.truncate", Method: plugin.MethodPost, Path: "/tables/{keyspace}/{table}/truncate", Permission: "scylladb.tables.delete", Risk: plugin.RiskDestructive, AuditEvent: "scylladb.table.truncate", Handle: truncateTable},
-		{ID: "scylladb.table.drop", Method: plugin.MethodDelete, Path: "/tables/{keyspace}/{table}", Permission: "scylladb.tables.delete", Risk: plugin.RiskDestructive, AuditEvent: "scylladb.table.drop", Handle: dropTable},
+		{ID: "scylladb.table.create", Method: plugin.MethodPost, Path: "/keyspaces/{keyspace}/tables", Permission: "scylladb.tables.write", Risk: plugin.RiskWrite, AuditEvent: "scylladb.table.create", Input: tableCreateSchema(), Handle: cql.Create[tableRequest](ddl)},
+		{ID: "scylladb.table.truncate", Method: plugin.MethodPost, Path: "/tables/{keyspace}/{table}/truncate", Permission: "scylladb.tables.delete", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: "scylladb.table.truncate", Handle: ddl.TruncateTable},
+		{ID: "scylladb.table.drop", Method: plugin.MethodDelete, Path: "/tables/{keyspace}/{table}", Permission: "scylladb.tables.delete", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: "scylladb.table.drop", Handle: ddl.DropTable},
 		{ID: "scylladb.table.rows", Method: plugin.MethodGet, Path: "/tables/{keyspace}/{table}/rows", Permission: "scylladb.tables.data.read", Risk: plugin.RiskSafe, AuditEvent: "scylladb.table.rows", Handle: tableRows},
 		{ID: "scylladb.table.columns", Method: plugin.MethodGet, Path: "/tables/{keyspace}/{table}/columns", Permission: "scylladb.tables.read", Risk: plugin.RiskSafe, AuditEvent: "scylladb.table.columns", Handle: tableColumnsRoute},
-		{ID: "scylladb.table.row.insert", Method: plugin.MethodPost, Path: "/tables/{keyspace}/{table}/rows", Permission: "scylladb.tables.data.write", Risk: plugin.RiskWrite, AuditEvent: "scylladb.table.row.insert", Handle: insertRow},
-		{ID: "scylladb.table.row.update", Method: plugin.MethodPatch, Path: "/tables/{keyspace}/{table}/rows", Permission: "scylladb.tables.data.write", Risk: plugin.RiskWrite, AuditEvent: "scylladb.table.row.update", Handle: updateRow},
-		{ID: "scylladb.table.row.delete", Method: plugin.MethodDelete, Path: "/tables/{keyspace}/{table}/rows", Permission: "scylladb.tables.data.delete", Risk: plugin.RiskDestructive, AuditEvent: "scylladb.table.row.delete", Handle: deleteRow},
+		{ID: "scylladb.table.row.insert", Method: plugin.MethodPost, Path: "/tables/{keyspace}/{table}/rows", Permission: "scylladb.tables.data.write", Risk: plugin.RiskWrite, AuditEvent: "scylladb.table.row.insert", Handle: ddl.InsertRow},
+		{ID: "scylladb.table.row.update", Method: plugin.MethodPatch, Path: "/tables/{keyspace}/{table}/rows", Permission: "scylladb.tables.data.write", Risk: plugin.RiskWrite, AuditEvent: "scylladb.table.row.update", Handle: ddl.UpdateRow},
+		{ID: "scylladb.table.row.delete", Method: plugin.MethodDelete, Path: "/tables/{keyspace}/{table}/rows", Permission: "scylladb.tables.data.delete", Risk: plugin.RiskDestructive, AuditEvent: "scylladb.table.row.delete", Handle: ddl.DeleteRow},
 		{ID: "scylladb.table.indexes", Method: plugin.MethodGet, Path: "/tables/{keyspace}/{table}/indexes", Permission: "scylladb.indexes.read", Risk: plugin.RiskSafe, AuditEvent: "scylladb.table.indexes", Handle: tableIndexes},
 		{ID: "scylladb.table.definition", Method: plugin.MethodGet, Path: "/tables/{keyspace}/{table}/definition", Permission: "scylladb.tables.read", Risk: plugin.RiskSafe, AuditEvent: "scylladb.table.definition", Handle: tableDefinition},
-		{ID: "scylladb.column.add", Method: plugin.MethodPost, Path: "/tables/{keyspace}/{table}/columns", Permission: "scylladb.tables.write", Risk: plugin.RiskWrite, AuditEvent: "scylladb.column.add", Input: columnAddSchema(), Handle: addColumn},
-		{ID: "scylladb.column.drop", Method: plugin.MethodPost, Path: "/tables/{keyspace}/{table}/columns/drop", Permission: "scylladb.tables.write", Risk: plugin.RiskDestructive, AuditEvent: "scylladb.column.drop", Handle: dropColumn},
-		{ID: "scylladb.index.create", Method: plugin.MethodPost, Path: "/tables/{keyspace}/{table}/indexes", Permission: "scylladb.tables.write", Risk: plugin.RiskWrite, AuditEvent: "scylladb.index.create", Input: indexCreateSchema(), Handle: createIndex},
+		{ID: "scylladb.column.add", Method: plugin.MethodPost, Path: "/tables/{keyspace}/{table}/columns", Permission: "scylladb.tables.write", Risk: plugin.RiskWrite, AuditEvent: "scylladb.column.add", Input: columnAddSchema(), Handle: ddl.AddColumn},
+		{ID: "scylladb.column.drop", Method: plugin.MethodPost, Path: "/tables/{keyspace}/{table}/columns/drop", Permission: "scylladb.tables.write", Risk: plugin.RiskDestructive, AuditEvent: "scylladb.column.drop", Handle: ddl.DropColumn},
+		{ID: "scylladb.index.create", Method: plugin.MethodPost, Path: "/tables/{keyspace}/{table}/indexes", Permission: "scylladb.tables.write", Risk: plugin.RiskWrite, AuditEvent: "scylladb.index.create", Input: indexCreateSchema(), Handle: cql.Create[indexRequest](ddl)},
 		{ID: "scylladb.index.drop", Method: plugin.MethodPost, Path: "/keyspaces/{keyspace}/indexes/drop", Permission: "scylladb.tables.write", Risk: plugin.RiskDestructive, AuditEvent: "scylladb.index.drop", Handle: dropIndex},
 
 		{ID: "scylladb.views.list", Method: plugin.MethodGet, Path: "/views", Permission: "scylladb.views.read", Risk: plugin.RiskSafe, AuditEvent: "scylladb.views.list", Handle: listViews},
 		{ID: "scylladb.view.definition", Method: plugin.MethodGet, Path: "/views/{keyspace}/{table}/definition", Permission: "scylladb.views.read", Risk: plugin.RiskSafe, AuditEvent: "scylladb.view.definition", Handle: viewDefinition},
-		{ID: "scylladb.view.drop", Method: plugin.MethodDelete, Path: "/views/{keyspace}/{view}", Permission: "scylladb.tables.delete", Risk: plugin.RiskDestructive, AuditEvent: "scylladb.view.drop", Handle: dropView},
+		{ID: "scylladb.view.drop", Method: plugin.MethodDelete, Path: "/views/{keyspace}/{view}", Permission: "scylladb.tables.delete", Risk: plugin.RiskDestructive, AuditEvent: "scylladb.view.drop", Handle: ddl.DropView},
 
 		{ID: "scylladb.types.list", Method: plugin.MethodGet, Path: "/types", Permission: "scylladb.types.read", Risk: plugin.RiskSafe, AuditEvent: "scylladb.types.list", Handle: listTypes},
 		{ID: "scylladb.type.overview", Method: plugin.MethodGet, Path: "/types/{keyspace}/{name}/overview", Permission: "scylladb.types.read", Risk: plugin.RiskSafe, AuditEvent: "scylladb.type.overview", Handle: typeOverview},
-		{ID: "scylladb.type.create", Method: plugin.MethodPost, Path: "/keyspaces/{keyspace}/types", Permission: "scylladb.types.write", Risk: plugin.RiskWrite, AuditEvent: "scylladb.type.create", Input: typeCreateSchema(), Handle: createType},
-		{ID: "scylladb.type.drop", Method: plugin.MethodDelete, Path: "/types/{keyspace}/{name}", Permission: "scylladb.types.delete", Risk: plugin.RiskDestructive, AuditEvent: "scylladb.type.drop", Handle: dropType},
+		{ID: "scylladb.type.create", Method: plugin.MethodPost, Path: "/keyspaces/{keyspace}/types", Permission: "scylladb.types.write", Risk: plugin.RiskWrite, AuditEvent: "scylladb.type.create", Input: typeCreateSchema(), Handle: cql.Create[cql.TypeRequest](ddl)},
+		{ID: "scylladb.type.drop", Method: plugin.MethodDelete, Path: "/types/{keyspace}/{name}", Permission: "scylladb.types.delete", Risk: plugin.RiskDestructive, AuditEvent: "scylladb.type.drop", Handle: ddl.DropType},
 
 		{ID: "scylladb.functions.list", Method: plugin.MethodGet, Path: "/functions", Permission: "scylladb.functions.read", Risk: plugin.RiskSafe, AuditEvent: "scylladb.functions.list", Handle: listFunctions},
 		{ID: "scylladb.function.overview", Method: plugin.MethodGet, Path: "/functions/{id}/overview", Permission: "scylladb.functions.read", Risk: plugin.RiskSafe, AuditEvent: "scylladb.function.overview", Handle: functionOverview},
 
 		{ID: "scylladb.completion", Method: plugin.MethodGet, Path: "/completion", Permission: "scylladb.keyspaces.read", Risk: plugin.RiskSafe, AuditEvent: "scylladb.completion", Handle: completionRoute},
 		{ID: "scylladb.query", Method: plugin.MethodWS, Path: "/query", Permission: "scylladb.query.execute", Risk: plugin.RiskPrivileged, AuditEvent: "scylladb.query", Stream: queryStream},
-		{ID: "scylladb.query.cancel", Method: plugin.MethodPost, Path: "/query/cancel", Permission: "scylladb.query.cancel", Risk: plugin.RiskWrite, AuditEvent: "scylladb.query.cancel", Handle: cancelQuery},
+		{ID: "scylladb.query.cancel", Method: plugin.MethodPost, Path: "/query/cancel", Permission: "scylladb.query.cancel", Risk: plugin.RiskWrite, AuditEvent: "scylladb.query.cancel", Handle: ddl.CancelQueries},
 
 		{ID: "scylladb.queries.list", Method: plugin.MethodGet, Path: "/saved-queries", Permission: "scylladb.queries.read", Risk: plugin.RiskSafe, AuditEvent: "scylladb.queries.list", Handle: listSavedQueries},
 		{ID: "scylladb.query.save", Method: plugin.MethodPost, Path: "/saved-queries", Permission: "scylladb.queries.write", Risk: plugin.RiskWrite, AuditEvent: "scylladb.query.save", Input: savedQuerySchema(), Handle: saveQuery},
@@ -96,6 +78,13 @@ func routes() []plugin.Route {
 
 func scyllaSession(rc *plugin.RequestContext) (*Session, error) {
 	return unwrap(rc.Session)
+}
+
+var ddl = cql.Routes{
+	Session: func(rc *plugin.RequestContext) (cql.Executor, error) {
+		return scyllaSession(rc)
+	},
+	GridColumns: []string{tokenColumn},
 }
 
 // keyspaceCreateSchema defaults to NetworkTopologyStrategy because ScyllaDB
@@ -186,96 +175,59 @@ func cqlTypeOptions() []plugin.Option {
 // treeKeyspaces lists keyspaces as expandable branches that drill into their
 // tables and materialized views.
 func treeKeyspaces(rc *plugin.RequestContext) (any, error) {
-	res, err := listKeyspaces(rc)
+	page, tree, err := cql.KeyspaceTree(rc, plugin.Lucide("database"), "scylladb.relations.tree", listKeyspaces)
 	if err != nil {
 		return nil, err
 	}
-	page := res.(plugin.Page[row])
-	nodes := make([]plugin.TreeNode, 0, len(page.Items))
-	for _, r := range page.Items {
-		name := fmt.Sprint(r["name"])
-		nodes = append(nodes, plugin.TreeNode{
-			Key:            "ks:" + name,
-			Label:          name,
-			Icon:           icon("database"),
-			Ref:            &plugin.ResourceIdentity{Kind: "keyspace", Name: name, UID: name},
-			ChildrenSource: &plugin.DataSource{RouteID: "scylladb.relations.tree", Params: map[string]string{"keyspace": name}},
-			Data:           map[string]any{"tables": r["tables"], "views": r["views"]},
-		})
+	for i, r := range page.Items {
+		tree.Items[i].Data = map[string]any{"tables": r["tables"], "views": r["views"]}
 	}
-	return plugin.Page[plugin.TreeNode]{Items: nodes, NextCursor: page.NextCursor, Total: page.Total}, nil
+	return tree, nil
 }
 
 // treeRelations lists a keyspace's tables and materialized views as leaves,
 // scoped by the p.keyspace param the parent node supplies.
 func treeRelations(rc *plugin.RequestContext) (any, error) {
-	tables, err := listTables(rc)
-	if err != nil {
-		return nil, err
-	}
-	views, err := listViews(rc)
-	if err != nil {
-		return nil, err
-	}
-	nodes := []plugin.TreeNode{}
-	add := func(res any, iconName string) {
-		for _, r := range res.(plugin.Page[row]).Items {
-			ref, ok := r["ref"].(plugin.ResourceIdentity)
-			if !ok || ref.Kind == "" {
-				continue
-			}
-			nodes = append(nodes, plugin.TreeNode{Key: ref.Kind + ":" + ref.UID, Label: fmt.Sprint(r["name"]), Icon: icon(iconName), Ref: &ref, Leaf: true})
-		}
-	}
-	add(tables, "table-2")
-	add(views, "panel-top")
-	total := len(nodes)
-	return plugin.Page[plugin.TreeNode]{Items: nodes, Total: &total}, nil
+	return cql.RelationsTree(rc, plugin.Lucide("table-2"), plugin.Lucide("panel-top"), listTables, listViews)
 }
 
 func treeTypes(rc *plugin.RequestContext) (any, error) {
-	return treeFromPage(rc, "type", "braces", "name", listTypes)
+	return cql.Tree(rc, "type", "name", plugin.Lucide("braces"), listTypes)
 }
 
 func treeFunctions(rc *plugin.RequestContext) (any, error) {
-	return treeFromPage(rc, "function", "function-square", "name", listFunctions)
+	return cql.Tree(rc, "function", "name", plugin.Lucide("function-square"), listFunctions)
 }
 
 func listKeyspaces(rc *plugin.RequestContext) (any, error) {
-	rows, err := keyspaceItems(rc)
+	rows, err := keyspaceItems(rc, "")
 	if err != nil {
 		return nil, err
 	}
-	return pageRows(rc, rows)
+	return cql.PageRows(rc, rows, scanCap)
 }
 
-// keyspaceItems builds the unpaged keyspace list. Detail routes read it directly
-// so a lookup still finds its record when the caller's page ends before it.
-func keyspaceItems(rc *plugin.RequestContext) ([]row, error) {
+// keyspaceItems reads every keyspace, or just the one named by only.
+func keyspaceItems(rc *plugin.RequestContext, only string) ([]row, error) {
 	s, err := scyllaSession(rc)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := queryRows(rc.Ctx, s, `
-SELECT keyspace_name, durable_writes, replication
-FROM system_schema.keyspaces`, nil)
+	rows, err := cql.SchemaRows(rc.Ctx, s, cql.Scope{Keyspace: only}, "system_schema.keyspaces", "", "keyspace_name, durable_writes, replication")
 	if err != nil {
 		return nil, err
 	}
-	tableCounts, _ := countByKeyspace(rc.Ctx, s, "system_schema.tables")
-	viewCounts, _ := countByKeyspace(rc.Ctx, s, "system_schema.views")
-	typeCounts, _ := countByKeyspace(rc.Ctx, s, "system_schema.types")
+	tableCounts, _ := cql.CountByKeyspace(rc.Ctx, s, "system_schema.tables")
+	viewCounts, _ := cql.CountByKeyspace(rc.Ctx, s, "system_schema.views")
+	typeCounts, _ := cql.CountByKeyspace(rc.Ctx, s, "system_schema.types")
 	out := make([]row, 0, len(rows))
 	for _, r := range rows {
 		name := fmt.Sprint(r["keyspace_name"])
-		if isSystemKeyspace(name) {
-			continue
-		}
 		totals := keyspaceEstimateTotals(rc.Ctx, s, name)
 		out = append(out, row{
 			"name":            name,
 			"durable_writes":  r["durable_writes"],
-			"replication":     compactJSON(r["replication"]),
+			"replication":     jsontext.Compact(r["replication"]),
 			"tables":          tableCounts[name],
 			"views":           viewCounts[name],
 			"types":           typeCounts[name],
@@ -288,7 +240,7 @@ FROM system_schema.keyspaces`, nil)
 }
 
 func keyspaceOverview(rc *plugin.RequestContext) (any, error) {
-	keyspace, err := safeIdent(rc.Param("keyspace"))
+	keyspace, err := sqldb.SafeIdentifier(rc.Param("keyspace"))
 	if err != nil {
 		return nil, err
 	}
@@ -296,21 +248,16 @@ func keyspaceOverview(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	items, err := keyspaceItems(rc)
+	item, err := cql.One(keyspaceItems(rc, keyspace))
 	if err != nil {
 		return nil, err
 	}
-	for _, r := range items {
-		if r["name"] != keyspace {
-			continue
-		}
-		ranges, err := queryRows(rc.Ctx, s, `SELECT start_token FROM system.token_ring WHERE keyspace_name = ?`, []any{keyspace})
-		if err == nil {
-			r["token_ranges"] = len(ranges)
-		}
-		return r, nil
+	r := item.(row)
+	ranges, err := s.Rows(rc.Ctx, `SELECT start_token FROM system.token_ring WHERE keyspace_name = ?`, keyspace)
+	if err == nil {
+		r["token_ranges"] = len(ranges)
 	}
-	return nil, plugin.ErrNotFound
+	return r, nil
 }
 
 func listTables(rc *plugin.RequestContext) (any, error) {
@@ -318,13 +265,12 @@ func listTables(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	keyspace, err := scopedKeyspace(rc)
+	scope, err := cql.ListScope(rc)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := queryRows(rc.Ctx, s, `
-SELECT keyspace_name, table_name, comment, gc_grace_seconds, bloom_filter_fp_chance, caching, compaction, compression, default_time_to_live, speculative_retry
-FROM system_schema.tables`, nil)
+	rows, err := cql.SchemaRows(rc.Ctx, s, scope, "system_schema.tables", "table_name",
+		"keyspace_name, table_name, comment, gc_grace_seconds, bloom_filter_fp_chance, caching, compaction, compression, default_time_to_live, speculative_retry")
 	if err != nil {
 		return nil, err
 	}
@@ -332,9 +278,6 @@ FROM system_schema.tables`, nil)
 	out := make([]row, 0, len(rows))
 	for _, r := range rows {
 		ks, name := fmt.Sprint(r["keyspace_name"]), fmt.Sprint(r["table_name"])
-		if isSystemKeyspace(ks) || (keyspace != "" && ks != keyspace) {
-			continue
-		}
 		if _, ok := estimates[ks]; !ok {
 			estimates[ks] = keyspaceEstimateTotals(rc.Ctx, s, ks)
 		}
@@ -347,162 +290,42 @@ FROM system_schema.tables`, nil)
 			"bloom_filter_fp_chance": r["bloom_filter_fp_chance"],
 			"default_time_to_live":   r["default_time_to_live"],
 			"speculative_retry":      r["speculative_retry"],
-			"caching":                compactJSON(r["caching"]),
-			"compaction":             compactJSON(r["compaction"]),
+			"caching":                jsontext.Compact(r["caching"]),
+			"compaction":             jsontext.Compact(r["compaction"]),
 			"compaction_strategy":    compactionStrategy(r["compaction"]),
-			"compression":            compactJSON(r["compression"]),
+			"compression":            jsontext.Compact(r["compression"]),
 			"partitions":             totals.Partitions,
 			"estimated_bytes":        totals.Bytes,
 			"ref":                    plugin.ResourceIdentity{Kind: "table", Namespace: ks, Name: name, UID: ks + "." + name},
 		})
 	}
-	return pageRows(rc, out)
+	return cql.PageRows(rc, out, scanCap)
 }
 
-func listViews(rc *plugin.RequestContext) (any, error) {
-	rows, err := viewItems(rc)
-	if err != nil {
-		return nil, err
-	}
-	return pageRows(rc, rows)
-}
+var (
+	catalog = cql.Catalog{Session: querier, ScanCap: scanCap}
 
-func viewItems(rc *plugin.RequestContext) ([]row, error) {
+	tableColumnsRoute = cql.Paged(tableColumnItems, scanCap)
+	tableIndexes      = cql.Paged(tableIndexItems, scanCap)
+
+	listViews        = catalog.ListViews
+	viewDefinition   = catalog.ViewDefinition
+	listTypes        = catalog.ListTypes
+	typeOverview     = catalog.TypeOverview
+	listFunctions    = catalog.ListFunctions
+	functionOverview = catalog.FunctionOverview
+)
+
+func querier(rc *plugin.RequestContext) (cql.Querier, error) {
 	s, err := scyllaSession(rc)
 	if err != nil {
 		return nil, err
 	}
-	keyspace, err := scopedKeyspace(rc)
-	if err != nil {
-		return nil, err
-	}
-	rows, err := queryRows(rc.Ctx, s, `
-SELECT keyspace_name, view_name, base_table_name, where_clause, include_all_columns
-FROM system_schema.views`, nil)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]row, 0, len(rows))
-	for _, r := range rows {
-		ks, name := fmt.Sprint(r["keyspace_name"]), fmt.Sprint(r["view_name"])
-		if isSystemKeyspace(ks) || (keyspace != "" && ks != keyspace) {
-			continue
-		}
-		out = append(out, row{
-			"name":                name,
-			"keyspace":            ks,
-			"base_table":          r["base_table_name"],
-			"where_clause":        r["where_clause"],
-			"include_all_columns": r["include_all_columns"],
-			"ref":                 plugin.ResourceIdentity{Kind: "view", Namespace: ks, Name: name, UID: ks + "." + name},
-		})
-	}
-	return out, nil
-}
-
-func listTypes(rc *plugin.RequestContext) (any, error) {
-	rows, err := typeItems(rc)
-	if err != nil {
-		return nil, err
-	}
-	return pageRows(rc, rows)
-}
-
-func typeItems(rc *plugin.RequestContext) ([]row, error) {
-	s, err := scyllaSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	keyspace, err := scopedKeyspace(rc)
-	if err != nil {
-		return nil, err
-	}
-	rows, err := queryRows(rc.Ctx, s, `
-SELECT keyspace_name, type_name, field_names, field_types
-FROM system_schema.types`, nil)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]row, 0, len(rows))
-	for _, r := range rows {
-		ks, name := fmt.Sprint(r["keyspace_name"]), fmt.Sprint(r["type_name"])
-		if isSystemKeyspace(ks) || (keyspace != "" && ks != keyspace) {
-			continue
-		}
-		out = append(out, row{
-			"name":     name,
-			"keyspace": ks,
-			"fields":   typeFields(r["field_names"], r["field_types"]),
-			"ref":      plugin.ResourceIdentity{Kind: "type", Namespace: ks, Name: name, UID: ks + "." + name},
-		})
-	}
-	return out, nil
-}
-
-func typeOverview(rc *plugin.RequestContext) (any, error) {
-	return scopedOverview(rc, "keyspace", "name", "name", typeItems)
-}
-
-func listFunctions(rc *plugin.RequestContext) (any, error) {
-	rows, err := functionItems(rc)
-	if err != nil {
-		return nil, err
-	}
-	return pageRows(rc, rows)
-}
-
-func functionItems(rc *plugin.RequestContext) ([]row, error) {
-	s, err := scyllaSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	keyspace, err := scopedKeyspace(rc)
-	if err != nil {
-		return nil, err
-	}
-	rows, err := queryRows(rc.Ctx, s, `
-SELECT keyspace_name, function_name, argument_names, argument_types, return_type, language, body
-FROM system_schema.functions`, nil)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]row, 0, len(rows))
-	for _, r := range rows {
-		ks, name := fmt.Sprint(r["keyspace_name"]), fmt.Sprint(r["function_name"])
-		if isSystemKeyspace(ks) || (keyspace != "" && ks != keyspace) {
-			continue
-		}
-		args := typeFields(r["argument_names"], r["argument_types"])
-		out = append(out, row{
-			"name":        name,
-			"keyspace":    ks,
-			"arguments":   args,
-			"return_type": r["return_type"],
-			"language":    r["language"],
-			"body":        r["body"],
-			"ref":         plugin.ResourceIdentity{Kind: "function", Namespace: ks, Name: name, UID: ks + "." + name + "(" + args + ")"},
-		})
-	}
-	return out, nil
-}
-
-func functionOverview(rc *plugin.RequestContext) (any, error) {
-	id := rc.Param("id")
-	items, err := functionItems(rc)
-	if err != nil {
-		return nil, err
-	}
-	for _, r := range items {
-		ref, _ := r["ref"].(plugin.ResourceIdentity)
-		if ref.UID == id {
-			return r, nil
-		}
-	}
-	return nil, plugin.ErrNotFound
+	return s, nil
 }
 
 func tableRows(rc *plugin.RequestContext) (any, error) {
-	keyspace, table, err := tableIdent(rc)
+	keyspace, table, err := cql.TableIdent(rc)
 	if err != nil {
 		return nil, err
 	}
@@ -514,8 +337,8 @@ func tableRows(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	limit := min(req.Limit, s.opts.RowLimit)
-	state, err := decodeCursor(req.Cursor)
+	limit := min(req.Limit, s.Opts.RowLimit)
+	state, err := cql.DecodePageState(req.Cursor)
 	if err != nil {
 		return nil, err
 	}
@@ -523,25 +346,23 @@ func tableRows(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	ctx, cancel := context.WithTimeout(rc.Ctx, s.opts.QueryTimeout)
+	ctx, cancel := context.WithTimeout(rc.Ctx, s.Opts.QueryTimeout)
 	defer cancel()
-	// Paging is driver page state: a CQL LIMIT would exhaust the query on the
-	// first page and the coordinator would stop handing back a paging state.
-	stmt := fmt.Sprintf("SELECT %s FROM %s", rowProjection(all, partitionKey), qualified(keyspace, table))
+	stmt := fmt.Sprintf("SELECT %s FROM %s", rowProjection(all, partitionKey), sqldb.Qualified(keyspace, table))
 	fetch := func(state []byte) ([]row, []byte, error) {
-		iter := s.db.Query(stmt).
+		iter := s.DB.Query(stmt).
 			WithContext(ctx).
-			Consistency(s.opts.Consistency).
+			Consistency(s.Opts.Consistency).
 			PageSize(limit).
 			PageState(state).
 			Iter()
-		page, err := iterRows(iter, limit, s.opts.RedactPatterns)
+		page, err := s.Scan(iter, limit, s.Opts.RedactPatterns, tokenColumn)
 		if err != nil {
 			return nil, nil, err
 		}
 		return page, iter.PageState(), nil
 	}
-	rows, next, err := scanRows(fetch, state, req.Search(), limit, s.opts.RowLimit)
+	rows, next, err := cql.ScanPages(fetch, state, req.Search(), limit, s.Opts.RowLimit, tokenColumn)
 	if err != nil {
 		return nil, err
 	}
@@ -552,48 +373,8 @@ func tableRows(rc *plugin.RequestContext) (any, error) {
 			r[tokenColumn] = strconv.FormatInt(int64Value(token), 10)
 		}
 	}
-	attachRowKeys(rows, primaryKey, s.opts.RedactPatterns)
-	return plugin.Page[row]{Items: rows, NextCursor: encodeCursor(next)}, nil
-}
-
-// scanRows reads one driver page, or - when the grid carries a free-text term -
-// walks pages forward and keeps the rows that match it. CQL cannot LIKE/scan
-// arbitrary columns without per-column indexes, so the term is applied to the
-// rows the scan pulls: it stops on the page boundary past limit matches, at the
-// end of the table, or once budget rows have been read, and the cursor it
-// returns resumes the scan on the next request.
-func scanRows(fetch func(state []byte) ([]row, []byte, error), state []byte, term string, limit, budget int) ([]row, []byte, error) {
-	term = strings.TrimSpace(term)
-	out := []row{}
-	for scanned := 0; ; {
-		page, next, err := fetch(state)
-		if err != nil {
-			return nil, nil, err
-		}
-		out = append(out, matchRows(page, term)...)
-		scanned += len(page)
-		state = next
-		if term == "" || len(state) == 0 || len(out) >= limit || scanned >= budget {
-			return out, state, nil
-		}
-	}
-}
-
-// matchRows keeps the rows a free-text term matches. The projected token is a
-// grid helper rather than table data, so it never matches.
-func matchRows(rows []row, term string) []row {
-	if term == "" {
-		return rows
-	}
-	out := make([]row, 0, len(rows))
-	for _, r := range rows {
-		data := maps.Clone(r)
-		delete(data, tokenColumn)
-		if len(plugin.FilterRows([]row{data}, term)) == 1 {
-			out = append(out, r)
-		}
-	}
-	return out
+	sqlrows.AttachKeys(rows, primaryKey, s.Opts.RedactPatterns)
+	return plugin.Page[row]{Items: rows, NextCursor: cql.EncodePageState(next)}, nil
 }
 
 // rowProjection asks for the partition token alongside the row so the grid can
@@ -607,12 +388,12 @@ func rowProjection(all, partitionKey []string) string {
 	if len(partitionKey) > 0 {
 		quoted := make([]string, 0, len(partitionKey))
 		for _, col := range partitionKey {
-			quoted = append(quoted, quoteIdent(col))
+			quoted = append(quoted, sqldb.QuoteIdent(col))
 		}
-		columns = append(columns, "token("+strings.Join(quoted, ", ")+") AS "+quoteIdent(tokenColumn))
+		columns = append(columns, "token("+strings.Join(quoted, ", ")+") AS "+sqldb.QuoteIdent(tokenColumn))
 	}
 	for _, col := range all {
-		columns = append(columns, quoteIdent(col))
+		columns = append(columns, sqldb.QuoteIdent(col))
 	}
 	return strings.Join(columns, ", ")
 }
@@ -621,10 +402,7 @@ func rowProjection(all, partitionKey []string) string {
 // full primary key, read from the schema catalog so a projection or a row key
 // never trusts client input.
 func tableColumnNames(ctx context.Context, s *Session, keyspace, table string) (all, partitionKey, primaryKey []string, err error) {
-	rows, err := queryRows(ctx, s, `
-SELECT column_name, kind, position
-FROM system_schema.columns
-WHERE keyspace_name = ? AND table_name = ?`, []any{keyspace, table})
+	rows, err := cql.TableColumns(ctx, s, keyspace, table)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -633,76 +411,19 @@ WHERE keyspace_name = ? AND table_name = ?`, []any{keyspace, table})
 		all = append(all, fmt.Sprint(r["column_name"]))
 	}
 	sort.Strings(all)
-	return all, orderedKeyColumns(rows, "partition_key"), orderedKeyColumns(rows, "partition_key", "clustering"), nil
+	return all, cql.KeyColumns(rows, "partition_key"), cql.KeyColumns(rows, "partition_key", "clustering"), nil
 }
 
-// primaryKeyColumns returns a table's CQL primary key - partition key columns
-// followed by clustering columns, in key order - read from the schema catalog.
-func primaryKeyColumns(ctx context.Context, s *Session, keyspace, table string) ([]string, error) {
-	rows, err := queryRows(ctx, s, `
-SELECT column_name, kind, position
-FROM system_schema.columns
-WHERE keyspace_name = ? AND table_name = ?`, []any{keyspace, table})
+func partitionKeyColumns(ctx context.Context, q cql.Querier, keyspace, table string) ([]string, error) {
+	rows, err := cql.TableColumns(ctx, q, keyspace, table)
 	if err != nil {
 		return nil, err
 	}
-	return orderedKeyColumns(rows, "partition_key", "clustering"), nil
+	return cql.KeyColumns(rows, "partition_key"), nil
 }
 
-func partitionKeyColumns(ctx context.Context, s *Session, keyspace, table string) ([]string, error) {
-	rows, err := queryRows(ctx, s, `
-SELECT column_name, kind, position
-FROM system_schema.columns
-WHERE keyspace_name = ? AND table_name = ?`, []any{keyspace, table})
-	if err != nil {
-		return nil, err
-	}
-	return orderedKeyColumns(rows, "partition_key"), nil
-}
-
-func orderedKeyColumns(rows []row, kinds ...string) []string {
-	wanted := map[string]bool{}
-	for _, kind := range kinds {
-		wanted[kind] = true
-	}
-	keyRows := make([]row, 0, len(rows))
-	for _, r := range rows {
-		if wanted[fmt.Sprint(r["kind"])] {
-			keyRows = append(keyRows, r)
-		}
-	}
-	sort.Slice(keyRows, func(i, j int) bool {
-		ki, kj := fmt.Sprint(keyRows[i]["kind"]), fmt.Sprint(keyRows[j]["kind"])
-		if ki != kj {
-			return columnKindRank(ki) < columnKindRank(kj)
-		}
-		return intValue(keyRows[i]["position"]) < intValue(keyRows[j]["position"])
-	})
-	out := make([]string, 0, len(keyRows))
-	for _, r := range keyRows {
-		out = append(out, fmt.Sprint(r["column_name"]))
-	}
-	return out
-}
-
-// attachRowKeys tags each row with the primary-key/value map the editable grid
-// echoes back for UPDATE/DELETE. The grid stays read-only when the table has no
-// usable primary key, or when a key column is itself sensitive.
-func attachRowKeys(rows []row, pk, patterns []string) {
-	if len(pk) == 0 || sqldb.AnyColumnRedacted(pk, patterns) {
-		return
-	}
-	for _, r := range rows {
-		key := map[string]any{}
-		for _, col := range pk {
-			key[col] = r[col]
-		}
-		r["_key"] = key
-	}
-}
-
-func tableColumnsRoute(rc *plugin.RequestContext) (any, error) {
-	keyspace, table, err := tableIdent(rc)
+func tableColumnItems(rc *plugin.RequestContext) ([]row, error) {
+	keyspace, table, err := cql.TableIdent(rc)
 	if err != nil {
 		return nil, err
 	}
@@ -710,10 +431,10 @@ func tableColumnsRoute(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, err := queryRows(rc.Ctx, s, `
+	rows, err := s.Rows(rc.Ctx, `
 SELECT column_name, kind, position, type, clustering_order
 FROM system_schema.columns
-WHERE keyspace_name = ? AND table_name = ?`, []any{keyspace, table})
+WHERE keyspace_name = ? AND table_name = ?`, keyspace, table)
 	if err != nil {
 		return nil, err
 	}
@@ -730,14 +451,14 @@ WHERE keyspace_name = ? AND table_name = ?`, []any{keyspace, table})
 		columnName := fmt.Sprint(rows[i]["column_name"])
 		databaseType := fmt.Sprint(rows[i]["type"])
 		kind := fmt.Sprint(rows[i]["kind"])
-		readOnly := sqldb.RedactColumn(columnName, s.opts.RedactPatterns) || kind == "partition_key" || kind == "clustering"
+		readOnly := sqldb.RedactColumn(columnName, s.Opts.RedactPatterns) || kind == "partition_key" || kind == "clustering"
 		sqldb.AnnotateTableColumn(rows[i], databaseType, readOnly)
 	}
-	return pageRows(rc, rows)
+	return rows, nil
 }
 
-func tableIndexes(rc *plugin.RequestContext) (any, error) {
-	keyspace, table, err := tableIdent(rc)
+func tableIndexItems(rc *plugin.RequestContext) ([]row, error) {
+	keyspace, table, err := cql.TableIdent(rc)
 	if err != nil {
 		return nil, err
 	}
@@ -745,32 +466,32 @@ func tableIndexes(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, err := queryRows(rc.Ctx, s, `
+	rows, err := s.Rows(rc.Ctx, `
 SELECT index_name, kind, options
 FROM system_schema.indexes
-WHERE keyspace_name = ? AND table_name = ?`, []any{keyspace, table})
+WHERE keyspace_name = ? AND table_name = ?`, keyspace, table)
 	if err != nil {
 		return nil, err
 	}
 	for _, r := range rows {
 		r["target"] = optionValue(r["options"], "target")
-		r["options"] = compactJSON(r["options"])
+		r["options"] = jsontext.Compact(r["options"])
 		r["keyspace"] = keyspace
 		r["table"] = table
 	}
-	return pageRows(rc, rows)
+	return rows, nil
 }
 
 func tableDefinition(rc *plugin.RequestContext) (any, error) {
-	keyspace, table, err := tableIdent(rc)
+	keyspace, table, err := cql.TableIdent(rc)
 	if err != nil {
 		return nil, err
 	}
-	cols, err := tableColumnsRoute(rc)
+	cols, err := tableColumnItems(rc)
 	if err != nil {
 		return nil, err
 	}
-	indexes, err := tableIndexes(rc)
+	indexes, err := tableIndexItems(rc)
 	if err != nil {
 		return nil, err
 	}
@@ -778,15 +499,15 @@ func tableDefinition(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	meta, err := queryRows(rc.Ctx, s, `
-SELECT * FROM system_schema.tables WHERE keyspace_name = ? AND table_name = ?`, []any{keyspace, table})
+	meta, err := s.Rows(rc.Ctx, `
+SELECT * FROM system_schema.tables WHERE keyspace_name = ? AND table_name = ?`, keyspace, table)
 	if err != nil {
 		return nil, err
 	}
-	definition := row{"keyspace": keyspace, "table": table, "columns": cols, "indexes": indexes}
+	definition := row{"keyspace": keyspace, "table": table, "columns": cql.All(cols), "indexes": cql.All(indexes)}
 	if len(meta) > 0 {
 		definition["options"] = meta[0]
-		definition["cql"] = createTableCQL(keyspace, table, cols.(plugin.Page[row]).Items, meta[0])
+		definition["cql"] = createTableCQL(keyspace, table, cols, meta[0])
 	}
 	return definition, nil
 }
@@ -795,21 +516,21 @@ SELECT * FROM system_schema.tables WHERE keyspace_name = ? AND table_name = ?`, 
 // so the Definition tab shows a statement an operator can copy and replay.
 func createTableCQL(keyspace, table string, columns []row, options row) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "CREATE TABLE %s (\n", qualified(keyspace, table))
+	fmt.Fprintf(&b, "CREATE TABLE %s (\n", sqldb.Qualified(keyspace, table))
 	partition := []string{}
 	clustering := []string{}
 	for _, col := range columns {
 		name := fmt.Sprint(col["column_name"])
-		fmt.Fprintf(&b, "    %s %s", quoteIdent(name), fmt.Sprint(col["type"]))
+		fmt.Fprintf(&b, "    %s %s", sqldb.QuoteIdent(name), fmt.Sprint(col["type"]))
 		if fmt.Sprint(col["kind"]) == "static" {
 			b.WriteString(" static")
 		}
 		b.WriteString(",\n")
 		switch fmt.Sprint(col["kind"]) {
 		case "partition_key":
-			partition = append(partition, quoteIdent(name))
+			partition = append(partition, sqldb.QuoteIdent(name))
 		case "clustering":
-			clustering = append(clustering, quoteIdent(name))
+			clustering = append(clustering, sqldb.QuoteIdent(name))
 		}
 	}
 	key := strings.Join(partition, ", ")
@@ -827,119 +548,43 @@ func createTableCQL(keyspace, table string, columns []row, options row) string {
 	return b.String()
 }
 
-func viewDefinition(rc *plugin.RequestContext) (any, error) {
-	keyspace, view, err := tableIdent(rc)
-	if err != nil {
-		return nil, err
-	}
-	items, err := viewItems(rc)
-	if err != nil {
-		return nil, err
-	}
-	for _, r := range items {
-		if r["keyspace"] == keyspace && r["name"] == view {
-			return r, nil
-		}
-	}
-	return nil, plugin.ErrNotFound
-}
-
 func completionRoute(rc *plugin.RequestContext) (any, error) {
 	s, err := scyllaSession(rc)
 	if err != nil {
 		return nil, err
 	}
-	items := []sqldb.CompletionItem{}
-	for _, keyword := range []string{
-		"SELECT", "FROM", "WHERE", "LIMIT", "ALLOW FILTERING", "PER PARTITION LIMIT",
-		"INSERT INTO", "UPDATE", "DELETE FROM", "BEGIN BATCH", "APPLY BATCH",
-		"CREATE TABLE", "ALTER TABLE", "TRUNCATE", "USING TTL", "USING TIMEOUT",
-		"IF NOT EXISTS", "BYPASS CACHE", "token(",
-	} {
-		items = append(items, sqldb.CompletionItem{Label: keyword, Type: "keyword"})
-	}
+	virtual := []sqldb.CompletionItem{}
 	for _, table := range []string{
 		"system.cluster_status", "system.runtime_info", "system.token_ring",
 		"system.clients", "system.size_estimates", "system.large_partitions",
 		"system.compaction_history", "system.config", "system_traces.sessions",
 	} {
-		items = append(items, sqldb.CompletionItem{Label: table, Type: "table", Detail: "ScyllaDB virtual table", Apply: table})
+		virtual = append(virtual, sqldb.CompletionItem{Label: table, Type: "table", Detail: "ScyllaDB virtual table", Apply: table})
 	}
-	rows, err := queryRows(rc.Ctx, s, `
-SELECT keyspace_name, table_name, column_name
-FROM system_schema.columns`, nil)
-	if err != nil {
-		return nil, err
-	}
-	seen := map[string]bool{}
-	add := func(item sqldb.CompletionItem) {
-		key := item.Type + ":" + item.Label + ":" + item.Detail
-		if seen[key] {
-			return
-		}
-		seen[key] = true
-		items = append(items, item)
-	}
-	for _, r := range rows {
-		keyspace := fmt.Sprint(r["keyspace_name"])
-		if isSystemKeyspace(keyspace) {
-			continue
-		}
-		table := fmt.Sprint(r["table_name"])
-		column := fmt.Sprint(r["column_name"])
-		add(sqldb.CompletionItem{Label: keyspace, Type: "namespace", Detail: "keyspace"})
-		add(sqldb.CompletionItem{Label: table, Type: "table", Detail: keyspace, Apply: qualified(keyspace, table)})
-		add(sqldb.CompletionItem{Label: column, Type: "property", Detail: keyspace + "." + table})
-	}
-	return items, nil
+	return cql.Completions(rc.Ctx, s, []string{
+		"SELECT", "FROM", "WHERE", "LIMIT", "ALLOW FILTERING", "PER PARTITION LIMIT",
+		"INSERT INTO", "UPDATE", "DELETE FROM", "BEGIN BATCH", "APPLY BATCH",
+		"CREATE TABLE", "ALTER TABLE", "TRUNCATE", "USING TTL", "USING TIMEOUT",
+		"IF NOT EXISTS", "BYPASS CACHE", "token(",
+	}, virtual...)
 }
 
-func createKeyspace(rc *plugin.RequestContext) (any, error) {
-	s, err := scyllaSession(rc)
+type keyspaceRequest struct {
+	cql.KeyspaceRequest
+	Tablets        string `json:"tablets"`
+	InitialTablets int    `json:"initial_tablets"`
+}
+
+func (r *keyspaceRequest) Statement(rc *plugin.RequestContext, q cql.Querier) (string, error) {
+	stmt, err := r.KeyspaceRequest.Statement(rc, q)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	var req struct {
-		Name                  string `json:"name" validate:"required"`
-		ReplicationClass      string `json:"replication_class" validate:"required"`
-		ReplicationFactor     int    `json:"replication_factor"`
-		DatacenterReplication any    `json:"datacenter_replication"`
-		DurableWrites         bool   `json:"durable_writes"`
-		Tablets               string `json:"tablets"`
-		InitialTablets        int    `json:"initial_tablets"`
-		IfNotExists           bool   `json:"if_not_exists"`
-	}
-	if err := rc.Bind(&req); err != nil {
-		return nil, err
-	}
-	keyspace, err := safeIdent(req.Name)
+	tablets, err := tabletsClause(r.Tablets, r.InitialTablets)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
-	if req.ReplicationFactor <= 0 {
-		req.ReplicationFactor = 1
-	}
-	replication, err := replicationMap(req.ReplicationClass, req.ReplicationFactor, req.DatacenterReplication)
-	if err != nil {
-		return nil, err
-	}
-	prefix := "CREATE KEYSPACE "
-	if req.IfNotExists {
-		prefix += "IF NOT EXISTS "
-	}
-	cql := fmt.Sprintf("%s%s WITH replication = %s AND durable_writes = %t", prefix, quoteIdent(keyspace), replication, req.DurableWrites)
-	tablets, err := tabletsClause(req.Tablets, req.InitialTablets)
-	if err != nil {
-		return nil, err
-	}
-	cql += tablets
-	if err := execCQL(rc.Ctx, s, cql); err != nil {
-		return nil, err
-	}
-	return actionResult{OK: true}, nil
+	return stmt + tablets, nil
 }
 
 // tabletsClause renders ScyllaDB's per-keyspace tablet option. An empty or
@@ -963,124 +608,31 @@ func tabletsClause(mode string, initial int) (string, error) {
 	}
 }
 
-func dropKeyspace(rc *plugin.RequestContext) (any, error) {
-	keyspace, err := safeIdent(rc.Param("keyspace"))
-	if err != nil {
-		return nil, err
-	}
-	if isSystemKeyspace(keyspace) {
-		return nil, fmt.Errorf("%w: system keyspaces cannot be dropped", plugin.ErrForbidden)
-	}
-	return execDDL(rc, "DROP KEYSPACE "+quoteIdent(keyspace))
+type tableRequest struct {
+	cql.TableRequest
+	CompactionStrategy string `json:"compaction_strategy"`
+	DefaultTimeToLive  int    `json:"default_time_to_live"`
 }
 
-func createType(rc *plugin.RequestContext) (any, error) {
-	s, err := scyllaSession(rc)
+func (r *tableRequest) Statement(rc *plugin.RequestContext, q cql.Querier) (string, error) {
+	stmt, err := r.TableRequest.Statement(rc, q)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	keyspace, err := safeIdent(rc.Param("keyspace"))
-	if err != nil {
-		return nil, err
-	}
-	var req struct {
-		Name        string `json:"name" validate:"required"`
-		Fields      any    `json:"fields" validate:"required"`
-		IfNotExists bool   `json:"if_not_exists"`
-	}
-	if err := rc.Bind(&req); err != nil {
-		return nil, err
-	}
-	name, err := safeIdent(req.Name)
-	if err != nil {
-		return nil, err
-	}
-	fields, err := parseColumns(req.Fields)
-	if err != nil {
-		return nil, err
-	}
-	prefix := "CREATE TYPE "
-	if req.IfNotExists {
-		prefix += "IF NOT EXISTS "
-	}
-	if err := execCQL(rc.Ctx, s, prefix+qualified(keyspace, name)+" ("+strings.Join(fields, ", ")+")"); err != nil {
-		return nil, err
-	}
-	return actionResult{OK: true}, nil
-}
-
-func dropType(rc *plugin.RequestContext) (any, error) {
-	keyspace, err := safeIdent(rc.Param("keyspace"))
-	if err != nil {
-		return nil, err
-	}
-	name, err := safeIdent(rc.Param("name"))
-	if err != nil {
-		return nil, err
-	}
-	return execDDL(rc, "DROP TYPE "+qualified(keyspace, name))
-}
-
-func createTable(rc *plugin.RequestContext) (any, error) {
-	s, err := scyllaSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	keyspace, err := safeIdent(rc.Param("keyspace"))
-	if err != nil {
-		return nil, err
-	}
-	var req struct {
-		Name               string `json:"name" validate:"required"`
-		Columns            any    `json:"columns" validate:"required"`
-		PrimaryKey         string `json:"primary_key" validate:"required"`
-		CompactionStrategy string `json:"compaction_strategy"`
-		DefaultTimeToLive  int    `json:"default_time_to_live"`
-		IfNotExists        bool   `json:"if_not_exists"`
-	}
-	if err := rc.Bind(&req); err != nil {
-		return nil, err
-	}
-	table, err := safeIdent(req.Name)
-	if err != nil {
-		return nil, err
-	}
-	columns, err := parseColumns(req.Columns)
-	if err != nil {
-		return nil, err
-	}
-	primaryKey := strings.TrimSpace(req.PrimaryKey)
-	if !safePrimaryKey(primaryKey) {
-		return nil, fmt.Errorf("%w: unsafe primary key expression", plugin.ErrInvalidInput)
-	}
-	prefix := "CREATE TABLE "
-	if req.IfNotExists {
-		prefix += "IF NOT EXISTS "
-	}
-	cql := prefix + qualified(keyspace, table) + " (" + strings.Join(append(columns, "PRIMARY KEY ("+primaryKey+")"), ", ") + ")"
 	options := []string{}
-	if strategy := strings.TrimSpace(req.CompactionStrategy); strategy != "" {
+	if strategy := strings.TrimSpace(r.CompactionStrategy); strategy != "" {
 		if !isKnownCompactionStrategy(strategy) {
-			return nil, fmt.Errorf("%w: unsupported compaction strategy", plugin.ErrInvalidInput)
+			return "", fmt.Errorf("%w: unsupported compaction strategy", plugin.ErrInvalidInput)
 		}
 		options = append(options, fmt.Sprintf("compaction = {'class': '%s'}", strategy))
 	}
-	if req.DefaultTimeToLive > 0 {
-		options = append(options, fmt.Sprintf("default_time_to_live = %d", req.DefaultTimeToLive))
+	if r.DefaultTimeToLive > 0 {
+		options = append(options, fmt.Sprintf("default_time_to_live = %d", r.DefaultTimeToLive))
 	}
 	if len(options) > 0 {
-		cql += " WITH " + strings.Join(options, " AND ")
+		stmt += " WITH " + strings.Join(options, " AND ")
 	}
-	if err := execCQL(rc.Ctx, s, cql); err != nil {
-		return nil, err
-	}
-	return actionResult{OK: true}, nil
+	return stmt, nil
 }
 
 func isKnownCompactionStrategy(name string) bool {
@@ -1092,262 +644,42 @@ func isKnownCompactionStrategy(name string) bool {
 	}
 }
 
-func addColumn(rc *plugin.RequestContext) (any, error) {
-	s, err := scyllaSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	keyspace, table, err := tableIdent(rc)
-	if err != nil {
-		return nil, err
-	}
-	var req struct {
-		Name string `json:"name" validate:"required"`
-		Type string `json:"type" validate:"required"`
-	}
-	if err := rc.Bind(&req); err != nil {
-		return nil, err
-	}
-	column, err := safeIdent(req.Name)
-	if err != nil {
-		return nil, err
-	}
-	if !safeCQLType(req.Type) {
-		return nil, fmt.Errorf("%w: unsafe column type", plugin.ErrInvalidInput)
-	}
-	if err := execCQL(rc.Ctx, s, "ALTER TABLE "+qualified(keyspace, table)+" ADD "+quoteIdent(column)+" "+strings.TrimSpace(req.Type)); err != nil {
-		return nil, err
-	}
-	return actionResult{OK: true}, nil
+type indexRequest struct {
+	cql.IndexRequest
+	Local bool `json:"local"`
 }
 
-func dropColumn(rc *plugin.RequestContext) (any, error) {
-	s, err := scyllaSession(rc)
-	if err != nil {
-		return nil, err
+// Statement builds a global index, or with Local one scoped to each partition.
+func (r *indexRequest) Statement(rc *plugin.RequestContext, q cql.Querier) (string, error) {
+	if !r.Local {
+		return r.IndexRequest.Statement(rc, q)
 	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	keyspace, table, err := tableIdent(rc)
-	if err != nil {
-		return nil, err
-	}
-	column, err := safeIdent(rc.Param("name"))
-	if err != nil {
-		return nil, err
-	}
-	if err := execCQL(rc.Ctx, s, "ALTER TABLE "+qualified(keyspace, table)+" DROP "+quoteIdent(column)); err != nil {
-		return nil, err
-	}
-	return actionResult{OK: true}, nil
-}
-
-func createIndex(rc *plugin.RequestContext) (any, error) {
-	s, err := scyllaSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	keyspace, table, err := tableIdent(rc)
-	if err != nil {
-		return nil, err
-	}
-	var req struct {
-		Name   string `json:"name" validate:"required"`
-		Column string `json:"column" validate:"required"`
-		Local  bool   `json:"local"`
-	}
-	if err := rc.Bind(&req); err != nil {
-		return nil, err
-	}
-	name, err := safeIdent(req.Name)
-	if err != nil {
-		return nil, err
-	}
-	column, err := safeIdent(req.Column)
-	if err != nil {
-		return nil, err
-	}
-	target := quoteIdent(column)
-	if req.Local {
-		partition, err := partitionKeyColumns(rc.Ctx, s, keyspace, table)
+	return r.On(rc, func(keyspace, table, column string) (string, error) {
+		partition, err := partitionKeyColumns(rc.Ctx, q, keyspace, table)
 		if err != nil {
-			return nil, err
+			return "", err
 		}
 		if len(partition) == 0 {
-			return nil, fmt.Errorf("%w: table has no partition key for a local index", plugin.ErrInvalidInput)
+			return "", fmt.Errorf("%w: table has no partition key for a local index", plugin.ErrInvalidInput)
 		}
 		quoted := make([]string, 0, len(partition))
 		for _, col := range partition {
-			quoted = append(quoted, quoteIdent(col))
+			quoted = append(quoted, sqldb.QuoteIdent(col))
 		}
-		target = "(" + strings.Join(quoted, ", ") + "), " + quoteIdent(column)
-	}
-	if err := execCQL(rc.Ctx, s, "CREATE INDEX "+quoteIdent(name)+" ON "+qualified(keyspace, table)+" ("+target+")"); err != nil {
-		return nil, err
-	}
-	return actionResult{OK: true}, nil
+		return "(" + strings.Join(quoted, ", ") + "), " + sqldb.QuoteIdent(column), nil
+	})
 }
 
 func dropIndex(rc *plugin.RequestContext) (any, error) {
-	keyspace, err := safeIdent(rc.Param("keyspace"))
+	keyspace, err := sqldb.SafeIdentifier(rc.Param("keyspace"))
 	if err != nil {
 		return nil, err
 	}
-	name, err := safeIdent(rc.Param("name"))
+	name, err := sqldb.SafeIdentifier(rc.Param("name"))
 	if err != nil {
 		return nil, err
 	}
-	return execDDL(rc, "DROP INDEX "+qualified(keyspace, name))
-}
-
-func truncateTable(rc *plugin.RequestContext) (any, error) {
-	keyspace, table, err := tableIdent(rc)
-	if err != nil {
-		return nil, err
-	}
-	return execDDL(rc, "TRUNCATE "+qualified(keyspace, table))
-}
-
-func dropTable(rc *plugin.RequestContext) (any, error) {
-	keyspace, table, err := tableIdent(rc)
-	if err != nil {
-		return nil, err
-	}
-	return execDDL(rc, "DROP TABLE "+qualified(keyspace, table))
-}
-
-func dropView(rc *plugin.RequestContext) (any, error) {
-	keyspace, err := safeIdent(rc.Param("keyspace"))
-	if err != nil {
-		return nil, err
-	}
-	view, err := safeIdent(rc.Param("view"))
-	if err != nil {
-		return nil, err
-	}
-	return execDDL(rc, "DROP MATERIALIZED VIEW "+qualified(keyspace, view))
-}
-
-func execDDL(rc *plugin.RequestContext, cql string) (any, error) {
-	s, err := scyllaSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	if err := execCQL(rc.Ctx, s, cql); err != nil {
-		return nil, err
-	}
-	return actionResult{OK: true}, nil
-}
-
-func insertRow(rc *plugin.RequestContext) (any, error) {
-	s, keyspace, table, m, err := mutationContext(rc)
-	if err != nil {
-		return nil, err
-	}
-	cql, args, err := dialect.Insert(qualified(keyspace, table), m.Values)
-	if err != nil {
-		return nil, err
-	}
-	if err := execCQLArgs(rc.Ctx, s, cql, args); err != nil {
-		return nil, err
-	}
-	return actionResult{OK: true}, nil
-}
-
-func updateRow(rc *plugin.RequestContext) (any, error) {
-	s, keyspace, table, m, err := mutationContext(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := validateRowKey(rc, s, keyspace, table, m.Key); err != nil {
-		return nil, err
-	}
-	cql, args, err := dialect.Update(qualified(keyspace, table), m.Key, m.Values)
-	if err != nil {
-		return nil, err
-	}
-	if err := execCQLArgs(rc.Ctx, s, cql, args); err != nil {
-		return nil, err
-	}
-	return actionResult{OK: true}, nil
-}
-
-func deleteRow(rc *plugin.RequestContext) (any, error) {
-	s, keyspace, table, m, err := mutationContext(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := validateRowKey(rc, s, keyspace, table, m.Key); err != nil {
-		return nil, err
-	}
-	cql, args, err := dialect.Delete(qualified(keyspace, table), m.Key)
-	if err != nil {
-		return nil, err
-	}
-	if err := execCQLArgs(rc.Ctx, s, cql, args); err != nil {
-		return nil, err
-	}
-	return actionResult{OK: true}, nil
-}
-
-// mutationContext resolves the session, target table, and decoded mutation body
-// shared by the row insert/update/delete handlers, after the read-only gate.
-func mutationContext(rc *plugin.RequestContext) (*Session, string, string, sqldb.RowMutation, error) {
-	s, err := scyllaSession(rc)
-	if err != nil {
-		return nil, "", "", sqldb.RowMutation{}, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, "", "", sqldb.RowMutation{}, err
-	}
-	keyspace, table, err := tableIdent(rc)
-	if err != nil {
-		return nil, "", "", sqldb.RowMutation{}, err
-	}
-	var m sqldb.RowMutation
-	if err := rc.Bind(&m); err != nil {
-		return nil, "", "", sqldb.RowMutation{}, err
-	}
-	delete(m.Values, tokenColumn)
-	delete(m.Key, tokenColumn)
-	return s, keyspace, table, m, nil
-}
-
-// validateRowKey loads the table's primary key and rejects any client key that
-// is not exactly that key, so a mutation can only ever target one row.
-func validateRowKey(rc *plugin.RequestContext, s *Session, keyspace, table string, key map[string]any) error {
-	pk, err := primaryKeyColumns(rc.Ctx, s, keyspace, table)
-	if err != nil {
-		return err
-	}
-	return sqldb.ValidateRowKey(pk, key)
-}
-
-func execCQLArgs(ctx context.Context, s *Session, cql string, args []any) error {
-	ctx, cancel := context.WithTimeout(ctx, s.opts.QueryTimeout)
-	defer cancel()
-	if err := s.db.Query(cql, args...).WithContext(ctx).Consistency(s.opts.Consistency).Exec(); err != nil {
-		return scyllaErr(err)
-	}
-	return nil
-}
-
-func cancelQuery(rc *plugin.RequestContext) (any, error) {
-	s, err := scyllaSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	return actionResult{OK: s.cancelAll()}, nil
+	return ddl.Exec(rc, "DROP INDEX "+sqldb.Qualified(keyspace, name))
 }
 
 func queryStream(rc *plugin.RequestContext, client plugin.ClientStream) error {
@@ -1355,479 +687,99 @@ func queryStream(rc *plugin.RequestContext, client plugin.ClientStream) error {
 	if err != nil {
 		return err
 	}
-	dec := json.NewDecoder(client)
-	enc := json.NewEncoder(client)
-	for {
-		var req sqldb.QueryRequest
-		if err := dec.Decode(&req); err != nil {
-			if client.Context().Err() != nil || errors.Is(err, io.EOF) {
-				return nil
-			}
-			if err := enc.Encode(map[string]any{"error": "Invalid CQL request."}); err != nil {
-				return err
-			}
-			// A malformed frame leaves the decoder unable to resynchronise, so
-			// only a well-formed frame carrying the wrong shape is recoverable.
-			var typeErr *json.UnmarshalTypeError
-			if !errors.As(err, &typeErr) {
-				return nil
-			}
-			continue
-		}
-		statements := sqldb.SplitStatements(req.Query)
-		result, err := executeQueryRequest(client.Context(), s, req)
-		rc.Audit(queryAuditResult(err), sqldb.AuditParams(sqldb.QueryAudit{
-			Query:          req.Query,
-			Statements:     statements,
-			Confirmed:      req.Confirm,
-			ReadOnlyMode:   s.opts.ReadOnly,
-			RequiresReview: statementsRequireReview(statements),
-			RowCount:       result.RowCount,
-			ElapsedMS:      result.ElapsedMS,
-			CommandTag:     result.CommandTag,
-		}), err)
-		if err != nil {
-			payload := map[string]any{"error": err.Error()}
-			var confirmErr confirmationError
-			if errors.As(err, &confirmErr) {
-				payload["requiresConfirmation"] = true
-				payload["confirmMessage"] = "This CQL statement can change data, schema, privileges, or cluster state. Review it before running."
-			}
-			if err := enc.Encode(payload); err != nil {
-				return err
-			}
-			continue
-		}
-		if err := enc.Encode(result); err != nil {
-			return err
-		}
-	}
+	return s.Stream(func(ctx context.Context, req sqldb.QueryRequest) (sqldb.QueryResult, error) {
+		return executeQueryRequest(ctx, s, req)
+	}).Serve(rc, client)
 }
 
-// executeQueryRequest runs one console submission. "TRACING ON;" as the first
-// statement turns on server-side tracing for the rest of the submission and the
-// trace id is reported back with the result.
 func executeQueryRequest(parent context.Context, s *Session, req sqldb.QueryRequest) (sqldb.QueryResult, error) {
-	statements, tracing := splitTracingDirective(sqldb.SplitStatements(req.Query))
-	if len(statements) == 0 {
-		return sqldb.QueryResult{}, fmt.Errorf("%w: query is empty", plugin.ErrInvalidInput)
-	}
-	if s.opts.ReadOnly {
-		for _, st := range statements {
-			if !isReadOnlyStatement(st) {
-				return sqldb.QueryResult{}, fmt.Errorf("%w: read-only mode blocks write statements", plugin.ErrForbidden)
-			}
+	return s.Query(parent, req, func(ctx context.Context, statements []string) (sqldb.QueryResult, error) {
+		statements, tracing := splitTracingDirective(statements)
+		if len(statements) == 0 {
+			return sqldb.QueryResult{}, fmt.Errorf("%w: query is empty", plugin.ErrInvalidInput)
 		}
-	}
-	if s.opts.RequireConfirm && !req.Confirm {
-		for _, st := range statements {
-			if isDestructiveStatement(st) {
-				return sqldb.QueryResult{}, confirmationError{message: "statement requires confirmation"}
-			}
+		var tracer *traceCollector
+		if tracing {
+			tracer = &traceCollector{}
 		}
-	}
-	ctx, cancel := context.WithTimeout(parent, s.opts.QueryTimeout)
-	id := req.RequestID
-	if id == "" {
-		id = uuid.NewString()
-	}
-	s.track(id, cancel)
-	defer func() {
-		cancel()
-		s.untrack(id)
-	}()
-	results := make([]sqldb.StatementResult, 0, len(statements))
-	tracer := &traceCollector{}
-	for _, st := range statements {
-		res, err := executeStatement(ctx, s, st, tracing, tracer)
+		out, err := cql.Script(ctx, statements, func(ctx context.Context, statement string) (sqldb.StatementResult, error) {
+			return executeStatement(ctx, s, statement, tracer)
+		})
 		if err != nil {
 			return sqldb.QueryResult{}, err
 		}
-		results = append(results, res)
-	}
-	out := sqldb.QueryResult{Statements: results}
-	if len(results) > 0 {
-		last := results[len(results)-1]
-		out.Columns = last.Columns
-		out.Rows = last.Rows
-		out.RowCount = last.RowCount
-		out.ElapsedMS = last.ElapsedMS
-		out.Statement = last.Statement
-		out.CommandTag = last.CommandTag
-		if ids := tracer.IDs(); len(ids) > 0 {
-			out.CommandTag = last.CommandTag + " · trace " + ids[len(ids)-1]
+		if tracer != nil {
+			if ids := tracer.IDs(); len(ids) > 0 {
+				out.CommandTag += " · trace " + ids[len(ids)-1]
+			}
 		}
-	}
-	return out, nil
+		return out, nil
+	})
 }
 
-// splitTracingDirective consumes a leading cqlsh-style TRACING ON/OFF directive
-// so the console can toggle server-side tracing without a separate control.
+// executeStatement runs one console statement, traced into tracer when set.
+func executeStatement(ctx context.Context, s *Session, statement string, tracer *traceCollector) (sqldb.StatementResult, error) {
+	var trace func(*gocql.Query) *gocql.Query
+	if tracer != nil {
+		trace = func(q *gocql.Query) *gocql.Query { return q.Trace(tracer) }
+	}
+	return s.Statement(ctx, statement, statementReturnsRows(statement), trace, columnNames)
+}
+
+func columnNames(iter *gocql.Iter) []string {
+	out := make([]string, 0, len(iter.Columns()))
+	for _, col := range iter.Columns() {
+		out = append(out, col.Name)
+	}
+	return out
+}
+
 func splitTracingDirective(statements []string) ([]string, bool) {
 	tracing := false
 	out := make([]string, 0, len(statements))
 	for _, st := range statements {
-		switch strings.ToUpper(strings.Join(strings.Fields(st), " ")) {
-		case "TRACING ON":
-			tracing = true
-		case "TRACING OFF":
-			tracing = false
-		default:
-			out = append(out, st)
+		if on, ok := tracingDirective(st); ok {
+			tracing = on
+			continue
 		}
+		out = append(out, st)
 	}
 	return out, tracing
 }
 
-func executeStatement(ctx context.Context, s *Session, statement string, tracing bool, tracer *traceCollector) (sqldb.StatementResult, error) {
-	start := time.Now()
-	query := s.db.Query(statement).WithContext(ctx).Consistency(s.opts.Consistency)
-	if tracing {
-		query = query.Trace(tracer)
-	}
-	if !statementReturnsRows(statement) {
-		if err := query.Exec(); err != nil {
-			return sqldb.StatementResult{}, scyllaErr(err)
-		}
-		return sqldb.StatementResult{Statement: statement, ElapsedMS: time.Since(start).Milliseconds(), CommandTag: sqldb.FirstKeyword(statement)}, nil
-	}
-	iter := query.PageSize(s.opts.RowLimit).Iter()
-	iterColumns := iter.Columns()
-	rows, err := iterRows(iter, s.opts.RowLimit, s.opts.RedactPatterns)
-	if err != nil {
-		return sqldb.StatementResult{}, err
-	}
-	columns := make([]string, 0, len(iterColumns))
-	for _, col := range iterColumns {
-		columns = append(columns, col.Name)
-	}
-	if len(columns) == 0 && len(rows) > 0 {
-		for name := range rows[0] {
-			columns = append(columns, name)
-		}
-		sort.Strings(columns)
-	}
-	values := make([][]any, 0, len(rows))
-	for _, r := range rows {
-		rowValues := make([]any, 0, len(columns))
-		for _, col := range columns {
-			rowValues = append(rowValues, r[col])
-		}
-		values = append(values, rowValues)
-	}
-	return sqldb.StatementResult{
-		Statement:  statement,
-		Columns:    columns,
-		Rows:       values,
-		RowCount:   int64(len(values)),
-		ElapsedMS:  time.Since(start).Milliseconds(),
-		CommandTag: sqldb.FirstKeyword(statement),
-	}, nil
-}
-
-func queryRows(ctx context.Context, s *Session, cql string, args []any) ([]row, error) {
-	return queryRowsOn(ctx, s, "", cql, args)
-}
-
-// queryRowsOn pins a query to one node. ScyllaDB's node-local virtual tables
-// (system.clients, system.runtime_info) only ever describe the node that
-// answered, so a per-node panel has to name its coordinator.
-func queryRowsOn(ctx context.Context, s *Session, hostID, cql string, args []any) ([]row, error) {
-	ctx, cancel := context.WithTimeout(ctx, s.opts.QueryTimeout)
-	defer cancel()
-	query := s.db.Query(cql, args...).WithContext(ctx).Consistency(s.opts.Consistency).PageSize(s.opts.PageSize)
-	if hostID != "" {
-		query = query.SetHostID(hostID)
-	}
-	// One row past the cap is the look-ahead that tells a scan which stopped at
-	// the cap from one that read the whole result set.
-	return iterRows(query.Iter(), scanCap+1, nil)
-}
-
-func execCQL(ctx context.Context, s *Session, cql string) error {
-	ctx, cancel := context.WithTimeout(ctx, s.opts.QueryTimeout)
-	defer cancel()
-	if err := s.db.Query(cql).WithContext(ctx).Consistency(s.opts.Consistency).Exec(); err != nil {
-		return scyllaErr(err)
-	}
-	return nil
-}
-
-func iterRows(iter *gocql.Iter, limit int, redactions []string) ([]row, error) {
-	out := []row{}
-	for len(out) < limit {
-		m := map[string]any{}
-		if !iter.MapScan(m) {
-			break
-		}
-		r := row{}
-		for k, v := range m {
-			r[k] = jsonValue(k, v)
-		}
-		redactRow(r, redactions)
-		out = append(out, r)
-	}
-	if err := iter.Close(); err != nil {
-		return nil, scyllaErr(err)
-	}
-	return out, nil
-}
-
-func jsonValue(key string, v any) any {
-	switch x := v.(type) {
-	case nil:
-		return nil
-	case []byte:
-		return sqldb.DisplayBytes(key, x)
-	case time.Time:
-		return x.Format(time.RFC3339Nano)
-	case net.IP:
-		return x.String()
-	case gocql.UUID:
-		return x.String()
-	case bool, string, float32, float64, int, int8, int16, int32, int64,
-		uint, uint8, uint16, uint32, uint64:
-		// Scalars are passed through: round-tripping them via JSON would widen
-		// 64-bit integers into float64 and silently lose precision.
-		return x
+// tracingDirective recognises the cqlsh TRACING ON / TRACING OFF directive.
+func tracingDirective(statement string) (on, ok bool) {
+	switch strings.ToUpper(strings.Join(strings.Fields(statement), " ")) {
+	case "TRACING ON":
+		return true, true
+	case "TRACING OFF":
+		return false, true
 	default:
-		b, err := json.Marshal(x)
-		if err == nil {
-			var decoded any
-			if json.Unmarshal(b, &decoded) == nil {
-				return decoded
-			}
-		}
-		return fmt.Sprint(x)
+		return false, false
 	}
 }
 
-func pageRows(rc *plugin.RequestContext, rows []row) (plugin.Page[row], error) {
-	req, err := rc.Page()
-	if err != nil {
-		return plugin.Page[row]{}, err
+// isConsoleReadOnly lets tracing directives through read-only mode: the
+// console strips them before anything runs.
+func isConsoleReadOnly(statement string) bool {
+	if _, ok := tracingDirective(statement); ok {
+		return true
 	}
-	// A listing that read past the scan cap was cut short, so it carries no
-	// Total: the grid must not show a count it already knows is short. A scan
-	// that stopped exactly on the cap read everything and keeps its count.
-	truncated := len(rows) > scanCap
-	if truncated {
-		rows = rows[:scanCap]
-	}
-	rows = plugin.FilterRows(rows, req.Search())
-	sortRows(rows, req.Sort)
-	start, err := offsetCursor(req.Cursor)
-	if err != nil {
-		return plugin.Page[row]{}, err
-	}
-	start = min(start, len(rows))
-	end := min(start+req.Limit, len(rows))
-	next := ""
-	if end < len(rows) {
-		next = strconv.Itoa(end)
-	}
-	page := plugin.Page[row]{Items: rows[start:end], NextCursor: next}
-	if !truncated {
-		total := len(rows)
-		page.Total = &total
-	}
-	return page, nil
+	return isReadOnlyStatement(statement)
 }
 
-func treeFromPage(rc *plugin.RequestContext, kind, iconName, labelKey string, load func(*plugin.RequestContext) (any, error)) (any, error) {
-	res, err := load(rc)
-	if err != nil {
-		return nil, err
-	}
-	page, ok := res.(plugin.Page[row])
-	if !ok {
-		return nil, fmt.Errorf("%w: tree source returned invalid page", plugin.ErrUnavailable)
-	}
-	nodes := make([]plugin.TreeNode, 0, len(page.Items))
-	for _, r := range page.Items {
-		ref, _ := r["ref"].(plugin.ResourceIdentity)
-		if ref.Kind == "" {
-			continue
+func queryRowsOn(ctx context.Context, s *Session, hostID, stmt string, args ...any) ([]row, error) {
+	return s.RowsWith(ctx, func(q *gocql.Query) *gocql.Query {
+		if hostID != "" {
+			return q.SetHostID(hostID)
 		}
-		label := fmt.Sprint(r[labelKey])
-		if keyspace := fmt.Sprint(r["keyspace"]); keyspace != "" && keyspace != "<nil>" {
-			label = keyspace + "." + label
-		}
-		nodes = append(nodes, plugin.TreeNode{Key: kind + ":" + ref.UID, Label: label, Icon: icon(iconName), Ref: &ref, Leaf: true})
-	}
-	return plugin.Page[plugin.TreeNode]{Items: nodes, NextCursor: page.NextCursor, Total: page.Total}, nil
-}
-
-func scopedOverview(rc *plugin.RequestContext, namespaceParam, nameParam, rowNameKey string, load func(*plugin.RequestContext) ([]row, error)) (any, error) {
-	namespace, err := safeIdent(rc.Param(namespaceParam))
-	if err != nil {
-		return nil, err
-	}
-	name, err := safeIdent(rc.Param(nameParam))
-	if err != nil {
-		return nil, err
-	}
-	items, err := load(rc)
-	if err != nil {
-		return nil, err
-	}
-	for _, r := range items {
-		if r["keyspace"] == namespace && r[rowNameKey] == name {
-			return r, nil
-		}
-	}
-	return nil, plugin.ErrNotFound
-}
-
-func countByKeyspace(ctx context.Context, s *Session, table string) (map[string]int, error) {
-	rows, err := queryRows(ctx, s, "SELECT keyspace_name FROM "+table, nil)
-	if err != nil {
-		return nil, err
-	}
-	counts := map[string]int{}
-	for _, r := range rows {
-		counts[fmt.Sprint(r["keyspace_name"])]++
-	}
-	return counts, nil
-}
-
-func scopedKeyspace(rc *plugin.RequestContext) (string, error) {
-	keyspace := strings.TrimSpace(rc.Query().Get("p.keyspace"))
-	if keyspace == "" {
-		keyspace = strings.TrimSpace(rc.Param("keyspace"))
-	}
-	if keyspace == "" {
-		return "", nil
-	}
-	return safeIdent(keyspace)
-}
-
-func tableIdent(rc *plugin.RequestContext) (string, string, error) {
-	keyspace, err := safeIdent(rc.Param("keyspace"))
-	if err != nil {
-		return "", "", err
-	}
-	table, err := safeIdent(rc.Param("table"))
-	if err != nil {
-		return "", "", err
-	}
-	return keyspace, table, nil
-}
-
-func safeIdent(raw string) (string, error) {
-	return sqldb.SafeIdentifier(raw)
-}
-
-func qualified(keyspace, table string) string {
-	return quoteIdent(keyspace) + "." + quoteIdent(table)
-}
-
-func quoteIdent(s string) string {
-	return `"` + strings.ReplaceAll(s, `"`, `""`) + `"`
-}
-
-func replicationMap(class string, replicationFactor int, datacenterReplication any) (string, error) {
-	switch class {
-	case "SimpleStrategy":
-		if replicationFactor <= 0 {
-			replicationFactor = 1
-		}
-		if replicationFactor > 20 {
-			return "", fmt.Errorf("%w: replication factor must be at most 20", plugin.ErrInvalidInput)
-		}
-		return fmt.Sprintf("{'class': 'SimpleStrategy', 'replication_factor': %d}", replicationFactor), nil
-	case "NetworkTopologyStrategy":
-		raw, err := sqldb.NormalizeJSONValue(datacenterReplication)
-		if err != nil {
-			return "", err
-		}
-		var values map[string]any
-		if err := json.Unmarshal(raw, &values); err != nil || len(values) == 0 {
-			return "", fmt.Errorf("%w: datacenter replication must be a non-empty JSON object", plugin.ErrInvalidInput)
-		}
-		parts := []string{"'class': 'NetworkTopologyStrategy'"}
-		datacenters := make([]string, 0, len(values))
-		for dc := range values {
-			datacenters = append(datacenters, dc)
-		}
-		sort.Strings(datacenters)
-		for _, dc := range datacenters {
-			if !safeReplicationName(dc) {
-				return "", fmt.Errorf("%w: unsafe datacenter name", plugin.ErrInvalidInput)
-			}
-			factor, ok := intAny(values[dc])
-			if !ok || factor < 1 || factor > 20 {
-				return "", fmt.Errorf("%w: datacenter replication factors must be between 1 and 20", plugin.ErrInvalidInput)
-			}
-			parts = append(parts, fmt.Sprintf("'%s': %d", dc, factor))
-		}
-		return "{" + strings.Join(parts, ", ") + "}", nil
-	default:
-		return "", fmt.Errorf("%w: unsupported replication class", plugin.ErrInvalidInput)
-	}
-}
-
-func parseColumns(value any) ([]string, error) {
-	raw, err := sqldb.NormalizeJSONValue(value)
-	if err != nil {
-		return nil, err
-	}
-	var specs []sqldb.ColumnSpec
-	if err := json.Unmarshal(raw, &specs); err != nil || len(specs) == 0 {
-		return nil, fmt.Errorf("%w: columns must be a non-empty JSON array", plugin.ErrInvalidInput)
-	}
-	out := make([]string, 0, len(specs))
-	for _, spec := range specs {
-		name, err := safeIdent(spec.Name)
-		if err != nil {
-			return nil, err
-		}
-		if !safeCQLType(spec.Type) {
-			return nil, fmt.Errorf("%w: unsafe column type", plugin.ErrInvalidInput)
-		}
-		out = append(out, quoteIdent(name)+" "+strings.TrimSpace(spec.Type))
-	}
-	return out, nil
-}
-
-func safeCQLType(s string) bool {
-	s = strings.TrimSpace(s)
-	if s == "" || strings.Contains(s, ";") || strings.Contains(s, "--") || strings.Contains(s, "/*") || strings.Contains(s, "*/") {
-		return false
-	}
-	for _, r := range s {
-		if !isAlphaNumeric(r) && !strings.ContainsRune("_<>(), .'\"", r) {
-			return false
-		}
-	}
-	return true
-}
-
-func safePrimaryKey(s string) bool {
-	s = strings.TrimSpace(s)
-	if s == "" || strings.Contains(s, ";") || strings.Contains(s, "--") || strings.Contains(s, "/*") || strings.Contains(s, "*/") {
-		return false
-	}
-	for _, r := range s {
-		if !isAlphaNumeric(r) && !strings.ContainsRune("_(), \"", r) {
-			return false
-		}
-	}
-	return true
+		return q
+	}, stmt, args...)
 }
 
 func isReadOnlyStatement(statement string) bool {
 	switch sqldb.FirstKeyword(statement) {
 	case "SELECT", "DESC", "DESCRIBE", "LIST", "USE":
-		return true
-	default:
-		return false
-	}
-}
-
-func isDestructiveStatement(statement string) bool {
-	switch sqldb.FirstKeyword(statement) {
-	case "INSERT", "UPDATE", "DELETE", "BEGIN", "APPLY", "BATCH", "CREATE", "ALTER", "DROP", "TRUNCATE", "GRANT", "REVOKE":
 		return true
 	default:
 		return false
@@ -1841,33 +793,6 @@ func statementReturnsRows(statement string) bool {
 	default:
 		return false
 	}
-}
-
-func statementsRequireReview(statements []string) bool {
-	for _, st := range statements {
-		if isDestructiveStatement(st) {
-			return true
-		}
-	}
-	return false
-}
-
-func ensureWritable(s *Session) error {
-	if s.opts.ReadOnly {
-		return fmt.Errorf("%w: read-only mode blocks write actions", plugin.ErrForbidden)
-	}
-	return nil
-}
-
-func queryAuditResult(err error) plugin.AuditResult {
-	if err == nil {
-		return plugin.AuditAllowed
-	}
-	var confirmErr confirmationError
-	if errors.As(err, &confirmErr) {
-		return plugin.AuditDenied
-	}
-	return plugin.AuditError
 }
 
 func scyllaErr(err error) error {
@@ -1892,109 +817,6 @@ func scyllaErr(err error) error {
 		}
 	}
 	return fmt.Errorf("%w: %v", plugin.ErrUnavailable, err)
-}
-
-func sortRows(rows []row, sorts []plugin.SortKey) {
-	if len(sorts) == 0 {
-		return
-	}
-	spec := sorts[0]
-	sort.SliceStable(rows, func(i, j int) bool {
-		less := compareValues(rows[i][spec.Field], rows[j][spec.Field])
-		if spec.Desc {
-			return less > 0
-		}
-		return less < 0
-	})
-}
-
-// compareValues orders numbers numerically and everything else as text, so
-// numeric columns such as sizes and token counts sort correctly.
-func compareValues(a, b any) int {
-	an, aok := numberOf(a)
-	bn, bok := numberOf(b)
-	if aok && bok {
-		switch {
-		case an < bn:
-			return -1
-		case an > bn:
-			return 1
-		default:
-			return 0
-		}
-	}
-	return strings.Compare(strings.ToLower(fmt.Sprint(a)), strings.ToLower(fmt.Sprint(b)))
-}
-
-func numberOf(v any) (float64, bool) {
-	switch x := v.(type) {
-	case int:
-		return float64(x), true
-	case int32:
-		return float64(x), true
-	case int64:
-		return float64(x), true
-	case float32:
-		return float64(x), true
-	case float64:
-		return x, true
-	default:
-		return 0, false
-	}
-}
-
-func offsetCursor(raw string) (int, error) {
-	if strings.TrimSpace(raw) == "" {
-		return 0, nil
-	}
-	offset, err := strconv.Atoi(raw)
-	if err != nil || offset < 0 {
-		return 0, fmt.Errorf("%w: invalid cursor", plugin.ErrInvalidInput)
-	}
-	return offset, nil
-}
-
-func encodeCursor(state []byte) string {
-	if len(state) == 0 {
-		return ""
-	}
-	return base64.RawURLEncoding.EncodeToString(state)
-}
-
-func decodeCursor(raw string) ([]byte, error) {
-	if strings.TrimSpace(raw) == "" {
-		return nil, nil
-	}
-	state, err := base64.RawURLEncoding.DecodeString(raw)
-	if err != nil {
-		return nil, fmt.Errorf("%w: invalid cursor", plugin.ErrInvalidInput)
-	}
-	return state, nil
-}
-
-// redactRow masks sensitive columns. The projected partition token is plugin
-// metadata, not user data, and its name would otherwise match the default
-// "token" redaction pattern.
-func redactRow(r row, patterns []string) {
-	for key, value := range r {
-		if key == tokenColumn {
-			continue
-		}
-		if value != nil && sqldb.RedactColumn(key, patterns) {
-			r[key] = sqldb.RedactedValue
-		}
-	}
-}
-
-func compactJSON(value any) string {
-	if value == nil {
-		return ""
-	}
-	b, err := json.Marshal(value)
-	if err != nil {
-		return fmt.Sprint(value)
-	}
-	return string(b)
 }
 
 // cqlMapLiteral renders a schema option map back as the CQL map literal the
@@ -2042,51 +864,6 @@ func optionValue(value any, key string) string {
 	return ""
 }
 
-func typeFields(names, types any) string {
-	nameList := stringSlice(names)
-	typeList := stringSlice(types)
-	count := max(len(nameList), len(typeList))
-	parts := make([]string, 0, count)
-	for i := range count {
-		name, typ := "", ""
-		if i < len(nameList) {
-			name = nameList[i]
-		}
-		if i < len(typeList) {
-			typ = typeList[i]
-		}
-		if name == "" {
-			parts = append(parts, typ)
-		} else {
-			parts = append(parts, name+" "+typ)
-		}
-	}
-	return strings.Join(parts, ", ")
-}
-
-func stringSlice(value any) []string {
-	switch v := value.(type) {
-	case []string:
-		return v
-	case []any:
-		out := make([]string, 0, len(v))
-		for _, item := range v {
-			out = append(out, fmt.Sprint(item))
-		}
-		return out
-	default:
-		raw := strings.Trim(fmt.Sprint(value), "[]")
-		if raw == "" || raw == "<nil>" {
-			return nil
-		}
-		return strings.Fields(raw)
-	}
-}
-
-func isSystemKeyspace(name string) bool {
-	return strings.HasPrefix(name, "system")
-}
-
 func columnKindRank(kind string) int {
 	switch kind {
 	case "partition_key":
@@ -2132,41 +909,4 @@ func int64Value(v any) int64 {
 		i, _ := strconv.ParseInt(strings.TrimSpace(fmt.Sprint(x)), 10, 64)
 		return i
 	}
-}
-
-func intAny(v any) (int, bool) {
-	switch x := v.(type) {
-	case int:
-		return x, true
-	case int64:
-		return int(x), true
-	case float64:
-		if x != float64(int(x)) {
-			return 0, false
-		}
-		return int(x), true
-	case json.Number:
-		i, err := x.Int64()
-		return int(i), err == nil
-	default:
-		i, err := strconv.Atoi(fmt.Sprint(x))
-		return i, err == nil
-	}
-}
-
-func safeReplicationName(s string) bool {
-	s = strings.TrimSpace(s)
-	if s == "" {
-		return false
-	}
-	for _, r := range s {
-		if !isAlphaNumeric(r) && !strings.ContainsRune("_.-", r) {
-			return false
-		}
-	}
-	return true
-}
-
-func isAlphaNumeric(r rune) bool {
-	return (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9')
 }

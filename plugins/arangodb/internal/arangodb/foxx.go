@@ -1,12 +1,16 @@
 package arangodb
 
 import (
+	"cmp"
 	"context"
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 
 	driver "github.com/arangodb/go-driver/v2/arangodb"
 
+	"github.com/charlesng35/shellcn-contrib/shared/deref"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -21,21 +25,21 @@ func foxxList(rc *plugin.RequestContext) (any, error) {
 	}
 	ctx, cancel := context.WithTimeout(rc.Ctx, s.opts.Timeout)
 	defer cancel()
-	services, err := s.client.ListInstalledFoxxServices(ctx, database, boolPtr(true))
+	services, err := s.client.ListInstalledFoxxServices(ctx, database, new(true))
 	if err != nil {
 		return nil, arangoErr(err)
 	}
 	rows := make([]row, 0, len(services))
 	for _, service := range services {
-		mount := stringOrEmpty(service.Mount)
+		mount := deref.Value(service.Mount)
 		rows = append(rows, row{
 			"mount":       mount,
-			"name":        orDefault(stringOrEmpty(service.Name), mount),
+			"name":        cmp.Or(strings.TrimSpace(deref.Value(service.Name)), mount),
 			"database":    database,
-			"version":     stringOrEmpty(service.Version),
-			"development": boolOrFalse(service.Development),
-			"legacy":      boolOrFalse(service.Legacy),
-			"provides":    joinStrings(sortedKeys(service.Provides)),
+			"version":     deref.Value(service.Version),
+			"development": deref.Value(service.Development),
+			"legacy":      deref.Value(service.Legacy),
+			"provides":    joinStrings(slices.Sorted(maps.Keys(service.Provides))),
 			"ref":         plugin.ResourceIdentity{Kind: kindFoxx, Namespace: database, Name: mount, UID: encodeID(kindFoxx, database, mount)},
 		})
 	}
@@ -56,22 +60,22 @@ func foxxRead(rc *plugin.RequestContext) (any, error) {
 	out := row{
 		"mount":       mount,
 		"database":    database,
-		"name":        orDefault(stringOrEmpty(service.Name), mount),
-		"version":     stringOrEmpty(service.Version),
-		"development": boolOrFalse(service.Development),
-		"legacy":      boolOrFalse(service.Legacy),
-		"path":        stringOrEmpty(service.Path),
+		"name":        cmp.Or(strings.TrimSpace(deref.Value(service.Name)), mount),
+		"version":     deref.Value(service.Version),
+		"development": deref.Value(service.Development),
+		"legacy":      deref.Value(service.Legacy),
+		"path":        deref.Value(service.Path),
 	}
 	if service.Manifest != nil {
-		out["description"] = stringOrEmpty(service.Manifest.Description)
-		out["author"] = stringOrEmpty(service.Manifest.Author)
-		out["license"] = stringOrEmpty(service.Manifest.License)
-		out["main"] = stringOrEmpty(service.Manifest.Main)
+		out["description"] = deref.Value(service.Manifest.Description)
+		out["author"] = deref.Value(service.Manifest.Author)
+		out["license"] = deref.Value(service.Manifest.License)
+		out["main"] = deref.Value(service.Manifest.Main)
 		out["engines"] = compact(service.Manifest.Engines)
-		out["scripts"] = joinStrings(sortedKeys(service.Manifest.Scripts))
+		out["scripts"] = joinStrings(slices.Sorted(maps.Keys(service.Manifest.Scripts)))
 	}
 	if swagger, err := s.client.GetFoxxServiceSwagger(ctx, database, &mount); err == nil {
-		out["base_path"] = stringOrEmpty(swagger.BasePath)
+		out["base_path"] = deref.Value(swagger.BasePath)
 		out["routes"] = len(swagger.Paths)
 	}
 	return out, nil
@@ -91,11 +95,11 @@ func foxxRoutes(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, arangoErr(err)
 	}
-	base := stringOrEmpty(swagger.BasePath)
+	base := deref.Value(swagger.BasePath)
 	rows := make([]row, 0, len(swagger.Paths))
-	for _, path := range sortedKeys(swagger.Paths) {
+	for _, path := range slices.Sorted(maps.Keys(swagger.Paths)) {
 		operations := asMap(swagger.Paths[path])
-		for _, method := range sortedKeys(operations) {
+		for _, method := range slices.Sorted(maps.Keys(operations)) {
 			operation := asMap(operations[method])
 			rows = append(rows, row{
 				"method":      strings.ToUpper(method),
@@ -211,8 +215,10 @@ func foxxDevelopment(rc *plugin.RequestContext) (any, error) {
 
 func foxxDevelopmentSchema() *plugin.Schema {
 	return &plugin.Schema{Groups: []plugin.Group{{Name: "Development mode", Fields: []plugin.Field{
-		{Key: "enabled", Label: "Enable development mode", Type: plugin.FieldToggle,
-			Help: "Development mode reloads service files on every request and must not stay on in production."},
+		{
+			Key: "enabled", Label: "Enable development mode", Type: plugin.FieldToggle,
+			Help: "Development mode reloads service files on every request and must not stay on in production.",
+		},
 	}}}}
 }
 
@@ -226,7 +232,7 @@ func foxxUninstall(rc *plugin.RequestContext) (any, error) {
 	}
 	ctx, cancel := context.WithTimeout(rc.Ctx, s.opts.Timeout)
 	defer cancel()
-	if err := s.client.UninstallFoxxService(ctx, database, &driver.FoxxDeleteOptions{Mount: &mount, Teardown: boolPtr(true)}); err != nil {
+	if err := s.client.UninstallFoxxService(ctx, database, &driver.FoxxDeleteOptions{Mount: &mount, Teardown: new(true)}); err != nil {
 		return nil, arangoErr(err)
 	}
 	return actionResult{OK: true}, nil
@@ -237,7 +243,7 @@ func foxxScope(rc *plugin.RequestContext) (*Session, string, string, error) {
 	if err != nil {
 		return nil, "", "", err
 	}
-	if id := strings.TrimSpace(paramOrQuery(rc, "service")); id != "" {
+	if id := strings.TrimSpace(rc.ParamOrQuery("service")); id != "" {
 		parts, err := decodeID(id, 3)
 		if err != nil {
 			return nil, "", "", err
@@ -256,7 +262,7 @@ func foxxScope(rc *plugin.RequestContext) (*Session, string, string, error) {
 	if err != nil {
 		return nil, "", "", err
 	}
-	mount, err := safeMount(paramOrQuery(rc, "mount"))
+	mount, err := safeMount(rc.ParamOrQuery("mount"))
 	if err != nil {
 		return nil, "", "", err
 	}

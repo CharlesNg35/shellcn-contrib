@@ -64,22 +64,9 @@ func (c *cfClient) do(ctx context.Context, method, path string, body any, out an
 }
 
 func (c *cfClient) doWithHeaders(ctx context.Context, method, path string, headers map[string]string, body any, out any) error {
-	req, err := c.newRequest(ctx, method, path, headers, body)
+	data, err := c.fetch(ctx, method, path, headers, body)
 	if err != nil {
 		return err
-	}
-	resp, err := c.http.Do(req)
-	if err != nil {
-		return fmt.Errorf("%w: Cloudflare request failed: %v", plugin.ErrUnavailable, err)
-	}
-	defer resp.Body.Close()
-
-	data, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
-	if err != nil {
-		return err
-	}
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return cfHTTPError(resp.StatusCode, data)
 	}
 	if out == nil || len(data) == 0 {
 		return nil
@@ -88,6 +75,27 @@ func (c *cfClient) doWithHeaders(ctx context.Context, method, path string, heade
 		return fmt.Errorf("%w: decode Cloudflare response: %v", plugin.ErrUnavailable, err)
 	}
 	return nil
+}
+
+// fetch sends one request and returns the body of a 2xx response.
+func (c *cfClient) fetch(ctx context.Context, method, path string, headers map[string]string, body any) ([]byte, error) {
+	req, err := c.newRequest(ctx, method, path, headers, body)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("%w: Cloudflare request failed: %v", plugin.ErrUnavailable, err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, cfHTTPError(resp.StatusCode, data)
+	}
+	return data, nil
 }
 
 func (c *cfClient) list(ctx context.Context, path string, q url.Values, limit int, out any) (cfResultInfo, error) {
@@ -104,21 +112,9 @@ func (c *cfClient) list(ctx context.Context, path string, q url.Values, limit in
 	if encoded := q.Encode(); encoded != "" {
 		fullPath += "?" + encoded
 	}
-	req, err := c.newRequest(ctx, http.MethodGet, fullPath, nil, nil)
+	data, err := c.fetch(ctx, http.MethodGet, fullPath, nil, nil)
 	if err != nil {
 		return cfResultInfo{}, err
-	}
-	resp, err := c.http.Do(req)
-	if err != nil {
-		return cfResultInfo{}, fmt.Errorf("%w: Cloudflare request failed: %v", plugin.ErrUnavailable, err)
-	}
-	defer resp.Body.Close()
-	data, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
-	if err != nil {
-		return cfResultInfo{}, err
-	}
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return cfResultInfo{}, cfHTTPError(resp.StatusCode, data)
 	}
 	if err := json.Unmarshal(data, out); err != nil {
 		return cfResultInfo{}, fmt.Errorf("%w: decode Cloudflare response: %v", plugin.ErrUnavailable, err)

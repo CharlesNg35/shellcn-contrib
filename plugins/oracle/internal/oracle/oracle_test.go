@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/charlesng35/shellcn-contrib/shared/sqlconfig"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 	"github.com/charlesng35/shellcn/sdk/plugintest"
@@ -34,15 +35,15 @@ func TestParseOptionsUsesTLSCredentialAsTCPSAuth(t *testing.T) {
 	opts, err := parseOptions(plugin.ConnectConfig{Config: map[string]any{
 		"host":    "oracle.local",
 		"service": "FREEPDB1",
-		"auth":    authClientCert,
+		"auth":    sqlconfig.AuthClientCert,
 	}, Credentials: plugin.NewResolvedCredentials(plugin.CredentialBinding{
-		Field:      authCertField,
+		Field:      sqlconfig.AuthCertField,
 		Credential: plugin.ResolvedCredential{Values: map[string]string{"certificate": "pem-material"}},
 	})})
 	if err != nil {
 		t.Fatalf("parse options: %v", err)
 	}
-	if !opts.TCPSAuth || opts.Username != "" || opts.Password != "" || opts.ClientCertificate != "pem-material" || opts.TLSMode != "require" {
+	if !opts.CertAuth || opts.Username != "" || opts.Password != "" || opts.ClientCertificate != "pem-material" || opts.TLSMode != "require" {
 		t.Fatalf("unexpected credential material: %+v", opts)
 	}
 }
@@ -55,29 +56,25 @@ func TestParseOptionsUsesTLSClientCertificateCredential(t *testing.T) {
 		"password": "secret",
 		"tls_mode": "require",
 	}, Credentials: plugin.NewResolvedCredentials(plugin.CredentialBinding{
-		Field:      clientCertField,
+		Field:      sqlconfig.ClientCertField,
 		Credential: plugin.ResolvedCredential{Values: map[string]string{"certificate": "pem-material"}},
 	})})
 	if err != nil {
 		t.Fatalf("parse options: %v", err)
 	}
-	if opts.TCPSAuth || opts.ClientCertificate != "pem-material" || opts.Username != "SYSTEM" || opts.Password != "secret" {
+	if opts.CertAuth || opts.ClientCertificate != "pem-material" || opts.Username != "SYSTEM" || opts.Password != "secret" {
 		t.Fatalf("unexpected credential material: %+v", opts)
 	}
 }
 
 func TestQuerySafetyStopsBeforeDatabase(t *testing.T) {
-	_, err := executeQueryRequest(context.Background(), &Session{opts: optionsData{ReadOnly: true}}, "SYSTEM", sqldb.QueryRequest{Query: "delete from accounts"})
+	_, err := executeQueryRequest(context.Background(), &Session{opts: optionsData{Behavior: sqlconfig.Behavior{ReadOnly: true}}}, "SYSTEM", sqldb.QueryRequest{Query: "delete from accounts"})
 	if !errors.Is(err, plugin.ErrForbidden) {
 		t.Fatalf("expected read-only forbidden error, got %v", err)
 	}
-	_, err = executeQueryRequest(context.Background(), &Session{opts: optionsData{RequireConfirm: true}}, "SYSTEM", sqldb.QueryRequest{Query: "drop table accounts"})
-	var confirmErr confirmationError
-	if !errors.As(err, &confirmErr) {
+	_, err = executeQueryRequest(context.Background(), &Session{opts: optionsData{Behavior: sqlconfig.Behavior{RequireConfirm: true}}}, "SYSTEM", sqldb.QueryRequest{Query: "drop table accounts"})
+	if !errors.Is(err, plugin.ErrNeedsConfirmation) {
 		t.Fatalf("expected confirmation error, got %v", err)
-	}
-	if got := queryAuditResult(err); got != plugin.AuditDenied {
-		t.Fatalf("confirmation should audit as denied, got %s", got)
 	}
 }
 
@@ -132,7 +129,7 @@ func TestConstraintClause(t *testing.T) {
 		{name: "FK_LOCAL", kind: "FOREIGN KEY", columns: "PID", refTable: "PEOPLE", refColumns: "ID", sql: `CONSTRAINT "FK_LOCAL" FOREIGN KEY ("PID") REFERENCES "PEOPLE" ("ID")`},
 	}
 	for _, c := range cases {
-		got, err := constraintClause(c.name, c.kind, c.columns, c.check, c.refTable, c.refColumns)
+		got, err := names.Constraint(sqldb.Constraint{Name: c.name, Type: c.kind, Columns: c.columns, Check: c.check, RefTable: c.refTable, RefColumns: c.refColumns})
 		if err != nil {
 			t.Fatalf("%s: %v", c.name, err)
 		}
@@ -141,19 +138,19 @@ func TestConstraintClause(t *testing.T) {
 		}
 	}
 
-	if _, err := constraintClause("bad:name", "UNIQUE", "ID", "", "", ""); err == nil {
+	if _, err := names.Constraint(sqldb.Constraint{Name: "bad:name", Type: "UNIQUE", Columns: "ID", Check: "", RefTable: "", RefColumns: ""}); err == nil {
 		t.Fatal("invalid constraint name accepted")
 	}
-	if _, err := constraintClause("PK", "PRIMARY KEY", "", "", "", ""); err == nil {
+	if _, err := names.Constraint(sqldb.Constraint{Name: "PK", Type: "PRIMARY KEY", Columns: "", Check: "", RefTable: "", RefColumns: ""}); err == nil {
 		t.Fatal("primary key without columns accepted")
 	}
-	if _, err := constraintClause("CK", "CHECK", "", "AGE >= 0; DROP TABLE x", "", ""); err == nil {
+	if _, err := names.Constraint(sqldb.Constraint{Name: "CK", Type: "CHECK", Columns: "", Check: "AGE >= 0; DROP TABLE x", RefTable: "", RefColumns: ""}); err == nil {
 		t.Fatal("unsafe check expression accepted")
 	}
-	if _, err := constraintClause("FK", "FOREIGN KEY", "PID", "", "", "ID"); err == nil {
+	if _, err := names.Constraint(sqldb.Constraint{Name: "FK", Type: "FOREIGN KEY", Columns: "PID", Check: "", RefTable: "", RefColumns: "ID"}); err == nil {
 		t.Fatal("foreign key without referenced table accepted")
 	}
-	if _, err := constraintClause("X", "EXCLUSION", "ID", "", "", ""); err == nil {
+	if _, err := names.Constraint(sqldb.Constraint{Name: "X", Type: "EXCLUSION", Columns: "ID", Check: "", RefTable: "", RefColumns: ""}); err == nil {
 		t.Fatal("unsupported constraint type accepted")
 	}
 }
@@ -247,8 +244,8 @@ func TestUserAndSessionActionsAreWired(t *testing.T) {
 	for _, r := range p.Routes() {
 		risk[r.ID] = r.Risk
 	}
-	if risk["oracle.session.kill"] != plugin.RiskDestructive {
-		t.Fatalf("session.kill must be destructive, got %q", risk["oracle.session.kill"])
+	if risk["oracle.session.kill"] != plugin.RiskPrivileged {
+		t.Fatalf("session.kill must be privileged, got %q", risk["oracle.session.kill"])
 	}
 	if risk["oracle.user.drop"] != plugin.RiskDestructive {
 		t.Fatalf("user.drop must be destructive, got %q", risk["oracle.user.drop"])
@@ -274,6 +271,40 @@ func TestUserAndSessionActionsAreWired(t *testing.T) {
 	}
 	if !contains(surfaces["user"].Detail, "oracle.user.grant") {
 		t.Fatalf("user resource missing grant detail action: %#v", surfaces["user"])
+	}
+}
+
+func TestWideBlastRadiusRoutesAreCritical(t *testing.T) {
+	critical := map[string]bool{}
+	for _, r := range New().Routes() {
+		critical[r.ID] = r.Critical
+	}
+	for _, id := range []string{"oracle.schema.drop", "oracle.user.drop", "oracle.table.truncate", "oracle.table.drop"} {
+		if !critical[id] {
+			t.Errorf("route %q must be critical", id)
+		}
+	}
+	for _, id := range []string{"oracle.view.drop", "oracle.column.drop", "oracle.index.drop", "oracle.table.row.delete"} {
+		if critical[id] {
+			t.Errorf("route %q must not be critical", id)
+		}
+	}
+}
+
+func TestDangerousActionsNameTheirTarget(t *testing.T) {
+	want := map[string]string{
+		"oracle.session.kill":    "session ${resource.name}",
+		"oracle.user.grant":      "user ${resource.name}",
+		"oracle.user.drop":       "user ${resource.name}",
+		"oracle.schema.drop":     "schema ${resource.name}",
+		"oracle.column.drop":     "${record.name}",
+		"oracle.index.drop":      "${record.name}",
+		"oracle.constraint.drop": "${record.name}",
+	}
+	for _, a := range New().Manifest().Actions {
+		if target, ok := want[a.ID]; ok && a.Target != target {
+			t.Errorf("action %q target = %q, want %q", a.ID, a.Target, target)
+		}
 	}
 }
 
@@ -319,14 +350,6 @@ func TestPageRowsOmitsTotalWhenTheScanWasCut(t *testing.T) {
 	}
 	if whole.Total == nil || *whole.Total != scanCap-1 {
 		t.Fatalf("complete scan lost its total: %v", whole.Total)
-	}
-}
-
-func TestRedactRowsMasksConfiguredColumns(t *testing.T) {
-	rows := []row{{"id": int64(1), "access_token": "plain", "name": "alice"}}
-	redactRows(rows, sqldb.DefaultRedactColumnPatterns())
-	if rows[0]["access_token"] != sqldb.RedactedValue || rows[0]["name"] != "alice" {
-		t.Fatalf("unexpected row redaction: %#v", rows)
 	}
 }
 

@@ -13,7 +13,7 @@ import (
 
 	trinodriver "github.com/trinodb/trino-go-client/trino"
 
-	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
+	"github.com/charlesng35/shellcn-contrib/shared/sqlconsole"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -24,13 +24,7 @@ type Session struct {
 	opts       options
 	clientName string
 
-	mu      sync.Mutex
-	running map[string]runningQuery
-}
-
-type runningQuery struct {
-	cancel   context.CancelFunc
-	progress *progressCollector
+	running sqlconsole.Running[*progressCollector]
 }
 
 func connect(ctx context.Context, cfg plugin.ConnectConfig) (plugin.Session, error) {
@@ -60,7 +54,7 @@ func connect(ctx context.Context, cfg plugin.ConnectConfig) (plugin.Session, err
 	db.SetMaxIdleConns(opts.MaxConns)
 	db.SetConnMaxIdleTime(5 * time.Minute)
 	db.SetConnMaxLifetime(30 * time.Minute)
-	s := &Session{db: db, opts: opts, clientName: clientName, running: map[string]runningQuery{}}
+	s := &Session{db: db, opts: opts, clientName: clientName}
 	if err := s.HealthCheck(ctx); err != nil {
 		_ = s.Close()
 		return nil, err
@@ -75,12 +69,12 @@ func httpClientFor(opts options, transport plugin.NetTransport) (*http.Client, s
 	if upstream, rt, ok := transport.HTTP(); ok && rt != nil {
 		return &http.Client{Transport: withAuth(rt, opts)}, strings.TrimSpace(upstream), nil
 	}
-	tlsConfig, err := sqldb.TLSConfig(sqldb.TLSOptions{
+	tlsConfig, err := plugin.TLSSettings{
 		Mode:              opts.TLSMode,
 		Host:              opts.Host,
 		CACertificate:     opts.CACertificate,
 		ClientCertificate: opts.ClientCertificate,
-	})
+	}.Config()
 	if err != nil {
 		return nil, "", err
 	}
@@ -125,18 +119,7 @@ func (t *authTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 }
 
 func unwrap(sess plugin.Session) (*Session, error) {
-	if s, ok := sess.(*Session); ok {
-		return s, nil
-	}
-	type sessionGetter interface {
-		Session() plugin.Session
-	}
-	if h, ok := sess.(sessionGetter); ok {
-		if s, ok := h.Session().(*Session); ok {
-			return s, nil
-		}
-	}
-	return nil, fmt.Errorf("%w: Trino session unavailable", plugin.ErrUnavailable)
+	return plugin.SessionAs[*Session](sess, nil)
 }
 
 func (s *Session) HealthCheck(ctx context.Context) error {
@@ -150,12 +133,7 @@ func (s *Session) HealthCheck(ctx context.Context) error {
 }
 
 func (s *Session) Close() error {
-	s.mu.Lock()
-	for id, q := range s.running {
-		q.cancel()
-		delete(s.running, id)
-	}
-	s.mu.Unlock()
+	s.running.CancelAll()
 	// The pool closes first: a connection still opening would fail to find its
 	// client in the driver registry.
 	err := s.db.Close()
@@ -167,31 +145,16 @@ func (s *Session) OpenChannel(context.Context, plugin.ChannelRequest) (plugin.Ch
 	return nil, plugin.ErrNotSupported
 }
 
-func (s *Session) track(id string, q runningQuery) {
-	s.mu.Lock()
-	s.running[id] = q
-	s.mu.Unlock()
-}
-
-func (s *Session) untrack(id string) {
-	s.mu.Lock()
-	delete(s.running, id)
-	s.mu.Unlock()
-}
-
 // cancelAll aborts every in-flight editor query. The driver issues the
 // coordinator DELETE for each cancelled context, so the server-side query is
 // torn down too; the collected query ids are returned for the audit trail.
 func (s *Session) cancelAll() []string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	ids := make([]string, 0, len(s.running))
-	for id, q := range s.running {
-		if queryID, _ := q.progress.snapshot(); queryID != "" {
+	cancelled := s.running.CancelAll()
+	ids := make([]string, 0, len(cancelled))
+	for _, progress := range cancelled {
+		if queryID, _ := progress.snapshot(); queryID != "" {
 			ids = append(ids, queryID)
 		}
-		q.cancel()
-		delete(s.running, id)
 	}
 	return ids
 }

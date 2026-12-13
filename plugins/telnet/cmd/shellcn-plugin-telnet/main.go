@@ -1,3 +1,4 @@
+// Command shellcn-plugin-telnet runs the Telnet plugin.
 package main
 
 import (

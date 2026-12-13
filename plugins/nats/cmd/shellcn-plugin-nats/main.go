@@ -1,3 +1,4 @@
+// Command shellcn-plugin-nats runs the NATS plugin.
 package main
 
 import (

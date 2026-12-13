@@ -15,7 +15,7 @@ import (
 // changeOrigins feeds the log panel's "Start from" selector. CouchDB accepts any
 // update sequence, but the two useful starting points are now and the beginning
 // of history.
-func changeOrigins(rc *plugin.RequestContext) (any, error) {
+func changeOrigins(_ *plugin.RequestContext) (any, error) {
 	return []plugin.Option{
 		{Label: "New changes only", Value: "now"},
 		{Label: "Replay from the beginning", Value: "0"},
@@ -49,11 +49,7 @@ func changesStream(rc *plugin.RequestContext, client plugin.ClientStream) error 
 	release := closeFeedOnDisconnect(client, body)
 	defer release()
 
-	if err := enc.Encode(row{
-		"time":    time.Now().UTC().Format(time.RFC3339),
-		"level":   "info",
-		"message": "Tailing " + db + "/_changes from " + since,
-	}); err != nil {
+	if err := plugin.WriteLogNotice(client, "Tailing %s/_changes from %s", db, since); err != nil {
 		return err
 	}
 
@@ -65,14 +61,7 @@ func changesStream(rc *plugin.RequestContext, client plugin.ClientStream) error 
 			continue
 		}
 		if last := change["last_seq"]; last != nil {
-			if err := enc.Encode(row{
-				"time":    time.Now().UTC().Format(time.RFC3339),
-				"level":   "info",
-				"message": "Feed closed at sequence " + stringOf(last),
-			}); err != nil {
-				return err
-			}
-			return nil
+			return plugin.WriteLogNotice(client, "Feed closed at sequence %s", stringOf(last))
 		}
 		if err := enc.Encode(changeFrame(db, change)); err != nil {
 			return nil
@@ -81,11 +70,7 @@ func changesStream(rc *plugin.RequestContext, client plugin.ClientStream) error 
 	// A feed that ends on an error (an oversized change, a dropped upstream) must
 	// say so; the panel would otherwise look like an idle database.
 	if err := scanner.Err(); err != nil && client.Context().Err() == nil && rc.Ctx.Err() == nil {
-		return enc.Encode(row{
-			"time":    time.Now().UTC().Format(time.RFC3339),
-			"level":   "error",
-			"message": "The changes feed stopped: " + err.Error(),
-		})
+		return plugin.WriteLogNotice(client, "The changes feed stopped: %v", err)
 	}
 	return nil
 }

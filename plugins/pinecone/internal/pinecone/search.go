@@ -13,6 +13,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charlesng35/shellcn-contrib/shared/decimals"
+	"github.com/charlesng35/shellcn-contrib/shared/jsontext"
+	"github.com/charlesng35/shellcn-contrib/shared/publicerr"
+	"github.com/charlesng35/shellcn-contrib/shared/searchrest"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -60,7 +64,7 @@ func vectorNeighbors(rc *plugin.RequestContext) (any, error) {
 			continue
 		}
 		item := match.row(name, ns)
-		item["score"] = round(match.Score, 6)
+		item["score"] = decimals.Round(match.Score, 6)
 		item["rank"] = len(rows) + 1
 		rows = append(rows, item)
 		if len(rows) >= topK {
@@ -91,16 +95,18 @@ func queryStream(rc *plugin.RequestContext, client plugin.ClientStream) error {
 		}
 		body, err := queryBody(frame, ns)
 		if err != nil {
-			rc.Audit(plugin.AuditDenied, queryAudit(name, ns, body), err)
-			if encErr := enc.Encode(row{"error": err.Error()}); encErr != nil {
+			message, audit := publicerr.Audited(err, queryAudit(name, ns, body))
+			rc.Audit(plugin.AuditDenied, audit, err)
+			if encErr := enc.Encode(row{"error": message}); encErr != nil {
 				return encErr
 			}
 			continue
 		}
 		result, err := s.queryVectors(rc.Ctx, index, body)
 		if err != nil {
-			rc.Audit(plugin.AuditError, queryAudit(name, ns, body), err)
-			if encErr := enc.Encode(row{"error": err.Error()}); encErr != nil {
+			message, audit := publicerr.Audited(err, queryAudit(name, ns, body))
+			rc.Audit(plugin.AuditError, audit, err)
+			if encErr := enc.Encode(row{"error": message}); encErr != nil {
 				return encErr
 			}
 			continue
@@ -218,11 +224,11 @@ func queryTable(result queryResult, index, namespace string) row {
 	for _, match := range result.Matches {
 		rows = append(rows, []any{
 			match.ID,
-			round(match.Score, 6),
+			decimals.Round(match.Score, 6),
 			ns,
-			jsonText(match.Metadata),
+			jsontext.Compact(match.Metadata),
 			len(match.Values),
-			jsonText(match.Values),
+			jsontext.Compact(match.Values),
 		})
 	}
 	out := row{
@@ -235,17 +241,6 @@ func queryTable(result queryResult, index, namespace string) row {
 		out["readUnits"] = result.Usage.ReadUnits
 	}
 	return out
-}
-
-func jsonText(v any) string {
-	if v == nil {
-		return ""
-	}
-	data, err := json.Marshal(v)
-	if err != nil {
-		return fmt.Sprint(v)
-	}
-	return string(data)
 }
 
 func queryComplete(rc *plugin.RequestContext) (any, error) {
@@ -264,11 +259,16 @@ func queryComplete(rc *plugin.RequestContext) (any, error) {
 		{"label": "includeValues", "value": `"includeValues": false`, "detail": "Return vector values with each match", "type": "field"},
 	}
 	for _, op := range []struct{ name, detail string }{
-		{"$eq", "equals"}, {"$ne", "not equals"},
-		{"$gt", "greater than"}, {"$gte", "greater or equal"},
-		{"$lt", "less than"}, {"$lte", "less or equal"},
-		{"$in", "value in list"}, {"$nin", "value not in list"},
-		{"$and", "all clauses match"}, {"$or", "any clause matches"},
+		{"$eq", "equals"},
+		{"$ne", "not equals"},
+		{"$gt", "greater than"},
+		{"$gte", "greater or equal"},
+		{"$lt", "less than"},
+		{"$lte", "less or equal"},
+		{"$in", "value in list"},
+		{"$nin", "value not in list"},
+		{"$and", "all clauses match"},
+		{"$or", "any clause matches"},
 		{"$exists", "field is present"},
 	} {
 		rows = append(rows, row{"label": op.name, "value": op.name, "detail": op.detail, "type": "operator"})
@@ -282,13 +282,13 @@ func queryComplete(rc *plugin.RequestContext) (any, error) {
 }
 
 // metadataKeys samples a namespace so completions offer the metadata it stores.
-func (s *Session) metadataKeys(ctx context.Context, client *restClient, namespace string) []string {
+func (s *Session) metadataKeys(ctx context.Context, client *searchrest.Client, namespace string) []string {
 	query := url.Values{
 		"limit":     []string{strconv.Itoa(metadataSampleSize)},
 		"namespace": []string{namespace},
 	}
 	var listed vectorIDList
-	if err := client.do(ctx, http.MethodGet, "/vectors/list", query, nil, &listed); err != nil {
+	if err := client.Do(ctx, http.MethodGet, "/vectors/list", query, nil, &listed); err != nil {
 		return nil
 	}
 	ids := make([]string, 0, len(listed.Vectors))
@@ -321,37 +321,26 @@ func indexMetrics(rc *plugin.RequestContext, client plugin.ClientStream) error {
 	if err != nil {
 		return err
 	}
-	enc := json.NewEncoder(client)
-	ticker := time.NewTicker(metricsInterval)
-	defer ticker.Stop()
-	for {
-		if err := enc.Encode(s.metricsFrame(rc.Ctx, name)); err != nil {
-			return nil
-		}
-		select {
-		case <-client.Context().Done():
-			return nil
-		case <-rc.Ctx.Done():
-			return nil
-		case <-ticker.C:
-		}
-	}
+	return plugin.ServeMetrics(rc, client, metricsInterval, func(ctx context.Context, _ time.Time) (map[string]any, error) {
+		return s.metricsFrame(ctx, name)
+	})
 }
 
-func (s *Session) metricsFrame(ctx context.Context, name string) row {
-	frame := row{}
+func (s *Session) metricsFrame(ctx context.Context, name string) (row, error) {
 	start := time.Now()
 	stats, err := s.stats(ctx, name)
 	if err != nil {
-		return frame
+		return nil, err
 	}
-	frame["latencyMs"] = round(float64(time.Since(start).Microseconds())/1000, 3)
-	frame["vectors"] = stats.TotalVectorCount
-	frame["namespaces"] = len(stats.Namespaces)
-	frame["fullnessPct"] = percent(stats.IndexFullness)
+	frame := row{
+		"latencyMs":   decimals.Round(float64(time.Since(start).Microseconds())/1000, 3),
+		"vectors":     stats.TotalVectorCount,
+		"namespaces":  len(stats.Namespaces),
+		"fullnessPct": percent(stats.IndexFullness),
+	}
 	if stats.Dimension > 0 {
 		frame["dimension"] = stats.Dimension
 		frame["vectorBytes"] = stats.TotalVectorCount * int64(stats.Dimension) * 4
 	}
-	return frame
+	return frame, nil
 }

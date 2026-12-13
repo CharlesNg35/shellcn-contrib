@@ -25,7 +25,7 @@ func (p *Plugin) Manifest() plugin.Manifest {
 	return plugin.Manifest{
 		APIVersion:          plugin.CurrentAPIVersion,
 		Name:                protocolName,
-		Version:             "0.1.0",
+		Version:             "0.2.0",
 		Title:               "RabbitMQ",
 		Description:         "RabbitMQ management for queues, exchanges, bindings, consumers, message inspection, and publishing.",
 		Icon:                plugin.Icon{Type: plugin.IconSVG, Value: rabbitMQIconSVG},
@@ -46,18 +46,14 @@ func (p *Plugin) Connect(ctx context.Context, cfg plugin.ConnectConfig) (plugin.
 	return connect(ctx, cfg)
 }
 
-func icon(name string) plugin.Icon {
-	return plugin.Icon{Type: plugin.IconLucide, Value: name}
-}
-
 func objectDetailConfig() plugin.ObjectDetailConfig {
 	return plugin.ObjectDetailConfig{RawToggle: true}
 }
 
 func tree() []plugin.TreeGroup {
 	return []plugin.TreeGroup{
-		{Key: "queues", Label: "Queues", Icon: icon("list"), Source: plugin.DataSource{RouteID: "rabbitmq.queues.tree"}, ResourceKind: "queue"},
-		{Key: "exchanges", Label: "Exchanges", Icon: icon("shuffle"), Source: plugin.DataSource{RouteID: "rabbitmq.exchanges.tree"}, ResourceKind: "exchange"},
+		{Key: "queues", Label: "Queues", Icon: plugin.Lucide("list"), Source: plugin.DataSource{RouteID: "rabbitmq.queues.tree"}, ResourceKind: "queue"},
+		{Key: "exchanges", Label: "Exchanges", Icon: plugin.Lucide("shuffle"), Source: plugin.DataSource{RouteID: "rabbitmq.exchanges.tree"}, ResourceKind: "exchange"},
 	}
 }
 
@@ -72,10 +68,10 @@ func resources() []plugin.ResourceType {
 				Detail:  []string{"rabbitmq.queue.publish", "rabbitmq.queue.purge", "rabbitmq.queue.delete"},
 			},
 			Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.namespace}/${resource.name}"}, Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "rabbitmq.queue.overview", Params: queueParams()}, Config: objectDetailConfig()},
-				{Key: "messages", Label: "Messages", Icon: icon("mail"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "rabbitmq.queue.messages", Params: queueParams()}, Config: plugin.TableConfig{Columns: messageColumns(), ActionIDs: []string{"rabbitmq.queue.publish"}, Exportable: true}},
-				{Key: "bindings", Label: "Bindings", Icon: icon("link"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "rabbitmq.bindings.list", Params: queueParams()}, Config: plugin.TableConfig{Columns: bindingColumns(), ActionIDs: []string{"rabbitmq.binding.create"}, RowActionIDs: []string{"rabbitmq.binding.delete"}, Exportable: true}},
-				{Key: "consumers", Label: "Consumers", Icon: icon("users"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "rabbitmq.consumers.list", Params: queueParams()}, Config: plugin.TableConfig{Columns: consumerColumns(), Exportable: true}},
+				{Key: "overview", Label: "Overview", Icon: plugin.Lucide("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "rabbitmq.queue.overview", Params: queueParams()}, Config: objectDetailConfig()},
+				{Key: "messages", Label: "Messages", Icon: plugin.Lucide("mail"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "rabbitmq.queue.messages", Params: queueParams()}, Config: plugin.TableConfig{Columns: messageColumns(), ActionIDs: []string{"rabbitmq.queue.publish"}, Exportable: true}},
+				{Key: "bindings", Label: "Bindings", Icon: plugin.Lucide("link"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "rabbitmq.bindings.list", Params: queueParams()}, Config: plugin.TableConfig{Columns: bindingColumns(), ActionIDs: []string{"rabbitmq.binding.create"}, RowActionIDs: []string{"rabbitmq.binding.delete"}, Exportable: true}},
+				{Key: "consumers", Label: "Consumers", Icon: plugin.Lucide("users"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "rabbitmq.consumers.list", Params: queueParams()}, Config: plugin.TableConfig{Columns: consumerColumns(), Exportable: true}},
 			}},
 		},
 		{
@@ -87,24 +83,30 @@ func resources() []plugin.ResourceType {
 				Detail:  []string{"rabbitmq.message.publish", "rabbitmq.exchange.delete"},
 			},
 			Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.namespace}/${resource.name}"}, Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "rabbitmq.exchange.overview", Params: exchangeParams()}, Config: objectDetailConfig()},
-				{Key: "bindings", Label: "Bindings", Icon: icon("link"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "rabbitmq.exchange.bindings", Params: exchangeParams()}, Config: plugin.TableConfig{Columns: bindingColumns(), RowActionIDs: []string{"rabbitmq.binding.delete"}, Exportable: true}},
+				{Key: "overview", Label: "Overview", Icon: plugin.Lucide("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: "rabbitmq.exchange.overview", Params: exchangeParams()}, Config: objectDetailConfig()},
+				{Key: "bindings", Label: "Bindings", Icon: plugin.Lucide("link"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: "rabbitmq.exchange.bindings", Params: exchangeParams()}, Config: plugin.TableConfig{Columns: bindingColumns(), RowActionIDs: []string{"rabbitmq.binding.delete"}, Exportable: true}},
 			}},
 		},
 	}
 }
 
+const (
+	queueTarget    = "queue ${resource.name} in ${resource.namespace}"
+	exchangeTarget = "exchange ${resource.name} in ${resource.namespace}"
+	bindingTarget  = "binding ${record.source} -> ${record.destination}"
+)
+
 func actions() []plugin.Action {
 	return []plugin.Action{
-		{ID: "rabbitmq.queue.create", Label: "Create queue", Icon: icon("plus"), RouteID: "rabbitmq.queue.create"},
-		{ID: "rabbitmq.queue.purge", Label: "Purge", Icon: icon("eraser"), RouteID: "rabbitmq.queue.purge", Params: queueParams(), Confirm: true, ConfirmText: "Purge every ready message in this queue?", Bulk: true},
-		{ID: "rabbitmq.queue.delete", Label: "Delete", Icon: icon("trash-2"), RouteID: "rabbitmq.queue.delete", Params: queueParams(), Confirm: true, ConfirmText: "Delete this queue?", Bulk: true},
-		{ID: "rabbitmq.exchange.create", Label: "Create exchange", Icon: icon("plus"), RouteID: "rabbitmq.exchange.create"},
-		{ID: "rabbitmq.exchange.delete", Label: "Delete", Icon: icon("trash-2"), RouteID: "rabbitmq.exchange.delete", Params: exchangeParams(), Confirm: true, ConfirmText: "Delete this exchange?", Bulk: true},
-		{ID: "rabbitmq.message.publish", Label: "Publish", Icon: icon("send"), RouteID: "rabbitmq.message.publish", Params: map[string]string{"vhost": "${resource.namespace}", "exchange": "${resource.name}"}, Confirm: true, ConfirmText: "Publish this message?"},
-		{ID: "rabbitmq.queue.publish", Label: "Publish", Icon: icon("send"), RouteID: "rabbitmq.queue.publish", Params: queueParams(), Confirm: true, ConfirmText: "Publish this message to the queue?"},
-		{ID: "rabbitmq.binding.create", Label: "Add binding", Icon: icon("link"), RouteID: "rabbitmq.binding.create", Params: queueParams()},
-		{ID: "rabbitmq.binding.delete", Label: "Unbind", Icon: icon("unlink"), RouteID: "rabbitmq.binding.delete", Params: map[string]string{"spec": "${record.spec}"}, Confirm: true, ConfirmText: "Remove this binding?", Bulk: true},
+		{ID: "rabbitmq.queue.create", Label: "Create queue", Icon: plugin.Lucide("plus"), RouteID: "rabbitmq.queue.create"},
+		{ID: "rabbitmq.queue.purge", Label: "Purge", Icon: plugin.Lucide("eraser"), RouteID: "rabbitmq.queue.purge", Params: queueParams(), Target: queueTarget, Confirm: true, ConfirmText: "Purge every ready message in this queue?", Bulk: true},
+		{ID: "rabbitmq.queue.delete", Label: "Delete", Icon: plugin.Lucide("trash-2"), RouteID: "rabbitmq.queue.delete", Params: queueParams(), Target: queueTarget, Confirm: true, ConfirmText: "Delete this queue and every message in it?", Bulk: true},
+		{ID: "rabbitmq.exchange.create", Label: "Create exchange", Icon: plugin.Lucide("plus"), RouteID: "rabbitmq.exchange.create"},
+		{ID: "rabbitmq.exchange.delete", Label: "Delete", Icon: plugin.Lucide("trash-2"), RouteID: "rabbitmq.exchange.delete", Params: exchangeParams(), Target: exchangeTarget, Confirm: true, ConfirmText: "Delete this exchange and its bindings? Publishers to it start failing.", Bulk: true},
+		{ID: "rabbitmq.message.publish", Label: "Publish", Icon: plugin.Lucide("send"), RouteID: "rabbitmq.message.publish", Params: map[string]string{"vhost": "${resource.namespace}", "exchange": "${resource.name}"}, Confirm: true, ConfirmText: "Publish this message?"},
+		{ID: "rabbitmq.queue.publish", Label: "Publish", Icon: plugin.Lucide("send"), RouteID: "rabbitmq.queue.publish", Params: queueParams(), Confirm: true, ConfirmText: "Publish this message to the queue?"},
+		{ID: "rabbitmq.binding.create", Label: "Add binding", Icon: plugin.Lucide("link"), RouteID: "rabbitmq.binding.create", Params: queueParams()},
+		{ID: "rabbitmq.binding.delete", Label: "Unbind", Icon: plugin.Lucide("unlink"), RouteID: "rabbitmq.binding.delete", Params: map[string]string{"spec": "${record.spec}"}, Target: bindingTarget, Confirm: true, ConfirmText: "Remove this binding?", Bulk: true},
 	}
 }
 

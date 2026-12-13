@@ -1,8 +1,8 @@
 package influxdb
 
-import "github.com/charlesng35/shellcn/sdk/plugin"
-
-func icon(name string) plugin.Icon { return plugin.Icon{Type: plugin.IconLucide, Value: name} }
+import (
+	"github.com/charlesng35/shellcn/sdk/plugin"
+)
 
 func rid(suffix string) string { return protocolName + "." + suffix }
 
@@ -12,8 +12,8 @@ func objectDetailConfig() plugin.ObjectDetailConfig {
 
 func tree() []plugin.TreeGroup {
 	return []plugin.TreeGroup{
-		{Key: "status", Label: "Status", Icon: icon("activity"), Source: plugin.DataSource{RouteID: rid("status.tree")}, ResourceKind: "status"},
-		{Key: "namespaces", Label: "Databases / Buckets", Icon: icon("database"), Source: plugin.DataSource{RouteID: rid("namespaces.tree")}, ResourceKind: "namespace"},
+		{Key: "status", Label: "Status", Icon: plugin.Lucide("activity"), Source: plugin.DataSource{RouteID: rid("status.tree")}, ResourceKind: "status"},
+		{Key: "namespaces", Label: "Databases / Buckets", Icon: plugin.Lucide("database"), Source: plugin.DataSource{RouteID: rid("namespaces.tree")}, ResourceKind: "namespace"},
 	}
 }
 
@@ -23,8 +23,8 @@ func resources() []plugin.ResourceType {
 			Kind: "status", Title: "Status", List: plugin.DataSource{RouteID: rid("status.list")},
 			Columns: statusColumns(),
 			Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}"}, Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid("status.read"), Params: statusParams()}, Config: objectDetailConfig()},
-				{Key: "query", Label: "Query", Icon: icon("square-terminal"), Type: plugin.PanelQueryEditor, Source: &plugin.DataSource{RouteID: rid("query"), Method: plugin.MethodWS}, Config: queryConfig()},
+				{Key: "overview", Label: "Overview", Icon: plugin.Lucide("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid("status.read"), Params: statusParams()}, Config: objectDetailConfig()},
+				{Key: "query", Label: "Query", Icon: plugin.Lucide("square-terminal"), Type: plugin.PanelQueryEditor, Source: &plugin.DataSource{RouteID: rid("query"), Method: plugin.MethodWS}, Config: queryConfig()},
 			}},
 		},
 		{
@@ -36,9 +36,9 @@ func resources() []plugin.ResourceType {
 				Detail:  []string{rid("write.namespace"), rid("namespace.delete")},
 			},
 			Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}"}, Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid("namespace.read"), Params: namespaceParams()}, Config: objectDetailConfig()},
-				{Key: "measurements", Label: "Measurements", Icon: icon("table-2"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("measurements.list"), Params: namespaceParams()}, Config: plugin.TableConfig{Columns: measurementColumns(), Exportable: true}},
-				{Key: "query", Label: "Query", Icon: icon("square-terminal"), Type: plugin.PanelQueryEditor, Source: &plugin.DataSource{RouteID: rid("query"), Method: plugin.MethodWS, Params: namespaceParams()}, Config: queryConfig()},
+				{Key: "overview", Label: "Overview", Icon: plugin.Lucide("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid("namespace.read"), Params: namespaceParams()}, Config: objectDetailConfig()},
+				{Key: "measurements", Label: "Measurements", Icon: plugin.Lucide("table-2"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("measurements.list"), Params: namespaceParams()}, Config: plugin.TableConfig{Columns: measurementColumns(), Exportable: true}},
+				{Key: "query", Label: "Query", Icon: plugin.Lucide("square-terminal"), Type: plugin.PanelQueryEditor, Source: &plugin.DataSource{RouteID: rid("query"), Method: plugin.MethodWS, Params: namespaceParams()}, Config: queryConfig()},
 			}},
 		},
 		{
@@ -48,10 +48,10 @@ func resources() []plugin.ResourceType {
 				Detail: []string{rid("write.measurement")},
 			},
 			Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.namespace}.${resource.name}"}, Tabs: []plugin.Panel{
-				{Key: "data", Label: "Data", Icon: icon("table-properties"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("measurement.rows"), Params: measurementParams()}, Config: plugin.TableConfig{Exportable: true, EmptyText: "No points in the selected range."}},
-				{Key: "fields", Label: "Fields", Icon: icon("columns-3"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("measurement.fields"), Params: measurementParams()}, Config: plugin.TableConfig{Columns: fieldColumns(), Exportable: true}},
-				{Key: "tags", Label: "Tags", Icon: icon("tags"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("measurement.tags"), Params: measurementParams()}, Config: plugin.TableConfig{Columns: tagColumns(), Exportable: true}},
-				{Key: "query", Label: "Query", Icon: icon("square-terminal"), Type: plugin.PanelQueryEditor, Source: &plugin.DataSource{RouteID: rid("query"), Method: plugin.MethodWS, Params: namespaceParams()}, Config: measurementQueryConfig()},
+				{Key: "data", Label: "Data", Icon: plugin.Lucide("table-properties"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("measurement.rows"), Params: measurementParams()}, Config: plugin.TableConfig{Exportable: true, EmptyText: "No points in the selected range."}},
+				{Key: "fields", Label: "Fields", Icon: plugin.Lucide("columns-3"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("measurement.fields"), Params: measurementParams()}, Config: plugin.TableConfig{Columns: fieldColumns(), Exportable: true}},
+				{Key: "tags", Label: "Tags", Icon: plugin.Lucide("tags"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("measurement.tags"), Params: measurementParams()}, Config: plugin.TableConfig{Columns: tagColumns(), Exportable: true}},
+				{Key: "query", Label: "Query", Icon: plugin.Lucide("square-terminal"), Type: plugin.PanelQueryEditor, Source: &plugin.DataSource{RouteID: rid("query"), Method: plugin.MethodWS, Params: namespaceParams()}, Config: measurementQueryConfig()},
 			}},
 		},
 	}
@@ -59,10 +59,10 @@ func resources() []plugin.ResourceType {
 
 func actions() []plugin.Action {
 	return []plugin.Action{
-		{ID: rid("write.namespace"), Label: "Write line protocol", Icon: icon("send"), RouteID: rid("write"), Params: namespaceParams(), Confirm: true, ConfirmText: "Write line protocol to this InfluxDB container?"},
-		{ID: rid("write.measurement"), Label: "Write line protocol", Icon: icon("send"), RouteID: rid("write"), Params: map[string]string{"namespace": "${resource.namespace}"}, Confirm: true, ConfirmText: "Write line protocol to this InfluxDB container?"},
-		{ID: rid("namespace.create"), Label: "Create database / bucket", Icon: icon("plus"), RouteID: rid("namespace.create")},
-		{ID: rid("namespace.delete"), Label: "Delete", Icon: icon("trash-2"), RouteID: rid("namespace.delete"), Params: namespaceParams(), Confirm: true, ConfirmText: "Delete this database / bucket and all of its data?", Bulk: true},
+		{ID: rid("write.namespace"), Label: "Write line protocol", Icon: plugin.Lucide("send"), RouteID: rid("write"), Params: namespaceParams(), Confirm: true, ConfirmText: "Write line protocol to this InfluxDB container?"},
+		{ID: rid("write.measurement"), Label: "Write line protocol", Icon: plugin.Lucide("send"), RouteID: rid("write"), Params: map[string]string{"namespace": "${resource.namespace}"}, Confirm: true, ConfirmText: "Write line protocol to this InfluxDB container?"},
+		{ID: rid("namespace.create"), Label: "Create database / bucket", Icon: plugin.Lucide("plus"), RouteID: rid("namespace.create")},
+		{ID: rid("namespace.delete"), Label: "Delete", Icon: plugin.Lucide("trash-2"), RouteID: rid("namespace.delete"), Params: namespaceParams(), Confirm: true, ConfirmText: "Delete this database / bucket and all of its data?", Bulk: true},
 	}
 }
 
@@ -84,6 +84,7 @@ func measurementQueryConfig() plugin.QueryEditorConfig {
 
 func statusParams() map[string]string    { return map[string]string{"status": "${resource.name}"} }
 func namespaceParams() map[string]string { return map[string]string{"namespace": "${resource.name}"} }
+
 func measurementParams() map[string]string {
 	return map[string]string{"namespace": "${resource.namespace}", "measurement": "${resource.name}"}
 }

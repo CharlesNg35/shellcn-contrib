@@ -3,9 +3,7 @@ package prometheus
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"io"
 	"math"
 	"net/http"
 	"net/url"
@@ -16,7 +14,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/listtree"
+	"github.com/charlesng35/shellcn-contrib/shared/nested"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -24,31 +24,31 @@ import (
 func Routes() []plugin.Route {
 	return []plugin.Route{
 		{ID: rid("overview"), Method: plugin.MethodGet, Path: "/overview", Permission: "prometheus.read", Risk: plugin.RiskSafe, AuditEvent: rid("overview"), Handle: overview},
-		{ID: rid("status.tree"), Method: plugin.MethodGet, Path: "/tree/status", Permission: "prometheus.status.read", Risk: plugin.RiskSafe, AuditEvent: rid("status.tree"), Handle: statusTree},
+		{ID: rid("status.tree"), Method: plugin.MethodGet, Path: "/tree/status", Permission: "prometheus.status.read", Risk: plugin.RiskSafe, AuditEvent: rid("status.tree"), Handle: listtree.Leaves(statusList, "status", "status:", plugin.Lucide("activity"))},
 		{ID: rid("status.list"), Method: plugin.MethodGet, Path: "/status", Permission: "prometheus.status.read", Risk: plugin.RiskSafe, AuditEvent: rid("status.list"), Handle: statusList},
 		{ID: rid("status.read"), Method: plugin.MethodGet, Path: "/status/{status}", Permission: "prometheus.status.read", Risk: plugin.RiskSafe, AuditEvent: rid("status.read"), Handle: statusRead},
 		{ID: rid("targets.tree"), Method: plugin.MethodGet, Path: "/tree/targets", Permission: "prometheus.targets.read", Risk: plugin.RiskSafe, AuditEvent: rid("targets.tree"), Handle: targetTree},
 		{ID: rid("targets.list"), Method: plugin.MethodGet, Path: "/targets", Permission: "prometheus.targets.read", Risk: plugin.RiskSafe, AuditEvent: rid("targets.list"), Handle: targetList},
 		{ID: rid("target.read"), Method: plugin.MethodGet, Path: "/targets/{target}", Permission: "prometheus.targets.read", Risk: plugin.RiskSafe, AuditEvent: rid("target.read"), Handle: targetRead},
 		{ID: rid("target.metadata"), Method: plugin.MethodGet, Path: "/targets/{target}/metadata", Permission: "prometheus.targets.read", Risk: plugin.RiskSafe, AuditEvent: rid("target.metadata"), Handle: targetMetadata},
-		{ID: rid("alerts.tree"), Method: plugin.MethodGet, Path: "/tree/alerts", Permission: "prometheus.alerts.read", Risk: plugin.RiskSafe, AuditEvent: rid("alerts.tree"), Handle: alertTree},
+		{ID: rid("alerts.tree"), Method: plugin.MethodGet, Path: "/tree/alerts", Permission: "prometheus.alerts.read", Risk: plugin.RiskSafe, AuditEvent: rid("alerts.tree"), Handle: listtree.Nodes(alertList, uidLeaf("alert", "alertname", plugin.Lucide("bell")))},
 		{ID: rid("alerts.list"), Method: plugin.MethodGet, Path: "/alerts", Permission: "prometheus.alerts.read", Risk: plugin.RiskSafe, AuditEvent: rid("alerts.list"), Handle: alertList},
 		{ID: rid("alert.read"), Method: plugin.MethodGet, Path: "/alerts/{alert}", Permission: "prometheus.alerts.read", Risk: plugin.RiskSafe, AuditEvent: rid("alert.read"), Handle: alertRead},
-		{ID: rid("rules.tree"), Method: plugin.MethodGet, Path: "/tree/rules", Permission: "prometheus.rules.read", Risk: plugin.RiskSafe, AuditEvent: rid("rules.tree"), Handle: ruleTree},
+		{ID: rid("rules.tree"), Method: plugin.MethodGet, Path: "/tree/rules", Permission: "prometheus.rules.read", Risk: plugin.RiskSafe, AuditEvent: rid("rules.tree"), Handle: listtree.Nodes(ruleList, uidLeaf("rule", "name", plugin.Lucide("list-checks")))},
 		{ID: rid("rules.list"), Method: plugin.MethodGet, Path: "/rules", Permission: "prometheus.rules.read", Risk: plugin.RiskSafe, AuditEvent: rid("rules.list"), Handle: ruleList},
 		{ID: rid("rule.read"), Method: plugin.MethodGet, Path: "/rules/{rule}", Permission: "prometheus.rules.read", Risk: plugin.RiskSafe, AuditEvent: rid("rule.read"), Handle: ruleRead},
 		{ID: rid("metrics.tree"), Method: plugin.MethodGet, Path: "/tree/metrics", Permission: "prometheus.metrics.read", Risk: plugin.RiskSafe, AuditEvent: rid("metrics.tree"), Handle: metricTree},
 		{ID: rid("metrics.list"), Method: plugin.MethodGet, Path: "/metrics", Permission: "prometheus.metrics.read", Risk: plugin.RiskSafe, AuditEvent: rid("metrics.list"), Handle: metricList},
 		{ID: rid("metric.read"), Method: plugin.MethodGet, Path: "/metrics/{metric}", Permission: "prometheus.metrics.read", Risk: plugin.RiskSafe, AuditEvent: rid("metric.read"), Handle: metricRead},
 		{ID: rid("metric.series"), Method: plugin.MethodGet, Path: "/metrics/{metric}/series", Permission: "prometheus.metrics.read", Risk: plugin.RiskSafe, AuditEvent: rid("metric.series"), Handle: metricSeries},
-		{ID: rid("labels.tree"), Method: plugin.MethodGet, Path: "/tree/labels", Permission: "prometheus.labels.read", Risk: plugin.RiskSafe, AuditEvent: rid("labels.tree"), Handle: labelTree},
+		{ID: rid("labels.tree"), Method: plugin.MethodGet, Path: "/tree/labels", Permission: "prometheus.labels.read", Risk: plugin.RiskSafe, AuditEvent: rid("labels.tree"), Handle: listtree.Leaves(labelList, "label", "label:", plugin.Lucide("tag"))},
 		{ID: rid("labels.list"), Method: plugin.MethodGet, Path: "/labels", Permission: "prometheus.labels.read", Risk: plugin.RiskSafe, AuditEvent: rid("labels.list"), Handle: labelList},
 		{ID: rid("label.values"), Method: plugin.MethodGet, Path: "/labels/{label}/values", Permission: "prometheus.labels.read", Risk: plugin.RiskSafe, AuditEvent: rid("label.values"), Handle: labelValues},
 		{ID: rid("query"), Method: plugin.MethodWS, Path: "/query", Permission: "prometheus.query.execute", Risk: plugin.RiskSafe, AuditEvent: rid("query"), Stream: queryStream},
 		{ID: rid("metrics.live"), Method: plugin.MethodWS, Path: "/metrics/live", Permission: "prometheus.metrics.read", Risk: plugin.RiskSafe, AuditEvent: rid("metrics.live"), Stream: liveMetricsStream},
 		{ID: rid("completion"), Method: plugin.MethodGet, Path: "/completion", Permission: "prometheus.read", Risk: plugin.RiskSafe, AuditEvent: rid("completion"), Handle: completionRoute},
 		{ID: rid("snapshot.create"), Method: plugin.MethodPost, Path: "/admin/snapshot", Permission: "prometheus.admin.write", Risk: plugin.RiskWrite, AuditEvent: rid("snapshot.create"), Input: snapshotSchema(), Handle: createSnapshot},
-		{ID: rid("series.delete"), Method: plugin.MethodPost, Path: "/admin/delete-series", Permission: "prometheus.admin.delete", Risk: plugin.RiskDestructive, AuditEvent: rid("series.delete"), Input: deleteSeriesSchema(), Handle: deleteSeries},
+		{ID: rid("series.delete"), Method: plugin.MethodPost, Path: "/admin/delete-series", Permission: "prometheus.admin.delete", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: rid("series.delete"), Input: deleteSeriesSchema(), Handle: deleteSeries},
 		{ID: rid("tombstones.clean"), Method: plugin.MethodPost, Path: "/admin/clean-tombstones", Permission: "prometheus.admin.delete", Risk: plugin.RiskDestructive, AuditEvent: rid("tombstones.clean"), Handle: cleanTombstones},
 		{ID: rid("config.reload"), Method: plugin.MethodPost, Path: "/admin/reload", Permission: "prometheus.lifecycle.write", Risk: plugin.RiskWrite, AuditEvent: rid("config.reload"), Handle: reloadConfig},
 	}
@@ -62,7 +62,7 @@ func snapshotSchema() *plugin.Schema {
 
 func deleteSeriesSchema() *plugin.Schema {
 	return &plugin.Schema{Groups: []plugin.Group{{Name: "Delete series", Fields: []plugin.Field{
-		{Key: "match", Label: "Series selector", Type: plugin.FieldText, Required: true, Default: "{__name__=~\".+\"}"},
+		{Key: "match", Label: "Series selector", Type: plugin.FieldText, Required: true, Default: "${resource.name}", Help: "Every series matching this selector is deleted."},
 		{Key: "start", Label: "Start", Type: plugin.FieldText, Placeholder: "2026-05-27T00:00:00Z"},
 		{Key: "end", Label: "End", Type: plugin.FieldText, Placeholder: "now"},
 	}}}}
@@ -76,10 +76,10 @@ func overview(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	out := row{}
-	_ = s.client.api(rc.Ctx, http.MethodGet, "/api/v1/status/buildinfo", nil, nil, ptr(out, "build"))
-	_ = s.client.api(rc.Ctx, http.MethodGet, "/api/v1/status/runtimeinfo", nil, nil, ptr(out, "runtime"))
-	_ = s.client.api(rc.Ctx, http.MethodGet, "/api/v1/status/tsdb", nil, nil, ptr(out, "tsdb"))
-	_ = s.client.api(rc.Ctx, http.MethodGet, "/api/v1/targets", url.Values{"state": []string{"active"}}, nil, ptr(out, "targets"))
+	_ = s.client.api(rc.Ctx, http.MethodGet, "/api/v1/status/buildinfo", nil, nil, nested.Map(out, "build"))
+	_ = s.client.api(rc.Ctx, http.MethodGet, "/api/v1/status/runtimeinfo", nil, nil, nested.Map(out, "runtime"))
+	_ = s.client.api(rc.Ctx, http.MethodGet, "/api/v1/status/tsdb", nil, nil, nested.Map(out, "tsdb"))
+	_ = s.client.api(rc.Ctx, http.MethodGet, "/api/v1/targets", url.Values{"state": []string{"active"}}, nil, nested.Map(out, "targets"))
 	return out, nil
 }
 
@@ -91,28 +91,8 @@ var statusItems = []row{
 	{"name": "flags", "description": "Runtime flags"},
 }
 
-func statusTree(rc *plugin.RequestContext) (any, error) {
-	res, err := statusList(rc)
-	if err != nil {
-		return nil, err
-	}
-	page := res.(plugin.Page[row])
-	nodes := make([]plugin.TreeNode, 0, len(page.Items))
-	for _, item := range page.Items {
-		name := fmt.Sprint(item["name"])
-		ref := plugin.ResourceIdentity{Kind: "status", Name: name, UID: name}
-		nodes = append(nodes, plugin.TreeNode{Key: "status:" + name, Label: name, Icon: icon("activity"), Ref: &ref, Leaf: true})
-	}
-	return plugin.Page[plugin.TreeNode]{Items: nodes, Total: page.Total}, nil
-}
-
 func statusList(rc *plugin.RequestContext) (any, error) {
-	rows := cloneRows(statusItems)
-	for _, item := range rows {
-		name := fmt.Sprint(item["name"])
-		item["ref"] = plugin.ResourceIdentity{Kind: "status", Name: name, UID: name}
-	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, listtree.WithRefs(statusItems, "status"))
 }
 
 func statusRead(rc *plugin.RequestContext) (any, error) {
@@ -120,7 +100,7 @@ func statusRead(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	name := statusParam(rc)
+	name := rc.ParamOrQuery("status")
 	paths := map[string]string{
 		"buildinfo":   "/api/v1/status/buildinfo",
 		"runtimeinfo": "/api/v1/status/runtimeinfo",
@@ -142,14 +122,17 @@ func targetTree(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	nodes := make([]plugin.TreeNode, 0, len(page.Items))
-	for _, item := range page.Items {
-		uid := fmt.Sprint(item["uid"])
+	return listtree.Page(page, func(item row) plugin.TreeNode {
 		label := fmt.Sprint(item["job"]) + "/" + fmt.Sprint(item["instance"])
-		ref := plugin.ResourceIdentity{Kind: "target", Name: label, UID: uid}
-		nodes = append(nodes, plugin.TreeNode{Key: "target:" + uid, Label: label, Icon: targetIcon(item), Ref: &ref, Leaf: true})
+		return listtree.Leaf("target", fmt.Sprint(item["uid"]), label, targetIcon(item))
+	}), nil
+}
+
+// uidLeaf makes leaves keyed by a row's uid cell and labelled by its labelKey cell.
+func uidLeaf(kind, labelKey string, icon plugin.Icon) func(row) plugin.TreeNode {
+	return func(item row) plugin.TreeNode {
+		return listtree.Leaf(kind, fmt.Sprint(item["uid"]), fmt.Sprint(item[labelKey]), icon)
 	}
-	return plugin.Page[plugin.TreeNode]{Items: nodes, Total: page.Total}, nil
 }
 
 func targetsPage(rc *plugin.RequestContext) (plugin.Page[row], error) {
@@ -165,7 +148,7 @@ func targetsPage(rc *plugin.RequestContext) (plugin.Page[row], error) {
 		label := fmt.Sprint(item["job"]) + "/" + fmt.Sprint(item["instance"])
 		item["ref"] = plugin.ResourceIdentity{Kind: "target", Name: label, UID: fmt.Sprint(item["uid"])}
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func targetList(rc *plugin.RequestContext) (any, error) {
@@ -186,7 +169,7 @@ func requestTargetScope(rc *plugin.RequestContext) targetScope {
 }
 
 func targetRead(rc *plugin.RequestContext) (any, error) {
-	return findByUID(rc, targets, targetParam(rc), "target")
+	return findByUID(rc, targets, rc.ParamOrQuery("target"), "target")
 }
 
 func targetMetadata(rc *plugin.RequestContext) (any, error) {
@@ -211,75 +194,40 @@ func targetMetadata(rc *plugin.RequestContext) (any, error) {
 	for _, item := range raw {
 		item["target"] = fmt.Sprint(target["job"]) + "/" + fmt.Sprint(target["instance"])
 	}
-	return broker.PageRows(rc, raw)
-}
-
-func alertTree(rc *plugin.RequestContext) (any, error) {
-	res, err := alertList(rc)
-	if err != nil {
-		return nil, err
-	}
-	page := res.(plugin.Page[row])
-	nodes := make([]plugin.TreeNode, 0, len(page.Items))
-	for _, item := range page.Items {
-		uid := fmt.Sprint(item["uid"])
-		ref := plugin.ResourceIdentity{Kind: "alert", Name: fmt.Sprint(item["alertname"]), UID: uid}
-		nodes = append(nodes, plugin.TreeNode{Key: "alert:" + uid, Label: fmt.Sprint(item["alertname"]), Icon: icon("bell"), Ref: &ref, Leaf: true})
-	}
-	return plugin.Page[plugin.TreeNode]{Items: nodes, Total: page.Total}, nil
+	return paging.Rows(rc, raw)
 }
 
 func alertList(rc *plugin.RequestContext) (any, error) {
-	s, err := session(rc)
-	if err != nil {
-		return nil, err
-	}
-	rows, err := alerts(rc.Ctx, s)
-	if err != nil {
-		return nil, err
-	}
-	for _, item := range rows {
-		item["ref"] = plugin.ResourceIdentity{Kind: "alert", Name: fmt.Sprint(item["alertname"]), UID: fmt.Sprint(item["uid"])}
-	}
-	return broker.PageRows(rc, rows)
+	return uidList(rc, alerts, "alert", "alertname")
 }
 
 func alertRead(rc *plugin.RequestContext) (any, error) {
-	return findByUID(rc, alerts, alertParam(rc), "alert")
-}
-
-func ruleTree(rc *plugin.RequestContext) (any, error) {
-	res, err := ruleList(rc)
-	if err != nil {
-		return nil, err
-	}
-	page := res.(plugin.Page[row])
-	nodes := make([]plugin.TreeNode, 0, len(page.Items))
-	for _, item := range page.Items {
-		uid := fmt.Sprint(item["uid"])
-		ref := plugin.ResourceIdentity{Kind: "rule", Name: fmt.Sprint(item["name"]), UID: uid}
-		nodes = append(nodes, plugin.TreeNode{Key: "rule:" + uid, Label: fmt.Sprint(item["name"]), Icon: icon("list-checks"), Ref: &ref, Leaf: true})
-	}
-	return plugin.Page[plugin.TreeNode]{Items: nodes, Total: page.Total}, nil
+	return findByUID(rc, alerts, rc.ParamOrQuery("alert"), "alert")
 }
 
 func ruleList(rc *plugin.RequestContext) (any, error) {
+	return uidList(rc, rules, "rule", "name")
+}
+
+// uidList pages the rows load returns, each referencing the resource of kind
+// by its uid cell and named by its nameKey cell.
+func uidList(rc *plugin.RequestContext, load func(context.Context, *Session) ([]row, error), kind, nameKey string) (any, error) {
 	s, err := session(rc)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := rules(rc.Ctx, s)
+	rows, err := load(rc.Ctx, s)
 	if err != nil {
 		return nil, err
 	}
 	for _, item := range rows {
-		item["ref"] = plugin.ResourceIdentity{Kind: "rule", Name: fmt.Sprint(item["name"]), UID: fmt.Sprint(item["uid"])}
+		item["ref"] = plugin.ResourceIdentity{Kind: kind, Name: fmt.Sprint(item[nameKey]), UID: fmt.Sprint(item["uid"])}
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func ruleRead(rc *plugin.RequestContext) (any, error) {
-	return findByUID(rc, rules, ruleParam(rc), "rule")
+	return findByUID(rc, rules, rc.ParamOrQuery("rule"), "rule")
 }
 
 func metricTree(rc *plugin.RequestContext) (any, error) {
@@ -287,13 +235,7 @@ func metricTree(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	nodes := make([]plugin.TreeNode, 0, len(page.Items))
-	for _, item := range page.Items {
-		name := fmt.Sprint(item["name"])
-		ref := plugin.ResourceIdentity{Kind: "metric", Name: name, UID: name}
-		nodes = append(nodes, plugin.TreeNode{Key: "metric:" + name, Label: name, Icon: icon("chart-line"), Ref: &ref, Leaf: true})
-	}
-	return plugin.Page[plugin.TreeNode]{Items: nodes, Total: page.Total}, nil
+	return listtree.PageLeaves(page, "metric", "metric:", plugin.Lucide("chart-line")), nil
 }
 
 func metricsPage(rc *plugin.RequestContext) (plugin.Page[row], error) {
@@ -305,7 +247,7 @@ func metricsPage(rc *plugin.RequestContext) (plugin.Page[row], error) {
 	if err != nil {
 		return plugin.Page[row]{}, err
 	}
-	offset, err := offsetCursor(req.Cursor)
+	offset, err := paging.Offset(req.Cursor)
 	if err != nil {
 		return plugin.Page[row]{}, err
 	}
@@ -366,17 +308,6 @@ func orderNames(names []string, field string, keys []plugin.SortKey) {
 	sort.Sort(sort.Reverse(sort.StringSlice(names)))
 }
 
-func offsetCursor(cursor string) (int, error) {
-	if cursor == "" {
-		return 0, nil
-	}
-	offset, err := strconv.Atoi(cursor)
-	if err != nil || offset < 0 {
-		return 0, fmt.Errorf("%w: invalid cursor", plugin.ErrInvalidInput)
-	}
-	return offset, nil
-}
-
 func pageSlice(values []string, offset, limit int) []string {
 	if offset > len(values) {
 		offset = len(values)
@@ -419,11 +350,11 @@ func metricRead(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	meta, err := metadata(rc.Ctx, s, metricParam(rc))
+	meta, err := metadata(rc.Ctx, s, rc.ParamOrQuery("metric"))
 	if err != nil {
 		return nil, err
 	}
-	return row{"metric": metricParam(rc), "metadata": meta[metricParam(rc)]}, nil
+	return row{"metric": rc.ParamOrQuery("metric"), "metadata": meta[rc.ParamOrQuery("metric")]}, nil
 }
 
 func metricSeries(rc *plugin.RequestContext) (any, error) {
@@ -431,7 +362,7 @@ func metricSeries(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	q := url.Values{"match[]": []string{metricParam(rc)}, "limit": []string{strconv.Itoa(limitFromRequest(rc, s))}}
+	q := url.Values{"match[]": []string{rc.ParamOrQuery("metric")}, "limit": []string{strconv.Itoa(limitFromRequest(rc, s))}}
 	var raw []map[string]string
 	if err := s.client.api(rc.Ctx, http.MethodGet, "/api/v1/series", q, nil, &raw); err != nil {
 		return nil, err
@@ -440,22 +371,7 @@ func metricSeries(rc *plugin.RequestContext) (any, error) {
 	for _, labels := range raw {
 		rows = append(rows, row{"metric": labels["__name__"], "labels": labels})
 	}
-	return broker.PageRows(rc, rows)
-}
-
-func labelTree(rc *plugin.RequestContext) (any, error) {
-	res, err := labelList(rc)
-	if err != nil {
-		return nil, err
-	}
-	page := res.(plugin.Page[row])
-	nodes := make([]plugin.TreeNode, 0, len(page.Items))
-	for _, item := range page.Items {
-		name := fmt.Sprint(item["name"])
-		ref := plugin.ResourceIdentity{Kind: "label", Name: name, UID: name}
-		nodes = append(nodes, plugin.TreeNode{Key: "label:" + name, Label: name, Icon: icon("tag"), Ref: &ref, Leaf: true})
-	}
-	return plugin.Page[plugin.TreeNode]{Items: nodes, Total: page.Total}, nil
+	return paging.Rows(rc, rows)
 }
 
 func labelList(rc *plugin.RequestContext) (any, error) {
@@ -467,11 +383,7 @@ func labelList(rc *plugin.RequestContext) (any, error) {
 	if err := s.client.api(rc.Ctx, http.MethodGet, "/api/v1/labels", nil, nil, &names); err != nil {
 		return nil, err
 	}
-	rows := make([]row, 0, len(names))
-	for _, name := range names {
-		rows = append(rows, row{"name": name, "ref": plugin.ResourceIdentity{Kind: "label", Name: name, UID: name}})
-	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, listtree.Named(names, "label"))
 }
 
 // labelValues serves one page of a label's values. A high-cardinality label
@@ -486,11 +398,11 @@ func labelValues(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	offset, err := offsetCursor(req.Cursor)
+	offset, err := paging.Offset(req.Cursor)
 	if err != nil {
 		return nil, err
 	}
-	label := labelParam(rc)
+	label := rc.ParamOrQuery("label")
 	fetch := offset + req.Limit + 1
 	q := url.Values{"limit": []string{strconv.Itoa(fetch)}}
 	filter := strings.TrimSpace(rc.Query().Get("filter"))
@@ -569,7 +481,10 @@ func deleteSeries(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	if strings.TrimSpace(req.Match) == "" {
-		req.Match = metricParam(rc)
+		req.Match = rc.ParamOrQuery("metric")
+	}
+	if req.Match == "" {
+		return nil, fmt.Errorf("%w: a series selector or metric is required", plugin.ErrInvalidInput)
 	}
 	q := url.Values{"match[]": []string{req.Match}}
 	if req.Start != "" {
@@ -629,31 +544,12 @@ func queryStream(rc *plugin.RequestContext, client plugin.ClientStream) error {
 	if err != nil {
 		return err
 	}
-	dec := json.NewDecoder(client)
-	enc := json.NewEncoder(client)
-	for {
-		var req sqldb.QueryRequest
-		if err := dec.Decode(&req); err != nil {
-			if client.Context().Err() != nil || errors.Is(err, io.EOF) {
-				return nil
-			}
-			if err := enc.Encode(map[string]any{"error": "Invalid query request."}); err != nil {
-				return err
-			}
-			continue
-		}
-		result, err := executeQuery(client.Context(), s, req.Query)
-		rc.Audit(auditResult(err), map[string]string{"query": req.Query}, err)
-		if err != nil {
-			if err := enc.Encode(map[string]any{"error": err.Error()}); err != nil {
-				return err
-			}
-			continue
-		}
-		if err := enc.Encode(result); err != nil {
-			return err
-		}
-	}
+	return plugin.QueryStream[sqldb.QueryRequest]{
+		Query: func(req sqldb.QueryRequest) (string, bool) { return req.Query, req.Confirm },
+		Run: func(ctx context.Context, req sqldb.QueryRequest) (any, error) {
+			return executeQuery(ctx, s, req.Query)
+		},
+	}.Serve(rc, client)
 }
 
 func executeQuery(ctx context.Context, s *Session, raw string) (sqldb.QueryResult, error) {
@@ -764,24 +660,22 @@ func liveMetricsStream(rc *plugin.RequestContext, stream plugin.ClientStream) er
 	if err != nil {
 		return err
 	}
-	enc := json.NewEncoder(stream)
-	ticker := time.NewTicker(s.opts.PollInterval)
-	defer ticker.Stop()
-	for {
-		frame := liveFrame(stream.Context(), s)
-		if err := enc.Encode(frame); err != nil {
-			return err
+	rates := &plugin.CounterRates{}
+	return plugin.ServeMetrics(rc, stream, s.opts.PollInterval, func(ctx context.Context, at time.Time) (map[string]any, error) {
+		frame, err := liveFrame(ctx, s)
+		if err != nil {
+			return nil, err
 		}
-		select {
-		case <-stream.Context().Done():
-			return nil
-		case <-ticker.C:
-		}
-	}
+		rates.Apply(frame, at, plugin.RatePair{Counter: "samples_appended", Rate: "ingest_rate"})
+		return frame, nil
+	})
 }
 
-func liveFrame(ctx context.Context, s *Session) row {
-	targetRows, _ := scopedTargets(ctx, s, targetScope{})
+func liveFrame(ctx context.Context, s *Session) (map[string]any, error) {
+	targetRows, err := scopedTargets(ctx, s, targetScope{})
+	if err != nil {
+		return nil, err
+	}
 	targetsTotal := float64(len(targetRows))
 	upTargets := 0.0
 	for _, item := range targetRows {
@@ -789,13 +683,17 @@ func liveFrame(ctx context.Context, s *Session) row {
 			upTargets++
 		}
 	}
-	return row{
+	frame := map[string]any{
 		"targets":       targetsTotal,
 		"targets_up":    upTargets,
 		"target_health": pct(upTargets, targetsTotal),
 		"head_series":   instantValue(ctx, s, "prometheus_tsdb_head_series"),
 		"queries":       instantValue(ctx, s, "prometheus_engine_queries"),
 	}
+	if appended, ok := instantSample(ctx, s, "sum(prometheus_tsdb_head_samples_appended_total)"); ok {
+		frame["samples_appended"] = appended
+	}
+	return frame, nil
 }
 
 func completionRoute(*plugin.RequestContext) (any, error) {
@@ -968,7 +866,7 @@ func findByUID(rc *plugin.RequestContext, load func(context.Context, *Session) (
 }
 
 func findTarget(rc *plugin.RequestContext) (row, error) {
-	v, err := findByUID(rc, targets, targetParam(rc), "target")
+	v, err := findByUID(rc, targets, rc.ParamOrQuery("target"), "target")
 	if err != nil {
 		return nil, err
 	}
@@ -976,18 +874,23 @@ func findTarget(rc *plugin.RequestContext) (row, error) {
 }
 
 func instantValue(ctx context.Context, s *Session, query string) float64 {
+	v, _ := instantSample(ctx, s, query)
+	return v
+}
+
+func instantSample(ctx context.Context, s *Session, query string) (float64, bool) {
 	res, err := executeQuery(ctx, s, query)
 	if err != nil || len(res.Rows) == 0 || len(res.Rows[0]) < 3 {
-		return 0
+		return 0, false
 	}
 	switch v := res.Rows[0][2].(type) {
 	case float64:
-		return v
+		return v, true
 	case string:
-		f, _ := strconv.ParseFloat(v, 64)
-		return f
+		f, err := strconv.ParseFloat(v, 64)
+		return f, err == nil
 	default:
-		return 0
+		return 0, false
 	}
 }
 
@@ -1004,9 +907,9 @@ func limitFromRequest(rc *plugin.RequestContext, s *Session) int {
 
 func targetIcon(item row) plugin.Icon {
 	if fmt.Sprint(item["health"]) == "up" {
-		return icon("circle-check")
+		return plugin.Lucide("circle-check")
 	}
-	return icon("circle-alert")
+	return plugin.Lucide("circle-alert")
 }
 
 func labelsSelector(labels map[string]any) string {
@@ -1082,71 +985,4 @@ func parseQueryTime(raw string, now time.Time) (time.Time, error) {
 
 func formatQueryTime(t time.Time) string {
 	return strconv.FormatFloat(float64(t.UnixNano())/1e9, 'f', 3, 64)
-}
-
-func ptr(parent row, key string) *map[string]any {
-	child := map[string]any{}
-	parent[key] = child
-	return &child
-}
-
-func cloneRows(in []row) []row {
-	out := make([]row, 0, len(in))
-	for _, item := range in {
-		next := row{}
-		for k, v := range item {
-			next[k] = v
-		}
-		out = append(out, next)
-	}
-	return out
-}
-
-func statusParam(rc *plugin.RequestContext) string {
-	if v := strings.TrimSpace(rc.Param("status")); v != "" {
-		return v
-	}
-	return strings.TrimSpace(rc.Query().Get("p.status"))
-}
-
-func targetParam(rc *plugin.RequestContext) string {
-	if v := strings.TrimSpace(rc.Param("target")); v != "" {
-		return v
-	}
-	return strings.TrimSpace(rc.Query().Get("p.target"))
-}
-
-func alertParam(rc *plugin.RequestContext) string {
-	if v := strings.TrimSpace(rc.Param("alert")); v != "" {
-		return v
-	}
-	return strings.TrimSpace(rc.Query().Get("p.alert"))
-}
-
-func ruleParam(rc *plugin.RequestContext) string {
-	if v := strings.TrimSpace(rc.Param("rule")); v != "" {
-		return v
-	}
-	return strings.TrimSpace(rc.Query().Get("p.rule"))
-}
-
-func metricParam(rc *plugin.RequestContext) string {
-	if v := strings.TrimSpace(rc.Param("metric")); v != "" {
-		return v
-	}
-	return strings.TrimSpace(rc.Query().Get("p.metric"))
-}
-
-func labelParam(rc *plugin.RequestContext) string {
-	if v := strings.TrimSpace(rc.Param("label")); v != "" {
-		return v
-	}
-	return strings.TrimSpace(rc.Query().Get("p.label"))
-}
-
-func auditResult(err error) plugin.AuditResult {
-	if err != nil {
-		return plugin.AuditError
-	}
-	return plugin.AuditAllowed
 }

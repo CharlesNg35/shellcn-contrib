@@ -163,24 +163,34 @@ func (s *Session) openLogs(ctx context.Context, params map[string]string) (plugi
 	if logType != api.FSLogNameStderr {
 		logType = api.FSLogNameStdout
 	}
-	tail := s.opts.LogLines
-	if n, err := strconv.Atoi(strings.TrimSpace(params["tail"])); err == nil && n > 0 {
-		tail = min(n, 10000)
-	}
+	origin, offset := logWindow(params["tail"], s.opts.LogLines)
 	query := url.Values{
 		"task":   {task},
 		"type":   {logType},
 		"follow": {"true"},
-		"origin": {api.OriginEnd},
-		// The endpoint offsets in bytes from the end of the file, so the tail size
-		// is scaled into a byte window rather than a line count.
-		"offset": {strconv.Itoa(tail * 256)},
+		"origin": {origin},
+		"offset": {strconv.Itoa(offset)},
 	}
 	body, err := s.rawStream(ctx, s.endpoint("/v1/client/fs/logs/"+url.PathEscape(alloc), namespaceOrDefault(params["ns"], s.opts.Namespace), query))
 	if err != nil {
 		return nil, err
 	}
 	return &logChannel{body: body, dec: json.NewDecoder(body)}, nil
+}
+
+// logWindow turns the viewer's tail ("all" or a line count) into where the
+// log endpoint starts. The endpoint offsets in bytes from the end of the file,
+// so a line count is scaled into a byte window.
+func logWindow(tail string, defaultLines int) (origin string, offset int) {
+	tail = strings.TrimSpace(tail)
+	if tail == "all" {
+		return api.OriginStart, 0
+	}
+	lines := defaultLines
+	if n, err := strconv.Atoi(tail); err == nil && n > 0 {
+		lines = min(n, 10000)
+	}
+	return api.OriginEnd, lines * 256
 }
 
 func (s *Session) openExec(ctx context.Context, params map[string]string) (plugin.Channel, error) {
@@ -384,24 +394,8 @@ func (c *execChannel) Close() error {
 	return c.conn.Close()
 }
 
-func unwrap(sess plugin.Session) (*Session, error) {
-	if s, ok := sess.(*Session); ok {
-		return s, nil
-	}
-	// rc.Session is the core's borrowed Handle, which exposes the live session.
-	if h, ok := sess.(interface{ Session() plugin.Session }); ok {
-		if s, ok := h.Session().(*Session); ok {
-			return s, nil
-		}
-	}
-	return nil, plugin.ErrInvalidInput
-}
-
 func ensureWritable(s *Session) error {
-	if s.opts.ReadOnly {
-		return fmt.Errorf("%w: connection is read-only", plugin.ErrForbidden)
-	}
-	return nil
+	return plugin.CheckWritable(s.opts.ReadOnly)
 }
 
 func namespaceOrDefault(value, fallback string) string {
@@ -412,23 +406,10 @@ func namespaceOrDefault(value, fallback string) string {
 }
 
 func statusErr(status int, message string) error {
-	if message == "" {
-		message = http.StatusText(status)
+	if err := plugin.ErrorForHTTPStatus(status, message, nil); err != nil {
+		return err
 	}
-	switch status {
-	case http.StatusBadRequest:
-		return fmt.Errorf("%w: %s", plugin.ErrInvalidInput, message)
-	case http.StatusUnauthorized:
-		return fmt.Errorf("%w: %s", plugin.ErrUnauthorized, message)
-	case http.StatusForbidden:
-		return fmt.Errorf("%w: %s", plugin.ErrForbidden, message)
-	case http.StatusNotFound:
-		return fmt.Errorf("%w: %s", plugin.ErrNotFound, message)
-	case http.StatusConflict:
-		return fmt.Errorf("%w: %s", plugin.ErrConflict, message)
-	default:
-		return fmt.Errorf("%w: Nomad API returned %d: %s", plugin.ErrUnavailable, status, message)
-	}
+	return fmt.Errorf("%w: Nomad API answered %d", plugin.ErrUnavailable, status)
 }
 
 func nomadErr(err error) error {

@@ -1,3 +1,4 @@
+// Command shellcn-plugin-arangodb runs the ArangoDB plugin.
 package main
 
 import (

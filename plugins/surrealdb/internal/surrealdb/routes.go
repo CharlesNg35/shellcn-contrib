@@ -1,8 +1,6 @@
 package surrealdb
 
 import (
-	"fmt"
-
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -35,7 +33,7 @@ func routes() []plugin.Route {
 		},
 		{
 			ID: "surrealdb.table.remove", Method: plugin.MethodDelete, Path: "/tables/{table}",
-			Permission: "surrealdb.tables.delete", Risk: plugin.RiskDestructive, AuditEvent: "surrealdb.table.remove",
+			Permission: "surrealdb.tables.delete", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: "surrealdb.table.remove",
 			Handle: removeTable,
 		},
 		{
@@ -82,7 +80,7 @@ func routes() []plugin.Route {
 		},
 		{
 			ID: "surrealdb.index.remove", Method: plugin.MethodDelete, Path: "/tables/{table}/indexes/{name}",
-			Permission: "surrealdb.tables.write", Risk: plugin.RiskDestructive, AuditEvent: "surrealdb.index.remove",
+			Permission: "surrealdb.tables.write", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: "surrealdb.index.remove",
 			Handle: removeIndex,
 		},
 
@@ -198,8 +196,12 @@ func routes() []plugin.Route {
 
 func readOnlyGuard(next plugin.Handler) plugin.Handler {
 	return func(rc *plugin.RequestContext) (any, error) {
-		if sess(rc).opts.readOnly {
-			return nil, fmt.Errorf("%w: read-only mode blocks write operations", plugin.ErrForbidden)
+		s, err := sess(rc)
+		if err != nil {
+			return nil, err
+		}
+		if err := plugin.CheckWritable(s.opts.readOnly); err != nil {
+			return nil, err
 		}
 		return next(rc)
 	}

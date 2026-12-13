@@ -337,18 +337,33 @@ func TestBuildOverviewDerivesRatiosAndCapacity(t *testing.T) {
 	}
 }
 
-func TestMetricFrameDerivesRates(t *testing.T) {
-	overview := serverOverview{CurrItems: 4, GetHits: 30, GetMisses: 10, CmdGet: 40, CmdSet: 10, HitRatio: 75}
-	prev := metricSample{At: time.Now().Add(-10 * time.Second), CmdGet: 20, CmdSet: 5, GetHits: 15, GetMisses: 5}
-	frame := metricFrame(overview, prev, sampleFrom(overview))
+func TestMetricsSamplerDerivesRates(t *testing.T) {
+	polls := []serverOverview{
+		{CurrItems: 4, CmdGet: 20, CmdSet: 5, GetHits: 15, GetMisses: 5},
+		{CurrItems: 4, CmdGet: 40, CmdSet: 10, GetHits: 30, GetMisses: 10, HitRatio: 75},
+	}
+	m := &metricsSampler{read: func(context.Context) (serverOverview, error) {
+		o := polls[0]
+		polls = polls[1:]
+		return o, nil
+	}}
+	start := time.Now()
+	first, err := m.sample(context.Background(), start)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := first["getsPerSec"]; ok {
+		t.Fatal("the first frame cannot report a rate")
+	}
+	frame, err := m.sample(context.Background(), start.Add(10*time.Second))
+	if err != nil {
+		t.Fatal(err)
+	}
 	if frame["getsPerSec"].(float64) != 2 || frame["setsPerSec"].(float64) != 0.5 {
 		t.Fatalf("unexpected rates: %+v", frame)
 	}
 	if frame["liveHitRatio"].(float64) != 75 {
 		t.Fatalf("unexpected windowed hit ratio: %+v", frame)
-	}
-	if _, ok := metricFrame(overview, metricSample{}, sampleFrom(overview))["getsPerSec"]; ok {
-		t.Fatal("the first frame cannot report a rate")
 	}
 }
 
@@ -356,19 +371,23 @@ func TestWatchersReportAnUnreachableServerAndRecover(t *testing.T) {
 	overview := serverOverview{Address: "cache:11211", Status: statusOK, CurrItems: 4, CmdGet: 40}
 	unreachable := errors.New("dial tcp: connection refused")
 
-	var metrics metricsWatcher
-	if metrics.frame(overview, nil)["metricsAvailable"] != true {
-		t.Fatal("a healthy poll must mark the metrics feed available")
+	down := 0
+	metrics := &metricsSampler{read: func(context.Context) (serverOverview, error) {
+		if down > 0 {
+			down--
+			return serverOverview{}, unreachable
+		}
+		return overview, nil
+	}}
+	if frame, err := metrics.sample(context.Background(), time.Now()); err != nil || frame["metricsAvailable"] != true {
+		t.Fatalf("a healthy poll must mark the metrics feed available: %+v %v", frame, err)
 	}
-	down := metrics.frame(serverOverview{}, unreachable)
-	if down["metricsAvailable"] != false || !strings.Contains(down["message"].(string), unreachable.Error()) {
-		t.Fatalf("a failed poll must report the feed as unavailable: %+v", down)
+	down = 1
+	if _, err := metrics.sample(context.Background(), time.Now()); err == nil || !strings.Contains(err.Error(), unreachable.Error()) {
+		t.Fatalf("a failed poll must fail the sample so the feed reports unavailable: %v", err)
 	}
-	if _, ok := down["currItems"]; ok {
-		t.Fatalf("an unavailable frame must not repeat stale values: %+v", down)
-	}
-	if back := metrics.frame(overview, nil); back["metricsAvailable"] != true || back["currItems"] != int64(4) {
-		t.Fatalf("the feed must recover once the server answers again: %+v", back)
+	if back, err := metrics.sample(context.Background(), time.Now()); err != nil || back["currItems"] != int64(4) {
+		t.Fatalf("the feed must recover once the server answers again: %+v %v", back, err)
 	}
 
 	watcher := newOverviewWatcher("cache:11211")
@@ -1384,5 +1403,34 @@ func TestMetadumpReportsCrawlerContention(t *testing.T) {
 	}, nil)
 	if _, err := s.scanKeys(context.Background(), classScopeAll); err == nil {
 		t.Fatal("a busy crawler must surface as an error")
+	}
+}
+
+func TestFlushIsCriticalAndAdminActionsAskForAPhrase(t *testing.T) {
+	p := New()
+	for _, r := range p.Routes() {
+		switch r.ID {
+		case "memcached.server.flush":
+			if !r.Critical || r.Risk != plugin.RiskDestructive {
+				t.Fatalf("flush must be critical: %+v", r)
+			}
+		case "memcached.key.delete", "memcached.server.stats_reset", "memcached.commands.delete":
+			if r.Critical {
+				t.Fatalf("%s must not be critical", r.ID)
+			}
+		}
+	}
+	phrases := map[string]string{
+		"memcached.server.flush":     "flush_all",
+		"memcached.server.memlimit":  "memlimit",
+		"memcached.server.verbosity": "verbosity",
+	}
+	for _, a := range p.Manifest().Actions {
+		if want, ok := phrases[a.ID]; ok && a.ConfirmPhrase != want {
+			t.Fatalf("%s confirm phrase = %q, want %q", a.ID, a.ConfirmPhrase, want)
+		}
+		if a.ID == "memcached.commands.delete" && a.Target != "saved command ${record.name}" {
+			t.Fatalf("saved command delete must name the command: %q", a.Target)
+		}
 	}
 }

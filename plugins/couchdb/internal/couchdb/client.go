@@ -102,21 +102,11 @@ func (c *client) do(ctx context.Context, method, path string, query url.Values, 
 	return nil
 }
 
-// raw performs one request and returns the body plus response headers. A 401 on
-// a session-authenticated client triggers exactly one re-login and retry.
+// raw performs one request and returns the body plus response headers.
 func (c *client) raw(ctx context.Context, method, path string, query url.Values, body []byte) ([]byte, http.Header, error) {
-	resp, err := c.send(ctx, c.http, method, path, query, body)
+	resp, err := c.sendAuthed(ctx, c.http, method, path, query, body)
 	if err != nil {
 		return nil, nil, err
-	}
-	if resp.StatusCode == http.StatusUnauthorized && c.mode == "session" {
-		drain(resp)
-		if err := c.login(ctx, true); err != nil {
-			return nil, nil, err
-		}
-		if resp, err = c.send(ctx, c.http, method, path, query, body); err != nil {
-			return nil, nil, err
-		}
 	}
 	defer drain(resp)
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes))
@@ -132,18 +122,9 @@ func (c *client) raw(ctx context.Context, method, path string, query url.Values,
 // stream issues a request whose body is consumed incrementally (the continuous
 // _changes feed). The caller owns closing the returned reader.
 func (c *client) stream(ctx context.Context, method, path string, query url.Values, body []byte) (io.ReadCloser, error) {
-	resp, err := c.send(ctx, c.feed, method, path, query, body)
+	resp, err := c.sendAuthed(ctx, c.feed, method, path, query, body)
 	if err != nil {
 		return nil, err
-	}
-	if resp.StatusCode == http.StatusUnauthorized && c.mode == "session" {
-		drain(resp)
-		if err := c.login(ctx, true); err != nil {
-			return nil, err
-		}
-		if resp, err = c.send(ctx, c.feed, method, path, query, body); err != nil {
-			return nil, err
-		}
 	}
 	if resp.StatusCode >= 400 {
 		defer drain(resp)
@@ -151,6 +132,20 @@ func (c *client) stream(ctx context.Context, method, path string, query url.Valu
 		return nil, httpError(resp.StatusCode, data)
 	}
 	return resp.Body, nil
+}
+
+// sendAuthed sends one request; a 401 on a session-authenticated client
+// triggers exactly one re-login and retry.
+func (c *client) sendAuthed(ctx context.Context, hc *http.Client, method, path string, query url.Values, body []byte) (*http.Response, error) {
+	resp, err := c.send(ctx, hc, method, path, query, body)
+	if err != nil || resp.StatusCode != http.StatusUnauthorized || c.mode != "session" {
+		return resp, err
+	}
+	drain(resp)
+	if err := c.login(ctx, true); err != nil {
+		return nil, err
+	}
+	return c.send(ctx, hc, method, path, query, body)
 }
 
 func (c *client) send(ctx context.Context, hc *http.Client, method, path string, query url.Values, body []byte) (*http.Response, error) {
@@ -247,6 +242,8 @@ func drain(resp *http.Response) {
 	_ = resp.Body.Close()
 }
 
+var couchErrorCodes = map[int]error{http.StatusNotAcceptable: plugin.ErrInvalidInput}
+
 // httpError turns a CouchDB {"error","reason"} body into an SDK sentinel. Bodies
 // that are not CouchDB-shaped fall back to the shared REST mapping.
 func httpError(status int, data []byte) error {
@@ -261,22 +258,7 @@ func httpError(status int, data []byte) error {
 	if body.Reason != "" {
 		message += ": " + body.Reason
 	}
-	switch status {
-	case http.StatusNotFound:
-		return fmt.Errorf("%w: %s", plugin.ErrNotFound, message)
-	case http.StatusConflict, http.StatusPreconditionFailed:
-		return fmt.Errorf("%w: %s", plugin.ErrConflict, message)
-	case http.StatusUnauthorized:
-		return fmt.Errorf("%w: %s", plugin.ErrUnauthorized, message)
-	case http.StatusForbidden:
-		return fmt.Errorf("%w: %s", plugin.ErrForbidden, message)
-	case http.StatusBadRequest, http.StatusUnprocessableEntity, http.StatusNotAcceptable:
-		return fmt.Errorf("%w: %s", plugin.ErrInvalidInput, message)
-	case http.StatusNotImplemented:
-		return fmt.Errorf("%w: %s", plugin.ErrNotSupported, message)
-	default:
-		return fmt.Errorf("%w: CouchDB returned %d: %s", plugin.ErrUnavailable, status, message)
-	}
+	return plugin.ErrorForHTTPStatus(status, message, couchErrorCodes)
 }
 
 // dbPath escapes a database name for use as a URL path segment. CouchDB allows

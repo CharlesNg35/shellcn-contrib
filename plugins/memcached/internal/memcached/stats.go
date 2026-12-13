@@ -2,6 +2,7 @@ package memcached
 
 import (
 	"context"
+	"fmt"
 	"math"
 	"sort"
 	"time"
@@ -304,13 +305,19 @@ func buildSlabRows(slabs, items map[int]map[string]string) []slabRow {
 }
 
 func (s *Session) readLRU(ctx context.Context) ([]lruRow, error) {
-	var rows []lruRow
+	return readClassStats(ctx, s, "items", "items:", buildLRURows)
+}
+
+// readClassStats runs one "stats <group>" command and builds rows from its
+// per-class (or per-connection) sections.
+func readClassStats[T any](ctx context.Context, s *Session, group, prefix string, build func(map[int]map[string]string) []T) ([]T, error) {
+	var rows []T
 	err := s.withAdmin(ctx, func(c *textConn) error {
-		items, err := c.stats(ctx, "items", s.opts.Timeout)
+		stats, err := c.stats(ctx, group, s.opts.Timeout)
 		if err != nil {
 			return err
 		}
-		rows = buildLRURows(classStats(items, "items:"))
+		rows = build(classStats(stats, prefix))
 		return nil
 	})
 	return rows, err
@@ -347,16 +354,7 @@ func buildLRURows(items map[int]map[string]string) []lruRow {
 }
 
 func (s *Session) readConns(ctx context.Context) ([]connRow, error) {
-	var rows []connRow
-	err := s.withAdmin(ctx, func(c *textConn) error {
-		conns, err := c.stats(ctx, "conns", s.opts.Timeout)
-		if err != nil {
-			return err
-		}
-		rows = buildConnRows(classStats(conns, ""))
-		return nil
-	})
-	return rows, err
+	return readClassStats(ctx, s, "conns", "", buildConnRows)
 }
 
 func buildConnRows(conns map[int]map[string]string) []connRow {
@@ -383,7 +381,7 @@ func (s *Session) readSettings(ctx context.Context) ([]settingRow, error) {
 		}
 		rows = make([]settingRow, 0, len(settings))
 		for _, pair := range settings {
-			rows = append(rows, settingRow{Name: pair.Name, Value: pair.Value})
+			rows = append(rows, settingRow(pair))
 		}
 		sort.Slice(rows, func(i, j int) bool { return rows[i].Name < rows[j].Name })
 		return nil
@@ -391,49 +389,45 @@ func (s *Session) readSettings(ctx context.Context) ([]settingRow, error) {
 	return rows, err
 }
 
-// metricSample is one raw counter snapshot used to derive per-second rates.
-type metricSample struct {
-	At           time.Time
-	CmdGet       int64
-	CmdSet       int64
-	GetHits      int64
-	GetMisses    int64
-	Evictions    int64
-	BytesRead    int64
-	BytesWritten int64
+var metricRates = []plugin.RatePair{
+	{Counter: "cmdGet", Rate: "getsPerSec"},
+	{Counter: "cmdSet", Rate: "setsPerSec"},
+	{Counter: "evictions", Rate: "evictionsPerSec"},
+	{Counter: "bytesRead", Rate: "bytesReadPerSec"},
+	{Counter: "bytesWritten", Rate: "bytesWrittenPerSec"},
+	{Counter: "getHits", Rate: "hitsPerSec"},
+	{Counter: "getMisses", Rate: "missesPerSec"},
 }
 
-func sampleFrom(o serverOverview) metricSample {
-	return metricSample{
-		At:           time.Now(),
-		CmdGet:       o.CmdGet,
-		CmdSet:       o.CmdSet,
-		GetHits:      o.GetHits,
-		GetMisses:    o.GetMisses,
-		Evictions:    o.Evictions,
-		BytesRead:    o.BytesRead,
-		BytesWritten: o.BytesWritten,
-	}
+// metricsSampler turns each overview poll into a metrics frame; rates are
+// windowed against the previous sample so the chart shows current load.
+type metricsSampler struct {
+	read  func(ctx context.Context) (serverOverview, error)
+	rates plugin.CounterRates
 }
 
-// metricsWatcher turns each overview poll into a metrics frame. A failed poll
-// is reported as an unavailable feed rather than skipped, so the panel says the
-// server stopped answering instead of holding the last values forever.
-type metricsWatcher struct {
-	prev metricSample
-}
-
-func (w *metricsWatcher) frame(o serverOverview, err error) map[string]any {
+func (m *metricsSampler) sample(ctx context.Context, at time.Time) (map[string]any, error) {
+	o, err := m.read(ctx)
 	if err != nil {
-		return map[string]any{
-			"metricsAvailable": false,
-			"message":          "Live statistics are unavailable: " + err.Error(),
+		return nil, fmt.Errorf("live statistics are unavailable: %w", err)
+	}
+	frame := metricFrame(o)
+	m.rates.Apply(frame, at, metricRates...)
+	finishRates(frame)
+	return frame, nil
+}
+
+func finishRates(frame map[string]any) {
+	for _, p := range metricRates {
+		if v, ok := frame[p.Rate].(float64); ok {
+			frame[p.Rate] = round2(v)
 		}
 	}
-	cur := sampleFrom(o)
-	frame := metricFrame(o, w.prev, cur)
-	w.prev = cur
-	return frame
+	hits, okH := frame["hitsPerSec"].(float64)
+	misses, okM := frame["missesPerSec"].(float64)
+	if okH && okM && hits+misses > 0 {
+		frame["liveHitRatio"] = round2(hits / (hits + misses) * 100)
+	}
 }
 
 // overviewWatcher turns each overview poll into a watch event. A failed poll
@@ -462,10 +456,8 @@ func (w *overviewWatcher) event(o serverOverview, err error) plugin.ResourceEven
 	}
 }
 
-// metricFrame renders one metrics stream snapshot. Rates are windowed against
-// the previous sample so the chart shows current load, not lifetime totals.
-func metricFrame(o serverOverview, prev, cur metricSample) map[string]any {
-	frame := map[string]any{
+func metricFrame(o serverOverview) map[string]any {
+	return map[string]any{
 		"metricsAvailable": true,
 		"currItems":        o.CurrItems,
 		"totalItems":       o.TotalItems,
@@ -482,28 +474,13 @@ func metricFrame(o serverOverview, prev, cur metricSample) map[string]any {
 		"connectionsUsed":  o.CurrConnections,
 		"connectionsTotal": o.MaxConnections,
 		"wastedBytes":      o.WastedBytes,
+		"cmdGet":           o.CmdGet,
+		"cmdSet":           o.CmdSet,
+		"getHits":          o.GetHits,
+		"getMisses":        o.GetMisses,
+		"bytesRead":        o.BytesRead,
+		"bytesWritten":     o.BytesWritten,
 	}
-	elapsed := cur.At.Sub(prev.At).Seconds()
-	if prev.At.IsZero() || elapsed <= 0 {
-		return frame
-	}
-	rate := func(now, before int64) float64 {
-		if now < before {
-			return 0
-		}
-		return round2(float64(now-before) / elapsed)
-	}
-	frame["getsPerSec"] = rate(cur.CmdGet, prev.CmdGet)
-	frame["setsPerSec"] = rate(cur.CmdSet, prev.CmdSet)
-	frame["evictionsPerSec"] = rate(cur.Evictions, prev.Evictions)
-	frame["bytesReadPerSec"] = rate(cur.BytesRead, prev.BytesRead)
-	frame["bytesWrittenPerSec"] = rate(cur.BytesWritten, prev.BytesWritten)
-	hits := cur.GetHits - prev.GetHits
-	misses := cur.GetMisses - prev.GetMisses
-	if hits+misses > 0 {
-		frame["liveHitRatio"] = percent(hits, hits+misses)
-	}
-	return frame
 }
 
 func percent(part, total int64) float64 {

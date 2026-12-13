@@ -1,17 +1,16 @@
 package vscode
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"html"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
 
+	"github.com/charlesng35/shellcn-contrib/shared/dockersandbox"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 	"github.com/charlesng35/shellcn/sdk/plugintest"
 )
@@ -25,7 +24,7 @@ func TestManifest(t *testing.T) {
 	if m.Agent == nil {
 		t.Fatal("VS Code should declare an agent profile")
 	}
-	if m.Agent.Proxy.Mode != plugin.AgentUnix || m.Agent.Proxy.Address != agentDockerSocket || !m.Agent.Proxy.Forward {
+	if m.Agent.Proxy.Mode != plugin.AgentUnix || m.Agent.Proxy.Address != dockersandbox.AgentSocket || !m.Agent.Proxy.Forward {
 		t.Fatalf("unexpected agent proxy: %+v", m.Agent.Proxy)
 	}
 	if len(m.Agent.Install) != 2 {
@@ -279,36 +278,11 @@ func TestRepositoryAuthHeadersUseBasicEncoding(t *testing.T) {
 	}
 }
 
-func TestSessionCloseDockerContainerCleanup(t *testing.T) {
-	removed := ""
-	orig := removeDockerContainerFunc
-	removeDockerContainerFunc = func(_ context.Context, _ *dockerRuntime, containerID string) error {
-		removed = containerID
-		return nil
-	}
-	t.Cleanup(func() { removeDockerContainerFunc = orig })
-
-	s := &Session{runtime: &dockerRuntime{}, containerID: "container-123"}
-	if err := s.Close(); err != nil {
-		t.Fatalf("close: %v", err)
-	}
-	if removed != "container-123" {
-		t.Fatalf("removed container = %q", removed)
-	}
-	if err := s.Close(); err != nil {
-		t.Fatalf("second close: %v", err)
-	}
-	if removed != "container-123" {
-		t.Fatalf("second close removed unexpected container = %q", removed)
-	}
-}
-
 func TestRewriteCodeServerWorkbenchConfig(t *testing.T) {
-	prefix := "/api/connections/c1/proxy"
 	cfg := `{"serverBasePath":".","webviewEndpoint":"./stable-x/static/out/vs/workbench/contrib/webview/browser/pre","callbackRoute":"./stable-x/callback","productConfiguration":{"rootEndpoint":".","proxyEndpointTemplate":"./proxy/{{port}}/","serviceWorker":{"scope":"./","path":"./_static/out/browser/serviceWorker.js"}}}`
 	page := `<html><head><meta id="vscode-workbench-web-configuration" data-settings="` + html.EscapeString(cfg) + `"></head></html>`
 
-	out := rewriteCodeServerWorkbenchConfig(page, prefix)
+	out := rewriteCodeServerWorkbenchConfig(page)
 	got := decodeWorkbenchConfig(t, out)
 
 	if got["serverBasePath"] != "." {
@@ -343,7 +317,7 @@ func TestRewriteCodeServerWorkbenchConfig(t *testing.T) {
 }
 
 func TestServeHTTPProxyRedirectsToWorkspaceFolder(t *testing.T) {
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		t.Fatalf("unexpected upstream request: %s", r.URL.RequestURI())
 	}))
 	defer upstream.Close()
@@ -351,7 +325,7 @@ func TestServeHTTPProxyRedirectsToWorkspaceFolder(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse upstream URL: %v", err)
 	}
-	sess := &Session{baseURL: u, transport: http.DefaultTransport, workspacePath: "/src/app"}
+	sess := &Session{Sandbox: &dockersandbox.Sandbox{BaseURL: u, Transport: http.DefaultTransport}, workspacePath: "/src/app"}
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	req.Header.Set(plugin.ProxyPrefixHeader, "/api/connections/c1/proxy")
 	rec := httptest.NewRecorder()
@@ -363,13 +337,6 @@ func TestServeHTTPProxyRedirectsToWorkspaceFolder(t *testing.T) {
 	}
 	if loc := rec.Header().Get("Location"); loc != "/api/connections/c1/proxy/?folder=%2Fsrc%2Fapp" {
 		t.Fatalf("Location = %q", loc)
-	}
-}
-
-func TestStartSessionIntegration(t *testing.T) {
-	_, err := newDockerRuntime(plugin.ConnectConfig{Transport: plugin.TransportAgent})
-	if err == nil || !errors.Is(err, plugin.ErrUnavailable) {
-		t.Fatalf("expected missing agent net error, got %v", err)
 	}
 }
 
@@ -388,14 +355,4 @@ func decodeWorkbenchConfig(t *testing.T, page string) map[string]any {
 
 func urlParse(raw string) (*url.URL, error) {
 	return url.Parse(raw)
-}
-
-type failingNet struct{}
-
-func (failingNet) DialContext(context.Context, string, string) (net.Conn, error) {
-	return nil, errors.New("dial disabled")
-}
-
-func (failingNet) HTTP() (string, http.RoundTripper, bool) {
-	return "", nil, false
 }

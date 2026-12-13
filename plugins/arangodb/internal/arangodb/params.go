@@ -2,11 +2,10 @@ package arangodb
 
 import (
 	"strconv"
-	"strings"
 
 	driver "github.com/arangodb/go-driver/v2/arangodb"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -22,19 +21,10 @@ const (
 	kindSavedQuery = "saved_query"
 )
 
-// paramOrQuery reads a renderer-supplied param, falling back to the `p.<name>`
-// query form the generic grid uses for list panels.
-func paramOrQuery(rc *plugin.RequestContext, key string) string {
-	if value := strings.TrimSpace(rc.Param(key)); value != "" {
-		return value
-	}
-	return strings.TrimSpace(rc.Query().Get("p." + key))
-}
-
 // databaseParam resolves the target database for a request, defaulting to the
 // database configured on the connection.
 func databaseParam(rc *plugin.RequestContext, s *Session) string {
-	if value := paramOrQuery(rc, "database"); value != "" {
+	if value := rc.ParamOrQuery("database"); value != "" {
 		return value
 	}
 	return s.opts.Database
@@ -49,7 +39,7 @@ func collectionScope(rc *plugin.RequestContext) (*Session, string, string, error
 	if err != nil {
 		return nil, "", "", err
 	}
-	collection, err := safeName(paramOrQuery(rc, "collection"), "collection")
+	collection, err := safeName(rc.ParamOrQuery("collection"), "collection")
 	if err != nil {
 		return nil, "", "", err
 	}
@@ -61,7 +51,7 @@ func documentScope(rc *plugin.RequestContext) (*Session, string, string, string,
 	if err != nil {
 		return nil, "", "", "", err
 	}
-	key, err := safeKey(paramOrQuery(rc, "key"))
+	key, err := safeKey(rc.ParamOrQuery("key"))
 	if err != nil {
 		return nil, "", "", "", err
 	}
@@ -77,7 +67,7 @@ func graphScope(rc *plugin.RequestContext) (*Session, string, string, error) {
 	if err != nil {
 		return nil, "", "", err
 	}
-	name, err := safeName(paramOrQuery(rc, "graph"), "graph")
+	name, err := safeName(rc.ParamOrQuery("graph"), "graph")
 	if err != nil {
 		return nil, "", "", err
 	}
@@ -93,7 +83,7 @@ func viewScope(rc *plugin.RequestContext) (*Session, string, string, error) {
 	if err != nil {
 		return nil, "", "", err
 	}
-	name, err := safeName(paramOrQuery(rc, "view"), "view")
+	name, err := safeName(rc.ParamOrQuery("view"), "view")
 	if err != nil {
 		return nil, "", "", err
 	}
@@ -111,7 +101,7 @@ func pageRows(rc *plugin.RequestContext, rows []row) (plugin.Page[row], error) {
 	if truncated {
 		rows = rows[:scanCap]
 	}
-	page, err := broker.PageRows(rc, rows)
+	page, err := paging.Rows(rc, rows)
 	if err != nil {
 		return plugin.Page[row]{}, err
 	}

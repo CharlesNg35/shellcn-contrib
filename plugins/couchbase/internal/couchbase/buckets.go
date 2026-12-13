@@ -1,6 +1,7 @@
 package couchbase
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -10,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -134,7 +135,7 @@ func bucketsList(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func (s *Session) bucket(ctx context.Context, name string) (bucketInfo, error) {
@@ -211,7 +212,7 @@ func bucketCreate(rc *plugin.RequestContext) (any, error) {
 	}
 	form := url.Values{
 		"name":          {name},
-		"bucketType":    {stringDefault(in.BucketType, "couchbase")},
+		"bucketType":    {cmp.Or(strings.TrimSpace(in.BucketType), "couchbase")},
 		"ramQuotaMB":    {strconv.Itoa(in.RAMQuotaMB)},
 		"replicaNumber": {strconv.Itoa(in.ReplicaNumber)},
 		"flushEnabled":  {boolForm(in.FlushEnabled)},
@@ -415,7 +416,7 @@ func bucketDCP(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return broker.PageRows(rc, dcpConsumers(samples))
+	return paging.Rows(rc, dcpConsumers(samples))
 }
 
 func bucketMetrics(rc *plugin.RequestContext, client plugin.ClientStream) error {
@@ -427,13 +428,8 @@ func bucketMetrics(rc *plugin.RequestContext, client plugin.ClientStream) error 
 	if err != nil {
 		return err
 	}
-	enc := json.NewEncoder(client)
-	return tick(rc, client, 5*time.Second, func() error {
-		frame, err := s.bucketFrame(rc.Ctx, name)
-		if err != nil {
-			return nil
-		}
-		return enc.Encode(frame)
+	return plugin.ServeMetrics(rc, client, metricsInterval, func(ctx context.Context, _ time.Time) (map[string]any, error) {
+		return s.bucketFrame(ctx, name)
 	})
 }
 
@@ -593,7 +589,7 @@ func scopesList(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func scopeRead(rc *plugin.RequestContext) (any, error) {
@@ -732,7 +728,7 @@ func collectionsList(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func collectionRead(rc *plugin.RequestContext) (any, error) {
@@ -836,13 +832,6 @@ func collectionDelete(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	return actionResult{OK: true, Message: "collection " + k.label() + " dropped"}, nil
-}
-
-func stringDefault(value, fallback string) string {
-	if strings.TrimSpace(value) == "" {
-		return fallback
-	}
-	return strings.TrimSpace(value)
 }
 
 func boolForm(v bool) string {

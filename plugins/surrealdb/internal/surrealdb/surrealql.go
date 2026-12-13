@@ -2,13 +2,12 @@ package surrealdb
 
 import (
 	"context"
-	"crypto/sha256"
 	"encoding/base64"
-	"encoding/hex"
 	"fmt"
 	"strconv"
 	"strings"
 
+	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 	surrealdb "github.com/surrealdb/surrealdb.go"
 	"github.com/surrealdb/surrealdb.go/pkg/models"
@@ -70,8 +69,18 @@ func normalize(v any) any {
 	}
 }
 
-// sess pulls the typed session off the request context.
-func sess(rc *plugin.RequestContext) *session { return rc.Session.(*session) }
+// sess resolves the request's session, through the core's borrowed handle too.
+func sess(rc *plugin.RequestContext) (*session, error) {
+	return plugin.SessionAs[*session](rc.Session, nil)
+}
+
+func dbClient(rc *plugin.RequestContext) (*surrealdb.DB, error) {
+	s, err := sess(rc)
+	if err != nil {
+		return nil, err
+	}
+	return s.client(rc.Ctx)
+}
 
 // queryOne runs a single-statement SurrealQL query and returns its .Result,
 // surfacing a transport error as ErrUnavailable and a statement error as
@@ -98,7 +107,7 @@ func tableClient(rc *plugin.RequestContext) (*surrealdb.DB, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
-	db, err := sess(rc).client(rc.Ctx)
+	db, err := dbClient(rc)
 	if err != nil {
 		return nil, "", err
 	}
@@ -263,7 +272,7 @@ func stripLeadingComments(statement string) string {
 
 func queryAuditParams(query string, statements []string, readOnly bool, rows, elapsed int64) map[string]string {
 	params := map[string]string{
-		"query_sha256":    queryHash(query),
+		"query_sha256":    sqldb.QueryHash(query),
 		"statement_count": strconv.Itoa(len(statements)),
 		"read_only_mode":  strconv.FormatBool(readOnly),
 	}
@@ -277,9 +286,4 @@ func queryAuditParams(query string, statements []string, readOnly bool, rows, el
 		params["elapsed_ms"] = strconv.FormatInt(elapsed, 10)
 	}
 	return params
-}
-
-func queryHash(query string) string {
-	sum := sha256.Sum256([]byte(strings.TrimSpace(query)))
-	return hex.EncodeToString(sum[:])
 }

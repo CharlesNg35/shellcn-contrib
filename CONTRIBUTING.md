@@ -22,6 +22,7 @@ in the Marketplace.
 5. Run:
    ```sh
    make fmt
+   make lint
    make test
    ```
 
@@ -34,8 +35,11 @@ in the Marketplace.
 - Do not write to stdout. The plugin handshake uses stdout.
 - Send logs to stderr.
 - Keep plugins CGO-free unless there is no maintained pure-Go option.
-- Use shared helpers only when they reduce real maintenance work across several
-  plugins.
+- Do not copy code between plugins. Look in `shared/` first (sessions, read-only
+  guards, config values and schema, paging, TLS, HTTP errors, and the SQL, CQL,
+  search, vector and REST families); if a helper is missing and a second plugin
+  needs it, add it there with a test. `make lint` fails on code duplicated
+  within or across modules.
 
 ## Release
 

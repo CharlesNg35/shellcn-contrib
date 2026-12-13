@@ -1,3 +1,4 @@
+// Command shellcn-plugin-minio runs the MinIO plugin.
 package main
 
 import (

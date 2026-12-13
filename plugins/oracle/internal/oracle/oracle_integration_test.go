@@ -1,6 +1,7 @@
 package oracle
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"net"
@@ -370,10 +371,10 @@ func configFromDSN(t *testing.T, raw string) map[string]any {
 	return map[string]any{
 		"host":      u.Hostname(),
 		"port":      port,
-		"service":   stringDefault(strings.TrimPrefix(u.Path, "/"), "FREEPDB1"),
+		"service":   cmp.Or(strings.TrimSpace(strings.TrimPrefix(u.Path, "/")), "FREEPDB1"),
 		"username":  u.User.Username(),
 		"password":  password,
-		"tls_mode":  stringDefault(u.Query().Get("tls_mode"), "disable"),
+		"tls_mode":  cmp.Or(strings.TrimSpace(u.Query().Get("tls_mode")), "disable"),
 		"read_only": false,
 	}
 }

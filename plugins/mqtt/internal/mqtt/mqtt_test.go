@@ -16,6 +16,7 @@ import (
 
 	mqttclient "github.com/eclipse/paho.mqtt.golang"
 
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn-contrib/shared/plugintest"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 	sdktest "github.com/charlesng35/shellcn/sdk/plugintest"
@@ -440,7 +441,7 @@ func TestSysValueMatchesBrokerPrefixes(t *testing.T) {
 	s.recordSys(testMessage{topic: "$SYS/broker/uptime", payload: []byte("1200 seconds")})
 	s.recordSys(testMessage{topic: "$SYS/brokers/emqx@127.0.0.1/clients/connected", payload: []byte("7")})
 	if got := s.sysValue("uptime"); got != "1200 seconds" {
-		t.Fatalf("mosquitto-style $SYS lookup: %q", got)
+		t.Fatalf("flat $SYS/broker lookup: %q", got)
 	}
 	if got := s.sysNumber("clients/connected"); got != float64(7) {
 		t.Fatalf("emqx-style $SYS lookup: %v", got)
@@ -542,6 +543,19 @@ func TestRowActionsAddressTheResource(t *testing.T) {
 		if got := params[id][key]; got != "${resource.name}" {
 			t.Fatalf("action %q param %q = %q, want ${resource.name}", id, key, got)
 		}
+	}
+}
+
+func TestKickIsPrivilegedAndActionsNameTheirTarget(t *testing.T) {
+	if routeByID(t, "mqtt.emqx.client.kick").Risk != plugin.RiskPrivileged {
+		t.Fatal("disconnecting another client must be privileged")
+	}
+	targets := map[string]string{}
+	for _, action := range New().Manifest().Actions {
+		targets[action.ID] = action.Target
+	}
+	if targets["mqtt.client.kick"] != "client ${resource.name}" || targets["mqtt.retained.clear"] == "" {
+		t.Fatalf("dangerous actions must name their target: %v", targets)
 	}
 }
 
@@ -795,30 +809,15 @@ func TestRescanRequiresAConnection(t *testing.T) {
 	}
 }
 
-func TestScanBudgetCoversTheRequestedPage(t *testing.T) {
-	budget := func(q url.Values) int {
-		return scanBudget(plugin.NewRequestContext(context.Background(), plugin.User{}, nil, nil, q, nil))
-	}
-	if got := budget(nil); got != scanLimit {
-		t.Fatalf("first page budget = %d, want %d", got, scanLimit)
-	}
-	if got := budget(url.Values{"cursor": {"4000"}, "limit": {"50"}}); got != 4051 {
-		t.Fatalf("deep page budget = %d, want the walk to reach past row 4050", got)
-	}
-	if got := budget(url.Values{"cursor": {"bogus"}, "limit": {"50"}}); got != scanLimit {
-		t.Fatalf("unparsable cursor budget = %d, want %d", got, scanLimit)
-	}
-}
-
 func TestCursorOffset(t *testing.T) {
-	if offset, err := cursorOffset(""); err != nil || offset != 0 {
+	if offset, err := paging.Offset(""); err != nil || offset != 0 {
 		t.Fatalf("empty cursor: %d %v", offset, err)
 	}
-	if offset, err := cursorOffset("150"); err != nil || offset != 150 {
+	if offset, err := paging.Offset("150"); err != nil || offset != 150 {
 		t.Fatalf("numeric cursor: %d %v", offset, err)
 	}
 	for _, cursor := range []string{"-1", "abc"} {
-		if _, err := cursorOffset(cursor); !errors.Is(err, plugin.ErrInvalidInput) {
+		if _, err := paging.Offset(cursor); !errors.Is(err, plugin.ErrInvalidInput) {
 			t.Fatalf("cursor %q: %v", cursor, err)
 		}
 	}
@@ -1173,6 +1172,7 @@ func streamRoute(t *testing.T) plugin.StreamHandler {
 	t.Helper()
 	return routeByID(t, "mqtt.subscribe").Stream
 }
+
 func routeByID(t *testing.T, id string) plugin.Route {
 	t.Helper()
 	return sdktest.RouteMap(New().Routes())[id]
@@ -1195,23 +1195,18 @@ func TestSubscribeStreamValidatesBeforeDialing(t *testing.T) {
 
 func TestLogFrameCarriesQoSAndRetainedFlags(t *testing.T) {
 	stream := newMemoryStream()
-	record := messageRecord{Topic: "a/b", Payload: "42", Size: 2, QoS: 2, Retained: true, Encoding: "string"}
-	if err := writeLogFrame(stream, formatRecord(record)); err != nil {
+	at := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	record := messageRecord{Topic: "a/b", Payload: "42\nfake", Size: 7, QoS: 2, Retained: true, Encoding: "string"}
+	if err := writeLogFrame(stream, at, formatRecord(record)); err != nil {
 		t.Fatalf("writeLogFrame: %v", err)
 	}
-	var frame struct {
-		TS   string `json:"ts"`
-		Line string `json:"line"`
+	line := stream.output()
+	if !strings.HasPrefix(line, "2026-01-02T03:04:05Z ") || !strings.HasSuffix(line, "\n") || strings.Count(line, "\n") != 1 {
+		t.Fatalf("a message must be one timestamped line: %q", line)
 	}
-	if err := json.Unmarshal(stream.writes, &frame); err != nil {
-		t.Fatalf("frame is not JSON: %v (%s)", err, stream.output())
-	}
-	if frame.TS == "" {
-		t.Fatal("log frames must carry a timestamp")
-	}
-	for _, want := range []string{"qos2", "retained", "a/b", "42"} {
-		if !strings.Contains(frame.Line, want) {
-			t.Fatalf("line %q is missing %q", frame.Line, want)
+	for _, want := range []string{"qos2", "retained", "a/b", `42\nfake`} {
+		if !strings.Contains(line, want) {
+			t.Fatalf("line %q is missing %q", line, want)
 		}
 	}
 }

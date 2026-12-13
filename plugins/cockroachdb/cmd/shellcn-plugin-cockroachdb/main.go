@@ -1,3 +1,4 @@
+// Command shellcn-plugin-cockroachdb runs the CockroachDB plugin.
 package main
 
 import (

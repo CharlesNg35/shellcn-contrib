@@ -1,10 +1,10 @@
 package couchdb
 
-import "github.com/charlesng35/shellcn/sdk/plugin"
+import (
+	"github.com/charlesng35/shellcn/sdk/plugin"
+)
 
 const iconSVG = `<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" id="Couchdb-Icon--Streamline-Svg-Logos" height="24" width="24"><desc>Couchdb Icon Streamline Icon: https://streamlinehq.com</desc><path fill="#e42528" d="M19.34365 14.5703c0 0.973925 -0.512975 1.45115 -1.4687 1.468075v0.00065H6.12505v-0.00065c-0.955725 -0.016925 -1.4687 -0.49415 -1.4687 -1.468075 0 -0.9737 0.512975 -1.45115 1.4687 -1.46785v-0.00085h11.7499v0.00085c0.955725 0.0167 1.4687 0.49415 1.4687 1.46785Zm-1.4687 2.204025v-0.00085H6.12505v0.00085c-0.955725 0.016725 -1.4687 0.49415 -1.4687 1.468075s0.512975 1.450925 1.4687 1.46785v0.00065h11.7499v-0.00085c0.955725 -0.016725 1.4687 -0.493925 1.4687 -1.46785 0 -0.97395 -0.512975 -1.45115 -1.4687 -1.467875Zm3.671875 -8.07735v-0.000875c-0.955725 0.016925 -1.4687 0.49415 -1.4687 1.468075v8.078025c0 0.973925 0.512975 1.450925 1.4687 1.46785v-0.0015C22.9804 19.6582 23.75 18.22635 23.75 15.304775V11.632875c0 -1.947625 -0.7696 -2.902075 -2.203175 -2.9359Zm-19.0936525 -0.000875v0.000875C1.01959 8.7308 0.25 9.68525 0.25 11.632875v3.6719C0.25 18.22635 1.01959 19.658 2.4531725 19.70855v0.0015c0.9557275 -0.016725 1.4687025 -0.493925 1.4687025 -1.46785V10.164175c0 -0.973925 -0.512975 -1.45115 -1.4687025 -1.468075ZM21.546825 7.961c0 -2.4347 -1.282575 -3.62775 -3.671875 -3.66995v-0.001925H6.12505v0.001925c-2.389075 0.0422 -3.6718775 1.23525 -3.6718775 3.66995v0.0013c1.4335775 0.025275 2.2031775 0.7411 2.2031775 2.201875s0.769575 2.176625 2.203175 2.2019v0.00105h10.281175v-0.00105c1.433375 -0.025275 2.20295 -0.741125 2.20295 -2.2019 0 -1.460775 0.7696 -2.1766 2.203175 -2.201875v-0.0013Z" stroke-width="0.25"></path></svg>`
-
-func icon(name string) plugin.Icon { return plugin.Icon{Type: plugin.IconLucide, Value: name} }
 
 func rid(suffix string) string { return protocolName + "." + suffix }
 
@@ -12,7 +12,7 @@ func (Plugin) Manifest() plugin.Manifest {
 	return plugin.Manifest{
 		APIVersion:  plugin.CurrentAPIVersion,
 		Name:        protocolName,
-		Version:     "0.1.0",
+		Version:     "0.2.0",
 		Title:       "CouchDB",
 		Description: "Apache CouchDB cockpit: databases, document CRUD with revision and conflict tooling, Mango queries, map/reduce views, replication and the live changes feed.",
 		Icon:        plugin.Icon{Type: plugin.IconSVG, Value: iconSVG},
@@ -49,19 +49,19 @@ func (Plugin) Manifest() plugin.Manifest {
 func tree() []plugin.TreeGroup {
 	return []plugin.TreeGroup{
 		{
-			Key: "server", Label: "Server", Icon: icon("server"),
+			Key: "server", Label: "Server", Icon: plugin.Lucide("server"),
 			Ref: &plugin.ResourceIdentity{Kind: "server", Name: "Server", UID: "server"},
 		},
 		{
-			Key: "databases", Label: "Databases", Icon: icon("database"),
+			Key: "databases", Label: "Databases", Icon: plugin.Lucide("database"),
 			Source: plugin.DataSource{RouteID: rid("databases.tree")}, ResourceKind: "database",
 		},
 		{
-			Key: "replication", Label: "Replication", Icon: icon("refresh-cw"),
+			Key: "replication", Label: "Replication", Icon: plugin.Lucide("refresh-cw"),
 			Source: plugin.DataSource{RouteID: rid("replications.tree")}, ResourceKind: "replication",
 		},
 		{
-			Key: "nodes", Label: "Cluster", Icon: icon("network"),
+			Key: "nodes", Label: "Cluster", Icon: plugin.Lucide("network"),
 			Source: plugin.DataSource{RouteID: rid("nodes.tree")}, ResourceKind: "node",
 		},
 	}
@@ -290,32 +290,32 @@ func serverResource() plugin.ResourceType {
 			DefaultTab: "overview",
 			Tabs: []plugin.Panel{
 				{
-					Key: "overview", Label: "Overview", Icon: icon("layout-dashboard"), Type: plugin.PanelDashboard,
+					Key: "overview", Label: "Overview", Icon: plugin.Lucide("layout-dashboard"), Type: plugin.PanelDashboard,
 					Config: plugin.DashboardConfig{Cells: []plugin.Panel{
 						{
-							Key: "identity", Label: "Server", Icon: icon("info"), Span: 1, Type: plugin.PanelObjectDetail,
+							Key: "identity", Label: "Server", Icon: plugin.Lucide("info"), Span: 1, Type: plugin.PanelObjectDetail,
 							Source: &plugin.DataSource{RouteID: rid("server.overview")},
 							Config: serverDetailConfig(),
 						},
 						{
-							Key: "live", Label: "Live", Icon: icon("activity"), Span: 1, Type: plugin.PanelMetrics,
+							Key: "live", Label: "Live", Icon: plugin.Lucide("activity"), Span: 1, Type: plugin.PanelMetrics,
 							Source: &plugin.DataSource{RouteID: rid("server.metrics"), Method: plugin.MethodWS},
 							Config: metricsConfig(),
 						},
 						{
-							Key: "dblist", Label: "Databases", Icon: icon("database"), Span: 2, Type: plugin.PanelTable,
+							Key: "dblist", Label: "Databases", Icon: plugin.Lucide("database"), Span: 2, Type: plugin.PanelTable,
 							Source: &plugin.DataSource{RouteID: rid("databases.list")},
 							Config: databaseTableConfig(),
 						},
 					}},
 				},
 				{
-					Key: "metrics", Label: "Metrics", Icon: icon("activity"), Type: plugin.PanelMetrics,
+					Key: "metrics", Label: "Metrics", Icon: plugin.Lucide("activity"), Type: plugin.PanelMetrics,
 					Source: &plugin.DataSource{RouteID: rid("server.metrics"), Method: plugin.MethodWS},
 					Config: metricsConfig(),
 				},
 				{
-					Key: "tasks", Label: "Active tasks", Icon: icon("loader"), Type: plugin.PanelTimeline,
+					Key: "tasks", Label: "Active tasks", Icon: plugin.Lucide("loader"), Type: plugin.PanelTimeline,
 					Source: &plugin.DataSource{RouteID: rid("tasks.list")},
 					Config: plugin.TimelineConfig{
 						TimestampField: "time", TitleField: "title", BodyField: "message",
@@ -325,12 +325,12 @@ func serverResource() plugin.ResourceType {
 					},
 				},
 				{
-					Key: "topology", Label: "Replication map", Icon: icon("workflow"), Type: plugin.PanelGraph,
+					Key: "topology", Label: "Replication map", Icon: plugin.Lucide("workflow"), Type: plugin.PanelGraph,
 					Source: &plugin.DataSource{RouteID: rid("replication.graph")},
 					Config: plugin.GraphConfig{Layout: plugin.GraphLayoutGrid, FitView: true},
 				},
 				{
-					Key: "scheduler", Label: "Scheduler", Icon: icon("calendar-clock"), Type: plugin.PanelTable,
+					Key: "scheduler", Label: "Scheduler", Icon: plugin.Lucide("calendar-clock"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("scheduler.jobs")},
 					Config: plugin.TableConfig{
 						Columns: schedulerColumns(), DefaultSort: &plugin.SortKey{Field: "start_time", Desc: true},
@@ -339,7 +339,7 @@ func serverResource() plugin.ResourceType {
 					},
 				},
 				{
-					Key: "nodes", Label: "Cluster", Icon: icon("network"), Type: plugin.PanelTable,
+					Key: "nodes", Label: "Cluster", Icon: plugin.Lucide("network"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("nodes.list")},
 					Config: plugin.TableConfig{
 						Columns: nodeColumns(), DefaultSort: &plugin.SortKey{Field: "name"},
@@ -348,11 +348,11 @@ func serverResource() plugin.ResourceType {
 					},
 				},
 				{
-					Key: "config", Label: "Configuration", Icon: icon("sliders-horizontal"), Type: plugin.PanelDocument,
+					Key: "config", Label: "Configuration", Icon: plugin.Lucide("sliders-horizontal"), Type: plugin.PanelDocument,
 					Source: &plugin.DataSource{RouteID: rid("server.config")},
 				},
 				{
-					Key: "fauxton", Label: "Fauxton", Icon: icon("app-window"), Type: plugin.PanelWebProxy,
+					Key: "fauxton", Label: "Fauxton", Icon: plugin.Lucide("app-window"), Type: plugin.PanelWebProxy,
 					Config: plugin.WebProxyConfig{
 						Path:         "/_utils/",
 						Capabilities: []plugin.WebProxyCapability{plugin.WebProxyCapabilityClipboard, plugin.WebProxyCapabilityDownloads},
@@ -408,7 +408,7 @@ func metricsConfig() plugin.MetricsConfig {
 			Usage: &plugin.UsageSpec{
 				PercentKey: "memPct", UsedKey: "memUsed", TotalKey: "memTotal",
 				UsedType: plugin.ColumnBytes, TotalType: plugin.ColumnBytes,
-				TotalLabel: "of", WarnAt: 80, CriticalAt: 95,
+				TotalLabel: "of", WarnAt: plugin.Threshold(80), CriticalAt: plugin.Threshold(95),
 			},
 		}},
 		Series: []plugin.MetricSeries{
@@ -452,7 +452,7 @@ func databaseResource() plugin.ResourceType {
 			DefaultTab: "documents",
 			Tabs: []plugin.Panel{
 				{
-					Key: "db_overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+					Key: "db_overview", Label: "Overview", Icon: plugin.Lucide("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: rid("database.read"), Params: dbParams()},
 					Config: plugin.ObjectDetailConfig{
 						Sections: []plugin.ObjectDetailSection{
@@ -470,7 +470,7 @@ func databaseResource() plugin.ResourceType {
 									Usage: &plugin.UsageSpec{
 										PercentKey: "fragmentation", UsedKey: "data_size", TotalKey: "disk_size",
 										UsedType: plugin.ColumnBytes, TotalType: plugin.ColumnBytes,
-										TotalLabel: "of", WarnAt: 40, CriticalAt: 70,
+										TotalLabel: "of", WarnAt: plugin.Threshold(40), CriticalAt: plugin.Threshold(70),
 									},
 								},
 								{Key: "disk_size", Label: "File size", Type: plugin.ColumnBytes},
@@ -484,7 +484,7 @@ func databaseResource() plugin.ResourceType {
 					},
 				},
 				{
-					Key: "documents", Label: "Documents", Icon: icon("file-json"), Type: plugin.PanelTable,
+					Key: "documents", Label: "Documents", Icon: plugin.Lucide("file-json"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("documents.list"), Params: dbParams()},
 					Config: plugin.TableConfig{
 						ColumnsSource: &plugin.DataSource{RouteID: rid("documents.columns"), Params: dbParams()},
@@ -503,7 +503,7 @@ func databaseResource() plugin.ResourceType {
 					},
 				},
 				{
-					Key: "mango", Label: "Mango", Icon: icon("search"), Type: plugin.PanelQueryEditor,
+					Key: "mango", Label: "Mango", Icon: plugin.Lucide("search"), Type: plugin.PanelQueryEditor,
 					Source: &plugin.DataSource{RouteID: rid("mango.query"), Method: plugin.MethodWS, Params: dbParams()},
 					Config: plugin.QueryEditorConfig{
 						Language: "json", Label: "Mango selector",
@@ -517,7 +517,7 @@ func databaseResource() plugin.ResourceType {
 					},
 				},
 				{
-					Key: "saved", Label: "Saved queries", Icon: icon("bookmark"), Type: plugin.PanelTable,
+					Key: "saved", Label: "Saved queries", Icon: plugin.Lucide("bookmark"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("queries.list"), Params: dbParams()},
 					Config: plugin.TableConfig{
 						Columns: savedQueryColumns(), DefaultSort: &plugin.SortKey{Field: "updated_at", Desc: true},
@@ -527,7 +527,7 @@ func databaseResource() plugin.ResourceType {
 					},
 				},
 				{
-					Key: "indexes", Label: "Indexes", Icon: icon("list-tree"), Type: plugin.PanelTable,
+					Key: "indexes", Label: "Indexes", Icon: plugin.Lucide("list-tree"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("indexes.list"), Params: dbParams()},
 					Config: plugin.TableConfig{
 						Columns: indexColumns(), DefaultSort: &plugin.SortKey{Field: "name"},
@@ -537,7 +537,7 @@ func databaseResource() plugin.ResourceType {
 					},
 				},
 				{
-					Key: "design", Label: "Design docs", Icon: icon("file-code"), Type: plugin.PanelTable,
+					Key: "design", Label: "Design docs", Icon: plugin.Lucide("file-code"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("designdocs.list"), Params: dbParams()},
 					Config: plugin.TableConfig{
 						Columns: designDocColumns(), DefaultSort: &plugin.SortKey{Field: "name"},
@@ -547,7 +547,7 @@ func databaseResource() plugin.ResourceType {
 					},
 				},
 				{
-					Key: "conflicts", Label: "Conflicts", Icon: icon("git-merge"), Type: plugin.PanelTable,
+					Key: "conflicts", Label: "Conflicts", Icon: plugin.Lucide("git-merge"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("conflicts.list"), Params: dbParams()},
 					Config: plugin.TableConfig{
 						Columns: conflictColumns(), DefaultSort: &plugin.SortKey{Field: "conflicts", Desc: true},
@@ -558,7 +558,7 @@ func databaseResource() plugin.ResourceType {
 					},
 				},
 				{
-					Key: "changes", Label: "Changes feed", Icon: icon("activity"), Type: plugin.PanelLogStream,
+					Key: "changes", Label: "Changes feed", Icon: plugin.Lucide("activity"), Type: plugin.PanelLogStream,
 					Source: &plugin.DataSource{RouteID: rid("changes.stream"), Method: plugin.MethodWS, Params: dbParams()},
 					Config: plugin.LogStreamConfig{Controls: []plugin.StreamControl{{
 						Param: "since", Label: "Start from",
@@ -566,7 +566,7 @@ func databaseResource() plugin.ResourceType {
 					}}},
 				},
 				{
-					Key: "security", Label: "Security", Icon: icon("shield"), Type: plugin.PanelCodeEditor,
+					Key: "security", Label: "Security", Icon: plugin.Lucide("shield"), Type: plugin.PanelCodeEditor,
 					Source: &plugin.DataSource{RouteID: rid("database.security.read"), Params: dbParams()},
 					Config: plugin.CodeEditorConfig{
 						Language:     "json",
@@ -596,7 +596,7 @@ func documentResource() plugin.ResourceType {
 			DefaultTab: "doc_editor",
 			Tabs: []plugin.Panel{
 				{
-					Key: "doc_editor", Label: "Document", Icon: icon("file-json"), Type: plugin.PanelCodeEditor,
+					Key: "doc_editor", Label: "Document", Icon: plugin.Lucide("file-json"), Type: plugin.PanelCodeEditor,
 					Source: &plugin.DataSource{RouteID: rid("document.read"), Params: docParams()},
 					Config: plugin.CodeEditorConfig{
 						Language:     "json",
@@ -609,7 +609,7 @@ func documentResource() plugin.ResourceType {
 					},
 				},
 				{
-					Key: "doc_revisions", Label: "Revisions", Icon: icon("history"), Type: plugin.PanelTimeline,
+					Key: "doc_revisions", Label: "Revisions", Icon: plugin.Lucide("history"), Type: plugin.PanelTimeline,
 					Source: &plugin.DataSource{RouteID: rid("document.revisions"), Params: docParams()},
 					Config: plugin.TimelineConfig{
 						TimestampField: "time", TitleField: "rev", BodyField: "message",
@@ -618,7 +618,7 @@ func documentResource() plugin.ResourceType {
 					},
 				},
 				{
-					Key: "doc_conflicts", Label: "Conflicts", Icon: icon("git-merge"), Type: plugin.PanelTable,
+					Key: "doc_conflicts", Label: "Conflicts", Icon: plugin.Lucide("git-merge"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("document.conflicts"), Params: docParams()},
 					Config: plugin.TableConfig{
 						Columns: revisionColumns(), DefaultSort: &plugin.SortKey{Field: "generation", Desc: true},
@@ -627,7 +627,7 @@ func documentResource() plugin.ResourceType {
 					},
 				},
 				{
-					Key: "doc_attachments", Label: "Attachments", Icon: icon("paperclip"), Type: plugin.PanelTable,
+					Key: "doc_attachments", Label: "Attachments", Icon: plugin.Lucide("paperclip"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("attachments.list"), Params: docParams()},
 					Config: plugin.TableConfig{
 						Columns: attachmentColumns(), DefaultSort: &plugin.SortKey{Field: "name"},
@@ -652,7 +652,7 @@ func designDocResource() plugin.ResourceType {
 			DefaultTab: "ddoc_source",
 			Tabs: []plugin.Panel{
 				{
-					Key: "ddoc_source", Label: "Map / reduce", Icon: icon("code"), Type: plugin.PanelCodeEditor,
+					Key: "ddoc_source", Label: "Map / reduce", Icon: plugin.Lucide("code"), Type: plugin.PanelCodeEditor,
 					Source: &plugin.DataSource{RouteID: rid("designdoc.read"), Params: ddocParams()},
 					Config: plugin.CodeEditorConfig{
 						Language:     "json",
@@ -664,7 +664,7 @@ func designDocResource() plugin.ResourceType {
 					},
 				},
 				{
-					Key: "ddoc_views", Label: "Views", Icon: icon("table-2"), Type: plugin.PanelTable,
+					Key: "ddoc_views", Label: "Views", Icon: plugin.Lucide("table-2"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("views.list"), Params: ddocParams()},
 					Config: plugin.TableConfig{
 						Columns: viewColumns(), DefaultSort: &plugin.SortKey{Field: "name"},
@@ -687,7 +687,7 @@ func viewResource() plugin.ResourceType {
 			DefaultTab: "view_rows",
 			Tabs: []plugin.Panel{
 				{
-					Key: "view_rows", Label: "Result", Icon: icon("rows-3"), Type: plugin.PanelTable,
+					Key: "view_rows", Label: "Result", Icon: plugin.Lucide("rows-3"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("view.rows"), Params: viewParams()},
 					Config: plugin.TableConfig{
 						Columns: viewRowColumns(), RefreshIntervalMs: 30000, Exportable: true,
@@ -695,7 +695,7 @@ func viewResource() plugin.ResourceType {
 					},
 				},
 				{
-					Key: "view_reduce", Label: "Reduced", Icon: icon("sigma"), Type: plugin.PanelTable,
+					Key: "view_reduce", Label: "Reduced", Icon: plugin.Lucide("sigma"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("view.reduce"), Params: viewParams()},
 					Config: plugin.TableConfig{
 						Columns: []plugin.Column{
@@ -707,7 +707,7 @@ func viewResource() plugin.ResourceType {
 					},
 				},
 				{
-					Key: "view_definition", Label: "Definition", Icon: icon("file-code"), Type: plugin.PanelDocument,
+					Key: "view_definition", Label: "Definition", Icon: plugin.Lucide("file-code"), Type: plugin.PanelDocument,
 					Source: &plugin.DataSource{RouteID: rid("view.definition"), Params: viewParams()},
 				},
 			},
@@ -731,7 +731,7 @@ func replicationResource() plugin.ResourceType {
 			DefaultTab: "rep_overview",
 			Tabs: []plugin.Panel{
 				{
-					Key: "rep_overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+					Key: "rep_overview", Label: "Overview", Icon: plugin.Lucide("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: rid("replication.read"), Params: replicationParams()},
 					Config: plugin.ObjectDetailConfig{
 						Sections: []plugin.ObjectDetailSection{
@@ -759,7 +759,7 @@ func replicationResource() plugin.ResourceType {
 					},
 				},
 				{
-					Key: "rep_events", Label: "History", Icon: icon("history"), Type: plugin.PanelTimeline,
+					Key: "rep_events", Label: "History", Icon: plugin.Lucide("history"), Type: plugin.PanelTimeline,
 					Source: &plugin.DataSource{RouteID: rid("replication.events"), Params: replicationParams()},
 					Config: plugin.TimelineConfig{
 						TimestampField: "time", TitleField: "title", BodyField: "message",
@@ -783,7 +783,7 @@ func nodeResource() plugin.ResourceType {
 			DefaultTab: "node_overview",
 			Tabs: []plugin.Panel{
 				{
-					Key: "node_overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+					Key: "node_overview", Label: "Overview", Icon: plugin.Lucide("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: rid("node.read"), Params: nodeParams()},
 					Config: plugin.ObjectDetailConfig{
 						Sections: []plugin.ObjectDetailSection{
@@ -799,7 +799,7 @@ func nodeResource() plugin.ResourceType {
 								Usage: &plugin.UsageSpec{
 									PercentKey: "memory_pct", UsedKey: "memory_used", TotalKey: "memory_total",
 									UsedType: plugin.ColumnBytes, TotalType: plugin.ColumnBytes,
-									TotalLabel: "of", WarnAt: 80, CriticalAt: 95,
+									TotalLabel: "of", WarnAt: plugin.Threshold(80), CriticalAt: plugin.Threshold(95),
 								},
 							}}},
 						},
@@ -807,7 +807,7 @@ func nodeResource() plugin.ResourceType {
 					},
 				},
 				{
-					Key: "node_stats", Label: "Statistics", Icon: icon("chart-line"), Type: plugin.PanelDocument,
+					Key: "node_stats", Label: "Statistics", Icon: plugin.Lucide("chart-line"), Type: plugin.PanelDocument,
 					Source: &plugin.DataSource{RouteID: rid("node.stats"), Params: nodeParams()},
 				},
 			},
@@ -818,28 +818,28 @@ func nodeResource() plugin.ResourceType {
 func actions() []plugin.Action {
 	return []plugin.Action{
 		{
-			ID: rid("database.create"), Label: "Create database", Icon: icon("plus"),
+			ID: rid("database.create"), Label: "Create database", Icon: plugin.Lucide("plus"),
 			RouteID: rid("database.create"),
 		},
 		{
-			ID: rid("database.delete"), Label: "Delete", Icon: icon("trash-2"), RouteID: rid("database.delete"),
-			Params: dbParams(), Confirm: true,
-			ConfirmText: "Delete this database and every document, index and design document in it?",
+			ID: rid("database.delete"), Label: "Delete", Icon: plugin.Lucide("trash-2"), RouteID: rid("database.delete"),
+			Params: dbParams(), Target: "database ${resource.name}", Confirm: true,
+			ConfirmText: "Delete database ${resource.name} and every document, index and design document in it?",
 			OnSuccess:   &plugin.ActionSuccess{Navigate: plugin.NavigateList}, Bulk: true,
 		},
 		{
-			ID: rid("database.compact"), Label: "Compact", Icon: icon("archive-restore"), RouteID: rid("database.compact"),
+			ID: rid("database.compact"), Label: "Compact", Icon: plugin.Lucide("archive-restore"), RouteID: rid("database.compact"),
 			Params: dbParams(), Confirm: true, Group: "Maintenance",
 			ConfirmText: "Start compaction? CouchDB rewrites the database file in the background.",
 			OnSuccess:   &plugin.ActionSuccess{SelectTab: "db_overview"},
 		},
 		{
-			ID: rid("database.viewcleanup"), Label: "Clean up views", Icon: icon("brush-cleaning"), RouteID: rid("database.viewcleanup"),
+			ID: rid("database.viewcleanup"), Label: "Clean up views", Icon: plugin.Lucide("brush-cleaning"), RouteID: rid("database.viewcleanup"),
 			Params: dbParams(), Confirm: true, Group: "Maintenance",
 			ConfirmText: "Delete index files for design documents that no longer exist?",
 		},
 		{
-			ID: rid("document.create"), Label: "New document", Icon: icon("file-plus"), RouteID: rid("document.create"),
+			ID: rid("document.create"), Label: "New document", Icon: plugin.Lucide("file-plus"), RouteID: rid("document.create"),
 			Params: dbParams(), Open: plugin.OpenDialog, Panel: plugin.PanelCodeEditor,
 			OnSuccess: &plugin.ActionSuccess{SelectTab: "documents"},
 			Config: plugin.CodeEditorConfig{
@@ -851,7 +851,7 @@ func actions() []plugin.Action {
 			},
 		},
 		{
-			ID: rid("documents.bulk"), Label: "Bulk update", Icon: icon("layers"), RouteID: rid("documents.bulk"),
+			ID: rid("documents.bulk"), Label: "Bulk update", Icon: plugin.Lucide("layers"), RouteID: rid("documents.bulk"),
 			Params: dbParams(), Open: plugin.OpenDialog, Panel: plugin.PanelCodeEditor,
 			OnSuccess: &plugin.ActionSuccess{SelectTab: "documents"},
 			Config: plugin.CodeEditorConfig{
@@ -863,59 +863,63 @@ func actions() []plugin.Action {
 			},
 		},
 		{
-			ID: rid("document.delete"), Label: "Delete", Icon: icon("trash-2"), RouteID: rid("document.delete"),
-			Params:  map[string]string{"db": "${resource.name}", "docid": "${record.id}"},
+			ID: rid("document.delete"), Label: "Delete", Icon: plugin.Lucide("trash-2"), RouteID: rid("document.delete"),
+			Params:  map[string]string{"db": "${resource.namespace}", "docid": "${record.id}"},
 			Body:    map[string]any{"rev": "${record.rev}"},
+			Target:  "document ${record.id}",
 			Confirm: true, ConfirmText: "Delete the selected document(s)? CouchDB writes a deletion tombstone.",
 			Bulk: true,
 		},
 		{
-			ID: rid("document.delete.current"), Label: "Delete", Icon: icon("trash-2"), RouteID: rid("document.delete"),
-			Params:  docParams(),
+			ID: rid("document.delete.current"), Label: "Delete", Icon: plugin.Lucide("trash-2"), RouteID: rid("document.delete"),
+			Params: docParams(), Target: "document ${resource.name}",
 			Confirm: true, ConfirmText: "Delete this document? CouchDB writes a deletion tombstone.",
 			OnSuccess: &plugin.ActionSuccess{Navigate: plugin.NavigateList},
 		},
 		{
-			ID: rid("document.purge"), Label: "Purge", Icon: icon("eraser"), RouteID: rid("document.purge"),
-			Params: docParams(), Confirm: true, Group: "Danger zone",
+			ID: rid("document.purge"), Label: "Purge", Icon: plugin.Lucide("eraser"), RouteID: rid("document.purge"),
+			Params: docParams(), Target: "document ${resource.name} in ${resource.namespace}", Confirm: true, Group: "Danger zone",
 			ConfirmText: "Purge removes the document and all of its revisions from this node. Replicas that already saw it may resurrect it. Continue?",
 			OnSuccess:   &plugin.ActionSuccess{Navigate: plugin.NavigateList},
 		},
 		{
-			ID: rid("document.resolve"), Label: "Resolve conflicts", Icon: icon("git-merge"), RouteID: rid("document.resolve"),
-			Params:  map[string]string{"db": "${resource.name}", "docid": "${record.id}"},
+			ID: rid("document.resolve"), Label: "Resolve conflicts", Icon: plugin.Lucide("git-merge"), RouteID: rid("document.resolve"),
+			Params:  map[string]string{"db": "${resource.namespace}", "docid": "${record.id}"},
+			Target:  "document ${record.id}",
 			Confirm: true, ConfirmText: "Keep one revision and delete every other conflicting revision of this document?",
 		},
 		{
-			ID: rid("document.resolve.current"), Label: "Resolve conflicts", Icon: icon("git-merge"), RouteID: rid("document.resolve"),
-			Params:  docParams(),
+			ID: rid("document.resolve.current"), Label: "Resolve conflicts", Icon: plugin.Lucide("git-merge"), RouteID: rid("document.resolve"),
+			Params: docParams(), Target: "document ${resource.name}",
 			Confirm: true, ConfirmText: "Keep one revision and delete every other conflicting revision of this document?",
 			OnSuccess: &plugin.ActionSuccess{SelectTab: "doc_conflicts"},
 		},
 		{
-			ID: rid("attachment.delete"), Label: "Delete", Icon: icon("trash-2"), RouteID: rid("attachment.delete"),
+			ID: rid("attachment.delete"), Label: "Delete", Icon: plugin.Lucide("trash-2"), RouteID: rid("attachment.delete"),
 			Params: map[string]string{
-				"db": "${resource.namespace}", "docid": "${resource.name}", "name": "${record.name}",
+				"db": "${record.database}", "docid": "${record.document}", "name": "${record.name}",
 			},
+			Target:  "attachment ${record.name} on ${record.document}",
 			Confirm: true, ConfirmText: "Delete this attachment? The document keeps every other field and gains a new revision.",
 			Bulk: true,
 		},
 		{
-			ID: rid("index.create"), Label: "Create index", Icon: icon("list-plus"), RouteID: rid("index.create"),
+			ID: rid("index.create"), Label: "Create index", Icon: plugin.Lucide("list-plus"), RouteID: rid("index.create"),
 			Params: dbParams(),
 		},
 		{
-			ID: rid("index.delete"), Label: "Delete", Icon: icon("trash-2"), RouteID: rid("index.delete"),
-			Params:  map[string]string{"db": "${resource.name}", "ddoc": "${record.ddoc}", "name": "${record.name}"},
+			ID: rid("index.delete"), Label: "Delete", Icon: plugin.Lucide("trash-2"), RouteID: rid("index.delete"),
+			Params: map[string]string{"db": "${record.database}", "ddoc": "${record.ddoc}", "name": "${record.name}"},
+			Target: "index ${record.name} in ${record.database}", ConfirmPhrase: "${record.name}",
 			Confirm: true, ConfirmText: "Delete this Mango index? Queries relying on it will fall back to a full scan.",
 			Bulk: true,
 		},
 		{
-			ID: rid("mango.explain"), Label: "Explain query", Icon: icon("scan-search"), RouteID: rid("mango.explain"),
+			ID: rid("mango.explain"), Label: "Explain query", Icon: plugin.Lucide("scan-search"), RouteID: rid("mango.explain"),
 			Params: dbParams(), Group: "Analyze",
 		},
 		{
-			ID: rid("designdoc.create"), Label: "New design doc", Icon: icon("file-plus-2"), RouteID: rid("designdoc.create"),
+			ID: rid("designdoc.create"), Label: "New design doc", Icon: plugin.Lucide("file-plus-2"), RouteID: rid("designdoc.create"),
 			Params: dbParams(), Open: plugin.OpenDialog, Panel: plugin.PanelCodeEditor,
 			OnSuccess: &plugin.ActionSuccess{SelectTab: "design"},
 			Config: plugin.CodeEditorConfig{
@@ -928,38 +932,39 @@ func actions() []plugin.Action {
 			},
 		},
 		{
-			ID: rid("designdoc.delete"), Label: "Delete", Icon: icon("trash-2"), RouteID: rid("designdoc.delete"),
-			Params:  map[string]string{"db": "${resource.name}", "ddoc": "${record.name}"},
+			ID: rid("designdoc.delete"), Label: "Delete", Icon: plugin.Lucide("trash-2"), RouteID: rid("designdoc.delete"),
+			Params: map[string]string{"db": "${resource.namespace}", "ddoc": "${record.name}"},
+			Target: "_design/${record.name} in ${resource.namespace}", ConfirmPhrase: "${record.name}",
 			Confirm: true, ConfirmText: "Delete this design document and drop its view indexes?",
 			Bulk: true,
 		},
 		{
-			ID: rid("designdoc.delete.current"), Label: "Delete", Icon: icon("trash-2"), RouteID: rid("designdoc.delete"),
-			Params:  ddocParams(),
+			ID: rid("designdoc.delete.current"), Label: "Delete", Icon: plugin.Lucide("trash-2"), RouteID: rid("designdoc.delete"),
+			Params: ddocParams(), Target: "_design/${resource.name} in ${resource.namespace}",
 			Confirm: true, ConfirmText: "Delete this design document and drop its view indexes?",
 			OnSuccess: &plugin.ActionSuccess{Navigate: plugin.NavigateList},
 		},
 		{
-			ID: rid("replication.create"), Label: "New replication", Icon: icon("refresh-cw"),
+			ID: rid("replication.create"), Label: "New replication", Icon: plugin.Lucide("refresh-cw"),
 			RouteID: rid("replication.create"),
 		},
 		{
-			ID: rid("replication.delete"), Label: "Delete", Icon: icon("trash-2"), RouteID: rid("replication.delete"),
-			Params: replicationParams(), Confirm: true,
+			ID: rid("replication.delete"), Label: "Delete", Icon: plugin.Lucide("trash-2"), RouteID: rid("replication.delete"),
+			Params: replicationParams(), Target: "replication ${resource.name}", Confirm: true,
 			ConfirmText: "Delete this replication document? A running job stops immediately.",
 			OnSuccess:   &plugin.ActionSuccess{Navigate: plugin.NavigateList}, Bulk: true,
 		},
 		{
-			ID: rid("query.save"), Label: "Save query", Icon: icon("bookmark-plus"), RouteID: rid("query.save"),
+			ID: rid("query.save"), Label: "Save query", Icon: plugin.Lucide("bookmark-plus"), RouteID: rid("query.save"),
 			Params: dbParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "saved"},
 		},
 		{
-			ID: rid("query.delete"), Label: "Delete", Icon: icon("trash-2"), RouteID: rid("query.delete"),
-			Params:  map[string]string{"key": "${record.key}"},
+			ID: rid("query.delete"), Label: "Delete", Icon: plugin.Lucide("trash-2"), RouteID: rid("query.delete"),
+			Params: map[string]string{"key": "${record.key}"}, Target: "saved query ${record.name}",
 			Confirm: true, ConfirmText: "Delete this saved query?", Bulk: true,
 		},
 		{
-			ID: rid("fauxton.open"), Label: "Open Fauxton", Icon: icon("external-link"),
+			ID: rid("fauxton.open"), Label: "Open Fauxton", Icon: plugin.Lucide("external-link"),
 			RouteID: rid("fauxton.url"), Open: plugin.OpenURL,
 		},
 	}

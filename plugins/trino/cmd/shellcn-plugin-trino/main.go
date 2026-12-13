@@ -1,3 +1,4 @@
+// Command shellcn-plugin-trino runs the Trino plugin.
 package main
 
 import (

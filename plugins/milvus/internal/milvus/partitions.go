@@ -8,7 +8,7 @@ import (
 
 	"github.com/milvus-io/milvus/client/v2/milvusclient"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -33,7 +33,7 @@ func listPartitions(rc *plugin.RequestContext) (any, error) {
 	for _, name := range names {
 		rows = append(rows, partitionRow(ctx, c, database, collection, name))
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func partitionRow(ctx context.Context, c *milvusclient.Client, database, collection, name string) row {

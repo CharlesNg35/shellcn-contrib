@@ -1,13 +1,13 @@
 package couchdb
 
 import (
-	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -138,13 +138,9 @@ func databaseSortDesc(sort []plugin.SortKey) bool {
 }
 
 func (s *Session) databaseSearchPage(rc *plugin.RequestContext, cursor, q string, limit int, desc bool) ([]string, string, *int, error) {
-	offset := 0
-	if cursor != "" {
-		parsed, err := strconv.Atoi(cursor)
-		if err != nil || parsed < 0 {
-			return nil, "", nil, fmt.Errorf("%w: invalid cursor", plugin.ErrInvalidInput)
-		}
-		offset = parsed
+	offset, err := paging.Offset(cursor)
+	if err != nil {
+		return nil, "", nil, err
 	}
 	needle := strings.ToLower(q)
 	matched := make([]string, 0, min(offset+limit+1, databaseScanWindows*plugin.MaxPageLimit))
@@ -210,7 +206,7 @@ func treeDatabases(rc *plugin.RequestContext) (any, error) {
 	for _, name := range names {
 		ref := plugin.ResourceIdentity{Kind: "database", Name: name, UID: name}
 		nodes = append(nodes, plugin.TreeNode{
-			Key: "database:" + name, Label: name, Icon: icon("database"), Ref: &ref, Leaf: true,
+			Key: "database:" + name, Label: name, Icon: plugin.Lucide("database"), Ref: &ref, Leaf: true,
 		})
 	}
 	return plugin.Page[plugin.TreeNode]{Items: nodes, NextCursor: next, Total: total}, nil

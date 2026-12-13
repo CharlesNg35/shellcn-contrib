@@ -9,7 +9,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -31,14 +31,14 @@ func routes() []plugin.Route {
 		{ID: "pulsar.tenant.read", Method: plugin.MethodGet, Path: "/tenants/{tenant}", Permission: "pulsar.tenants.read", Risk: plugin.RiskSafe, AuditEvent: "pulsar.tenant.read", Handle: readTenant},
 		{ID: "pulsar.tenant.create", Method: plugin.MethodPost, Path: "/tenants", Permission: "pulsar.tenants.write", Risk: plugin.RiskWrite, AuditEvent: "pulsar.tenant.create", Input: tenantCreateSchema(), Handle: createTenant},
 		{ID: "pulsar.tenant.update", Method: plugin.MethodPut, Path: "/tenants/{tenant}", Permission: "pulsar.tenants.write", Risk: plugin.RiskWrite, AuditEvent: "pulsar.tenant.update", Input: tenantUpdateSchema(), Handle: updateTenant},
-		{ID: "pulsar.tenant.delete", Method: plugin.MethodDelete, Path: "/tenants/{tenant}", Permission: "pulsar.tenants.delete", Risk: plugin.RiskDestructive, AuditEvent: "pulsar.tenant.delete", Handle: deleteTenant},
+		{ID: "pulsar.tenant.delete", Method: plugin.MethodDelete, Path: "/tenants/{tenant}", Permission: "pulsar.tenants.delete", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: "pulsar.tenant.delete", Handle: deleteTenant},
 
 		{ID: "pulsar.namespaces.list", Method: plugin.MethodGet, Path: "/tenants/{tenant}/namespaces", Permission: "pulsar.namespaces.read", Risk: plugin.RiskSafe, AuditEvent: "pulsar.namespaces.list", Handle: listNamespaces},
 		{ID: "pulsar.namespace.policies", Method: plugin.MethodGet, Path: "/tenants/{tenant}/namespaces/{namespace}", Permission: "pulsar.namespaces.read", Risk: plugin.RiskSafe, AuditEvent: "pulsar.namespace.policies", Handle: namespacePolicies},
 		{ID: "pulsar.namespace.create", Method: plugin.MethodPost, Path: "/tenants/{tenant}/namespaces", Permission: "pulsar.namespaces.write", Risk: plugin.RiskWrite, AuditEvent: "pulsar.namespace.create", Input: namespaceCreateSchema(), Handle: createNamespace},
 		{ID: "pulsar.namespace.retention", Method: plugin.MethodPost, Path: "/tenants/{tenant}/namespaces/{namespace}/retention", Permission: "pulsar.namespaces.write", Risk: plugin.RiskWrite, AuditEvent: "pulsar.namespace.retention", Input: retentionSchema(), Handle: setNamespaceRetention},
-		{ID: "pulsar.namespace.unload", Method: plugin.MethodPost, Path: "/tenants/{tenant}/namespaces/{namespace}/unload", Permission: "pulsar.namespaces.write", Risk: plugin.RiskDestructive, AuditEvent: "pulsar.namespace.unload", Handle: unloadNamespace},
-		{ID: "pulsar.namespace.delete", Method: plugin.MethodDelete, Path: "/tenants/{tenant}/namespaces/{namespace}", Permission: "pulsar.namespaces.delete", Risk: plugin.RiskDestructive, AuditEvent: "pulsar.namespace.delete", Handle: deleteNamespace},
+		{ID: "pulsar.namespace.unload", Method: plugin.MethodPost, Path: "/tenants/{tenant}/namespaces/{namespace}/unload", Permission: "pulsar.namespaces.write", Risk: plugin.RiskPrivileged, AuditEvent: "pulsar.namespace.unload", Handle: unloadNamespace},
+		{ID: "pulsar.namespace.delete", Method: plugin.MethodDelete, Path: "/tenants/{tenant}/namespaces/{namespace}", Permission: "pulsar.namespaces.delete", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: "pulsar.namespace.delete", Handle: deleteNamespace},
 
 		{ID: "pulsar.topics.list", Method: plugin.MethodGet, Path: "/tenants/{tenant}/namespaces/{namespace}/topics", Permission: "pulsar.topics.read", Risk: plugin.RiskSafe, AuditEvent: "pulsar.topics.list", Handle: listTopics},
 		{ID: "pulsar.topic.stats", Method: plugin.MethodGet, Path: "/topics/{topic}/stats", Permission: "pulsar.topics.read", Risk: plugin.RiskSafe, AuditEvent: "pulsar.topic.stats", Handle: readTopicStats},
@@ -47,10 +47,10 @@ func routes() []plugin.Route {
 		{ID: "pulsar.topic.schema", Method: plugin.MethodGet, Path: "/topics/{topic}/schema", Permission: "pulsar.schemas.read", Risk: plugin.RiskSafe, AuditEvent: "pulsar.topic.schema", Handle: readTopicSchema},
 		{ID: "pulsar.topic.create", Method: plugin.MethodPost, Path: "/tenants/{tenant}/namespaces/{namespace}/topics", Permission: "pulsar.topics.write", Risk: plugin.RiskWrite, AuditEvent: "pulsar.topic.create", Input: topicCreateSchema(), Handle: createTopic},
 		{ID: "pulsar.topic.compact", Method: plugin.MethodPost, Path: "/topics/{topic}/compaction", Permission: "pulsar.topics.write", Risk: plugin.RiskWrite, AuditEvent: "pulsar.topic.compact", Handle: compactTopic},
-		{ID: "pulsar.topic.unload", Method: plugin.MethodPost, Path: "/topics/{topic}/unload", Permission: "pulsar.topics.write", Risk: plugin.RiskDestructive, AuditEvent: "pulsar.topic.unload", Handle: unloadTopic},
+		{ID: "pulsar.topic.unload", Method: plugin.MethodPost, Path: "/topics/{topic}/unload", Permission: "pulsar.topics.write", Risk: plugin.RiskPrivileged, AuditEvent: "pulsar.topic.unload", Handle: unloadTopic},
 		{ID: "pulsar.topic.terminate", Method: plugin.MethodPost, Path: "/topics/{topic}/terminate", Permission: "pulsar.topics.write", Risk: plugin.RiskDestructive, AuditEvent: "pulsar.topic.terminate", Handle: terminateTopic},
-		{ID: "pulsar.topic.delete", Method: plugin.MethodDelete, Path: "/topics/{topic}", Permission: "pulsar.topics.delete", Risk: plugin.RiskDestructive, AuditEvent: "pulsar.topic.delete", Handle: deleteTopic},
-		{ID: "pulsar.topic.schema.delete", Method: plugin.MethodDelete, Path: "/topics/{topic}/schema", Permission: "pulsar.schemas.delete", Risk: plugin.RiskDestructive, AuditEvent: "pulsar.topic.schema.delete", Handle: deleteTopicSchema},
+		{ID: "pulsar.topic.delete", Method: plugin.MethodDelete, Path: "/topics/{topic}", Permission: "pulsar.topics.delete", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: "pulsar.topic.delete", Handle: deleteTopic},
+		{ID: "pulsar.topic.schema.delete", Method: plugin.MethodDelete, Path: "/topics/{topic}/schema", Permission: "pulsar.schemas.delete", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: "pulsar.topic.schema.delete", Handle: deleteTopicSchema},
 
 		{ID: "pulsar.subscriptions.list", Method: plugin.MethodGet, Path: "/topics/{topic}/subscriptions", Permission: "pulsar.subscriptions.read", Risk: plugin.RiskSafe, AuditEvent: "pulsar.subscriptions.list", Handle: listSubscriptions},
 		{ID: "pulsar.subscription.read", Method: plugin.MethodGet, Path: "/topics/{topic}/subscriptions/{subscription}", Permission: "pulsar.subscriptions.read", Risk: plugin.RiskSafe, AuditEvent: "pulsar.subscription.read", Handle: readSubscription},
@@ -58,7 +58,7 @@ func routes() []plugin.Route {
 		{ID: "pulsar.consumers.list", Method: plugin.MethodGet, Path: "/topics/{topic}/consumers", Permission: "pulsar.subscriptions.read", Risk: plugin.RiskSafe, AuditEvent: "pulsar.consumers.list", Handle: listConsumers},
 		{ID: "pulsar.subscription.create", Method: plugin.MethodPost, Path: "/topics/{topic}/subscriptions", Permission: "pulsar.subscriptions.write", Risk: plugin.RiskWrite, AuditEvent: "pulsar.subscription.create", Input: subscriptionCreateSchema(), Handle: createSubscription},
 		{ID: "pulsar.subscription.skip", Method: plugin.MethodPost, Path: "/topics/{topic}/subscriptions/{subscription}/skip", Permission: "pulsar.subscriptions.write", Risk: plugin.RiskDestructive, AuditEvent: "pulsar.subscription.skip", Input: skipSchema(), Handle: skipMessages},
-		{ID: "pulsar.subscription.clear", Method: plugin.MethodPost, Path: "/topics/{topic}/subscriptions/{subscription}/clear", Permission: "pulsar.subscriptions.write", Risk: plugin.RiskDestructive, AuditEvent: "pulsar.subscription.clear", Handle: clearBacklog},
+		{ID: "pulsar.subscription.clear", Method: plugin.MethodPost, Path: "/topics/{topic}/subscriptions/{subscription}/clear", Permission: "pulsar.subscriptions.write", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: "pulsar.subscription.clear", Handle: clearBacklog},
 		{ID: "pulsar.subscription.reset", Method: plugin.MethodPost, Path: "/topics/{topic}/subscriptions/{subscription}/reset", Permission: "pulsar.subscriptions.write", Risk: plugin.RiskDestructive, AuditEvent: "pulsar.subscription.reset", Input: resetCursorSchema(), Handle: resetCursor},
 		{ID: "pulsar.subscription.expire", Method: plugin.MethodPost, Path: "/topics/{topic}/subscriptions/{subscription}/expire", Permission: "pulsar.subscriptions.write", Risk: plugin.RiskDestructive, AuditEvent: "pulsar.subscription.expire", Input: expireSchema(), Handle: expireMessages},
 		{ID: "pulsar.subscription.delete", Method: plugin.MethodDelete, Path: "/topics/{topic}/subscriptions/{subscription}", Permission: "pulsar.subscriptions.delete", Risk: plugin.RiskDestructive, AuditEvent: "pulsar.subscription.delete", Handle: deleteSubscription},
@@ -136,8 +136,10 @@ func resetCursorSchema() *plugin.Schema {
 			{Label: "Latest (drop the backlog)", Value: positionLatest},
 			{Label: "A point in time", Value: "time"},
 		}},
-		{Key: "age", Label: "How far back", Type: plugin.FieldDuration, Default: "1h", Help: "Used when resetting to a point in time; the cursor moves to now minus this duration.",
-			VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "target", Op: plugin.OpEq, Value: "time"}}}},
+		{
+			Key: "age", Label: "How far back", Type: plugin.FieldDuration, Default: "1h", Help: "Used when resetting to a point in time; the cursor moves to now minus this duration.",
+			VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "target", Op: plugin.OpEq, Value: "time"}}},
+		},
 	}}}}
 }
 
@@ -160,27 +162,18 @@ func produceSchema() *plugin.Schema {
 }
 
 func pulsarSession(rc *plugin.RequestContext) (*Session, error) {
-	return unwrap(rc.Session)
-}
-
-// param reads a renderer-supplied value from the resolved route params, falling
-// back to the raw p.<name> query the gateway builds them from.
-func param(rc *plugin.RequestContext, name string) string {
-	if v := strings.TrimSpace(rc.Param(name)); v != "" {
-		return v
-	}
-	return strings.TrimSpace(rc.Query().Get("p." + name))
+	return plugin.SessionAs[*Session](rc.Session, nil)
 }
 
 func scopeTenant(rc *plugin.RequestContext, s *Session) string {
-	if v := param(rc, "tenant"); v != "" {
+	if v := rc.ParamOrQuery("tenant"); v != "" {
 		return v
 	}
 	return s.opts.Tenant
 }
 
 func scopeNamespace(rc *plugin.RequestContext, s *Session) string {
-	if v := param(rc, "namespace"); v != "" {
+	if v := rc.ParamOrQuery("namespace"); v != "" {
 		return v
 	}
 	return s.opts.Namespace
@@ -248,7 +241,7 @@ func tenantsTree(rc *plugin.RequestContext) (any, error) {
 		nodes = append(nodes, plugin.TreeNode{
 			Key:            "tenant:" + name,
 			Label:          name,
-			Icon:           icon("building-2"),
+			Icon:           plugin.Lucide("building-2"),
 			ChildrenSource: &plugin.DataSource{RouteID: "pulsar.namespaces.tree", Params: map[string]string{"tenant": name}},
 			ResourceKind:   "namespace",
 			ListParams:     map[string]string{"tenant": name},
@@ -270,7 +263,7 @@ func namespacesTree(rc *plugin.RequestContext) (any, error) {
 		nodes = append(nodes, plugin.TreeNode{
 			Key:            "namespace:" + ref.UID,
 			Label:          name,
-			Icon:           icon("folder"),
+			Icon:           plugin.Lucide("folder"),
 			Ref:            &ref,
 			ChildrenSource: &plugin.DataSource{RouteID: "pulsar.topics.tree", Params: map[string]string{"tenant": tenant, "namespace": name}},
 			Data:           map[string]any{"tenant": tenant, "namespace": name},
@@ -293,7 +286,7 @@ func topicsTree(rc *plugin.RequestContext) (any, error) {
 		nodes = append(nodes, plugin.TreeNode{
 			Key:   "topic:" + ref.UID,
 			Label: ref.Name,
-			Icon:  icon(topicIconName(fmt.Sprint(item["domain"]), item["partitioned"] == true)),
+			Icon:  plugin.Lucide(topicIconName(fmt.Sprint(item["domain"]), item["partitioned"] == true)),
 			Ref:   &ref,
 			Leaf:  true,
 			Data:  map[string]any{"topic": ref.UID, "partitioned": item["partitioned"]},
@@ -326,7 +319,7 @@ func tenantsPage(rc *plugin.RequestContext, withDetail bool) (plugin.Page[row], 
 	for _, name := range names {
 		rows = append(rows, row{"name": name, "ref": tenantRef(name)})
 	}
-	page, err := broker.PageRows(rc, rows)
+	page, err := paging.Rows(rc, rows)
 	if err != nil {
 		return plugin.Page[row]{}, err
 	}
@@ -417,7 +410,7 @@ func updateTenant(rc *plugin.RequestContext) (any, error) {
 	if err := rc.Bind(&req); err != nil {
 		return nil, err
 	}
-	tenant, err := simpleName("tenant", param(rc, "tenant"))
+	tenant, err := simpleName("tenant", rc.ParamOrQuery("tenant"))
 	if err != nil {
 		return nil, err
 	}
@@ -435,7 +428,7 @@ func deleteTenant(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	tenant, err := simpleName("tenant", param(rc, "tenant"))
+	tenant, err := simpleName("tenant", rc.ParamOrQuery("tenant"))
 	if err != nil {
 		return nil, err
 	}
@@ -468,7 +461,7 @@ func namespacesPage(rc *plugin.RequestContext, withPolicies bool) (plugin.Page[r
 		}
 		rows = append(rows, row{"name": short, "tenant": tenant, "ref": namespaceRef(tenant, short)})
 	}
-	page, err := broker.PageRows(rc, rows)
+	page, err := paging.Rows(rc, rows)
 	if err != nil {
 		return plugin.Page[row]{}, err
 	}
@@ -548,7 +541,7 @@ func createNamespace(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	tenant, err := simpleName("tenant", param(rc, "tenant"))
+	tenant, err := simpleName("tenant", rc.ParamOrQuery("tenant"))
 	if err != nil {
 		return nil, err
 	}
@@ -632,7 +625,7 @@ func listClusters(rc *plugin.RequestContext) (any, error) {
 	for _, name := range names {
 		rows = append(rows, row{"name": name, "value": name, "label": name, "ref": clusterRef(name)})
 	}
-	page, err := broker.PageRows(rc, rows)
+	page, err := paging.Rows(rc, rows)
 	if err != nil {
 		return nil, err
 	}
@@ -651,7 +644,7 @@ func readCluster(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	cluster, err := simpleName("cluster", param(rc, "cluster"))
+	cluster, err := simpleName("cluster", rc.ParamOrQuery("cluster"))
 	if err != nil {
 		return nil, err
 	}
@@ -690,7 +683,7 @@ func listBrokers(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	cluster, err := s.localCluster(rc.Ctx, param(rc, "cluster"))
+	cluster, err := s.localCluster(rc.Ctx, rc.ParamOrQuery("cluster"))
 	if err != nil {
 		return nil, err
 	}
@@ -716,7 +709,7 @@ func listBrokers(rc *plugin.RequestContext) (any, error) {
 			"ref":     brokerRef(cluster, id),
 		})
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func readBroker(rc *plugin.RequestContext) (any, error) {
@@ -724,11 +717,11 @@ func readBroker(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	cluster, err := s.localCluster(rc.Ctx, param(rc, "cluster"))
+	cluster, err := s.localCluster(rc.Ctx, rc.ParamOrQuery("cluster"))
 	if err != nil {
 		return nil, err
 	}
-	id := strings.TrimSpace(param(rc, "broker"))
+	id := strings.TrimSpace(rc.ParamOrQuery("broker"))
 	if id == "" {
 		return nil, fmt.Errorf("%w: broker is required", plugin.ErrInvalidInput)
 	}
@@ -747,14 +740,7 @@ func readBroker(rc *plugin.RequestContext) (any, error) {
 }
 
 func writableSession(rc *plugin.RequestContext) (*Session, error) {
-	s, err := pulsarSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	return s, nil
+	return plugin.SessionAs[*Session](rc.Session, nil, ensureWritable)
 }
 
 // writableNamespace resolves a mutation target from its route params alone. A
@@ -766,11 +752,11 @@ func writableNamespace(rc *plugin.RequestContext) (*Session, string, string, err
 	if err != nil {
 		return nil, "", "", err
 	}
-	tenant, err := simpleName("tenant", param(rc, "tenant"))
+	tenant, err := simpleName("tenant", rc.ParamOrQuery("tenant"))
 	if err != nil {
 		return nil, "", "", err
 	}
-	namespace, err := simpleName("namespace", param(rc, "namespace"))
+	namespace, err := simpleName("namespace", rc.ParamOrQuery("namespace"))
 	if err != nil {
 		return nil, "", "", err
 	}
