@@ -424,6 +424,8 @@ func indexesList(rc *plugin.RequestContext) (any, error) {
 	for _, index := range indexes {
 		item := row{
 			"name":        index.Name,
+			"database":    database,
+			"collection":  name,
 			"type":        string(index.Type),
 			"id":          index.ID,
 			"unique":      boolOrFalse(index.Unique),

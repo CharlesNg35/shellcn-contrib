@@ -50,15 +50,15 @@ func routes() []plugin.Route {
 		{ID: rid("databases.list"), Method: plugin.MethodGet, Path: "/databases", Permission: permDatabasesRead, Risk: plugin.RiskSafe, AuditEvent: rid("databases.list"), Handle: databasesList},
 		{ID: rid("database.read"), Method: plugin.MethodGet, Path: "/databases/{database}", Permission: permDatabasesRead, Risk: plugin.RiskSafe, AuditEvent: rid("database.read"), Handle: databaseRead},
 		{ID: rid("database.create"), Method: plugin.MethodPost, Path: "/databases", Permission: permDatabasesWrite, Risk: plugin.RiskWrite, AuditEvent: rid("database.create"), Input: databaseCreateSchema(), Handle: databaseCreate},
-		{ID: rid("database.drop"), Method: plugin.MethodDelete, Path: "/databases/{database}", Permission: permDatabasesDelete, Risk: plugin.RiskDestructive, AuditEvent: rid("database.drop"), Handle: databaseDrop},
+		{ID: rid("database.drop"), Method: plugin.MethodDelete, Path: "/databases/{database}", Permission: permDatabasesDelete, Risk: plugin.RiskDestructive, Critical: true, AuditEvent: rid("database.drop"), Handle: databaseDrop},
 		{ID: rid("database.metrics"), Method: plugin.MethodWS, Path: "/databases/{database}/metrics", Permission: permDatabasesRead, Risk: plugin.RiskSafe, AuditEvent: rid("database.metrics"), Stream: databaseMetricsStream},
 		{ID: rid("database.schema"), Method: plugin.MethodGet, Path: "/databases/{database}/schema-graph", Permission: permCollectionsRead, Risk: plugin.RiskSafe, AuditEvent: rid("database.schema"), Handle: schemaGraph},
 
 		{ID: rid("collections.list"), Method: plugin.MethodGet, Path: "/databases/{database}/collections", Permission: permCollectionsRead, Risk: plugin.RiskSafe, AuditEvent: rid("collections.list"), Handle: collectionsList},
 		{ID: rid("collection.read"), Method: plugin.MethodGet, Path: "/databases/{database}/collections/{collection}", Permission: permCollectionsRead, Risk: plugin.RiskSafe, AuditEvent: rid("collection.read"), Handle: collectionRead},
 		{ID: rid("collection.create"), Method: plugin.MethodPost, Path: "/databases/{database}/collections", Permission: permCollectionsWrite, Risk: plugin.RiskWrite, AuditEvent: rid("collection.create"), Input: collectionCreateSchema(), Handle: collectionCreate},
-		{ID: rid("collection.drop"), Method: plugin.MethodDelete, Path: "/databases/{database}/collections/{collection}", Permission: permCollectionsDelete, Risk: plugin.RiskDestructive, AuditEvent: rid("collection.drop"), Handle: collectionDrop},
-		{ID: rid("collection.truncate"), Method: plugin.MethodPost, Path: "/databases/{database}/collections/{collection}/truncate", Permission: permCollectionsDelete, Risk: plugin.RiskDestructive, AuditEvent: rid("collection.truncate"), Handle: collectionTruncate},
+		{ID: rid("collection.drop"), Method: plugin.MethodDelete, Path: "/databases/{database}/collections/{collection}", Permission: permCollectionsDelete, Risk: plugin.RiskDestructive, Critical: true, AuditEvent: rid("collection.drop"), Handle: collectionDrop},
+		{ID: rid("collection.truncate"), Method: plugin.MethodPost, Path: "/databases/{database}/collections/{collection}/truncate", Permission: permCollectionsDelete, Risk: plugin.RiskDestructive, Critical: true, AuditEvent: rid("collection.truncate"), Handle: collectionTruncate},
 		{ID: rid("collection.shards"), Method: plugin.MethodGet, Path: "/databases/{database}/collections/{collection}/shards", Permission: permCollectionsRead, Risk: plugin.RiskSafe, AuditEvent: rid("collection.shards"), Handle: collectionShards},
 		{ID: rid("collection.schema.read"), Method: plugin.MethodGet, Path: "/databases/{database}/collections/{collection}/schema", Permission: permCollectionsRead, Risk: plugin.RiskSafe, AuditEvent: rid("collection.schema.read"), Handle: collectionSchemaRead},
 		{ID: rid("collection.schema.update"), Method: plugin.MethodPut, Path: "/databases/{database}/collections/{collection}/schema", Permission: permCollectionsWrite, Risk: plugin.RiskWrite, AuditEvent: rid("collection.schema.update"), Handle: collectionSchemaUpdate},
@@ -74,7 +74,7 @@ func routes() []plugin.Route {
 
 		{ID: rid("indexes.list"), Method: plugin.MethodGet, Path: "/databases/{database}/collections/{collection}/indexes", Permission: permCollectionsRead, Risk: plugin.RiskSafe, AuditEvent: rid("indexes.list"), Handle: indexesList},
 		{ID: rid("index.create"), Method: plugin.MethodPost, Path: "/databases/{database}/collections/{collection}/indexes", Permission: permCollectionsWrite, Risk: plugin.RiskWrite, AuditEvent: rid("index.create"), Input: indexCreateSchema(), Handle: indexCreate},
-		{ID: rid("index.delete"), Method: plugin.MethodDelete, Path: "/databases/{database}/collections/{collection}/indexes/{index}", Permission: permCollectionsDelete, Risk: plugin.RiskDestructive, AuditEvent: rid("index.delete"), Handle: indexDelete},
+		{ID: rid("index.delete"), Method: plugin.MethodDelete, Path: "/databases/{database}/collections/{collection}/indexes/{index}", Permission: permCollectionsDelete, Risk: plugin.RiskDestructive, Critical: true, AuditEvent: rid("index.delete"), Handle: indexDelete},
 
 		{ID: rid("graphs.list"), Method: plugin.MethodGet, Path: "/databases/{database}/graphs", Permission: permGraphsRead, Risk: plugin.RiskSafe, AuditEvent: rid("graphs.list"), Handle: graphsList},
 		{ID: rid("graph.read"), Method: plugin.MethodGet, Path: "/databases/{database}/graphs/{graph}", Permission: permGraphsRead, Risk: plugin.RiskSafe, AuditEvent: rid("graph.read"), Handle: graphRead},
@@ -91,7 +91,7 @@ func routes() []plugin.Route {
 		{ID: rid("view.definition"), Method: plugin.MethodGet, Path: "/databases/{database}/views/{view}/definition", Permission: permViewsRead, Risk: plugin.RiskSafe, AuditEvent: rid("view.definition"), Handle: viewDefinition},
 		{ID: rid("view.update"), Method: plugin.MethodPut, Path: "/databases/{database}/views/{view}/definition", Permission: permViewsWrite, Risk: plugin.RiskWrite, AuditEvent: rid("view.update"), Handle: viewUpdate},
 		{ID: rid("view.create"), Method: plugin.MethodPost, Path: "/databases/{database}/views", Permission: permViewsWrite, Risk: plugin.RiskWrite, AuditEvent: rid("view.create"), Input: viewCreateSchema(), Handle: viewCreate},
-		{ID: rid("view.drop"), Method: plugin.MethodDelete, Path: "/databases/{database}/views/{view}", Permission: permViewsDelete, Risk: plugin.RiskDestructive, AuditEvent: rid("view.drop"), Handle: viewDrop},
+		{ID: rid("view.drop"), Method: plugin.MethodDelete, Path: "/databases/{database}/views/{view}", Permission: permViewsDelete, Risk: plugin.RiskDestructive, Critical: true, AuditEvent: rid("view.drop"), Handle: viewDrop},
 		{ID: rid("view.links"), Method: plugin.MethodGet, Path: "/databases/{database}/views/{view}/links", Permission: permViewsRead, Risk: plugin.RiskSafe, AuditEvent: rid("view.links"), Handle: viewLinks},
 
 		{ID: rid("analyzers.list"), Method: plugin.MethodGet, Path: "/databases/{database}/analyzers", Permission: permAnalyzersRead, Risk: plugin.RiskSafe, AuditEvent: rid("analyzers.list"), Handle: analyzersList},
@@ -106,7 +106,7 @@ func routes() []plugin.Route {
 		{ID: rid("foxx.configuration"), Method: plugin.MethodGet, Path: "/foxx/{service}/configuration", Permission: permFoxxRead, Risk: plugin.RiskSafe, AuditEvent: rid("foxx.configuration"), Handle: foxxConfiguration},
 		{ID: rid("foxx.dependencies"), Method: plugin.MethodGet, Path: "/foxx/{service}/dependencies", Permission: permFoxxRead, Risk: plugin.RiskSafe, AuditEvent: rid("foxx.dependencies"), Handle: foxxDependencies},
 		{ID: rid("foxx.development"), Method: plugin.MethodPut, Path: "/foxx/{service}/development", Permission: permFoxxWrite, Risk: plugin.RiskWrite, AuditEvent: rid("foxx.development"), Input: foxxDevelopmentSchema(), Handle: foxxDevelopment},
-		{ID: rid("foxx.uninstall"), Method: plugin.MethodDelete, Path: "/foxx/{service}", Permission: permFoxxDelete, Risk: plugin.RiskDestructive, AuditEvent: rid("foxx.uninstall"), Handle: foxxUninstall},
+		{ID: rid("foxx.uninstall"), Method: plugin.MethodDelete, Path: "/foxx/{service}", Permission: permFoxxDelete, Risk: plugin.RiskDestructive, Critical: true, AuditEvent: rid("foxx.uninstall"), Handle: foxxUninstall},
 
 		{ID: rid("cluster.list"), Method: plugin.MethodGet, Path: "/cluster", Permission: permClusterRead, Risk: plugin.RiskSafe, AuditEvent: rid("cluster.list"), Handle: clusterList},
 		{ID: rid("cluster.read"), Method: plugin.MethodGet, Path: "/cluster/overview", Permission: permClusterRead, Risk: plugin.RiskSafe, AuditEvent: rid("cluster.read"), Handle: clusterRead},
@@ -119,7 +119,7 @@ func routes() []plugin.Route {
 		{ID: rid("queries.running"), Method: plugin.MethodGet, Path: "/databases/{database}/queries/running", Permission: permAQLRead, Risk: plugin.RiskSafe, AuditEvent: rid("queries.running"), Handle: runningQueries},
 		{ID: rid("queries.slow"), Method: plugin.MethodGet, Path: "/databases/{database}/queries/slow", Permission: permAQLRead, Risk: plugin.RiskSafe, AuditEvent: rid("queries.slow"), Handle: slowQueries},
 		{ID: rid("query.read"), Method: plugin.MethodGet, Path: "/queries/{id}", Permission: permAQLRead, Risk: plugin.RiskSafe, AuditEvent: rid("query.read"), Handle: queryRead},
-		{ID: rid("query.kill"), Method: plugin.MethodDelete, Path: "/queries/{id}", Permission: permAQLKill, Risk: plugin.RiskDestructive, AuditEvent: rid("query.kill"), Handle: killQuery},
+		{ID: rid("query.kill"), Method: plugin.MethodDelete, Path: "/queries/{id}", Permission: permAQLKill, Risk: plugin.RiskPrivileged, AuditEvent: rid("query.kill"), Handle: killQuery},
 		{ID: rid("queries.slow.clear"), Method: plugin.MethodDelete, Path: "/databases/{database}/queries/slow", Permission: permAQLKill, Risk: plugin.RiskDestructive, AuditEvent: rid("queries.slow.clear"), Handle: clearSlowQueries},
 
 		// Saved AQL, stored per user through plugin storage.

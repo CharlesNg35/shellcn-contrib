@@ -74,7 +74,7 @@ func databaseRead(rc *plugin.RequestContext) (any, error) {
 		"read_only":           s.opts.ReadOnly,
 		"endpoint":            s.opts.Endpoint,
 	}
-	frame := s.databaseFrame(rc.Ctx, name)
+	frame, _ := s.databaseFrame(rc.Ctx, name)
 	for key, value := range frame {
 		out[key] = value
 	}
