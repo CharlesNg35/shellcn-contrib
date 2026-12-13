@@ -889,13 +889,8 @@ func recordUpdate(rc *plugin.RequestContext) (any, error) {
 	if err := s.ensureWritable(); err != nil {
 		return nil, err
 	}
-	var req struct {
-		ID        string         `json:"id" validate:"required"`
-		Document  *string        `json:"document"`
-		Metadata  map[string]any `json:"metadata"`
-		Embedding []float64      `json:"embedding"`
-	}
-	if err := rc.Bind(&req); err != nil {
+	req, err := decodeRecordUpdate(rc.Body())
+	if err != nil {
 		return nil, err
 	}
 	body := row{"ids": []string{req.ID}}
@@ -920,6 +915,77 @@ func recordUpdate(rc *plugin.RequestContext) (any, error) {
 		return row{"ok": true, "id": req.ID}, nil
 	}
 	return set.row(0, col), nil
+}
+
+type recordUpdateRequest struct {
+	ID        string         `json:"id"`
+	Document  *string        `json:"document"`
+	Metadata  map[string]any `json:"metadata"`
+	Embedding []float64      `json:"embedding"`
+	Key       struct {
+		ID string `json:"id"`
+	} `json:"key"`
+	Values map[string]json.RawMessage `json:"values"`
+}
+
+// decodeRecordUpdate accepts the records grid's row mutation ({key, values})
+// as well as a flat {id, document, metadata, embedding} body.
+func decodeRecordUpdate(raw []byte) (recordUpdateRequest, error) {
+	var req recordUpdateRequest
+	if err := json.Unmarshal(raw, &req); err != nil {
+		return req, fmt.Errorf("%w: invalid JSON body: %v", plugin.ErrInvalidInput, err)
+	}
+	if req.ID == "" {
+		req.ID = req.Key.ID
+	}
+	if strings.TrimSpace(req.ID) == "" {
+		return req, fmt.Errorf("%w: record id is required", plugin.ErrInvalidInput)
+	}
+	for field, value := range req.Values {
+		if err := applyRecordValue(&req, field, value); err != nil {
+			return req, err
+		}
+	}
+	return req, nil
+}
+
+func applyRecordValue(req *recordUpdateRequest, field string, value json.RawMessage) error {
+	switch field {
+	case "document":
+		var doc *string
+		if err := json.Unmarshal(value, &doc); err != nil {
+			return fmt.Errorf("%w: document must be text", plugin.ErrInvalidInput)
+		}
+		req.Document = doc
+	case "metadata":
+		meta, err := decodeMetadataValue(value)
+		if err != nil {
+			return err
+		}
+		req.Metadata = meta
+	default:
+		return fmt.Errorf("%w: %s is not editable", plugin.ErrInvalidInput, field)
+	}
+	return nil
+}
+
+// decodeMetadataValue reads an edited metadata cell, which arrives as a JSON
+// object or as the object's JSON text.
+func decodeMetadataValue(value json.RawMessage) (map[string]any, error) {
+	var meta map[string]any
+	if err := json.Unmarshal(value, &meta); err == nil {
+		return meta, nil
+	}
+	var text string
+	if err := json.Unmarshal(value, &text); err == nil {
+		if strings.TrimSpace(text) == "" {
+			return nil, nil
+		}
+		if err := json.Unmarshal([]byte(text), &meta); err == nil {
+			return meta, nil
+		}
+	}
+	return nil, fmt.Errorf("%w: metadata must be a JSON object", plugin.ErrInvalidInput)
 }
 
 type recordsDeleteRequest struct {
