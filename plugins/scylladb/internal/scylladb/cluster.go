@@ -13,6 +13,7 @@ import (
 	"github.com/gocql/gocql"
 
 	"github.com/charlesng35/shellcn-contrib/shared/configval"
+	"github.com/charlesng35/shellcn-contrib/shared/cql"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -108,9 +109,9 @@ func clusterFacts(ctx context.Context, s *Session) ([]nodeFacts, error) {
 		return f
 	}
 
-	local, err := queryRows(ctx, s, `
+	local, err := s.Rows(ctx, `
 SELECT host_id, broadcast_address, rpc_address, listen_address, data_center, rack, release_version, schema_version, tokens
-FROM system.local`, nil)
+FROM system.local`)
 	if err != nil {
 		return nil, err
 	}
@@ -120,16 +121,16 @@ FROM system.local`, nil)
 		f.Local = true
 		applySystemRow(f, r)
 	}
-	peers, err := queryRows(ctx, s, `
+	peers, err := s.Rows(ctx, `
 SELECT host_id, peer, rpc_address, data_center, rack, release_version, schema_version, tokens
-FROM system.peers`, nil)
+FROM system.peers`)
 	if err == nil {
 		for _, r := range peers {
 			address := fmt.Sprint(firstNonEmpty(r["peer"], r["rpc_address"]))
 			applySystemRow(get(text(r["host_id"]), address), r)
 		}
 	}
-	if status, err := queryRows(ctx, s, `SELECT peer, host_id, dc, rack, status, up, load, owns, tokens FROM system.cluster_status`, nil); err == nil {
+	if status, err := s.Rows(ctx, `SELECT peer, host_id, dc, rack, status, up, load, owns, tokens FROM system.cluster_status`); err == nil {
 		for _, r := range status {
 			f := get(text(r["host_id"]), text(r["peer"]))
 			f.Status = statusCode(text(r["status"]), boolValue(r["up"]))
@@ -143,7 +144,7 @@ FROM system.peers`, nil)
 			}
 		}
 	}
-	if load, err := queryRows(ctx, s, `SELECT node, storage_capacity, storage_load, tablets_allocated FROM system.load_per_node`, nil); err == nil {
+	if load, err := s.Rows(ctx, `SELECT node, storage_capacity, storage_load, tablets_allocated FROM system.load_per_node`); err == nil {
 		for _, r := range load {
 			f := get(text(r["node"]), "")
 			f.StorageTotal = int64Value(r["storage_capacity"])
@@ -153,11 +154,11 @@ FROM system.peers`, nil)
 	}
 
 	pools := map[string]gocql.HostPoolInfo{}
-	s.db.IterateHostPools(func(info gocql.HostPoolInfo) bool {
+	s.DB.IterateHostPools(func(info gocql.HostPoolInfo) bool {
 		pools[strings.ToLower(info.Host().HostID())] = info
 		return true
 	})
-	for _, host := range s.db.GetHosts() {
+	for _, host := range s.DB.GetHosts() {
 		f := get(host.HostID(), host.ConnectAddress().String())
 		features := host.ScyllaFeatures()
 		f.Shards = host.ScyllaShardCount()
@@ -217,7 +218,7 @@ func applySystemRow(f *nodeFacts, r row) {
 	f.Rack = configval.String(text(r["rack"]), f.Rack)
 	f.ReleaseVersion = configval.String(text(r["release_version"]), f.ReleaseVersion)
 	f.SchemaVersion = configval.String(text(r["schema_version"]), f.SchemaVersion)
-	if tokens := parseTokens(stringSlice(r["tokens"])); len(tokens) > 0 {
+	if tokens := parseTokens(cql.Strings(r["tokens"])); len(tokens) > 0 {
 		f.Tokens = tokens
 		f.TokenCount = len(tokens)
 	}
@@ -308,7 +309,7 @@ func listNodes(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return pageRows(rc, rows)
+	return cql.PageRows(rc, rows, scanCap)
 }
 
 func nodeItems(rc *plugin.RequestContext) ([]row, error) {
@@ -434,7 +435,7 @@ func clusterSnapshot(ctx context.Context, s *Session) (row, error) {
 	if err != nil {
 		return nil, err
 	}
-	local, err := queryRows(ctx, s, `SELECT cluster_name, cql_version, partitioner, release_version, schema_version FROM system.local`, nil)
+	local, err := s.Rows(ctx, `SELECT cluster_name, cql_version, partitioner, release_version, schema_version FROM system.local`)
 	if err != nil {
 		return nil, err
 	}
@@ -445,7 +446,7 @@ func clusterSnapshot(ctx context.Context, s *Session) (row, error) {
 		item["partitioner"] = local[0]["partitioner"]
 		item["release_version"] = local[0]["release_version"]
 	}
-	if versions, err := queryRows(ctx, s, `SELECT version, build_mode, build_id FROM system.versions`, nil); err == nil && len(versions) > 0 {
+	if versions, err := s.Rows(ctx, `SELECT version, build_mode, build_id FROM system.versions`); err == nil && len(versions) > 0 {
 		item["release_version"] = versions[0]["version"]
 		item["build_mode"] = versions[0]["build_mode"]
 		item["build_id"] = versions[0]["build_id"]
@@ -492,7 +493,7 @@ func clusterSnapshot(ctx context.Context, s *Session) (row, error) {
 	item["schema_agreement"] = len(schemas) <= 1
 	item["driver_connections"] = connections
 	item["driver_shard_connections"] = coveredShards
-	item["shard_aware_enabled"] = s.opts.ShardAwarePort
+	item["shard_aware_enabled"] = s.shardAwarePort
 	item["in_flight"] = inFlight
 	if item["shard_aware_port"] == nil {
 		item["shard_aware_port"] = 0
@@ -551,7 +552,7 @@ func hostIDFor(s *Session, address string) (string, error) {
 	if address == "" {
 		return "", nil
 	}
-	for _, host := range s.db.GetHosts() {
+	for _, host := range s.DB.GetHosts() {
 		if host.ConnectAddress().String() == address || strings.EqualFold(host.HostID(), address) {
 			return host.HostID(), nil
 		}
@@ -569,14 +570,14 @@ func nodeRuntime(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, err := queryRowsOn(rc.Ctx, s, hostID, `SELECT "group", item, value FROM system.runtime_info`, nil)
+	rows, err := queryRowsOn(rc.Ctx, s, hostID, `SELECT "group", item, value FROM system.runtime_info`)
 	if err != nil {
 		return nil, err
 	}
 	for _, r := range rows {
 		r["node"] = address
 	}
-	return pageRows(rc, rows)
+	return cql.PageRows(rc, rows, scanCap)
 }
 
 const clientsCQL = `
@@ -594,20 +595,20 @@ func listClients(rc *plugin.RequestContext) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		return pageRows(rc, rows)
+		return cql.PageRows(rc, rows, scanCap)
 	}
 	hostID, err := hostIDFor(s, address)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := queryRowsOn(rc.Ctx, s, hostID, clientsCQL, nil)
+	rows, err := queryRowsOn(rc.Ctx, s, hostID, clientsCQL)
 	if err != nil {
 		return nil, err
 	}
 	for _, r := range rows {
 		r["node"] = address
 	}
-	return pageRows(rc, rows)
+	return cql.PageRows(rc, rows, scanCap)
 }
 
 // clientRows unions system.clients across the ring. The table is node-local, so
@@ -615,8 +616,8 @@ func listClients(rc *plugin.RequestContext) (any, error) {
 func clientRows(ctx context.Context, s *Session) ([]row, error) {
 	out := []row{}
 	var lastErr error
-	for _, host := range s.db.GetHosts() {
-		rows, err := queryRowsOn(ctx, s, host.HostID(), clientsCQL, nil)
+	for _, host := range s.DB.GetHosts() {
+		rows, err := queryRowsOn(ctx, s, host.HostID(), clientsCQL)
 		if err != nil {
 			lastErr = err
 			continue
@@ -635,7 +636,7 @@ func clientRows(ctx context.Context, s *Session) ([]row, error) {
 
 func clientsByShard(ctx context.Context, s *Session, hostID string) map[int]int {
 	out := map[int]int{}
-	rows, err := queryRowsOn(ctx, s, hostID, `SELECT shard_id FROM system.clients`, nil)
+	rows, err := queryRowsOn(ctx, s, hostID, `SELECT shard_id FROM system.clients`)
 	if err != nil {
 		return out
 	}
@@ -650,14 +651,14 @@ func listConfig(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, err := queryRows(rc.Ctx, s, `SELECT name, value, type, source FROM system.config`, nil)
+	rows, err := s.Rows(rc.Ctx, `SELECT name, value, type, source FROM system.config`)
 	if err != nil {
 		return nil, err
 	}
 	for _, r := range rows {
-		redactConfigValue(r, s.opts.RedactPatterns)
+		redactConfigValue(r, s.Opts.RedactPatterns)
 	}
-	return pageRows(rc, rows)
+	return cql.PageRows(rc, rows, scanCap)
 }
 
 // redactConfigValue masks a setting whose name looks secret (an LDAP bind
@@ -670,7 +671,7 @@ func redactConfigValue(r row, patterns []string) {
 
 func configValues(ctx context.Context, s *Session, names ...string) map[string]string {
 	out := map[string]string{}
-	rows, err := queryRows(ctx, s, `SELECT name, value FROM system.config`, nil)
+	rows, err := s.Rows(ctx, `SELECT name, value FROM system.config`)
 	if err != nil {
 		return out
 	}
@@ -702,9 +703,9 @@ type compactionEvent struct {
 }
 
 func compactionHistory(ctx context.Context, s *Session, keyspace, table string) ([]compactionEvent, error) {
-	rows, err := queryRows(ctx, s, `
+	rows, err := s.Rows(ctx, `
 SELECT id, keyspace_name, columnfamily_name, compaction_type, bytes_in, bytes_out, shard_id, sstables_in, sstables_out, compacted_at, started_at
-FROM system.compaction_history`, nil)
+FROM system.compaction_history`)
 	if err != nil {
 		return nil, err
 	}
@@ -776,7 +777,7 @@ func listCompactions(rc *plugin.RequestContext) (any, error) {
 	for _, e := range events {
 		out = append(out, compactionRow(e))
 	}
-	return pageRows(rc, out)
+	return cql.PageRows(rc, out, scanCap)
 }
 
 // compactionWatch pushes compactions that finished after the stream opened, so
@@ -823,10 +824,10 @@ type tokenRange struct {
 }
 
 func keyspaceTokenRanges(ctx context.Context, s *Session, keyspace string) ([]tokenRange, error) {
-	rows, err := queryRows(ctx, s, `
+	rows, err := s.Rows(ctx, `
 SELECT start_token, end_token, endpoint, dc, rack
 FROM system.token_ring
-WHERE keyspace_name = ?`, []any{keyspace})
+WHERE keyspace_name = ?`, keyspace)
 	if err != nil {
 		return nil, err
 	}
@@ -845,7 +846,7 @@ WHERE keyspace_name = ?`, []any{keyspace})
 }
 
 func listTokenRing(rc *plugin.RequestContext) (any, error) {
-	keyspace, err := safeIdent(rc.Param("keyspace"))
+	keyspace, err := sqldb.SafeIdentifier(rc.Param("keyspace"))
 	if err != nil {
 		return nil, err
 	}
@@ -880,7 +881,7 @@ func listTokenRing(rc *plugin.RequestContext) (any, error) {
 			"rack":        tr.Rack,
 		})
 	}
-	return pageRows(rc, out)
+	return cql.PageRows(rc, out, scanCap)
 }
 
 func partitionLocateSchema() *plugin.Schema {
@@ -892,7 +893,7 @@ func partitionLocateSchema() *plugin.Schema {
 // locatePartition asks the coordinator for the real Murmur3 token of a partition
 // key, so the placement answer never depends on a client-side hash.
 func locatePartition(rc *plugin.RequestContext) (any, error) {
-	keyspace, table, err := tableIdent(rc)
+	keyspace, table, err := cql.TableIdent(rc)
 	if err != nil {
 		return nil, err
 	}
@@ -924,16 +925,16 @@ func locatePartition(rc *plugin.RequestContext) (any, error) {
 		if !ok {
 			return nil, fmt.Errorf("%w: partition key column %q is missing", plugin.ErrInvalidInput, col)
 		}
-		columns = append(columns, quoteIdent(col))
-		predicates = append(predicates, quoteIdent(col)+" = ?")
+		columns = append(columns, sqldb.QuoteIdent(col))
+		predicates = append(predicates, sqldb.QuoteIdent(col)+" = ?")
 		args = append(args, value)
 	}
 	cql := fmt.Sprintf(`SELECT token(%s) AS "_token" FROM %s WHERE %s LIMIT 1`,
-		strings.Join(columns, ", "), qualified(keyspace, table), strings.Join(predicates, " AND "))
-	ctx, cancel := context.WithTimeout(rc.Ctx, s.opts.QueryTimeout)
+		strings.Join(columns, ", "), sqldb.Qualified(keyspace, table), strings.Join(predicates, " AND "))
+	ctx, cancel := context.WithTimeout(rc.Ctx, s.Opts.QueryTimeout)
 	defer cancel()
 	var token int64
-	if err := s.db.Query(cql, args...).WithContext(ctx).Consistency(s.opts.Consistency).Scan(&token); err != nil {
+	if err := s.DB.Query(cql, args...).WithContext(ctx).Consistency(s.Opts.Consistency).Scan(&token); err != nil {
 		if err == gocql.ErrNotFound {
 			return nil, fmt.Errorf("%w: no row with that partition key, so the coordinator cannot compute its token", plugin.ErrNotFound)
 		}
@@ -943,7 +944,7 @@ func locatePartition(rc *plugin.RequestContext) (any, error) {
 }
 
 func partitionOwner(rc *plugin.RequestContext) (any, error) {
-	keyspace, err := safeIdent(rc.Param("keyspace"))
+	keyspace, err := sqldb.SafeIdentifier(rc.Param("keyspace"))
 	if err != nil {
 		return nil, err
 	}

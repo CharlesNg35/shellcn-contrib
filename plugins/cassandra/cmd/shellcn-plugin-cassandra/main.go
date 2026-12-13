@@ -1,3 +1,4 @@
+// Command shellcn-plugin-cassandra runs the Cassandra plugin.
 package main
 
 import (

@@ -16,7 +16,7 @@ const cassandraIconSVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1
 func (p *Plugin) Manifest() plugin.Manifest {
 	return plugin.Manifest{
 		APIVersion:          plugin.CurrentAPIVersion,
-		Name:                protocolName,
+		Name:                profile.Protocol,
 		Version:             "0.1.0",
 		Title:               "Cassandra",
 		Description:         "Apache Cassandra cockpit with keyspaces, tables, materialized views, indexes, user-defined types, functions, CQL editor, and safety controls.",

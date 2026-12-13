@@ -16,7 +16,7 @@ const scyllaIconSVG = `<svg height="2500" viewBox="53.6 9 219.8 272.2" width="15
 func (p *Plugin) Manifest() plugin.Manifest {
 	return plugin.Manifest{
 		APIVersion:          plugin.CurrentAPIVersion,
-		Name:                protocolName,
+		Name:                profile.Protocol,
 		Version:             "0.1.0",
 		Title:               "ScyllaDB",
 		Description:         "ScyllaDB cockpit: keyspaces and tables, editable CQL grids, a CQL console, a live token-ring and shard-per-core topology map, per-table compaction/cache/latency metrics, nodetool-style cluster status, and a CQL tracing viewer.",

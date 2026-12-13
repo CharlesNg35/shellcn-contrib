@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/charlesng35/shellcn-contrib/shared/cql"
 	contribtest "github.com/charlesng35/shellcn-contrib/shared/plugintest"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
@@ -53,7 +54,7 @@ func TestScyllaDBPluginIntegration(t *testing.T) {
 	t.Cleanup(func() {
 		cleanupCtx, cleanupCancel := context.WithTimeout(context.Background(), 60*time.Second)
 		defer cleanupCancel()
-		_ = execCQL(cleanupCtx, s, `DROP KEYSPACE IF EXISTS "`+itKeyspace+`"`)
+		_ = s.Exec(cleanupCtx, `DROP KEYSPACE IF EXISTS "`+itKeyspace+`"`)
 	})
 
 	// Keyspace lifecycle.
@@ -129,8 +130,8 @@ func TestScyllaDBPluginIntegration(t *testing.T) {
 	}
 
 	// Editable data grid.
-	if err := execCQL(ctx, s, fmt.Sprintf(`INSERT INTO %s (id, name, access_token, region) VALUES (%s, 'alice', 'secret-token', 'eu')`,
-		qualified(itKeyspace, itTable), itRowID)); err != nil {
+	if err := s.Exec(ctx, fmt.Sprintf(`INSERT INTO %s (id, name, access_token, region) VALUES (%s, 'alice', 'secret-token', 'eu')`,
+		sqldb.Qualified(itKeyspace, itTable), itRowID)); err != nil {
 		t.Fatalf("seed row: %v", err)
 	}
 	rows := pageItems(t, h.Call(ctx, "scylladb.table.rows", sess, tableParamValues, nil, nil))
@@ -175,8 +176,8 @@ func TestScyllaDBPluginIntegration(t *testing.T) {
 	// The grid pages on driver page state: a CQL LIMIT would exhaust the query on
 	// the first page and the coordinator would stop handing back a cursor.
 	for i := range 60 {
-		if err := execCQL(ctx, s, fmt.Sprintf(`INSERT INTO %s (id, name) VALUES (uuid(), 'page-%d')`,
-			qualified(itKeyspace, itTable), i)); err != nil {
+		if err := s.Exec(ctx, fmt.Sprintf(`INSERT INTO %s (id, name) VALUES (uuid(), 'page-%d')`,
+			sqldb.Qualified(itKeyspace, itTable), i)); err != nil {
 			t.Fatalf("seed paging rows: %v", err)
 		}
 	}
@@ -248,9 +249,9 @@ func TestScyllaDBPluginIntegration(t *testing.T) {
 
 	// Views, types, functions.
 	viewName := itTable + "_by_name"
-	mvErr := execCQL(ctx, s, fmt.Sprintf(
+	mvErr := s.Exec(ctx, fmt.Sprintf(
 		`CREATE MATERIALIZED VIEW %s AS SELECT * FROM %s WHERE name IS NOT NULL AND id IS NOT NULL PRIMARY KEY (name, id)`,
-		qualified(itKeyspace, viewName), qualified(itKeyspace, itTable)))
+		sqldb.Qualified(itKeyspace, viewName), sqldb.Qualified(itKeyspace, itTable)))
 	views := pageItems(t, h.Call(ctx, "scylladb.views.list", sess, nil, url.Values{"p.keyspace": {itKeyspace}}, nil))
 	if mvErr == nil {
 		if !hasField(views, "name", viewName) {
@@ -388,20 +389,20 @@ func TestScyllaDBPluginIntegration(t *testing.T) {
 	malformedCtx, malformedCancel := context.WithTimeout(ctx, 15*time.Second)
 	malformed := string(h.Stream(malformedCtx, "scylladb.query", sess, nil, nil, []byte("{not json\n")))
 	malformedCancel()
-	if !strings.Contains(malformed, "Invalid CQL request.") {
+	if !strings.Contains(malformed, "Invalid query request.") {
 		t.Fatalf("a malformed console frame must be reported: %s", truncate(malformed))
 	}
-	if strings.Count(malformed, "Invalid CQL request.") != 1 {
+	if strings.Count(malformed, "Invalid query request.") != 1 {
 		t.Fatalf("the console must report a malformed frame once, not in a loop: %s", truncate(malformed))
 	}
-	cancelled := h.Call(ctx, "scylladb.query.cancel", sess, nil, nil, nil).(actionResult)
+	cancelled := h.Call(ctx, "scylladb.query.cancel", sess, nil, nil, nil).(cql.ActionResult)
 	if cancelled.OK {
 		t.Fatal("no query is running, so cancel should report nothing cancelled")
 	}
 
 	// Tracing.
 	traced := h.Call(ctx, "scylladb.trace.run", sess, nil, nil, mustJSON(t, map[string]any{
-		"query": fmt.Sprintf("SELECT * FROM %s LIMIT 10", qualified(itKeyspace, itTable)),
+		"query": fmt.Sprintf("SELECT * FROM %s LIMIT 10", sqldb.Qualified(itKeyspace, itTable)),
 	})).(row)
 	sessionID := fmt.Sprint(traced["session_id"])
 	if sessionID == "" {
@@ -608,7 +609,7 @@ func integrationConfig(ctx context.Context, t *testing.T) map[string]any {
 		if err != nil {
 			t.Fatalf("parse ScyllaDB port: %v", err)
 		}
-		return map[string]any{"hosts": host, "port": port, "auth": authNone, "tls_mode": "disable"}
+		return map[string]any{"hosts": host, "port": port, "auth": "none", "tls_mode": "disable"}
 	}
 	if _, err := exec.LookPath("docker"); err != nil {
 		t.Skip("docker CLI unavailable and SHELLCN_SCYLLADB_ADDR is not set")
@@ -631,7 +632,7 @@ func integrationConfig(ctx context.Context, t *testing.T) map[string]any {
 	// The contact point is the published host port, while the driver reaches the
 	// node's own address on the container's CQL port after ring discovery.
 	cfg := map[string]any{
-		"hosts": published, "port": 9042, "auth": authNone, "tls_mode": "disable",
+		"hosts": published, "port": 9042, "auth": "none", "tls_mode": "disable",
 		"read_only": false, "consistency": "LOCAL_ONE",
 	}
 	waitForCQLPort(ctx, t, published)
@@ -678,7 +679,7 @@ func waitForCQLPort(ctx context.Context, t *testing.T, addr string) {
 
 func localDatacenter(ctx context.Context, t *testing.T, s *Session) string {
 	t.Helper()
-	rows, err := queryRows(ctx, s, `SELECT data_center FROM system.local`, nil)
+	rows, err := s.Rows(ctx, `SELECT data_center FROM system.local`)
 	if err != nil || len(rows) == 0 {
 		t.Fatalf("read local datacenter: %v", err)
 	}

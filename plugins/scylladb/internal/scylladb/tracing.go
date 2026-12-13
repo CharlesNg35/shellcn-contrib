@@ -10,6 +10,7 @@ import (
 
 	"github.com/gocql/gocql"
 
+	"github.com/charlesng35/shellcn-contrib/shared/cql"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -44,9 +45,9 @@ func listTraces(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, err := queryRows(rc.Ctx, s, fmt.Sprintf(`
+	rows, err := s.Rows(rc.Ctx, fmt.Sprintf(`
 SELECT session_id, command, coordinator, duration, request, started_at, client, username, request_size, response_size
-FROM system_traces.sessions LIMIT %d`, traceSessionLimit), nil)
+FROM system_traces.sessions LIMIT %d`, traceSessionLimit))
 	if err != nil {
 		return nil, err
 	}
@@ -70,7 +71,7 @@ FROM system_traces.sessions LIMIT %d`, traceSessionLimit), nil)
 	sort.Slice(out, func(i, j int) bool {
 		return fmt.Sprint(out[i]["started_at"]) > fmt.Sprint(out[j]["started_at"])
 	})
-	return pageRows(rc, out)
+	return cql.PageRows(rc, out, scanCap)
 }
 
 func traceOverview(rc *plugin.RequestContext) (any, error) {
@@ -82,16 +83,16 @@ func traceOverview(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: trace id must be a UUID", plugin.ErrInvalidInput)
 	}
-	rows, err := queryRows(rc.Ctx, s, `
+	rows, err := s.Rows(rc.Ctx, `
 SELECT session_id, command, coordinator, duration, request, started_at, client, username, request_size, response_size, parameters
-FROM system_traces.sessions WHERE session_id = ?`, []any{id})
+FROM system_traces.sessions WHERE session_id = ?`, id)
 	if err != nil {
 		return nil, err
 	}
 	if len(rows) == 0 {
 		return nil, fmt.Errorf("%w: trace session %s is not in system_traces", plugin.ErrNotFound, id)
 	}
-	events, err := queryRows(rc.Ctx, s, `SELECT event_id FROM system_traces.events WHERE session_id = ?`, []any{id})
+	events, err := s.Rows(rc.Ctx, `SELECT event_id FROM system_traces.events WHERE session_id = ?`, id)
 	if err != nil {
 		return nil, err
 	}
@@ -124,9 +125,9 @@ func traceEvents(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: trace id must be a UUID", plugin.ErrInvalidInput)
 	}
-	rows, err := queryRows(rc.Ctx, s, `
+	rows, err := s.Rows(rc.Ctx, `
 SELECT event_id, activity, source, source_elapsed, thread
-FROM system_traces.events WHERE session_id = ?`, []any{id})
+FROM system_traces.events WHERE session_id = ?`, id)
 	if err != nil {
 		return nil, err
 	}
@@ -217,13 +218,13 @@ func runTrace(rc *plugin.RequestContext) (any, error) {
 		return nil, fmt.Errorf("%w: trace exactly one statement", plugin.ErrInvalidInput)
 	}
 	statement := statements[0]
-	if s.opts.ReadOnly && !isReadOnlyStatement(statement) {
+	if s.Opts.ReadOnly && !isReadOnlyStatement(statement) {
 		return nil, fmt.Errorf("%w: read-only mode blocks write statements", plugin.ErrForbidden)
 	}
 	collector := &traceCollector{}
-	ctx, cancel := context.WithTimeout(rc.Ctx, s.opts.QueryTimeout)
+	ctx, cancel := context.WithTimeout(rc.Ctx, s.Opts.QueryTimeout)
 	defer cancel()
-	result, err := executeStatement(ctx, s, statement, true, collector)
+	result, err := executeStatement(ctx, s, statement, collector)
 	if err != nil {
 		return nil, err
 	}
@@ -249,9 +250,9 @@ func listSlowLog(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, err := queryRows(rc.Ctx, s, `
+	rows, err := s.Rows(rc.Ctx, `
 SELECT start_time, node_ip, shard, command, date, duration, session_id, source_ip, table_names, username
-FROM system_traces.node_slow_log LIMIT 200`, nil)
+FROM system_traces.node_slow_log LIMIT 200`)
 	if err != nil {
 		// The slow-query log is optional; an operator enables it per node.
 		return plugin.Page[row]{Items: []row{}}, nil
@@ -263,7 +264,7 @@ FROM system_traces.node_slow_log LIMIT 200`, nil)
 			"start_time":  eventTime(fmt.Sprint(r["start_time"])),
 			"duration_us": int64Value(r["duration"]),
 			"command":     statementSummary(fmt.Sprint(r["command"])),
-			"tables":      strings.Join(stringSlice(r["table_names"]), ", "),
+			"tables":      strings.Join(cql.Strings(r["table_names"]), ", "),
 			"node_ip":     r["node_ip"],
 			"shard":       intValue(r["shard"]),
 			"source_ip":   r["source_ip"],
@@ -272,7 +273,7 @@ FROM system_traces.node_slow_log LIMIT 200`, nil)
 			"ref":         plugin.ResourceIdentity{Kind: "trace", Name: id, UID: id},
 		})
 	}
-	return pageRows(rc, out)
+	return cql.PageRows(rc, out, scanCap)
 }
 
 func traceRunSchema() *plugin.Schema {
