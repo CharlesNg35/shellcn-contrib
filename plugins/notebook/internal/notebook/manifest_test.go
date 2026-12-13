@@ -1,16 +1,15 @@
 package notebook
 
 import (
-	"context"
 	"errors"
 	"io"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
 
+	"github.com/charlesng35/shellcn-contrib/shared/dockersandbox"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 	"github.com/charlesng35/shellcn/sdk/plugintest"
 )
@@ -24,7 +23,7 @@ func TestManifest(t *testing.T) {
 	if m.Agent == nil {
 		t.Fatal("Notebook should declare an agent profile")
 	}
-	if m.Agent.Proxy.Mode != plugin.AgentUnix || m.Agent.Proxy.Address != agentDockerSocket || !m.Agent.Proxy.Forward {
+	if m.Agent.Proxy.Mode != plugin.AgentUnix || m.Agent.Proxy.Address != dockersandbox.AgentSocket || !m.Agent.Proxy.Forward {
 		t.Fatalf("unexpected agent proxy: %+v", m.Agent.Proxy)
 	}
 	if len(m.Agent.Install) != 2 {
@@ -198,30 +197,6 @@ func TestNotebookProbeScriptChecksWritableDirs(t *testing.T) {
 	}
 }
 
-func TestSessionCloseDockerContainerCleanup(t *testing.T) {
-	removed := ""
-	orig := removeDockerContainerFunc
-	removeDockerContainerFunc = func(_ context.Context, _ *dockerRuntime, containerID string) error {
-		removed = containerID
-		return nil
-	}
-	t.Cleanup(func() { removeDockerContainerFunc = orig })
-
-	s := &Session{runtime: &dockerRuntime{}, containerID: "container-123"}
-	if err := s.Close(); err != nil {
-		t.Fatalf("close: %v", err)
-	}
-	if removed != "container-123" {
-		t.Fatalf("removed container = %q", removed)
-	}
-	if err := s.Close(); err != nil {
-		t.Fatalf("second close: %v", err)
-	}
-	if removed != "container-123" {
-		t.Fatalf("second close removed unexpected container = %q", removed)
-	}
-}
-
 func TestServeProxyStripsAltSvc(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/shellcn-notebook/api/status" {
@@ -357,21 +332,4 @@ func TestServeProxyServesLegacyWorkerCleanup(t *testing.T) {
 	if !strings.Contains(rec.Body.String(), "unregister") {
 		t.Fatalf("legacy worker cleanup did not unregister: %s", rec.Body.String())
 	}
-}
-
-func TestStartSessionIntegration(t *testing.T) {
-	_, err := newDockerRuntime(plugin.ConnectConfig{Transport: plugin.TransportAgent})
-	if err == nil || !errors.Is(err, plugin.ErrUnavailable) {
-		t.Fatalf("expected missing agent net error, got %v", err)
-	}
-}
-
-type failingNet struct{}
-
-func (failingNet) DialContext(context.Context, string, string) (net.Conn, error) {
-	return nil, errors.New("dial disabled")
-}
-
-func (failingNet) HTTP() (string, http.RoundTripper, bool) {
-	return "", nil, false
 }

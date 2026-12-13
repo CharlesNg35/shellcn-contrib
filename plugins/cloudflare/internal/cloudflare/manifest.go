@@ -1,3 +1,4 @@
+// Package cloudflare implements the Cloudflare plugin.
 package cloudflare
 
 import (
@@ -226,19 +227,38 @@ func tunnelResource() plugin.ResourceType {
 }
 
 func certResource() plugin.ResourceType {
-	return plugin.ResourceType{Kind: "certificate", Title: "Certificates", List: plugin.DataSource{RouteID: rid("certificates.list")}, Columns: certificateColumns(), Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}"}, Tabs: []plugin.Panel{{Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid("certificate.read"), Params: certParams()}, Config: plugin.ObjectDetailConfig{RawToggle: true}}}}}
+	return overviewResource("certificate", "Certificates", "certificates.list", "certificate.read", certificateColumns(), certParams())
 }
 
 func workerRouteResource() plugin.ResourceType {
-	return plugin.ResourceType{Kind: "worker_route", Title: "Workers routes", List: plugin.DataSource{RouteID: rid("workers.routes.list")}, Columns: workerRouteColumns(), Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}"}, Tabs: []plugin.Panel{{Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid("worker.route.read"), Params: workerRouteParams()}, Config: plugin.ObjectDetailConfig{RawToggle: true}}}}}
+	return overviewResource("worker_route", "Workers routes", "workers.routes.list", "worker.route.read", workerRouteColumns(), workerRouteParams())
 }
 
 func pageRuleResource() plugin.ResourceType {
-	return plugin.ResourceType{Kind: "page_rule", Title: "Page rules", List: plugin.DataSource{RouteID: rid("page_rules.list")}, Columns: pageRuleColumns(), Actions: plugin.ResourceActions{Row: []string{rid("page_rule.delete")}, Detail: []string{rid("page_rule.delete")}}, Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}", StatusField: "status", Severities: statusSeverities()}, Tabs: []plugin.Panel{{Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid("page_rule.read"), Params: pageRuleParams()}, Config: plugin.ObjectDetailConfig{RawToggle: true}}}}}
+	r := overviewResource("page_rule", "Page rules", "page_rules.list", "page_rule.read", pageRuleColumns(), pageRuleParams())
+	r.Actions = plugin.ResourceActions{Row: []string{rid("page_rule.delete")}, Detail: []string{rid("page_rule.delete")}}
+	r.Detail.Header.StatusField = "status"
+	r.Detail.Header.Severities = statusSeverities()
+	return r
 }
 
 func settingResource() plugin.ResourceType {
-	return plugin.ResourceType{Kind: "setting", Title: "Zone settings", List: plugin.DataSource{RouteID: rid("zone.settings.list")}, Columns: settingColumns(), Actions: plugin.ResourceActions{Row: []string{rid("zone.setting.update")}, Detail: []string{rid("zone.setting.update")}}, Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}"}, Tabs: []plugin.Panel{{Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid("zone.setting.read"), Params: settingParams()}, Config: plugin.ObjectDetailConfig{RawToggle: true}}}}}
+	r := overviewResource("setting", "Zone settings", "zone.settings.list", "zone.setting.read", settingColumns(), settingParams())
+	r.Actions = plugin.ResourceActions{Row: []string{rid("zone.setting.update")}, Detail: []string{rid("zone.setting.update")}}
+	return r
+}
+
+// overviewResource is a resource whose detail view is a single object
+// overview read from readRoute.
+func overviewResource(kind, title, listRoute, readRoute string, columns []plugin.Column, params map[string]string) plugin.ResourceType {
+	return plugin.ResourceType{
+		Kind: kind, Title: title,
+		List:    plugin.DataSource{RouteID: rid(listRoute)},
+		Columns: columns,
+		Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}"}, Tabs: []plugin.Panel{
+			{Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid(readRoute), Params: params}, Config: plugin.ObjectDetailConfig{RawToggle: true}},
+		}},
+	}
 }
 
 func actions() []plugin.Action {

@@ -1,3 +1,4 @@
+// Command shellcn-plugin-nfs runs the NFS plugin.
 package main
 
 import (

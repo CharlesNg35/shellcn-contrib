@@ -23,11 +23,11 @@ func (p *pipeClient) Context() context.Context { return p.ctx }
 
 func TestShellBridgesKeystrokesOutputAndClampedResize(t *testing.T) {
 	clientSide, server := net.Pipe()
-	defer server.Close()
+	defer func() { _ = server.Close() }()
 	sess := NewSession("telnet:23", func(context.Context, string) (telnetConn, error) {
 		return newTelnetDataConn(clientSide), nil
 	})
-	defer sess.Close()
+	defer func() { _ = sess.Close() }()
 
 	inR, inW := io.Pipe()
 	outR, outW := io.Pipe()

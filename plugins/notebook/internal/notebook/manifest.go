@@ -1,6 +1,11 @@
+// Package notebook implements the Notebook plugin: a per-user JupyterLab
+// sandbox served through the gateway's web proxy.
 package notebook
 
-import "github.com/charlesng35/shellcn/sdk/plugin"
+import (
+	"github.com/charlesng35/shellcn-contrib/shared/dockersandbox"
+	"github.com/charlesng35/shellcn/sdk/plugin"
+)
 
 const protocolName = "notebook"
 
@@ -11,106 +16,31 @@ type Notebook struct{}
 func New() Notebook { return Notebook{} }
 
 func (Notebook) Manifest() plugin.Manifest {
-	return plugin.Manifest{
-		APIVersion:  plugin.CurrentAPIVersion,
-		Name:        protocolName,
-		Version:     "0.1.0",
-		Title:       "Notebook",
-		Description: "Agent-hosted Docker sandbox running JupyterLab through a connection-scoped web proxy.",
-		Icon:        plugin.Icon{Type: plugin.IconSVG, Value: IconSvg},
-		Category:    plugin.CategoryDevOps,
-		Config:      configSchema(),
-		Capabilities: []plugin.Capability{
-			"notebook",
-			"python",
-			"web_proxy",
+	return dockersandbox.Manifest(dockersandbox.Spec{
+		Name:         protocolName,
+		Title:        "Notebook",
+		Description:  "Agent-hosted Docker sandbox running JupyterLab through a connection-scoped web proxy.",
+		IconSVG:      IconSvg,
+		Capabilities: []plugin.Capability{"notebook", "python", "web_proxy"},
+		Config:       configSchema(),
+		Panel: dockersandbox.Panel{
+			Key:          "notebook",
+			Label:        "Notebook",
+			Icon:         "notebook-tabs",
+			Path:         "/lab",
+			AriaLabel:    "Notebook workspace",
+			Instructions: "Run notebooks through the connection-scoped JupyterLab proxy.",
 		},
-		SupportedTransports: []plugin.Transport{plugin.TransportAgent},
-		Agent: &plugin.AgentProfile{
-			Proxy: plugin.ProxyTarget{Mode: plugin.AgentUnix, Address: agentDockerSocket, Risk: plugin.RiskPrivileged, Forward: true},
-			Install: []plugin.InstallArtifact{
-				{
-					Label:      "Docker",
-					Kind:       "docker-run",
-					ConnectURL: plugin.ArtifactConnectURL{LocalhostHost: "host.docker.internal"},
-					Template: "docker run --rm --name " + plugin.AgentBinary + "-notebook --network host " +
-						"{{if .LocalhostHostRequired}}--add-host={{.LocalhostHost}}:host-gateway {{end}}" +
-						`--group-add "$(stat -c '%g' /var/run/docker.sock)" ` +
-						"-e SHELLCN_CONNECT_URL={{shellquote .ConnectURL}} " +
-						"{{if .Insecure}}-e SHELLCN_INSECURE=1 {{end}}" +
-						"-e SHELLCN_ENROLL_TOKEN={{shellquote .Token}} " +
-						"-v {{shellquote \"/var/run/docker.sock:/var/docker/docker.sock\"}} " +
-						"{{shellquote .Image}}",
-				},
-				{
-					Label:    "Docker Compose",
-					Kind:     "docker-compose",
-					Filename: "shellcn-notebook-agent.compose.yml",
-					Content:  composeContent,
-				},
-			},
-		},
-		Layout: plugin.LayoutSingle,
-		Tabs: []plugin.Panel{{
-			Key:   "notebook",
-			Label: "Notebook",
-			Icon:  icon("notebook-tabs"),
-			Type:  plugin.PanelWebProxy,
-			Config: plugin.WebProxyConfig{
-				Path:          "/lab",
-				InlineToolbar: boolPtr(false),
-				Capabilities: []plugin.WebProxyCapability{
-					plugin.WebProxyCapabilityClipboard,
-					plugin.WebProxyCapabilityDownloads,
-					plugin.WebProxyCapabilityFullscreen,
-				},
-				AriaLabel:    "Notebook workspace",
-				Instructions: "Run notebooks through the connection-scoped JupyterLab proxy.",
-			},
-		}},
-	}
+	})
 }
 
 func (Notebook) Routes() []plugin.Route { return nil }
 
 func configSchema() plugin.Schema {
 	return plugin.Schema{Groups: []plugin.Group{
-		{Name: "Sandbox", Fields: []plugin.Field{
-			{Key: "sandbox", Label: "Sandbox", Type: plugin.FieldSelect, Default: sandboxDocker, Help: "Docker is the supported sandbox runtime.", Options: []plugin.Option{
-				{Label: "Docker", Value: sandboxDocker},
-			}},
-		}},
+		dockersandbox.SandboxGroup(),
 		{Name: "Notebook runtime", Fields: []plugin.Field{
 			{Key: "image", Label: "Notebook image", Type: plugin.FieldText, Default: defaultNotebookImage, Help: "Docker image used for JupyterLab sessions."},
 		}},
 	}}
 }
-
-func icon(name string) plugin.Icon {
-	return plugin.Icon{Type: plugin.IconLucide, Value: name}
-}
-
-func boolPtr(v bool) *bool {
-	return &v
-}
-
-const composeContent = `services:
-  shellcn-agent:
-    image: "{{.Image}}"
-    container_name: shellcn-agent-notebook
-    restart: unless-stopped
-    network_mode: host
-    security_opt:
-      - no-new-privileges:true
-    cap_drop:
-      - ALL
-    read_only: true
-    tmpfs:
-      - /tmp
-    environment:
-      SHELLCN_CONNECT_URL: "{{.GatewayConnectURL}}"
-      SHELLCN_ENROLL_TOKEN: "{{.Token}}"
-{{if .Insecure}}      SHELLCN_INSECURE: "1"
-{{end}}    volumes:
-      - "/var/run/docker.sock:/var/docker/docker.sock"
-`

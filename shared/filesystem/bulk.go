@@ -90,46 +90,46 @@ func parseMode(raw string) (fs.FileMode, error) {
 	return fs.FileMode(v), nil
 }
 
-func move(rc *plugin.RequestContext) (any, error) {
-	c, err := fsSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	mover, ok := c.(Mover)
-	if !ok {
-		return nil, errUnsupported("move")
-	}
-	srcs, dest, err := bindDest(rc)
-	if err != nil {
-		return nil, err
-	}
-	for _, src := range srcs {
-		if err := mover.Move(rc.Ctx, src, joinRemote(dest, path.Base(src))); err != nil {
-			return nil, mapClientError(c, err)
+var (
+	move = transfer("move", func(c Client) (func(context.Context, string, string) error, bool) {
+		m, ok := c.(Mover)
+		if !ok {
+			return nil, false
 		}
-	}
-	return map[string]bool{"ok": true}, nil
-}
+		return m.Move, true
+	})
+	copyFiles = transfer("copy", func(c Client) (func(context.Context, string, string) error, bool) {
+		cp, ok := c.(Copier)
+		if !ok {
+			return nil, false
+		}
+		return cp.Copy, true
+	})
+)
 
-func copyFiles(rc *plugin.RequestContext) (any, error) {
-	c, err := fsSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	copier, ok := c.(Copier)
-	if !ok {
-		return nil, errUnsupported("copy")
-	}
-	srcs, dest, err := bindDest(rc)
-	if err != nil {
-		return nil, err
-	}
-	for _, src := range srcs {
-		if err := copier.Copy(rc.Ctx, src, joinRemote(dest, path.Base(src))); err != nil {
-			return nil, mapClientError(c, err)
+// transfer moves or copies every selected path into the destination folder,
+// when the client supports op.
+func transfer(op string, capability func(Client) (func(ctx context.Context, src, dst string) error, bool)) plugin.Handler {
+	return func(rc *plugin.RequestContext) (any, error) {
+		c, err := fsSession(rc)
+		if err != nil {
+			return nil, err
 		}
+		apply, ok := capability(c)
+		if !ok {
+			return nil, errUnsupported(op)
+		}
+		srcs, dest, err := bindDest(rc)
+		if err != nil {
+			return nil, err
+		}
+		for _, src := range srcs {
+			if err := apply(rc.Ctx, src, joinRemote(dest, path.Base(src))); err != nil {
+				return nil, mapClientError(c, err)
+			}
+		}
+		return map[string]bool{"ok": true}, nil
 	}
-	return map[string]bool{"ok": true}, nil
 }
 
 func chmod(rc *plugin.RequestContext) (any, error) {

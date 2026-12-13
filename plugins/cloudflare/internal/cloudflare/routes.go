@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"net/url"
 	"path"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -164,17 +163,7 @@ func dnsList(rc *plugin.RequestContext) (any, error) {
 	if name := rc.Query().Get("name"); name != "" {
 		q.Set("name", name)
 	}
-	zone := reqparam.Value(rc, "zone")
-	if zone == "" {
-		return aggregateZoneList(rc, func(zoneID string) string {
-			return "/zones/" + url.PathEscape(zoneID) + "/dns_records"
-		}, q, func(r row, z row) row {
-			return mapDNSRecord(r, text(z, "id"), text(z, "name"))
-		})
-	}
-	return listRoute(rc, "/zones/"+url.PathEscape(zone)+"/dns_records", q, func(r row) row {
-		return mapDNSRecord(r, zone, "")
-	})
+	return zoneScopedList(rc, "/dns_records", q, mapDNSRecord)
 }
 
 func mapDNSRecord(r row, zone, zoneName string) row {
@@ -268,17 +257,7 @@ func purgeCache(rc *plugin.RequestContext, body row) (any, error) {
 }
 
 func rulesetsList(rc *plugin.RequestContext) (any, error) {
-	zone := reqparam.Value(rc, "zone")
-	if zone == "" {
-		return aggregateZoneList(rc, func(zoneID string) string {
-			return "/zones/" + url.PathEscape(zoneID) + "/rulesets"
-		}, nil, func(r row, z row) row {
-			return mapRuleset(r, text(z, "id"), text(z, "name"))
-		})
-	}
-	return listRoute(rc, "/zones/"+url.PathEscape(zone)+"/rulesets", nil, func(r row) row {
-		return mapRuleset(r, zone, "")
-	})
+	return zoneScopedList(rc, "/rulesets", nil, mapRuleset)
 }
 
 func mapRuleset(r row, zone, zoneName string) row {
@@ -314,20 +293,10 @@ func firewallRulesList(rc *plugin.RequestContext) (any, error) {
 	if err := ensureLegacyEnabled(rc); err != nil {
 		return nil, err
 	}
-	zone := reqparam.Value(rc, "zone")
-	if zone == "" {
-		return aggregateZoneList(rc, func(zoneID string) string {
-			return "/zones/" + url.PathEscape(zoneID) + "/firewall/rules"
-		}, nil, func(r row, z row) row {
-			return mapFirewallRule(r, text(z, "name"))
-		})
-	}
-	return listRoute(rc, "/zones/"+url.PathEscape(zone)+"/firewall/rules", nil, func(r row) row {
-		return mapFirewallRule(r, "")
-	})
+	return zoneScopedList(rc, "/firewall/rules", nil, mapFirewallRule)
 }
 
-func mapFirewallRule(r row, zoneName string) row {
+func mapFirewallRule(r row, _, zoneName string) row {
 	if zoneName != "" {
 		r["zone_name"] = zoneName
 	}
@@ -341,17 +310,7 @@ func pageRulesList(rc *plugin.RequestContext) (any, error) {
 	if err := ensureLegacyEnabled(rc); err != nil {
 		return nil, err
 	}
-	zone := reqparam.Value(rc, "zone")
-	if zone == "" {
-		return aggregateZoneList(rc, func(zoneID string) string {
-			return "/zones/" + url.PathEscape(zoneID) + "/pagerules"
-		}, nil, func(r row, z row) row {
-			return mapPageRule(r, text(z, "id"), text(z, "name"))
-		})
-	}
-	return listRoute(rc, "/zones/"+url.PathEscape(zone)+"/pagerules", nil, func(r row) row {
-		return mapPageRule(r, zone, "")
-	})
+	return zoneScopedList(rc, "/pagerules", nil, mapPageRule)
 }
 
 func mapPageRule(r row, zone, zoneName string) row {
@@ -378,17 +337,7 @@ func pageRuleDelete(rc *plugin.RequestContext) (any, error) {
 }
 
 func certificatesList(rc *plugin.RequestContext) (any, error) {
-	zone := reqparam.Value(rc, "zone")
-	if zone == "" {
-		return aggregateZoneList(rc, func(zoneID string) string {
-			return "/zones/" + url.PathEscape(zoneID) + "/custom_certificates"
-		}, nil, func(r row, z row) row {
-			return mapCertificate(r, text(z, "id"), text(z, "name"))
-		})
-	}
-	return listRoute(rc, "/zones/"+url.PathEscape(zone)+"/custom_certificates", nil, func(r row) row {
-		return mapCertificate(r, zone, "")
-	})
+	return zoneScopedList(rc, "/custom_certificates", nil, mapCertificate)
 }
 
 func mapCertificate(r row, zone, zoneName string) row {
@@ -405,17 +354,7 @@ func certificateRead(rc *plugin.RequestContext) (any, error) {
 }
 
 func workersRoutesList(rc *plugin.RequestContext) (any, error) {
-	zone := reqparam.Value(rc, "zone")
-	if zone == "" {
-		return aggregateZoneList(rc, func(zoneID string) string {
-			return "/zones/" + url.PathEscape(zoneID) + "/workers/routes"
-		}, nil, func(r row, z row) row {
-			return mapWorkerRoute(r, text(z, "id"), text(z, "name"))
-		})
-	}
-	return listRoute(rc, "/zones/"+url.PathEscape(zone)+"/workers/routes", nil, func(r row) row {
-		return mapWorkerRoute(r, zone, "")
-	})
+	return zoneScopedList(rc, "/workers/routes", nil, mapWorkerRoute)
 }
 
 func mapWorkerRoute(r row, zone, zoneName string) row {
@@ -432,17 +371,7 @@ func workerRouteRead(rc *plugin.RequestContext) (any, error) {
 }
 
 func zoneSettingsList(rc *plugin.RequestContext) (any, error) {
-	zone := reqparam.Value(rc, "zone")
-	if zone == "" {
-		return aggregateZoneList(rc, func(zoneID string) string {
-			return "/zones/" + url.PathEscape(zoneID) + "/settings"
-		}, nil, func(r row, z row) row {
-			return mapZoneSetting(r, text(z, "id"), text(z, "name"))
-		})
-	}
-	return listRoute(rc, "/zones/"+url.PathEscape(zone)+"/settings", nil, func(r row) row {
-		return mapZoneSetting(r, zone, "")
-	})
+	return zoneScopedList(rc, "/settings", nil, mapZoneSetting)
 }
 
 func mapZoneSetting(r row, zone, zoneName string) row {
@@ -606,6 +535,22 @@ func fetchList(ctx context.Context, s *Session, apiPath string, q url.Values, li
 	return items, info, nil
 }
 
+// zoneScopedList lists suffix under the selected zone, or under every zone
+// when none is selected.
+func zoneScopedList(rc *plugin.RequestContext, suffix string, q url.Values, mapRow func(r row, zone, zoneName string) row) (any, error) {
+	zone := reqparam.Value(rc, "zone")
+	if zone == "" {
+		return aggregateZoneList(rc, func(zoneID string) string {
+			return "/zones/" + url.PathEscape(zoneID) + suffix
+		}, q, func(r row, z row) row {
+			return mapRow(r, text(z, "id"), text(z, "name"))
+		})
+	}
+	return listRoute(rc, "/zones/"+url.PathEscape(zone)+suffix, q, func(r row) row {
+		return mapRow(r, zone, "")
+	})
+}
+
 func aggregateZoneList(rc *plugin.RequestContext, apiPath func(string) string, q url.Values, mapRow func(row, row) row) (plugin.Page[row], error) {
 	zones, err := zonesForAggregation(rc)
 	if err != nil {
@@ -682,7 +627,7 @@ func aggregateScopedList(rc *plugin.RequestContext, scopes []row, apiPath func(s
 	if cursor.Scope < len(scopes) {
 		next = cursor.String()
 	}
-	sortRows(items, page.Sort)
+	plugin.SortRows(items, page.Sort)
 	// No Total: the fan-out never sees the whole collection, and len() of a
 	// partial materialization is exactly the number that was wrong before.
 	return plugin.Page[row]{Items: items, NextCursor: next}, nil
@@ -866,21 +811,6 @@ func treeFromPage(page plugin.Page[row], kind, iconName string) plugin.Page[plug
 	return plugin.Page[plugin.TreeNode]{Items: nodes, NextCursor: page.NextCursor, Total: page.Total}
 }
 
-func sortRows(rows []row, sortKeys []plugin.SortKey) {
-	if len(sortKeys) == 0 {
-		return
-	}
-	key := sortKeys[0].Field
-	desc := sortKeys[0].Desc
-	sort.SliceStable(rows, func(i, j int) bool {
-		a, b := fmt.Sprint(rows[i][key]), fmt.Sprint(rows[j][key])
-		if desc {
-			return a > b
-		}
-		return a < b
-	})
-}
-
 func text(r row, key string) string {
 	return strings.TrimSpace(fmt.Sprint(r[key]))
 }
@@ -916,8 +846,6 @@ func countBool(rows []row, key string) int {
 	}
 	return count
 }
-
-func intPtr(v int) *int { return &v }
 
 func dnsRecordSchema(update bool) *plugin.Schema {
 	fields := []plugin.Field{

@@ -4,14 +4,18 @@ go 1.26.12
 
 require (
 	github.com/charlesng35/shellcn/sdk v0.1.27-0.20261213054854-0a73e5627bff
-	github.com/containerd/errdefs v1.0.0
 	github.com/moby/moby/api v1.54.2
-	github.com/moby/moby/client v0.4.1
+)
+
+require (
+	github.com/containerd/errdefs v1.0.0 // indirect
+	github.com/moby/moby/client v0.4.1 // indirect
 )
 
 require (
 	github.com/Microsoft/go-winio v0.6.2 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
+	github.com/charlesng35/shellcn-contrib/shared/dockersandbox v0.0.0
 	github.com/containerd/errdefs/pkg v0.3.0 // indirect
 	github.com/distribution/reference v0.6.0 // indirect
 	github.com/docker/go-connections v0.7.0 // indirect
@@ -48,3 +52,5 @@ require (
 	google.golang.org/grpc v1.83.2 // indirect
 	google.golang.org/protobuf v1.36.12-0.20260120151049-f2248ac996af // indirect
 )
+
+replace github.com/charlesng35/shellcn-contrib/shared/dockersandbox => ../../shared/dockersandbox

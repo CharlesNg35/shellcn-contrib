@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"html"
 	"io"
-	"net"
 	"net/http"
 	"net/netip"
 	"net/url"
@@ -17,23 +16,19 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
-	cerrdefs "github.com/containerd/errdefs"
 	"github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/api/types/mount"
 	"github.com/moby/moby/api/types/network"
-	dockerclient "github.com/moby/moby/client"
 
+	"github.com/charlesng35/shellcn-contrib/shared/dockersandbox"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 	"github.com/charlesng35/shellcn/sdk/plugin/webproxy"
 )
 
 const (
 	defaultWorkspacePath  = "/workspace"
-	sandboxDocker         = "docker"
-	agentDockerSocket     = "/var/docker/docker.sock"
 	sandboxUser           = "1000:1000"
 	sandboxHomeDir        = "/home/coder"
 	sandboxWorkspacePath  = "/workspace"
@@ -47,11 +42,15 @@ const (
 	gitTimeout            = 2 * time.Minute
 )
 
-type VSCode struct{}
-
-var removeDockerContainerFunc = func(ctx context.Context, rt *dockerRuntime, containerID string) error {
-	return rt.removeContainer(ctx, containerID)
+var codeServerApp = dockersandbox.App{
+	Name:       "code-server",
+	Kind:       "editor",
+	Port:       dockerCodeServerPort,
+	HealthPath: "/",
+	Startup:    startupTimeout,
 }
+
+type VSCode struct{}
 
 type Options struct {
 	RepositoryURL        string
@@ -64,18 +63,8 @@ type Options struct {
 }
 
 type Session struct {
-	baseURL       *url.URL
-	transport     http.RoundTripper
-	runtime       *dockerRuntime
-	containerID   string
+	*dockersandbox.Sandbox
 	workspacePath string
-	once          sync.Once
-}
-
-type dockerRuntime struct {
-	cli       *dockerclient.Client
-	dialApp   func(context.Context, string, string) (net.Conn, error)
-	closeOnce sync.Once
 }
 
 func (VSCode) Connect(ctx context.Context, cfg plugin.ConnectConfig) (plugin.Session, error) {
@@ -83,48 +72,36 @@ func (VSCode) Connect(ctx context.Context, cfg plugin.ConnectConfig) (plugin.Ses
 	if err != nil {
 		return nil, err
 	}
-	rt, err := newDockerRuntime(cfg)
+	sandbox, err := dockersandbox.Launch(ctx, cfg, codeServerApp, func(ctx context.Context, rt *dockersandbox.Runtime) (string, error) {
+		if err := prepareVolumesAndRepo(ctx, rt, opts); err != nil {
+			return "", err
+		}
+		return startCodeServer(ctx, rt, opts)
+	})
 	if err != nil {
 		return nil, err
 	}
-	s, err := startSession(ctx, rt, opts)
-	if err != nil {
-		_ = rt.Close()
-		return nil, err
-	}
-	return s, nil
+	return &Session{Sandbox: sandbox, workspacePath: opts.WorkspacePath}, nil
 }
 
 func parseOptions(cfg plugin.ConnectConfig) (Options, error) {
-	if cfg.Transport != plugin.TransportAgent {
-		return Options{}, fmt.Errorf("%w: vscode requires agent transport", plugin.ErrInvalidInput)
+	scope, err := dockersandbox.ParseScope(cfg, protocolName)
+	if err != nil {
+		return Options{}, err
 	}
 	opts := Options{
 		RepositoryURL: strings.TrimSpace(cfg.String("repository_url")),
 		RepositoryRef: strings.TrimSpace(cfg.String("repository_ref")),
-		ConnectionID:  strings.TrimSpace(cfg.ConnectionID),
-		UserID:        strings.TrimSpace(cfg.UserID),
-		ActorScope:    strings.TrimSpace(cfg.ActorScope),
+		ConnectionID:  scope.ConnectionID,
+		UserID:        scope.UserID,
+		ActorScope:    scope.ActorScope,
 		WorkspacePath: strings.TrimSpace(cfg.String("workspace_path")),
 	}
 	if opts.WorkspacePath == "" {
 		opts.WorkspacePath = defaultWorkspacePath
 	}
-	sandbox := strings.TrimSpace(cfg.String("sandbox"))
-	if sandbox == "" {
-		sandbox = sandboxDocker
-	}
-	if sandbox != sandboxDocker {
-		return Options{}, fmt.Errorf("%w: unsupported sandbox %q", plugin.ErrInvalidInput, sandbox)
-	}
 	if !strings.HasPrefix(opts.WorkspacePath, "/") {
 		return Options{}, fmt.Errorf("%w: workspace path must be absolute", plugin.ErrInvalidInput)
-	}
-	if opts.ConnectionID == "" {
-		return Options{}, fmt.Errorf("%w: connection id is required", plugin.ErrInvalidInput)
-	}
-	if opts.ActorScope == "" && opts.UserID == "" {
-		return Options{}, fmt.Errorf("%w: actor scope is required", plugin.ErrInvalidInput)
 	}
 	authMode := strings.TrimSpace(cfg.String("repository_auth"))
 	if authMode == "" {
@@ -184,130 +161,41 @@ func parseOptions(cfg plugin.ConnectConfig) (Options, error) {
 	return opts, nil
 }
 
-func newDockerRuntime(cfg plugin.ConnectConfig) (*dockerRuntime, error) {
-	daemonDial, appDial, err := dockerDialers(cfg)
-	if err != nil {
-		return nil, err
-	}
-	cli, err := dockerclient.New(
-		dockerclient.WithHost("http://docker"),
-		dockerclient.WithDialContext(func(ctx context.Context, _, _ string) (net.Conn, error) {
-			return daemonDial(ctx)
-		}),
-		dockerclient.WithAPIVersionNegotiation(),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("%w: create docker client: %v", plugin.ErrUnavailable, err)
-	}
-	return &dockerRuntime{cli: cli, dialApp: appDial}, nil
+func (o Options) scope() dockersandbox.Scope {
+	return dockersandbox.Scope{ConnectionID: o.ConnectionID, UserID: o.UserID, ActorScope: o.ActorScope}
 }
 
-func dockerDialers(cfg plugin.ConnectConfig) (
-	func(context.Context) (net.Conn, error),
-	func(context.Context, string, string) (net.Conn, error),
-	error,
-) {
-	if cfg.Net == nil {
-		return nil, nil, fmt.Errorf("%w: agent transport is unavailable", plugin.ErrUnavailable)
-	}
-	return func(ctx context.Context) (net.Conn, error) {
-			return cfg.Net.DialContext(ctx, "unix", agentDockerSocket)
-		},
-		cfg.Net.DialContext,
-		nil
-}
-
-func startSession(ctx context.Context, rt *dockerRuntime, opts Options) (*Session, error) {
-	if err := rt.HealthCheck(ctx); err != nil {
-		return nil, err
-	}
-	if err := rt.prepareVolumesAndRepo(ctx, opts); err != nil {
-		return nil, err
-	}
-	containerID, err := rt.startCodeServer(ctx, opts)
-	if err != nil {
-		return nil, err
-	}
-	host, err := rt.publishedAddress(ctx, containerID)
-	if err != nil {
-		_ = rt.removeContainer(context.Background(), containerID)
-		return nil, err
-	}
-	transport := &http.Transport{DialContext: rt.dialApp}
-	s := &Session{
-		baseURL:       &url.URL{Scheme: "http", Host: host},
-		transport:     transport,
-		runtime:       rt,
-		containerID:   containerID,
-		workspacePath: opts.WorkspacePath,
-	}
-	if err := s.waitReady(ctx); err != nil {
-		_ = s.Close()
-		return nil, err
-	}
-	return s, nil
-}
-
-func (rt *dockerRuntime) HealthCheck(ctx context.Context) error {
-	_, err := rt.cli.Ping(ctx, dockerclient.PingOptions{})
-	if err != nil {
-		return fmt.Errorf("%w: docker daemon unavailable: %v", plugin.ErrUnavailable, err)
-	}
-	return nil
-}
-
-func (rt *dockerRuntime) startCodeServer(ctx context.Context, opts Options) (string, error) {
-	name := dockerContainerName(opts)
-	_ = rt.removeContainer(ctx, name)
-	if err := rt.pullImage(ctx, dockerCodeServerImage); err != nil {
+func startCodeServer(ctx context.Context, rt *dockersandbox.Runtime, opts Options) (string, error) {
+	if err := rt.PullImage(ctx, dockerCodeServerImage); err != nil {
 		return "", err
 	}
 	port := network.MustParsePort(dockerCodeServerPort)
-	created, err := rt.cli.ContainerCreate(ctx, dockerclient.ContainerCreateOptions{
-		Name: name,
-		Config: &container.Config{
-			Image:        dockerCodeServerImage,
-			User:         sandboxUser,
-			Entrypoint:   []string{codeServerEntrypoint},
-			Cmd:          codeServerArgs(opts.WorkspacePath),
-			Env:          codeServerEnv(),
-			WorkingDir:   sandboxWorkspacePath,
-			ExposedPorts: network.PortSet{port: struct{}{}},
-			Labels:       dockerLabels(opts),
-		},
-		HostConfig: &container.HostConfig{
-			AutoRemove:     false,
-			CapDrop:        []string{"ALL"},
-			PortBindings:   network.PortMap{port: []network.PortBinding{{HostIP: netip.MustParseAddr("127.0.0.1")}}},
-			ReadonlyRootfs: true,
-			SecurityOpt:    []string{"no-new-privileges:true"},
-			Tmpfs:          sandboxTmpfs(),
-			Mounts: []mount.Mount{
-				{Type: mount.TypeVolume, Source: workspaceVolumeName(opts), Target: sandboxWorkspacePath},
-				{Type: mount.TypeVolume, Source: dockerVolumeName(opts, "home"), Target: sandboxHomeDir},
-				{Type: mount.TypeVolume, Source: dockerVolumeName(opts, "user-data"), Target: sandboxUserDataDir},
-				{Type: mount.TypeVolume, Source: dockerVolumeName(opts, "extensions"), Target: sandboxExtensionsDir},
-			},
-		},
+	return rt.Start(ctx, dockerContainerName(opts), &container.Config{
+		Image:        dockerCodeServerImage,
+		User:         sandboxUser,
+		Entrypoint:   []string{codeServerEntrypoint},
+		Cmd:          codeServerArgs(opts.WorkspacePath),
+		Env:          codeServerEnv(),
+		WorkingDir:   sandboxWorkspacePath,
+		ExposedPorts: network.PortSet{port: struct{}{}},
+		Labels:       dockerLabels(opts, nil),
+	}, &container.HostConfig{
+		AutoRemove:     false,
+		CapDrop:        []string{"ALL"},
+		PortBindings:   network.PortMap{port: []network.PortBinding{{HostIP: netip.MustParseAddr("127.0.0.1")}}},
+		ReadonlyRootfs: true,
+		SecurityOpt:    []string{"no-new-privileges:true"},
+		Tmpfs:          sandboxTmpfs(),
+		Mounts:         sandboxMounts(opts),
 	})
-	if err != nil {
-		return "", dockerErr("create docker sandbox", err)
-	}
-	if _, err := rt.cli.ContainerStart(ctx, created.ID, dockerclient.ContainerStartOptions{}); err != nil {
-		_ = rt.removeContainer(context.Background(), created.ID)
-		return "", dockerErr("start docker sandbox", err)
-	}
-	return created.ID, nil
 }
 
-func (rt *dockerRuntime) prepareVolumesAndRepo(ctx context.Context, opts Options) error {
-	if err := rt.pullImage(ctx, dockerCodeServerImage); err != nil {
+func prepareVolumesAndRepo(ctx context.Context, rt *dockersandbox.Runtime, opts Options) error {
+	if err := rt.PullImage(ctx, dockerCodeServerImage); err != nil {
 		return err
 	}
 	gitCtx, cancel := context.WithTimeout(ctx, gitTimeout)
 	defer cancel()
-	name := dockerContainerName(opts) + "-git"
-	_ = rt.removeContainer(gitCtx, name)
 	env := []string{
 		"REPOSITORY_URL=" + opts.RepositoryURL,
 		"REPOSITORY_REF=" + opts.RepositoryRef,
@@ -321,8 +209,10 @@ func (rt *dockerRuntime) prepareVolumesAndRepo(ctx context.Context, opts Options
 			"GIT_CONFIG_VALUE_0="+opts.RepositoryAuthHeader,
 		)
 	}
-	created, err := rt.cli.ContainerCreate(gitCtx, dockerclient.ContainerCreateOptions{
-		Name: name,
+	err := rt.RunJob(gitCtx, dockersandbox.Job{
+		Name:    dockerContainerName(opts) + "-git",
+		Action:  "repository checkout",
+		Failure: "workspace preparation failed",
 		Config: &container.Config{
 			Image:      dockerCodeServerImage,
 			User:       "0:0",
@@ -330,46 +220,50 @@ func (rt *dockerRuntime) prepareVolumesAndRepo(ctx context.Context, opts Options
 			Cmd:        []string{"-ec", workspacePrepareScript},
 			Env:        env,
 			WorkingDir: sandboxWorkspacePath,
-			Labels: map[string]string{
-				"shellcn.managed":     "true",
-				"shellcn.plugin":      "vscode",
-				"shellcn.purpose":     "repository",
-				"shellcn.connection":  safeLabelValue(opts.ConnectionID),
-				"shellcn.actor_scope": safeLabelValue(scopeSegment(opts)),
-			},
+			Labels:     dockerLabels(opts, map[string]string{"shellcn.purpose": "repository"}),
 		},
-		HostConfig: &container.HostConfig{
+		Host: &container.HostConfig{
 			AutoRemove:     false,
 			ReadonlyRootfs: true,
 			SecurityOpt:    []string{"no-new-privileges:true"},
 			Tmpfs:          sandboxTmpfs(),
-			Mounts: []mount.Mount{
-				{Type: mount.TypeVolume, Source: workspaceVolumeName(opts), Target: sandboxWorkspacePath},
-				{Type: mount.TypeVolume, Source: dockerVolumeName(opts, "home"), Target: sandboxHomeDir},
-				{Type: mount.TypeVolume, Source: dockerVolumeName(opts, "user-data"), Target: sandboxUserDataDir},
-				{Type: mount.TypeVolume, Source: dockerVolumeName(opts, "extensions"), Target: sandboxExtensionsDir},
-			},
+			Mounts:         sandboxMounts(opts),
 		},
 	})
 	if err != nil {
-		return dockerErr("create repository checkout", err)
+		return err
 	}
-	defer func() { _ = rt.removeContainer(context.Background(), created.ID) }()
-	if _, err := rt.cli.ContainerStart(gitCtx, created.ID, dockerclient.ContainerStartOptions{}); err != nil {
-		return dockerErr("start repository checkout", err)
+	return rt.RunJob(gitCtx, dockersandbox.Job{
+		Name:    dockerContainerName(opts) + "-probe",
+		Action:  "workspace permission probe",
+		Failure: "workspace permissions are not writable by sandbox user",
+		Config: &container.Config{
+			Image:      dockerCodeServerImage,
+			User:       sandboxUser,
+			Entrypoint: []string{"sh"},
+			Cmd:        []string{"-ec", workspaceProbeScript},
+			Env:        []string{"HOME=" + sandboxHomeDir},
+			WorkingDir: sandboxWorkspacePath,
+			Labels:     dockerLabels(opts, map[string]string{"shellcn.purpose": "permissions"}),
+		},
+		Host: &container.HostConfig{
+			AutoRemove:     false,
+			CapDrop:        []string{"ALL"},
+			ReadonlyRootfs: true,
+			SecurityOpt:    []string{"no-new-privileges:true"},
+			Tmpfs:          sandboxTmpfs(),
+			Mounts:         sandboxMounts(opts),
+		},
+	})
+}
+
+func sandboxMounts(opts Options) []mount.Mount {
+	return []mount.Mount{
+		{Type: mount.TypeVolume, Source: workspaceVolumeName(opts), Target: sandboxWorkspacePath},
+		{Type: mount.TypeVolume, Source: dockerVolumeName(opts, "home"), Target: sandboxHomeDir},
+		{Type: mount.TypeVolume, Source: dockerVolumeName(opts, "user-data"), Target: sandboxUserDataDir},
+		{Type: mount.TypeVolume, Source: dockerVolumeName(opts, "extensions"), Target: sandboxExtensionsDir},
 	}
-	wait := rt.cli.ContainerWait(gitCtx, created.ID, dockerclient.ContainerWaitOptions{Condition: container.WaitConditionNotRunning})
-	select {
-	case err := <-wait.Error:
-		return dockerErr("wait repository checkout", err)
-	case result := <-wait.Result:
-		if result.StatusCode != 0 {
-			return fmt.Errorf("%w: workspace preparation failed: %s", plugin.ErrUnavailable, rt.runtimeLogs(gitCtx, created.ID))
-		}
-	case <-gitCtx.Done():
-		return gitCtx.Err()
-	}
-	return rt.probeWorkspacePermissions(gitCtx, opts)
 }
 
 const workspacePrepareScript = `
@@ -402,61 +296,6 @@ chown -R 1000:1000 /workspace/. /home/coder/. /user-data/. /extensions/.
 chmod -R u+rwX,g+rwX /workspace/. /home/coder/. /user-data/. /extensions/.
 `
 
-func (rt *dockerRuntime) probeWorkspacePermissions(ctx context.Context, opts Options) error {
-	name := dockerContainerName(opts) + "-probe"
-	_ = rt.removeContainer(ctx, name)
-	created, err := rt.cli.ContainerCreate(ctx, dockerclient.ContainerCreateOptions{
-		Name: name,
-		Config: &container.Config{
-			Image:      dockerCodeServerImage,
-			User:       sandboxUser,
-			Entrypoint: []string{"sh"},
-			Cmd:        []string{"-ec", workspaceProbeScript},
-			Env:        []string{"HOME=" + sandboxHomeDir},
-			WorkingDir: sandboxWorkspacePath,
-			Labels: map[string]string{
-				"shellcn.managed":     "true",
-				"shellcn.plugin":      "vscode",
-				"shellcn.purpose":     "permissions",
-				"shellcn.connection":  safeLabelValue(opts.ConnectionID),
-				"shellcn.actor_scope": safeLabelValue(scopeSegment(opts)),
-			},
-		},
-		HostConfig: &container.HostConfig{
-			AutoRemove:     false,
-			CapDrop:        []string{"ALL"},
-			ReadonlyRootfs: true,
-			SecurityOpt:    []string{"no-new-privileges:true"},
-			Tmpfs:          sandboxTmpfs(),
-			Mounts: []mount.Mount{
-				{Type: mount.TypeVolume, Source: workspaceVolumeName(opts), Target: sandboxWorkspacePath},
-				{Type: mount.TypeVolume, Source: dockerVolumeName(opts, "home"), Target: sandboxHomeDir},
-				{Type: mount.TypeVolume, Source: dockerVolumeName(opts, "user-data"), Target: sandboxUserDataDir},
-				{Type: mount.TypeVolume, Source: dockerVolumeName(opts, "extensions"), Target: sandboxExtensionsDir},
-			},
-		},
-	})
-	if err != nil {
-		return dockerErr("create workspace permission probe", err)
-	}
-	defer func() { _ = rt.removeContainer(context.Background(), created.ID) }()
-	if _, err := rt.cli.ContainerStart(ctx, created.ID, dockerclient.ContainerStartOptions{}); err != nil {
-		return dockerErr("start workspace permission probe", err)
-	}
-	wait := rt.cli.ContainerWait(ctx, created.ID, dockerclient.ContainerWaitOptions{Condition: container.WaitConditionNotRunning})
-	select {
-	case err := <-wait.Error:
-		return dockerErr("wait workspace permission probe", err)
-	case result := <-wait.Result:
-		if result.StatusCode != 0 {
-			return fmt.Errorf("%w: workspace permissions are not writable by sandbox user: %s", plugin.ErrUnavailable, rt.runtimeLogs(ctx, created.ID))
-		}
-	case <-ctx.Done():
-		return ctx.Err()
-	}
-	return nil
-}
-
 const workspaceProbeScript = `
 set -eu
 mkdir -p /user-data/User /extensions /home/coder/.config /workspace/.shellcn-probe
@@ -467,82 +306,6 @@ touch /workspace/.shellcn-probe/file
 rm -f /user-data/User/.shellcn-probe /extensions/.shellcn-probe /home/coder/.config/.shellcn-probe
 rm -rf /workspace/.shellcn-probe
 `
-
-func (rt *dockerRuntime) pullImage(ctx context.Context, image string) error {
-	pull, err := rt.cli.ImagePull(ctx, image, dockerclient.ImagePullOptions{})
-	if err != nil {
-		return dockerErr("pull docker sandbox image", err)
-	}
-	defer func() { _ = pull.Close() }()
-	if err := pull.Wait(ctx); err != nil {
-		return dockerErr("pull docker sandbox image", err)
-	}
-	return nil
-}
-
-func (rt *dockerRuntime) publishedAddress(ctx context.Context, containerID string) (string, error) {
-	inspect, err := rt.cli.ContainerInspect(ctx, containerID, dockerclient.ContainerInspectOptions{})
-	if err != nil {
-		return "", dockerErr("inspect docker sandbox", err)
-	}
-	port := network.MustParsePort(dockerCodeServerPort)
-	if inspect.Container.NetworkSettings == nil {
-		return "", fmt.Errorf("%w: docker sandbox has no network settings", plugin.ErrUnavailable)
-	}
-	bindings := inspect.Container.NetworkSettings.Ports[port]
-	if len(bindings) == 0 || bindings[0].HostPort == "" {
-		return "", fmt.Errorf("%w: docker sandbox has no published editor port", plugin.ErrUnavailable)
-	}
-	host := bindings[0].HostIP
-	if !host.IsValid() || host.IsUnspecified() {
-		host = netip.MustParseAddr("127.0.0.1")
-	}
-	return net.JoinHostPort(host.String(), bindings[0].HostPort), nil
-}
-
-func (rt *dockerRuntime) containerRunning(ctx context.Context, containerID string) bool {
-	inspect, err := rt.cli.ContainerInspect(ctx, containerID, dockerclient.ContainerInspectOptions{})
-	return err == nil && inspect.Container.State != nil && inspect.Container.State.Running
-}
-
-func (rt *dockerRuntime) runtimeLogs(ctx context.Context, containerID string) string {
-	logs, err := rt.cli.ContainerLogs(ctx, containerID, dockerclient.ContainerLogsOptions{
-		ShowStdout: true,
-		ShowStderr: true,
-		Tail:       "80",
-	})
-	if err != nil {
-		return strings.TrimSpace(err.Error())
-	}
-	defer func() { _ = logs.Close() }()
-	body, err := io.ReadAll(io.LimitReader(logs, 64<<10))
-	if err != nil {
-		return strings.TrimSpace(err.Error())
-	}
-	return strings.TrimSpace(string(body))
-}
-
-func (rt *dockerRuntime) removeContainer(ctx context.Context, containerID string) error {
-	if strings.TrimSpace(containerID) == "" {
-		return nil
-	}
-	_, err := rt.cli.ContainerRemove(ctx, containerID, dockerclient.ContainerRemoveOptions{Force: true})
-	if err != nil && !cerrdefs.IsNotFound(err) {
-		return dockerErr("remove docker sandbox", err)
-	}
-	return nil
-}
-
-func (rt *dockerRuntime) Close() error {
-	if rt == nil || rt.cli == nil {
-		return nil
-	}
-	var err error
-	rt.closeOnce.Do(func() {
-		err = rt.cli.Close()
-	})
-	return err
-}
 
 func codeServerArgs(workspacePath string) []string {
 	if strings.TrimSpace(workspacePath) == "" {
@@ -572,25 +335,16 @@ func sandboxTmpfs() map[string]string {
 	return map[string]string{"/tmp": sandboxTmpfsOptions}
 }
 
-func dockerLabels(opts Options) map[string]string {
-	return map[string]string{
-		"shellcn.managed":     "true",
-		"shellcn.plugin":      "vscode",
-		"shellcn.connection":  safeLabelValue(opts.ConnectionID),
-		"shellcn.actor_scope": safeLabelValue(scopeSegment(opts)),
-	}
+func dockerLabels(opts Options, extra map[string]string) map[string]string {
+	return dockersandbox.Labels(protocolName, opts.scope(), extra)
 }
 
 func dockerContainerName(opts Options) string {
-	seed := scopeSegment(opts) + "-" + connectionSegment(opts)
-	sum := sha256.Sum256([]byte(seed))
-	return "shellcn-vscode-" + safeDockerName(seed, 32) + "-" + hex.EncodeToString(sum[:])[:12]
+	return dockersandbox.ContainerName(protocolName, opts.scope())
 }
 
 func dockerVolumeName(opts Options, suffix string) string {
-	seed := scopeSegment(opts) + "-" + connectionSegment(opts) + "-" + suffix
-	sum := sha256.Sum256([]byte(seed))
-	return "shellcn-vscode-" + safeDockerName(seed, 42) + "-" + hex.EncodeToString(sum[:])[:12]
+	return dockersandbox.VolumeName(protocolName, opts.scope(), suffix)
 }
 
 func workspaceVolumeName(opts Options) string {
@@ -610,57 +364,6 @@ func gitBasicAuthHeader(username, password string) string {
 	return "Authorization: Basic " + base64.StdEncoding.EncodeToString([]byte(raw))
 }
 
-func safeDockerName(name string, max int) string {
-	out := safeName(name)
-	if len(out) <= max {
-		return out
-	}
-	return strings.Trim(out[:max], "-_")
-}
-
-func safeLabelValue(value string) string {
-	value = strings.TrimSpace(value)
-	if value == "" {
-		return "unknown"
-	}
-	return value
-}
-
-func scopeSegment(opts Options) string {
-	scope := strings.TrimSpace(opts.ActorScope)
-	if scope == "" {
-		scope = strings.TrimSpace(opts.UserID)
-	}
-	if scope == "" {
-		scope = "unknown-actor"
-	}
-	return safeName(scope)
-}
-
-func connectionSegment(opts Options) string {
-	connectionID := strings.TrimSpace(opts.ConnectionID)
-	if connectionID == "" {
-		connectionID = "unknown-connection"
-	}
-	return safeName(connectionID)
-}
-
-func safeName(name string) string {
-	var b strings.Builder
-	for _, r := range strings.ToLower(name) {
-		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '-' || r == '_' {
-			b.WriteRune(r)
-		} else if b.Len() == 0 || !strings.HasSuffix(b.String(), "-") {
-			b.WriteByte('-')
-		}
-	}
-	out := strings.Trim(b.String(), "-_")
-	if out == "" {
-		return "workspace"
-	}
-	return out
-}
-
 func repoSlug(raw string) string {
 	u, err := url.Parse(raw)
 	name := "workspace"
@@ -671,97 +374,7 @@ func repoSlug(raw string) string {
 		}
 	}
 	sum := sha256.Sum256([]byte(raw))
-	return safeName(name) + "-" + hex.EncodeToString(sum[:])[:12]
-}
-
-func dockerErr(action string, err error) error {
-	if err == nil {
-		return nil
-	}
-	switch {
-	case cerrdefs.IsNotFound(err):
-		return fmt.Errorf("%w: %s: %v", plugin.ErrNotFound, action, err)
-	case cerrdefs.IsInvalidArgument(err):
-		return fmt.Errorf("%w: %s: %v", plugin.ErrInvalidInput, action, err)
-	case cerrdefs.IsConflict(err):
-		return fmt.Errorf("%w: %s: %v", plugin.ErrConflict, action, err)
-	case cerrdefs.IsUnavailable(err):
-		return fmt.Errorf("%w: %s: %v", plugin.ErrUnavailable, action, err)
-	default:
-		return fmt.Errorf("%s: %w", action, err)
-	}
-}
-
-func (s *Session) waitReady(ctx context.Context) error {
-	deadline := time.Now().Add(startupTimeout)
-	for {
-		if err := s.HealthCheck(ctx); err == nil {
-			return nil
-		}
-		if s.exited(ctx) {
-			return fmt.Errorf("%w: code-server exited: %s", plugin.ErrUnavailable, s.runtimeLogs(ctx))
-		}
-		if time.Now().After(deadline) {
-			return fmt.Errorf("%w: code-server did not become ready: %s", plugin.ErrUnavailable, s.runtimeLogs(ctx))
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(250 * time.Millisecond):
-		}
-	}
-}
-
-func (s *Session) exited(ctx context.Context) bool {
-	if s.runtime == nil || s.containerID == "" {
-		return false
-	}
-	return !s.runtime.containerRunning(ctx, s.containerID)
-}
-
-func (s *Session) runtimeLogs(ctx context.Context) string {
-	if s.runtime == nil || s.containerID == "" {
-		return ""
-	}
-	cctx, cancel := context.WithTimeout(ctx, 2*time.Second)
-	defer cancel()
-	return s.runtime.runtimeLogs(cctx, s.containerID)
-}
-
-func (s *Session) HealthCheck(ctx context.Context) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.baseURL.String()+"/", nil)
-	if err != nil {
-		return err
-	}
-	client := http.Client{Transport: s.transport, Timeout: 2 * time.Second}
-	resp, err := client.Do(req)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode >= 500 {
-		return fmt.Errorf("%w: editor returned %s", plugin.ErrUnavailable, resp.Status)
-	}
-	return nil
-}
-
-func (s *Session) OpenChannel(context.Context, plugin.ChannelRequest) (plugin.Channel, error) {
-	return nil, plugin.ErrNotSupported
-}
-
-func (s *Session) Close() error {
-	var err error
-	s.once.Do(func() {
-		if s.runtime != nil && s.containerID != "" {
-			err = removeDockerContainerFunc(context.Background(), s.runtime, s.containerID)
-		}
-		if s.runtime != nil {
-			if closeErr := s.runtime.Close(); err == nil {
-				err = closeErr
-			}
-		}
-	})
-	return err
+	return dockersandbox.SafeName(name) + "-" + hex.EncodeToString(sum[:])[:12]
 }
 
 func (s *Session) ServeHTTPProxy(w http.ResponseWriter, r *http.Request) {
@@ -782,8 +395,8 @@ func (s *Session) ServeHTTPProxy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	webproxy.Serve(w, req, webproxy.Options{
-		Base:            s.baseURL,
-		Transport:       codeServerTransport{base: s.transport, publicPrefix: prefix},
+		Base:            s.BaseURL,
+		Transport:       codeServerTransport{base: s.Transport, publicPrefix: prefix},
 		UpstreamPath:    req.URL.Path,
 		UpstreamRawPath: req.URL.RawPath,
 		PublicPrefix:    prefix,
@@ -814,14 +427,14 @@ func (t codeServerTransport) RoundTrip(req *http.Request) (*http.Response, error
 	if err != nil {
 		return nil, err
 	}
-	out := rewriteCodeServerWorkbenchConfig(string(body), t.publicPrefix)
+	out := rewriteCodeServerWorkbenchConfig(string(body))
 	resp.Body = io.NopCloser(strings.NewReader(out))
 	resp.ContentLength = int64(len(out))
 	resp.Header.Set("Content-Length", strconv.Itoa(len(out)))
 	return resp, nil
 }
 
-func rewriteCodeServerWorkbenchConfig(page, prefix string) string {
+func rewriteCodeServerWorkbenchConfig(page string) string {
 	return workbenchConfigMeta.ReplaceAllStringFunc(page, func(match string) string {
 		g := workbenchConfigMeta.FindStringSubmatch(match)
 		if len(g) != 4 {

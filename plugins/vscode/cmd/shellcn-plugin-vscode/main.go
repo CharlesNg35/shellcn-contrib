@@ -1,3 +1,4 @@
+// Command shellcn-plugin-vscode runs the VS Code plugin.
 package main
 
 import (

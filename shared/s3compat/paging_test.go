@@ -57,7 +57,7 @@ func newFakeClient(t *testing.T, handler func(w http.ResponseWriter, r *http.Req
 
 func TestReadDirPageIssuesOneBoundedList(t *testing.T) {
 	c, fake := newFakeClient(t, func(w http.ResponseWriter, _ *http.Request) {
-		fmt.Fprint(w, `<?xml version="1.0" encoding="UTF-8"?>
+		_, _ = fmt.Fprint(w, `<?xml version="1.0" encoding="UTF-8"?>
 <ListBucketResult><Name>bucket</Name><IsTruncated>true</IsTruncated>
 <NextContinuationToken>tok-2</NextContinuationToken>
 <CommonPrefixes><Prefix>logs/</Prefix></CommonPrefixes>
@@ -87,7 +87,7 @@ func TestReadDirPageIssuesOneBoundedList(t *testing.T) {
 
 func TestReadDirPageClampsLimit(t *testing.T) {
 	c, fake := newFakeClient(t, func(w http.ResponseWriter, _ *http.Request) {
-		fmt.Fprint(w, `<ListBucketResult><Name>bucket</Name><IsTruncated>false</IsTruncated></ListBucketResult>`)
+		_, _ = fmt.Fprint(w, `<ListBucketResult><Name>bucket</Name><IsTruncated>false</IsTruncated></ListBucketResult>`)
 	})
 	if _, _, _, err := c.ReadDirPage(context.Background(), "/", "", 100000); err != nil {
 		t.Fatalf("ReadDirPage: %v", err)
@@ -99,7 +99,7 @@ func TestReadDirPageClampsLimit(t *testing.T) {
 
 func TestListVersionsReturnsOnePageWithCursor(t *testing.T) {
 	c, fake := newFakeClient(t, func(w http.ResponseWriter, _ *http.Request) {
-		fmt.Fprint(w, `<?xml version="1.0" encoding="UTF-8"?>
+		_, _ = fmt.Fprint(w, `<?xml version="1.0" encoding="UTF-8"?>
 <ListVersionsResult><Name>bucket</Name><IsTruncated>true</IsTruncated>
 <NextKeyMarker>k9</NextKeyMarker><NextVersionIdMarker>v9</NextVersionIdMarker>
 <Version><Key>k1</Key><VersionId>v1</VersionId><IsLatest>true</IsLatest><Size>10</Size></Version>
@@ -165,7 +165,7 @@ func TestDeletePrefixStreamsIntoBatches(t *testing.T) {
 	page := 0
 	c, fake := newFakeClient(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPost {
-			fmt.Fprint(w, `<DeleteResult></DeleteResult>`)
+			_, _ = fmt.Fprint(w, `<DeleteResult></DeleteResult>`)
 			return
 		}
 		page++
@@ -184,7 +184,7 @@ func TestDeletePrefixStreamsIntoBatches(t *testing.T) {
 			fmt.Fprintf(&b, `<Contents><Key>p/%d-%d</Key><Size>1</Size></Contents>`, page, i)
 		}
 		b.WriteString(`</ListBucketResult>`)
-		fmt.Fprint(w, b.String())
+		_, _ = fmt.Fprint(w, b.String())
 	})
 
 	if err := c.deletePrefix(context.Background(), "p/"); err != nil {
