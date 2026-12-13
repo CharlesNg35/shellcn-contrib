@@ -10,10 +10,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/configschema"
+	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/dbcred"
 	"github.com/charlesng35/shellcn-contrib/shared/searchrest"
-	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
+	"github.com/charlesng35/shellcn-contrib/shared/sessions"
+	"github.com/charlesng35/shellcn-contrib/shared/tlsconf"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -127,12 +129,12 @@ func parseOptions(cfg plugin.ConnectConfig) (Options, error) {
 	}
 	opts := Options{
 		Endpoint:  strings.TrimRight(u.String(), "/"),
-		Tenant:    broker.StringValue(cfg.Config, "tenant", defaultTenant),
-		Database:  broker.StringValue(cfg.Config, "database", defaultDatabase),
-		Timeout:   broker.DurationValue(cfg.Config, "timeout", defaultTimeout),
-		PageLimit: broker.IntValue(cfg.Config, "page_limit", defaultPageLimit, 1, plugin.MaxPageLimit),
-		Sample:    broker.IntValue(cfg.Config, "sample_limit", defaultSample, minSample, maxSample),
-		ReadOnly:  broker.BoolValue(cfg.Config, "read_only", true),
+		Tenant:    configval.String(cfg.Config["tenant"], defaultTenant),
+		Database:  configval.String(cfg.Config["database"], defaultDatabase),
+		Timeout:   configval.Duration(cfg.Config["timeout"], defaultTimeout),
+		PageLimit: configval.Int(cfg.Config["page_limit"], defaultPageLimit, 1, plugin.MaxPageLimit),
+		Sample:    configval.Int(cfg.Config["sample_limit"], defaultSample, minSample, maxSample),
+		ReadOnly:  configval.Bool(cfg.Config["read_only"], true),
 	}
 	if err := validateName("tenant", opts.Tenant); err != nil {
 		return Options{}, err
@@ -145,8 +147,8 @@ func parseOptions(cfg plugin.ConnectConfig) (Options, error) {
 		return Options{}, err
 	}
 	opts.Headers = headers
-	tlsConfig, err := sqldb.TLSConfig(sqldb.TLSOptions{
-		Mode:          broker.StringValue(cfg.Config, "tls_mode", "disable"),
+	tlsConfig, err := tlsconf.Config(tlsconf.Options{
+		Mode:          configval.String(cfg.Config["tls_mode"], "disable"),
 		Host:          u.Hostname(),
 		CACertificate: cfg.String("ca_certificate"),
 	})
@@ -158,7 +160,7 @@ func parseOptions(cfg plugin.ConnectConfig) (Options, error) {
 }
 
 func authHeaders(cfg plugin.ConnectConfig) (map[string]string, error) {
-	switch mode := broker.StringValue(cfg.Config, "auth", "none"); mode {
+	switch mode := configval.String(cfg.Config["auth"], "none"); mode {
 	case "none":
 		return nil, nil
 	case "token":
@@ -254,23 +256,11 @@ func configSchema() plugin.Schema {
 				Kind: plugin.CredentialKindBasicAuth, Protocols: []string{protocolName},
 			}, VisibleWhen: authIs("credential_basic")},
 		}},
-		{Name: "TLS", Fields: []plugin.Field{
-			{Key: "tls_mode", Label: "TLS mode", Type: plugin.FieldSelect, Required: true, Default: "disable", Options: []plugin.Option{
-				{Label: "Disable", Value: "disable"},
-				{Label: "Require", Value: "require"},
-				{Label: "Verify CA", Value: "verify-ca"},
-				{Label: "Verify full", Value: "verify-full"},
-			}},
-			{Key: "ca_certificate", Label: "CA certificate", Type: plugin.FieldTextarea, Secret: true, VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{
-				{Field: "tls_mode", Op: plugin.OpIn, Value: []any{"verify-ca", "verify-full"}},
-			}}},
-		}},
+		configschema.TLSGroup(),
 		{Name: "Safety", Fields: []plugin.Field{
-			{Key: "read_only", Label: "Read-only mode", Type: plugin.FieldToggle, Default: true, Help: "Blocks every collection, database, tenant, and record mutation."},
-			{Key: "timeout", Label: "Request timeout", Type: plugin.FieldDuration, Default: "15s"},
-			{Key: "page_limit", Label: "Page limit", Type: plugin.FieldNumber, Default: defaultPageLimit, Validators: []plugin.Validator{
-				{Type: plugin.ValidatorMin, Value: 1}, {Type: plugin.ValidatorMax, Value: plugin.MaxPageLimit},
-			}},
+			configschema.ReadOnlyField("Blocks every collection, database, tenant, and record mutation."),
+			configschema.TimeoutField("15s"),
+			configschema.PageLimitField(defaultPageLimit),
 			{Key: "sample_limit", Label: "Visualization sample", Type: plugin.FieldNumber, Default: defaultSample, Help: "Vectors loaded for the embedding map and distance-space comparison.", Validators: []plugin.Validator{
 				{Type: plugin.ValidatorMin, Value: minSample}, {Type: plugin.ValidatorMax, Value: maxSample},
 			}},
@@ -278,14 +268,8 @@ func configSchema() plugin.Schema {
 	}}
 }
 
+var errNoSession = fmt.Errorf("%w: no Chroma session on this request", plugin.ErrInvalidInput)
+
 func unwrap(sess plugin.Session) (*Session, error) {
-	if s, ok := sess.(*Session); ok {
-		return s, nil
-	}
-	if h, ok := sess.(interface{ Session() plugin.Session }); ok {
-		if s, ok := h.Session().(*Session); ok {
-			return s, nil
-		}
-	}
-	return nil, fmt.Errorf("%w: no Chroma session on this request", plugin.ErrInvalidInput)
+	return sessions.As[*Session](sess, errNoSession)
 }

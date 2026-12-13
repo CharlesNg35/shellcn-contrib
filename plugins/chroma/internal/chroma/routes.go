@@ -11,7 +11,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -93,8 +93,10 @@ func collectionCreateSchema() *plugin.Schema {
 		}},
 		{Name: "Location", Fields: []plugin.Field{
 			{Key: "tenant", Label: "Tenant", Type: plugin.FieldText, Help: "Leave empty to use the connection tenant."},
-			{Key: "database", Label: "Database", Type: plugin.FieldAutocomplete, Help: "Leave empty to use the connection database.",
-				OptionsSource: &plugin.DataSource{RouteID: rid("databases.list")}},
+			{
+				Key: "database", Label: "Database", Type: plugin.FieldAutocomplete, Help: "Leave empty to use the connection database.",
+				OptionsSource: &plugin.DataSource{RouteID: rid("databases.list")},
+			},
 		}},
 	}}
 }
@@ -303,7 +305,7 @@ func databasesList(rc *plugin.RequestContext) (any, error) {
 		}
 		rows = append(rows, item)
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func (s *Session) collectionCount(ctx context.Context, sc scope) (int, error) {
@@ -353,14 +355,7 @@ const collectionScanLimit = plugin.MaxPageLimit
 // countConcurrency bounds the in-flight per-collection record counts.
 const countConcurrency = 8
 
-// collectionsPage is the paged listing plus the scan cap signal. The embedded
-// page keeps the wire contract (items, nextCursor, total) unchanged; truncated
-// and scanLimit tell the browser the listing stopped at the cap.
-type collectionsPage struct {
-	plugin.Page[row]
-	Truncated bool `json:"truncated,omitempty"`
-	ScanLimit int  `json:"scanLimit,omitempty"`
-}
+type collectionsPage = paging.Capped[row]
 
 func collectionsList(rc *plugin.RequestContext) (any, error) {
 	s, sc, err := sessionScope(rc)
@@ -382,7 +377,7 @@ func collectionsList(rc *plugin.RequestContext) (any, error) {
 		if truncated {
 			out = out[:collectionScanLimit]
 		}
-		page, err := broker.PageRows(rc, collectionRows(sc, out))
+		page, err := paging.Rows(rc, collectionRows(sc, out))
 		if err != nil {
 			return nil, err
 		}
@@ -394,13 +389,9 @@ func collectionsList(rc *plugin.RequestContext) (any, error) {
 		return result, nil
 	}
 
-	offset := 0
-	if req.Cursor != "" {
-		parsed, err := strconv.Atoi(req.Cursor)
-		if err != nil || parsed < 0 {
-			return nil, fmt.Errorf("%w: invalid cursor", plugin.ErrInvalidInput)
-		}
-		offset = parsed
+	offset, err := paging.Offset(req.Cursor)
+	if err != nil {
+		return nil, err
 	}
 	out, err := s.collections(rc.Ctx, sc, req.Limit+1, offset)
 	if err != nil {
@@ -512,7 +503,7 @@ func collectionSchema(rc *plugin.RequestContext) (any, error) {
 		}
 		return fmt.Sprint(rows[i]["index"]) < fmt.Sprint(rows[j]["index"])
 	})
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func schemaRows(key, valueType string, indexes map[string]indexEntry) []row {
@@ -677,12 +668,9 @@ func recordsList(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	limit := min(req.Limit, s.opts.PageLimit)
-	offset := 0
-	if req.Cursor != "" {
-		offset, err = strconv.Atoi(req.Cursor)
-		if err != nil || offset < 0 {
-			return nil, fmt.Errorf("%w: invalid cursor", plugin.ErrInvalidInput)
-		}
+	offset, err := paging.Offset(req.Cursor)
+	if err != nil {
+		return nil, err
 	}
 	body := row{"limit": limit, "offset": offset, "include": []string{"documents", "metadatas", "uris"}}
 	if term := req.Search(); term != "" {
@@ -1090,10 +1078,19 @@ func queryComplete(rc *plugin.RequestContext) (any, error) {
 		{"label": "include", "value": `"include": ["documents", "metadatas", "distances"]`, "detail": "Fields to return", "type": "field"},
 	}
 	for _, op := range []struct{ name, detail string }{
-		{"$eq", "equals"}, {"$ne", "not equals"}, {"$gt", "greater than"}, {"$gte", "greater or equal"},
-		{"$lt", "less than"}, {"$lte", "less or equal"}, {"$in", "value in list"}, {"$nin", "value not in list"},
-		{"$and", "all clauses match"}, {"$or", "any clause matches"},
-		{"$contains", "document contains"}, {"$not_contains", "document does not contain"}, {"$regex", "document matches regex"},
+		{"$eq", "equals"},
+		{"$ne", "not equals"},
+		{"$gt", "greater than"},
+		{"$gte", "greater or equal"},
+		{"$lt", "less than"},
+		{"$lte", "less or equal"},
+		{"$in", "value in list"},
+		{"$nin", "value not in list"},
+		{"$and", "all clauses match"},
+		{"$or", "any clause matches"},
+		{"$contains", "document contains"},
+		{"$not_contains", "document does not contain"},
+		{"$regex", "document matches regex"},
 	} {
 		rows = append(rows, row{"label": op.name, "value": op.name, "detail": op.detail, "type": "operator"})
 	}

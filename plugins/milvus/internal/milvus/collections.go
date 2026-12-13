@@ -13,7 +13,7 @@ import (
 	"github.com/milvus-io/milvus/client/v2/index"
 	"github.com/milvus-io/milvus/client/v2/milvusclient"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -43,7 +43,7 @@ func listDatabases(rc *plugin.RequestContext) (any, error) {
 		}
 		rows = append(rows, item)
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func readDatabase(rc *plugin.RequestContext) (any, error) {
@@ -178,7 +178,7 @@ func listCollections(rc *plugin.RequestContext) (any, error) {
 			}
 		}
 		describeCollections(ctx, c, scan)
-		page, err := broker.PageRows(rc, scan)
+		page, err := paging.Rows(rc, scan)
 		if err != nil {
 			return nil, err
 		}
@@ -191,7 +191,7 @@ func listCollections(rc *plugin.RequestContext) (any, error) {
 		}
 		return out, nil
 	}
-	page, err := broker.PageRows(rc, rows)
+	page, err := paging.Rows(rc, rows)
 	if err != nil {
 		return nil, err
 	}
@@ -205,14 +205,7 @@ const detailSortScan = plugin.MaxPageLimit
 // describeConcurrency bounds the in-flight DescribeCollection fan-out.
 const describeConcurrency = 8
 
-// collectionsPage is the paged listing plus the describe cap signal. The
-// embedded page keeps the wire contract (items, nextCursor, total) unchanged;
-// truncated and scanLimit tell the browser the ordering stopped at the cap.
-type collectionsPage struct {
-	plugin.Page[row]
-	Truncated bool `json:"truncated,omitempty"`
-	ScanLimit int  `json:"scanLimit,omitempty"`
-}
+type collectionsPage = paging.Capped[row]
 
 // describeCollections enriches rows in parallel; each goroutine owns one row,
 // so the maps are never shared.
@@ -358,7 +351,7 @@ func listSchemaFields(rc *plugin.RequestContext) (any, error) {
 		item["index"] = strings.Join(byField[f.Name], ", ")
 		rows = append(rows, item)
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 // fieldIndexes maps each schema field to the indexes covering it. Milvus only
@@ -663,7 +656,7 @@ func listActivity(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return broker.PageRows(rc, s.activity.list())
+	return paging.Rows(rc, s.activity.list())
 }
 
 func consistencyLevel(name string) entity.ConsistencyLevel {

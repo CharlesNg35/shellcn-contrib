@@ -12,6 +12,9 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/charlesng35/shellcn-contrib/shared/httperr"
+	"github.com/charlesng35/shellcn-contrib/shared/readonly"
+	"github.com/charlesng35/shellcn-contrib/shared/sessions"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -67,10 +70,7 @@ func (s *Session) Close() error {
 }
 
 func (s *Session) ensureWritable() error {
-	if s.opts.ReadOnly {
-		return fmt.Errorf("%w: connection is read-only", plugin.ErrForbidden)
-	}
-	return nil
+	return readonly.Check(s.opts.ReadOnly)
 }
 
 func (s *Session) newClient(base string) *restClient {
@@ -200,6 +200,16 @@ func (c *restClient) do(ctx context.Context, method, path string, query url.Valu
 	return nil
 }
 
+// codeStatus maps Pinecone's error codes, which outrank the HTTP status, to the
+// status whose sentinel they mean.
+var codeStatus = map[string]int{
+	"ALREADY_EXISTS": http.StatusConflict,
+	"NOT_FOUND":      http.StatusNotFound,
+	"UNAUTHORIZED":   http.StatusUnauthorized,
+	"FORBIDDEN":      http.StatusForbidden,
+	"QUOTA_EXCEEDED": http.StatusForbidden,
+}
+
 // apiError maps both Pinecone error shapes: the control plane returns
 // {"error":{"code","message"},"status"}, the data plane returns {"code","message"}.
 func apiError(status int, data []byte) error {
@@ -223,35 +233,16 @@ func apiError(status int, data []byte) error {
 	if message == "" {
 		message = strings.TrimSpace(string(data))
 	}
-	if message == "" {
-		message = http.StatusText(status)
+	if mapped, ok := codeStatus[code]; ok {
+		status = mapped
 	}
-	switch {
-	case code == "ALREADY_EXISTS", status == http.StatusConflict:
-		return fmt.Errorf("%w: %s", plugin.ErrConflict, message)
-	case code == "NOT_FOUND", status == http.StatusNotFound:
-		return fmt.Errorf("%w: %s", plugin.ErrNotFound, message)
-	case code == "UNAUTHORIZED", status == http.StatusUnauthorized:
-		return fmt.Errorf("%w: %s", plugin.ErrUnauthorized, message)
-	case code == "FORBIDDEN", code == "QUOTA_EXCEEDED", status == http.StatusForbidden:
-		return fmt.Errorf("%w: %s", plugin.ErrForbidden, message)
-	case status == http.StatusBadRequest, status == http.StatusUnprocessableEntity:
-		return fmt.Errorf("%w: %s", plugin.ErrInvalidInput, message)
-	default:
-		return fmt.Errorf("%w: Pinecone returned %d: %s", plugin.ErrUnavailable, status, message)
-	}
+	return httperr.Mapper{Service: "Pinecone"}.Error(status, message)
 }
 
+var errNoSession = fmt.Errorf("%w: no Pinecone session on this request", plugin.ErrInvalidInput)
+
 func unwrap(sess plugin.Session) (*Session, error) {
-	if s, ok := sess.(*Session); ok {
-		return s, nil
-	}
-	if h, ok := sess.(interface{ Session() plugin.Session }); ok {
-		if s, ok := h.Session().(*Session); ok {
-			return s, nil
-		}
-	}
-	return nil, fmt.Errorf("%w: no Pinecone session on this request", plugin.ErrInvalidInput)
+	return sessions.As[*Session](sess, errNoSession)
 }
 
 func session(rc *plugin.RequestContext) (*Session, error) { return unwrap(rc.Session) }

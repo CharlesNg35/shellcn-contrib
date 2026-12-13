@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charlesng35/shellcn-contrib/shared/jsontext"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -220,9 +221,9 @@ func queryTable(result queryResult, index, namespace string) row {
 			match.ID,
 			round(match.Score, 6),
 			ns,
-			jsonText(match.Metadata),
+			jsontext.Compact(match.Metadata),
 			len(match.Values),
-			jsonText(match.Values),
+			jsontext.Compact(match.Values),
 		})
 	}
 	out := row{
@@ -235,17 +236,6 @@ func queryTable(result queryResult, index, namespace string) row {
 		out["readUnits"] = result.Usage.ReadUnits
 	}
 	return out
-}
-
-func jsonText(v any) string {
-	if v == nil {
-		return ""
-	}
-	data, err := json.Marshal(v)
-	if err != nil {
-		return fmt.Sprint(v)
-	}
-	return string(data)
 }
 
 func queryComplete(rc *plugin.RequestContext) (any, error) {
@@ -264,11 +254,16 @@ func queryComplete(rc *plugin.RequestContext) (any, error) {
 		{"label": "includeValues", "value": `"includeValues": false`, "detail": "Return vector values with each match", "type": "field"},
 	}
 	for _, op := range []struct{ name, detail string }{
-		{"$eq", "equals"}, {"$ne", "not equals"},
-		{"$gt", "greater than"}, {"$gte", "greater or equal"},
-		{"$lt", "less than"}, {"$lte", "less or equal"},
-		{"$in", "value in list"}, {"$nin", "value not in list"},
-		{"$and", "all clauses match"}, {"$or", "any clause matches"},
+		{"$eq", "equals"},
+		{"$ne", "not equals"},
+		{"$gt", "greater than"},
+		{"$gte", "greater or equal"},
+		{"$lt", "less than"},
+		{"$lte", "less or equal"},
+		{"$in", "value in list"},
+		{"$nin", "value not in list"},
+		{"$and", "all clauses match"},
+		{"$or", "any clause matches"},
 		{"$exists", "field is present"},
 	} {
 		rows = append(rows, row{"label": op.name, "value": op.name, "detail": op.detail, "type": "operator"})

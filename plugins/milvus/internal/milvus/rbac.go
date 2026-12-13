@@ -7,7 +7,7 @@ import (
 
 	"github.com/milvus-io/milvus/client/v2/milvusclient"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -37,7 +37,7 @@ func listUsers(rc *plugin.RequestContext) (any, error) {
 		}
 		rows = append(rows, item)
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func readUser(rc *plugin.RequestContext) (any, error) {
@@ -84,7 +84,7 @@ func listUserRoles(rc *plugin.RequestContext) (any, error) {
 	for _, role := range roles {
 		rows = append(rows, row{"role": role, "user": user.UserName})
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func createUser(rc *plugin.RequestContext) (any, error) {
@@ -226,7 +226,7 @@ func listRoles(rc *plugin.RequestContext) (any, error) {
 		}
 		rows = append(rows, item)
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func readRole(rc *plugin.RequestContext) (any, error) {
@@ -294,7 +294,7 @@ func listRolePrivileges(rc *plugin.RequestContext) (any, error) {
 			"grantor":     grant.Grantor,
 		})
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func createRole(rc *plugin.RequestContext) (any, error) {

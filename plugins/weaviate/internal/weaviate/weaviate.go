@@ -12,9 +12,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/configschema"
+	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/dbcred"
-	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
+	"github.com/charlesng35/shellcn-contrib/shared/httperr"
+	"github.com/charlesng35/shellcn-contrib/shared/readonly"
+	"github.com/charlesng35/shellcn-contrib/shared/sessions"
+	"github.com/charlesng35/shellcn-contrib/shared/tlsconf"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 	"github.com/weaviate/weaviate-go-client/v5/weaviate/alias"
 	"github.com/weaviate/weaviate-go-client/v5/weaviate/backup"
@@ -250,18 +254,18 @@ func parseOptions(cfg plugin.ConnectConfig) (Options, error) {
 		Endpoint:     u.Scheme + "://" + u.Host,
 		Scheme:       u.Scheme,
 		Host:         u.Host,
-		Timeout:      broker.DurationValue(cfg.Config, "timeout", defaultTimeout),
-		PageLimit:    broker.IntValue(cfg.Config, "page_limit", defaultPageLimit, 1, plugin.MaxPageLimit),
-		VectorSample: broker.IntValue(cfg.Config, "vector_sample", defaultVectorSample, 10, maxVectorSample),
-		ReadOnly:     broker.BoolValue(cfg.Config, "read_only", true),
+		Timeout:      configval.Duration(cfg.Config["timeout"], defaultTimeout),
+		PageLimit:    configval.Int(cfg.Config["page_limit"], defaultPageLimit, 1, plugin.MaxPageLimit),
+		VectorSample: configval.Int(cfg.Config["vector_sample"], defaultVectorSample, 10, maxVectorSample),
+		ReadOnly:     configval.Bool(cfg.Config["read_only"], true),
 	}
-	switch consistency := broker.StringValue(cfg.Config, "consistency_level", "QUORUM"); consistency {
+	switch consistency := configval.String(cfg.Config["consistency_level"], "QUORUM"); consistency {
 	case "ONE", "QUORUM", "ALL":
 		opts.Consistency = consistency
 	default:
 		return Options{}, fmt.Errorf("%w: unsupported consistency level %q", plugin.ErrInvalidInput, consistency)
 	}
-	switch auth := broker.StringValue(cfg.Config, "auth", "none"); auth {
+	switch auth := configval.String(cfg.Config["auth"], "none"); auth {
 	case "none":
 	case "api_key":
 		opts.APIKey = strings.TrimSpace(cfg.String("api_key"))
@@ -289,8 +293,8 @@ func parseOptions(cfg plugin.ConnectConfig) (Options, error) {
 		opts.InferenceKey = dbcred.ResolvedSecret(cfg, inferenceCredentialField)
 	}
 
-	tlsConfig, err := sqldb.TLSConfig(sqldb.TLSOptions{
-		Mode:          broker.StringValue(cfg.Config, "tls_mode", "disable"),
+	tlsConfig, err := tlsconf.Config(tlsconf.Options{
+		Mode:          configval.String(cfg.Config["tls_mode"], "disable"),
 		Host:          u.Hostname(),
 		CACertificate: cfg.String("ca_certificate"),
 	})
@@ -342,48 +346,31 @@ func configSchema() plugin.Schema {
 				Kind: plugin.CredentialKindAPIToken, Protocols: []string{protocolName},
 			}, VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "inference_header", Op: plugin.OpNotEmpty}}}},
 		}},
-		{Name: "TLS", Fields: []plugin.Field{
-			{Key: "tls_mode", Label: "TLS mode", Type: plugin.FieldSelect, Required: true, Default: "disable", Options: []plugin.Option{
-				{Label: "Disable", Value: "disable"},
-				{Label: "Require", Value: "require"},
-				{Label: "Verify CA", Value: "verify-ca"},
-				{Label: "Verify full", Value: "verify-full"},
-			}},
-			{Key: "ca_certificate", Label: "CA certificate", Type: plugin.FieldTextarea, Secret: true, VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "tls_mode", Op: plugin.OpIn, Value: []any{"verify-ca", "verify-full"}}}}},
-		}},
+		configschema.TLSGroup(),
 		{Name: "Safety", Fields: []plugin.Field{
-			{Key: "read_only", Label: "Read-only mode", Type: plugin.FieldToggle, Default: true, Help: "Blocks schema, object, tenant, alias, shard, and backup mutations."},
+			configschema.ReadOnlyField("Blocks schema, object, tenant, alias, shard, and backup mutations."),
 			{Key: "consistency_level", Label: "Consistency level", Type: plugin.FieldSelect, Required: true, Default: "QUORUM", Options: []plugin.Option{
 				{Label: "One", Value: "ONE"},
 				{Label: "Quorum", Value: "QUORUM"},
 				{Label: "All", Value: "ALL"},
 			}},
-			{Key: "timeout", Label: "Request timeout", Type: plugin.FieldDuration, Default: "30s"},
-			{Key: "page_limit", Label: "Page limit", Type: plugin.FieldNumber, Default: defaultPageLimit, Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 1}, {Type: plugin.ValidatorMax, Value: plugin.MaxPageLimit}}},
+			configschema.TimeoutField("30s"),
+			configschema.PageLimitField(defaultPageLimit),
 			{Key: "vector_sample", Label: "Embedding sample size", Type: plugin.FieldNumber, Default: defaultVectorSample, Help: "Objects fetched for the 2D embedding projection.", Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 10}, {Type: plugin.ValidatorMax, Value: maxVectorSample}}},
 		}},
 	}}
 }
 
+var errNoSession = fmt.Errorf("%w: no Weaviate session", plugin.ErrInvalidInput)
+
 func unwrap(sess plugin.Session) (*Session, error) {
-	if s, ok := sess.(*Session); ok {
-		return s, nil
-	}
-	if h, ok := sess.(interface{ Session() plugin.Session }); ok {
-		if s, ok := h.Session().(*Session); ok {
-			return s, nil
-		}
-	}
-	return nil, fmt.Errorf("%w: no Weaviate session", plugin.ErrInvalidInput)
+	return sessions.As[*Session](sess, errNoSession)
 }
 
 func session(rc *plugin.RequestContext) (*Session, error) { return unwrap(rc.Session) }
 
 func ensureWritable(s *Session) error {
-	if s.opts.ReadOnly {
-		return fmt.Errorf("%w: connection is read-only", plugin.ErrForbidden)
-	}
-	return nil
+	return readonly.Check(s.opts.ReadOnly)
 }
 
 // mapError translates weaviate-go-client failures into SDK sentinels, pulling the
@@ -397,18 +384,5 @@ func mapError(err error) error {
 		return fmt.Errorf("%w: %v", plugin.ErrUnavailable, err)
 	}
 	message := weaviateMessage(werr)
-	switch werr.StatusCode {
-	case http.StatusNotFound:
-		return fmt.Errorf("%w: %s", plugin.ErrNotFound, message)
-	case http.StatusUnauthorized:
-		return fmt.Errorf("%w: %s", plugin.ErrUnauthorized, message)
-	case http.StatusForbidden:
-		return fmt.Errorf("%w: %s", plugin.ErrForbidden, message)
-	case http.StatusConflict:
-		return fmt.Errorf("%w: %s", plugin.ErrConflict, message)
-	case http.StatusBadRequest, http.StatusUnprocessableEntity:
-		return fmt.Errorf("%w: %s", plugin.ErrInvalidInput, message)
-	default:
-		return fmt.Errorf("%w: %s", plugin.ErrUnavailable, message)
-	}
+	return httperr.Mapper{Service: "Weaviate"}.Error(werr.StatusCode, message)
 }

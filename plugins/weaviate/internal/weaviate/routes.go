@@ -10,7 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/configval"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 	"github.com/weaviate/weaviate-go-client/v5/weaviate/fault"
 	"github.com/weaviate/weaviate/entities/models"
@@ -171,7 +172,7 @@ func listModules(rc *plugin.RequestContext) (any, error) {
 		rows = append(rows, item)
 	}
 	sort.Slice(rows, func(i, j int) bool { return text(rows[i]["name"]) < text(rows[j]["name"]) })
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func moduleKind(name string) string {
@@ -308,7 +309,7 @@ func listCollections(rc *plugin.RequestContext) (any, error) {
 		}
 		rows = append(rows, item)
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func readCollection(rc *plugin.RequestContext) (any, error) {
@@ -414,7 +415,7 @@ func createCollection(rc *plugin.RequestContext) (any, error) {
 	class := &models.Class{
 		Class:       name,
 		Description: strings.TrimSpace(req.Description),
-		Vectorizer:  defaultString(req.Vectorizer, "none"),
+		Vectorizer:  configval.String(req.Vectorizer, "none"),
 	}
 	if req.VectorIndexType != "" {
 		class.VectorIndexType = req.VectorIndexType
@@ -526,7 +527,7 @@ func listProperties(rc *plugin.RequestContext) (any, error) {
 			"nestedProperties":  len(property.NestedProperties),
 		})
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func createProperty(rc *plugin.RequestContext) (any, error) {
@@ -690,13 +691,6 @@ func boolValue(ptr *bool, fallback bool) bool {
 	return *ptr
 }
 
-func defaultString(value, fallback string) string {
-	if strings.TrimSpace(value) == "" {
-		return fallback
-	}
-	return value
-}
-
 func defaultFloat(value, fallback float64) float64 {
 	if value <= 0 {
 		return fallback
@@ -738,17 +732,6 @@ func numberOf(v any) (float64, bool) {
 	default:
 		return 0, false
 	}
-}
-
-func jsonText(v any) string {
-	if v == nil {
-		return ""
-	}
-	data, err := json.Marshal(v)
-	if err != nil {
-		return fmt.Sprint(v)
-	}
-	return string(data)
 }
 
 // documentBody accepts the shapes ShellCN panels send: a code editor save with

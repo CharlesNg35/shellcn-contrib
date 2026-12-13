@@ -9,7 +9,7 @@ import (
 	"github.com/milvus-io/milvus/client/v2/index"
 	"github.com/milvus-io/milvus/client/v2/milvusclient"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -43,7 +43,7 @@ func listIndexes(rc *plugin.RequestContext) (any, error) {
 		}
 		rows = append(rows, indexRow(database, collection, name, owners[name], desc))
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func indexRow(database, collection, name, fieldName string, desc milvusclient.IndexDescription) row {
@@ -237,7 +237,7 @@ func listSegments(rc *plugin.RequestContext) (any, error) {
 			"flushed":       seg.Flushed(),
 		})
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func listAliases(rc *plugin.RequestContext) (any, error) {
@@ -265,7 +265,7 @@ func listAliases(rc *plugin.RequestContext) (any, error) {
 		}
 		rows = append(rows, item)
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func createAlias(rc *plugin.RequestContext) (any, error) {
@@ -332,5 +332,5 @@ func listResourceGroups(rc *plugin.RequestContext) (any, error) {
 		}
 		rows = append(rows, item)
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }

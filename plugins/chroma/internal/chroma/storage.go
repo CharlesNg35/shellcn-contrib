@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -55,7 +55,7 @@ func queriesList(rc *plugin.RequestContext) (any, error) {
 	sort.SliceStable(rows, func(i, j int) bool {
 		return strings.ToLower(fmt.Sprint(rows[i]["name"])) < strings.ToLower(fmt.Sprint(rows[j]["name"]))
 	})
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func queriesSave(rc *plugin.RequestContext) (any, error) {
@@ -218,7 +218,7 @@ func historyList(rc *plugin.RequestContext) (any, error) {
 			"elapsedMs": entry.ElapsedMs,
 		})
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func historyClear(rc *plugin.RequestContext) (any, error) {

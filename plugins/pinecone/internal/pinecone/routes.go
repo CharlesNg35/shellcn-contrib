@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -11,6 +12,8 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/charlesng35/shellcn-contrib/shared/configval"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -162,14 +165,14 @@ func indexesList(rc *plugin.RequestContext) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		return capped(page, truncated), nil
+		return paging.Cap(page, truncated, scanLimit), nil
 	}
 	page, err := pageRows(req, rows, false)
 	if err != nil {
 		return nil, err
 	}
 	s.statsInto(rc.Ctx, page.Items)
-	return capped(page, false), nil
+	return paging.Cap(page, false, scanLimit), nil
 }
 
 // sortsOnStats reports whether the grid ordered by a column only
@@ -255,7 +258,7 @@ func indexStatsRead(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := row{"name": name, "metric": stats.Metric, "vector_type": orDefault(stats.VectorType, "dense")}
+	out := row{"name": name, "metric": stats.Metric, "vector_type": configval.String(stats.VectorType, "dense")}
 	mergeStats(out, stats)
 	counts := make([]row, 0, len(stats.Namespaces))
 	for ns, value := range stats.Namespaces {
@@ -298,7 +301,7 @@ func indexCreate(rc *plugin.RequestContext) (any, error) {
 	if err := validateName("index", req.Name); err != nil {
 		return nil, err
 	}
-	vectorType := orDefault(req.VectorType, "dense")
+	vectorType := configval.String(req.VectorType, "dense")
 	body := row{"name": req.Name, "vector_type": vectorType}
 	switch vectorType {
 	case "dense":
@@ -306,7 +309,7 @@ func indexCreate(rc *plugin.RequestContext) (any, error) {
 			return nil, fmt.Errorf("%w: a dense index needs a dimension", plugin.ErrInvalidInput)
 		}
 		body["dimension"] = req.Dimension
-		body["metric"] = orDefault(req.Metric, "cosine")
+		body["metric"] = configval.String(req.Metric, "cosine")
 	case "sparse":
 		// Pinecone builds sparse indexes on serverless only, always with the dot
 		// product metric, and rejects a dimension on them.
@@ -484,7 +487,7 @@ func collectionsList(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return capped(page, false), nil
+	return paging.Cap(page, false, scanLimit), nil
 }
 
 func collectionRead(rc *plugin.RequestContext) (any, error) {
@@ -594,13 +597,13 @@ func namespacesList(rc *plugin.RequestContext) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		return capped(page, truncated), nil
+		return paging.Cap(page, truncated, scanLimit), nil
 	}
 	page, truncated, err := streamPage(rc.Ctx, req, fetch, keep)
 	if err != nil {
 		return s.namespacesFromStats(rc.Ctx, req, name, keep, err)
 	}
-	return capped(page, truncated), nil
+	return paging.Cap(page, truncated, scanLimit), nil
 }
 
 // namespacesFromStats answers a listing from describe_index_stats when the
@@ -629,7 +632,7 @@ func (s *Session) namespacesFromStats(ctx context.Context, req plugin.PageReques
 	if err != nil {
 		return nil, err
 	}
-	return capped(page, false), nil
+	return paging.Cap(page, false, scanLimit), nil
 }
 
 func namespaceRead(rc *plugin.RequestContext) (any, error) {
@@ -749,7 +752,7 @@ func vectorsList(rc *plugin.RequestContext) (any, error) {
 			return nil, err
 		}
 	}
-	return capped(page, truncated), nil
+	return paging.Cap(page, truncated, scanLimit), nil
 }
 
 // sortsOnFetchedField reports whether the grid ordered by a vector column that
@@ -820,7 +823,7 @@ func vectorRead(rc *plugin.RequestContext) (any, error) {
 		return nil, fmt.Errorf("%w: vector %q in namespace %q", plugin.ErrNotFound, id, ns)
 	}
 	out := record.row(name, ns)
-	out["metadata_keys"] = sortedKeys(record.Metadata)
+	out["metadata_keys"] = append([]string{}, slices.Sorted(maps.Keys(record.Metadata))...)
 	return out, nil
 }
 
@@ -984,15 +987,6 @@ func paramOrQuery(rc *plugin.RequestContext, key string) string {
 	return strings.TrimSpace(rc.Query().Get(key))
 }
 
-func sortedKeys(m map[string]any) []string {
-	out := make([]string, 0, len(m))
-	for key := range m {
-		out = append(out, key)
-	}
-	slices.Sort(out)
-	return out
-}
-
 func indexCreateSchema() *plugin.Schema {
 	isPod := &plugin.Condition{AllOf: []plugin.Rule{{Field: "deployment", Op: plugin.OpEq, Value: "pod"}}}
 	isServerless := &plugin.Condition{AllOf: []plugin.Rule{{Field: "deployment", Op: plugin.OpEq, Value: "serverless"}}}
@@ -1038,9 +1032,11 @@ func indexCreateSchema() *plugin.Schema {
 			{Key: "pods", Label: "Pods", Type: plugin.FieldNumber, Default: 1, VisibleWhen: isPod, Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 1}}},
 			{Key: "replicas", Label: "Replicas", Type: plugin.FieldNumber, Default: 1, VisibleWhen: isPod, Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 1}}},
 			{Key: "shards", Label: "Shards", Type: plugin.FieldNumber, Default: 1, VisibleWhen: isPod, Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 1}}},
-			{Key: "source_collection", Label: "Restore from collection", Type: plugin.FieldAutocomplete,
+			{
+				Key: "source_collection", Label: "Restore from collection", Type: plugin.FieldAutocomplete,
 				OptionsSource: &plugin.DataSource{RouteID: rid("collections.list")},
-				Help:          "Seed the new index from a backup collection with a matching dimension."},
+				Help:          "Seed the new index from a backup collection with a matching dimension.",
+			},
 		}},
 	}}
 }
@@ -1052,12 +1048,18 @@ func indexConfigureSchema() *plugin.Schema {
 			{Label: "Enabled", Value: "enabled"},
 			{Label: "Disabled", Value: "disabled"},
 		}},
-		{Key: "tags", Label: "Tags", Type: plugin.FieldMap, Item: &plugin.Field{Key: "value", Label: "Value", Type: plugin.FieldText},
-			Help: "Free-form key/value labels stored on the index."},
-		{Key: "pod_type", Label: "Pod type", Type: plugin.FieldAutocomplete, Options: podTypeOptions(),
-			Help: "Pod indexes only; vertical scaling is one-way."},
-		{Key: "replicas", Label: "Replicas", Type: plugin.FieldNumber, Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 1}},
-			Help: "Pod indexes only."},
+		{
+			Key: "tags", Label: "Tags", Type: plugin.FieldMap, Item: &plugin.Field{Key: "value", Label: "Value", Type: plugin.FieldText},
+			Help: "Free-form key/value labels stored on the index.",
+		},
+		{
+			Key: "pod_type", Label: "Pod type", Type: plugin.FieldAutocomplete, Options: podTypeOptions(),
+			Help: "Pod indexes only; vertical scaling is one-way.",
+		},
+		{
+			Key: "replicas", Label: "Replicas", Type: plugin.FieldNumber, Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 1}},
+			Help: "Pod indexes only.",
+		},
 	}}}}
 }
 
@@ -1066,8 +1068,10 @@ func collectionCreateSchema() *plugin.Schema {
 		{Key: "name", Label: "Name", Type: plugin.FieldText, Required: true, Validators: []plugin.Validator{
 			{Type: plugin.ValidatorRegex, Value: `^[a-z0-9][a-z0-9-]{0,44}$`, Message: "lower-case letters, digits, or hyphens"},
 		}},
-		{Key: "source", Label: "Source index", Type: plugin.FieldAutocomplete, Required: true, Default: "${resource.name}",
-			OptionsSource: &plugin.DataSource{RouteID: rid("indexes.list")}},
+		{
+			Key: "source", Label: "Source index", Type: plugin.FieldAutocomplete, Required: true, Default: "${resource.name}",
+			OptionsSource: &plugin.DataSource{RouteID: rid("indexes.list")},
+		},
 	}}}}
 }
 

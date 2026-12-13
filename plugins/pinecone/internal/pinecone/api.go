@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -96,14 +97,14 @@ func (i indexInfo) row() row {
 		"ref":                 i.ref(),
 		"name":                i.Name,
 		"metric":              i.Metric,
-		"vector_type":         orDefault(i.VectorType, "dense"),
+		"vector_type":         configval.String(i.VectorType, "dense"),
 		"host":                i.Host,
 		"private_host":        i.PrivateHost,
 		"deployment":          i.deployment(),
 		"location":            i.location(),
-		"state":               orDefault(i.Status.State, "Unknown"),
+		"state":               configval.String(i.Status.State, "Unknown"),
 		"ready":               i.Status.Ready,
-		"deletion_protection": orDefault(i.DeletionProtection, "disabled"),
+		"deletion_protection": configval.String(i.DeletionProtection, "disabled"),
 		"tags":                i.Tags,
 		"dimension":           0,
 	}
@@ -147,7 +148,7 @@ func (c collectionInfo) row() row {
 		"ref":          plugin.ResourceIdentity{Kind: "collection", Name: c.Name, UID: c.Name},
 		"name":         c.Name,
 		"size":         c.Size,
-		"status":       orDefault(c.Status, "Unknown"),
+		"status":       configval.String(c.Status, "Unknown"),
 		"dimension":    c.Dimension,
 		"vector_count": c.VectorCount,
 		"environment":  c.Environment,
@@ -387,13 +388,6 @@ func (s *Session) queryVectors(ctx context.Context, client *restClient, body map
 	var out queryResult
 	err := client.do(ctx, http.MethodPost, "/query", nil, body, &out)
 	return out, err
-}
-
-func orDefault(value, fallback string) string {
-	if strings.TrimSpace(value) == "" {
-		return fallback
-	}
-	return value
 }
 
 func norm(values []float64) float64 {

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charlesng35/shellcn-contrib/shared/jsontext"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -179,7 +180,7 @@ func searchResult(rc *plugin.RequestContext, s *Session, sc scope, col collectio
 				roundAt(out.Distances, q, i),
 				similarityAt(col.space(), out.Distances, q, i),
 				documentAt(out.Documents, q, i),
-				jsonText(metadataAt(out.Metadatas, q, i)),
+				jsontext.Compact(metadataAt(out.Metadatas, q, i)),
 			})
 		}
 	}
@@ -233,7 +234,7 @@ func fetchResult(rc *plugin.RequestContext, s *Session, sc scope, col collection
 	}
 	rows := make([][]any, 0, out.len())
 	for i := range out.IDs {
-		values := []any{out.IDs[i], out.document(i), jsonText(out.metadata(i)), out.uri(i)}
+		values := []any{out.IDs[i], out.document(i), jsontext.Compact(out.metadata(i)), out.uri(i)}
 		if vectors {
 			values = append(values, len(out.embedding(i)))
 		}
@@ -293,15 +294,4 @@ func metadataAt(values [][]map[string]any, q, i int) map[string]any {
 		return values[q][i]
 	}
 	return nil
-}
-
-func jsonText(v any) string {
-	if v == nil {
-		return ""
-	}
-	data, err := json.Marshal(v)
-	if err != nil {
-		return fmt.Sprint(v)
-	}
-	return string(data)
 }

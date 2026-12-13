@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 	"github.com/weaviate/weaviate-go-client/v5/weaviate/crossref"
 	"github.com/weaviate/weaviate-go-client/v5/weaviate/filters"
@@ -54,13 +55,9 @@ func listObjects(rc *plugin.RequestContext) (any, error) {
 	if limit <= 0 || limit > s.opts.PageLimit {
 		limit = s.opts.PageLimit
 	}
-	offset := 0
-	if req.Cursor != "" {
-		parsed, err := strconv.Atoi(req.Cursor)
-		if err != nil || parsed < 0 {
-			return nil, fmt.Errorf("%w: invalid page cursor", plugin.ErrInvalidInput)
-		}
-		offset = parsed
+	offset, err := paging.Offset(req.Cursor)
+	if err != nil {
+		return nil, err
 	}
 
 	fields, columns := graphqlFields(class)

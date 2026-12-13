@@ -598,30 +598,6 @@ func TestIndexRowMapsTheControlPlaneShape(t *testing.T) {
 	}
 }
 
-func TestCursorRoundTripsAndToleratesNumericOffsets(t *testing.T) {
-	encoded := encodeCursor(cursor{Token: "tok-9", Skip: 4})
-	if encoded == "" || strings.Contains(encoded, "tok-9") {
-		t.Fatalf("the cursor must be opaque, got %q", encoded)
-	}
-	decoded, err := decodeCursor(encoded)
-	if err != nil || decoded.Token != "tok-9" || decoded.Skip != 4 {
-		t.Fatalf("round trip failed: %#v (%v)", decoded, err)
-	}
-	numeric, err := decodeCursor("120")
-	if err != nil || numeric.Skip != 120 || numeric.Token != "" {
-		t.Fatalf("the grid's numeric offset fallback must decode, got %#v (%v)", numeric, err)
-	}
-	if empty, err := decodeCursor(""); err != nil || empty != (cursor{}) {
-		t.Fatalf("an empty cursor must decode to the start: %#v (%v)", empty, err)
-	}
-	if _, err := decodeCursor("not a cursor!!"); !errors.Is(err, plugin.ErrInvalidInput) {
-		t.Fatalf("want ErrInvalidInput for a corrupt cursor, got %v", err)
-	}
-	if encodeCursor(cursor{}) != "" {
-		t.Fatal("the start position must encode to an empty cursor")
-	}
-}
-
 func TestStreamPageStopsAtTheScanCapWithARealCursor(t *testing.T) {
 	// One matching row far past the cap: the scan must stop, hand back a real
 	// continuation, and never load the whole listing into memory.

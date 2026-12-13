@@ -11,7 +11,10 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/jsontext"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
+	"github.com/charlesng35/shellcn-contrib/shared/readonly"
+	"github.com/charlesng35/shellcn-contrib/shared/treenode"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -118,12 +121,7 @@ func treeCollections(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	nodes := make([]plugin.TreeNode, 0, len(page.Items))
-	for _, item := range page.Items {
-		name := fmt.Sprint(item["name"])
-		ref := plugin.ResourceIdentity{Kind: "collection", Name: name, UID: name}
-		nodes = append(nodes, plugin.TreeNode{Key: "collection:" + name, Label: name, Icon: icon("database"), Ref: &ref, Leaf: true})
-	}
+	nodes := treenode.Leaves(page.Items, "collection", "collection:", icon("database"))
 	return plugin.Page[plugin.TreeNode]{Items: nodes, NextCursor: page.NextCursor, Total: page.Total}, nil
 }
 
@@ -151,7 +149,7 @@ func listCollections(rc *plugin.RequestContext) (any, error) {
 			}
 		}
 		describeCollections(rc, rows)
-		page, err := broker.PageRows(rc, rows)
+		page, err := paging.Rows(rc, rows)
 		if err != nil {
 			return nil, err
 		}
@@ -193,7 +191,7 @@ func collectionNamePage(rc *plugin.RequestContext) (plugin.Page[row], error) {
 	if err != nil {
 		return plugin.Page[row]{}, err
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 // collectionRows reads the bare collection list and stamps each row's ref.
@@ -285,7 +283,7 @@ func listCollectionAliases(rc *plugin.RequestContext) (any, error) {
 			item["collection_name"] = collectionParam(rc)
 		}
 	}
-	return broker.PageRows(rc, out.Aliases)
+	return paging.Rows(rc, out.Aliases)
 }
 
 func createAlias(rc *plugin.RequestContext) (any, error) {
@@ -425,7 +423,7 @@ func listSnapshots(rc *plugin.RequestContext) (any, error) {
 	if err := qdrantAPI(rc, http.MethodGet, "/collections/"+url.PathEscape(collectionParam(rc))+"/snapshots", nil, nil, &out); err != nil {
 		return nil, err
 	}
-	return broker.PageRows(rc, out)
+	return paging.Rows(rc, out)
 }
 
 func createSnapshot(rc *plugin.RequestContext) (any, error) {
@@ -535,8 +533,8 @@ func queryResult(v any) row {
 		rows = append(rows, []any{
 			point["id"],
 			point["score"],
-			jsonText(point["payload"]),
-			jsonText(point["vector"]),
+			jsontext.Compact(point["payload"]),
+			jsontext.Compact(point["vector"]),
 		})
 	}
 	return row{
@@ -568,17 +566,6 @@ func rowsFromAny(items []any) []row {
 	return rows
 }
 
-func jsonText(v any) string {
-	if v == nil {
-		return ""
-	}
-	data, err := json.Marshal(v)
-	if err != nil {
-		return fmt.Sprint(v)
-	}
-	return string(data)
-}
-
 func shouldRetryQdrant(method, path string, err error) bool {
 	text := err.Error()
 	if !strings.Contains(text, "EOF") &&
@@ -597,10 +584,7 @@ func shouldRetryQdrant(method, path string, err error) bool {
 }
 
 func ensureWritable(s *Session) error {
-	if s.opts.ReadOnly {
-		return fmt.Errorf("%w: connection is read-only", plugin.ErrForbidden)
-	}
-	return nil
+	return readonly.Check(s.opts.ReadOnly)
 }
 
 func merge(dst row, src row) {

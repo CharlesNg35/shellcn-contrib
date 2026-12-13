@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/charlesng35/shellcn-contrib/shared/jsontext"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 	"github.com/charlesng35/shellcn/sdk/plugin/canvas"
 )
@@ -347,8 +348,10 @@ func (s *projectionScene) header(c palette) []canvas.Command {
 	return []canvas.Command{
 		canvas.Text{Paint: canvas.Paint{Fill: c.Text, Font: fontTitle}, X: 24, Y: 30, Text: col.Name + " — embedding map"},
 		canvas.Text{Paint: canvas.Paint{Fill: c.Muted, Font: fontBody}, X: 24, Y: 50, Text: subtitle},
-		canvas.Text{Paint: canvas.Paint{Fill: c.Muted, Font: fontBody, TextAlign: canvas.TextAlignRight}, X: math.Max(s.width-24, 200), Y: 50,
-			Text: fmt.Sprintf("zoom %.1fx · arrows select · +/- zoom · 0 reset", s.zoom)},
+		canvas.Text{
+			Paint: canvas.Paint{Fill: c.Muted, Font: fontBody, TextAlign: canvas.TextAlignRight}, X: math.Max(s.width-24, 200), Y: 50,
+			Text: fmt.Sprintf("zoom %.1fx · arrows select · +/- zoom · 0 reset", s.zoom),
+		},
 	}
 }
 
@@ -378,7 +381,7 @@ func (s *projectionScene) details(c palette) []canvas.Command {
 		lines = append(lines, "doc "+truncate(doc, 70))
 	}
 	if meta := s.data.metadata(index); len(meta) > 0 {
-		lines = append(lines, "meta "+truncate(jsonText(meta), 70))
+		lines = append(lines, "meta "+truncate(jsontext.Compact(meta), 70))
 	}
 	if index == s.selected && len(s.neighbors) > 0 {
 		parts := make([]string, 0, len(s.neighbors))

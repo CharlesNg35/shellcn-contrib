@@ -8,7 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/configval"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 	"github.com/go-openapi/strfmt"
 	wvalias "github.com/weaviate/weaviate-go-client/v5/weaviate/alias"
@@ -219,7 +220,7 @@ func listNodes(rc *plugin.RequestContext) (any, error) {
 		rows = append(rows, nodeRow(status))
 	}
 	sort.Slice(rows, func(i, j int) bool { return text(rows[i]["name"]) < text(rows[j]["name"]) })
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func nodeRow(status *models.NodeStatus) row {
@@ -297,7 +298,7 @@ func listNodeShards(rc *plugin.RequestContext) (any, error) {
 			"replicationFactor":    shard.ReplicationFactor,
 		})
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func listShards(rc *plugin.RequestContext) (any, error) {
@@ -348,7 +349,7 @@ func listShards(rc *plugin.RequestContext) (any, error) {
 			"node":            nodeByShard[shard.Name],
 		})
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func updateShard(rc *plugin.RequestContext) (any, error) {
@@ -404,7 +405,7 @@ func listTenants(rc *plugin.RequestContext) (any, error) {
 	}
 	// The snapshot is shared across requests and PageRows sorts what it is
 	// given in place, so the cache never leaves this call as the backing array.
-	return broker.PageRows(rc, slices.Clone(snap.rows))
+	return paging.Rows(rc, slices.Clone(snap.rows))
 }
 
 const tenantCacheTTL = 10 * time.Second
@@ -437,7 +438,7 @@ func (s *Session) tenants(ctx context.Context, class string) (*tenantSnapshot, e
 		rows = append(rows, row{
 			"name":           tenant.Name,
 			"collection":     class,
-			"activityStatus": strings.ToUpper(defaultString(tenant.ActivityStatus, "ACTIVE")),
+			"activityStatus": strings.ToUpper(configval.String(tenant.ActivityStatus, "ACTIVE")),
 		})
 	}
 	snap := &tenantSnapshot{class: class, rows: rows, takenAt: time.Now()}
@@ -475,7 +476,7 @@ func createTenant(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	tenant := models.Tenant{Name: tenantName, ActivityStatus: strings.ToUpper(defaultString(req.ActivityStatus, "ACTIVE"))}
+	tenant := models.Tenant{Name: tenantName, ActivityStatus: strings.ToUpper(configval.String(req.ActivityStatus, "ACTIVE"))}
 	if err := s.client.schema.TenantsCreator().WithClassName(name).WithTenants(tenant).Do(rc.Ctx); err != nil {
 		return nil, mapError(err)
 	}
@@ -567,7 +568,7 @@ func listAliases(rc *plugin.RequestContext) (any, error) {
 		rows = append(rows, aliasRow(item))
 	}
 	sort.Slice(rows, func(i, j int) bool { return text(rows[i]["name"]) < text(rows[j]["name"]) })
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func aliasRow(item wvalias.Alias) row {
@@ -711,7 +712,7 @@ func listBackups(rc *plugin.RequestContext) (any, error) {
 		}
 	}
 	sort.Slice(rows, func(i, j int) bool { return text(rows[i]["startedAt"]) > text(rows[j]["startedAt"]) })
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func readBackup(rc *plugin.RequestContext) (any, error) {

@@ -7,6 +7,7 @@ import (
 
 	"github.com/milvus-io/milvus/client/v2/milvusclient"
 
+	"github.com/charlesng35/shellcn-contrib/shared/readonly"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -115,7 +116,7 @@ func writableClient(rc *plugin.RequestContext) (*Session, *milvusclient.Client, 
 		return nil, nil, err
 	}
 	if s.opts.ReadOnly {
-		return nil, nil, fmt.Errorf("%w: connection is read-only", plugin.ErrForbidden)
+		return nil, nil, readonly.ErrReadOnly
 	}
 	c, err := s.clientFor(rc.Ctx, rc.Param("database"))
 	if err != nil {

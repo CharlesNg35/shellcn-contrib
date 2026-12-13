@@ -12,7 +12,7 @@ import (
 	"github.com/milvus-io/milvus/client/v2/entity"
 	"github.com/milvus-io/milvus/client/v2/milvusclient"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -579,10 +579,14 @@ func queryTemplates(schema *entity.Schema) []row {
 		ids = []string{"id-1", "id-2"}
 	}
 	return append(templates,
-		row{"label": "Scalar filter", "type": "template", "detail": "query",
-			"apply": fmt.Sprintf(`{"filter":%s,"limit":25,"output":["*"]}`, jsonValue(filter))},
-		row{"label": "Primary key lookup", "type": "template", "detail": "get",
-			"apply": fmt.Sprintf(`{"ids":%s,"output":["*"]}`, jsonValue(ids))},
+		row{
+			"label": "Scalar filter", "type": "template", "detail": "query",
+			"apply": fmt.Sprintf(`{"filter":%s,"limit":25,"output":["*"]}`, jsonValue(filter)),
+		},
+		row{
+			"label": "Primary key lookup", "type": "template", "detail": "get",
+			"apply": fmt.Sprintf(`{"ids":%s,"output":["*"]}`, jsonValue(ids)),
+		},
 	)
 }
 
@@ -659,7 +663,7 @@ func listSavedQueries(rc *plugin.RequestContext) (any, error) {
 	sort.Slice(rows, func(i, j int) bool {
 		return strings.ToLower(fmt.Sprint(rows[i]["name"])) < strings.ToLower(fmt.Sprint(rows[j]["name"]))
 	})
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func saveQuery(rc *plugin.RequestContext) (any, error) {

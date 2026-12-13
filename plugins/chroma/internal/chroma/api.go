@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/charlesng35/shellcn-contrib/shared/readonly"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -73,10 +74,7 @@ func (s *Session) do(ctx context.Context, method, path string, query url.Values,
 }
 
 func (s *Session) ensureWritable() error {
-	if s.opts.ReadOnly {
-		return fmt.Errorf("%w: connection is read-only", plugin.ErrForbidden)
-	}
-	return nil
+	return readonly.Check(s.opts.ReadOnly)
 }
 
 // collection is the subset of the Chroma v2 collection object the UI renders.

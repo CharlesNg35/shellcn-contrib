@@ -7,9 +7,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/configschema"
+	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/dbcred"
-	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
+	"github.com/charlesng35/shellcn-contrib/shared/tlsconf"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -53,12 +54,12 @@ func parseOptions(cfg plugin.ConnectConfig) (Options, error) {
 		// Index hosts are returned without a scheme; a plaintext control plane
 		// (a local mock or a proxy) must not be upgraded to TLS behind the user.
 		Scheme:     u.Scheme,
-		APIVersion: broker.StringValue(cfg.Config, "api_version", defaultAPIVer),
+		APIVersion: configval.String(cfg.Config["api_version"], defaultAPIVer),
 		Namespace:  strings.TrimSpace(cfg.String("namespace")),
-		PrivateNet: broker.BoolValue(cfg.Config, "private_host", false),
-		Timeout:    broker.DurationValue(cfg.Config, "timeout", defaultTimeout),
-		PageLimit:  broker.IntValue(cfg.Config, "page_limit", defaultPageLimit, 1, plugin.MaxPageLimit),
-		ReadOnly:   broker.BoolValue(cfg.Config, "read_only", true),
+		PrivateNet: configval.Bool(cfg.Config["private_host"], false),
+		Timeout:    configval.Duration(cfg.Config["timeout"], defaultTimeout),
+		PageLimit:  configval.Int(cfg.Config["page_limit"], defaultPageLimit, 1, plugin.MaxPageLimit),
+		ReadOnly:   configval.Bool(cfg.Config["read_only"], true),
 	}
 	if opts.Namespace == "" {
 		opts.Namespace = defaultNamespace
@@ -69,7 +70,7 @@ func parseOptions(cfg plugin.ConnectConfig) (Options, error) {
 	if err := validateAPIVersion(opts.APIVersion); err != nil {
 		return Options{}, err
 	}
-	switch auth := broker.StringValue(cfg.Config, "auth", "credential"); auth {
+	switch auth := configval.String(cfg.Config["auth"], "credential"); auth {
 	case "api_key":
 		opts.APIKey = strings.TrimSpace(cfg.String("api_key"))
 	case "credential":
@@ -83,8 +84,8 @@ func parseOptions(cfg plugin.ConnectConfig) (Options, error) {
 	if opts.APIKey == "" {
 		return Options{}, fmt.Errorf("%w: a Pinecone API key is required", plugin.ErrInvalidInput)
 	}
-	tlsConfig, err := sqldb.TLSConfig(sqldb.TLSOptions{
-		Mode:          broker.StringValue(cfg.Config, "tls_mode", "verify-full"),
+	tlsConfig, err := tlsconf.Config(tlsconf.Options{
+		Mode:          configval.String(cfg.Config["tls_mode"], "verify-full"),
 		Host:          u.Hostname(),
 		CACertificate: cfg.String("ca_certificate"),
 	})
@@ -149,19 +150,27 @@ func configSchema() plugin.Schema {
 	}
 	return plugin.Schema{Groups: []plugin.Group{
 		{Name: "Project", Fields: []plugin.Field{
-			{Key: "endpoint", Label: "Control plane", Type: plugin.FieldURL, Required: true, Default: controlPlaneDefault,
-				Placeholder: controlPlaneDefault, Help: "Pinecone control plane. Index data-plane hosts are discovered from it."},
-			{Key: "api_version", Label: "API version", Type: plugin.FieldAutocomplete, Required: true, Default: defaultAPIVer,
+			{
+				Key: "endpoint", Label: "Control plane", Type: plugin.FieldURL, Required: true, Default: controlPlaneDefault,
+				Placeholder: controlPlaneDefault, Help: "Pinecone control plane. Index data-plane hosts are discovered from it.",
+			},
+			{
+				Key: "api_version", Label: "API version", Type: plugin.FieldAutocomplete, Required: true, Default: defaultAPIVer,
 				Options: []plugin.Option{
 					{Label: "2026-04 (latest)", Value: "2026-04"},
 					{Label: "2025-10", Value: "2025-10"},
 					{Label: "2025-04", Value: "2025-04"},
 				},
-				Help: "Sent as the X-Pinecone-Api-Version header on every request."},
-			{Key: "namespace", Label: "Default namespace", Type: plugin.FieldText, Default: defaultNamespace,
-				Help: "Namespace used when a panel does not carry one."},
-			{Key: "private_host", Label: "Use private endpoints", Type: plugin.FieldToggle,
-				Help: "Prefer an index's private host when the project exposes one."},
+				Help: "Sent as the X-Pinecone-Api-Version header on every request.",
+			},
+			{
+				Key: "namespace", Label: "Default namespace", Type: plugin.FieldText, Default: defaultNamespace,
+				Help: "Namespace used when a panel does not carry one.",
+			},
+			{
+				Key: "private_host", Label: "Use private endpoints", Type: plugin.FieldToggle,
+				Help: "Prefer an index's private host when the project exposes one.",
+			},
 		}},
 		{Name: "Authentication", Fields: []plugin.Field{
 			{Key: "auth", Label: "Authentication", Type: plugin.FieldSelect, Required: true, Default: "credential", Options: []plugin.Option{
@@ -180,16 +189,12 @@ func configSchema() plugin.Schema {
 				{Label: "Require", Value: "require"},
 				{Label: "Disable", Value: "disable"},
 			}},
-			{Key: "ca_certificate", Label: "CA certificate", Type: plugin.FieldTextarea, Secret: true, VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{
-				{Field: "tls_mode", Op: plugin.OpIn, Value: []any{"verify-ca", "verify-full"}},
-			}}},
+			configschema.CACertificateField(configschema.CACertificate{}),
 		}},
 		{Name: "Safety", Fields: []plugin.Field{
-			{Key: "read_only", Label: "Read-only mode", Type: plugin.FieldToggle, Default: true, Help: "Blocks every index, collection, namespace, and vector mutation."},
-			{Key: "timeout", Label: "Request timeout", Type: plugin.FieldDuration, Default: "20s"},
-			{Key: "page_limit", Label: "Page limit", Type: plugin.FieldNumber, Default: defaultPageLimit, Validators: []plugin.Validator{
-				{Type: plugin.ValidatorMin, Value: 1}, {Type: plugin.ValidatorMax, Value: plugin.MaxPageLimit},
-			}},
+			configschema.ReadOnlyField("Blocks every index, collection, namespace, and vector mutation."),
+			configschema.TimeoutField("20s"),
+			configschema.PageLimitField(defaultPageLimit),
 		}},
 	}}
 }
