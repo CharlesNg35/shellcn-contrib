@@ -1269,3 +1269,34 @@ func scriptedTarget() *fakeTarget {
 			[]driver.Value{int64(5), "erin", "tok-5"}).
 		on("SELECT 1", []string{"1"}, []driver.Value{int64(1)})
 }
+
+func TestDangerousActionsDeclareCriticalityAndTargets(t *testing.T) {
+	routes := map[string]plugin.Route{}
+	for _, r := range New().Routes() {
+		routes[r.ID] = r
+	}
+	critical := map[string]bool{"snowflake.database.drop": true, "snowflake.schema.drop": true, "snowflake.table.truncate": true, "snowflake.table.drop": true}
+	for id, r := range routes {
+		if r.Critical != critical[id] {
+			t.Fatalf("%s critical = %v, want %v", id, r.Critical, critical[id])
+		}
+	}
+	if routes["snowflake.query.abort"].Risk != plugin.RiskPrivileged {
+		t.Fatal("aborting another session's query must be privileged")
+	}
+	want := map[string][2]string{
+		"snowflake.table.drop":       {objectActionTarget, ""},
+		"snowflake.table.truncate":   {objectActionTarget, ""},
+		"snowflake.role.revoke":      {"${record.privilege} on ${record.granted_on} ${record.name}", "${record.name}"},
+		"snowflake.user.role.revoke": {"role ${record.role}", "${record.role}"},
+		"snowflake.query.abort":      {"query ${resource.uid}", ""},
+		"snowflake.schema.drop":      {"schema ${resource.namespace}.${resource.name}", ""},
+		"snowflake.database.drop":    {"database ${resource.name}", ""},
+		"snowflake.user.role.grant":  {"user ${resource.name}", ""},
+	}
+	for _, a := range New().Manifest().Actions {
+		if w, ok := want[a.ID]; ok && (a.Target != w[0] || a.ConfirmPhrase != w[1]) {
+			t.Fatalf("%s target/phrase = %q/%q, want %q/%q", a.ID, a.Target, a.ConfirmPhrase, w[0], w[1])
+		}
+	}
+}

@@ -78,12 +78,12 @@ func routes() []plugin.Route {
 		{ID: "snowflake.databases.list", Method: plugin.MethodGet, Path: "/databases", Permission: "snowflake.databases.read", Risk: plugin.RiskSafe, AuditEvent: "snowflake.databases.list", Handle: listDatabases},
 		{ID: "snowflake.database.overview", Method: plugin.MethodGet, Path: "/databases/{database}/overview", Permission: "snowflake.databases.read", Risk: plugin.RiskSafe, AuditEvent: "snowflake.database.overview", Handle: databaseOverview},
 		{ID: "snowflake.database.create", Method: plugin.MethodPost, Path: "/databases", Permission: "snowflake.databases.write", Risk: plugin.RiskWrite, AuditEvent: "snowflake.database.create", Input: databaseCreateSchema(), Handle: createDatabase},
-		{ID: "snowflake.database.drop", Method: plugin.MethodDelete, Path: "/databases/{database}", Permission: "snowflake.databases.delete", Risk: plugin.RiskDestructive, AuditEvent: "snowflake.database.drop", Handle: dropDatabase},
+		{ID: "snowflake.database.drop", Method: plugin.MethodDelete, Path: "/databases/{database}", Permission: "snowflake.databases.delete", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: "snowflake.database.drop", Handle: dropDatabase},
 
 		{ID: "snowflake.schemas.list", Method: plugin.MethodGet, Path: "/schemas", Permission: "snowflake.schemas.read", Risk: plugin.RiskSafe, AuditEvent: "snowflake.schemas.list", Handle: listSchemas},
 		{ID: "snowflake.schema.overview", Method: plugin.MethodGet, Path: "/schemas/{database}/{schema}/overview", Permission: "snowflake.schemas.read", Risk: plugin.RiskSafe, AuditEvent: "snowflake.schema.overview", Handle: schemaOverview},
 		{ID: "snowflake.schema.create", Method: plugin.MethodPost, Path: "/databases/{database}/schemas", Permission: "snowflake.schemas.write", Risk: plugin.RiskWrite, AuditEvent: "snowflake.schema.create", Input: schemaCreateSchema(), Handle: createSchema},
-		{ID: "snowflake.schema.drop", Method: plugin.MethodDelete, Path: "/schemas/{database}/{schema}", Permission: "snowflake.schemas.delete", Risk: plugin.RiskDestructive, AuditEvent: "snowflake.schema.drop", Handle: dropSchema},
+		{ID: "snowflake.schema.drop", Method: plugin.MethodDelete, Path: "/schemas/{database}/{schema}", Permission: "snowflake.schemas.delete", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: "snowflake.schema.drop", Handle: dropSchema},
 
 		{ID: "snowflake.tables.list", Method: plugin.MethodGet, Path: "/tables", Permission: "snowflake.tables.read", Risk: plugin.RiskSafe, AuditEvent: "snowflake.tables.list", Handle: listTables},
 		{ID: "snowflake.views.list", Method: plugin.MethodGet, Path: "/views", Permission: "snowflake.views.read", Risk: plugin.RiskSafe, AuditEvent: "snowflake.views.list", Handle: listViews},
@@ -98,8 +98,8 @@ func routes() []plugin.Route {
 		{ID: "snowflake.table.row.delete", Method: plugin.MethodDelete, Path: "/tables/{database}/{schema}/{name}/rows", Permission: "snowflake.tables.data.delete", Risk: plugin.RiskDestructive, AuditEvent: "snowflake.table.row.delete", Handle: deleteRow},
 		{ID: "snowflake.table.create", Method: plugin.MethodPost, Path: "/schemas/{database}/{schema}/tables", Permission: "snowflake.tables.write", Risk: plugin.RiskWrite, AuditEvent: "snowflake.table.create", Input: tableCreateSchema(), Handle: createTable},
 		{ID: "snowflake.table.rename", Method: plugin.MethodPost, Path: "/tables/{database}/{schema}/{name}/rename", Permission: "snowflake.tables.write", Risk: plugin.RiskWrite, AuditEvent: "snowflake.table.rename", Input: tableRenameSchema(), Handle: renameTable},
-		{ID: "snowflake.table.truncate", Method: plugin.MethodPost, Path: "/tables/{database}/{schema}/{name}/truncate", Permission: "snowflake.tables.delete", Risk: plugin.RiskDestructive, AuditEvent: "snowflake.table.truncate", Handle: truncateTable},
-		{ID: "snowflake.table.drop", Method: plugin.MethodDelete, Path: "/tables/{database}/{schema}/{name}", Permission: "snowflake.tables.delete", Risk: plugin.RiskDestructive, AuditEvent: "snowflake.table.drop", Handle: dropTable},
+		{ID: "snowflake.table.truncate", Method: plugin.MethodPost, Path: "/tables/{database}/{schema}/{name}/truncate", Permission: "snowflake.tables.delete", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: "snowflake.table.truncate", Handle: truncateTable},
+		{ID: "snowflake.table.drop", Method: plugin.MethodDelete, Path: "/tables/{database}/{schema}/{name}", Permission: "snowflake.tables.delete", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: "snowflake.table.drop", Handle: dropTable},
 		{ID: "snowflake.view.drop", Method: plugin.MethodDelete, Path: "/views/{database}/{schema}/{name}", Permission: "snowflake.views.delete", Risk: plugin.RiskDestructive, AuditEvent: "snowflake.view.drop", Handle: dropView},
 		{ID: "snowflake.column.add", Method: plugin.MethodPost, Path: "/tables/{database}/{schema}/{name}/columns", Permission: "snowflake.tables.write", Risk: plugin.RiskWrite, AuditEvent: "snowflake.column.add", Input: columnAddSchema(), Handle: addColumn},
 		{ID: "snowflake.column.drop", Method: plugin.MethodPost, Path: "/tables/{database}/{schema}/{name}/columns/drop", Permission: "snowflake.tables.write", Risk: plugin.RiskDestructive, AuditEvent: "snowflake.column.drop", Handle: dropColumn},
@@ -147,7 +147,7 @@ func routes() []plugin.Route {
 
 		{ID: "snowflake.queries.list", Method: plugin.MethodGet, Path: "/queries", Permission: "snowflake.queries.read", Risk: plugin.RiskSafe, AuditEvent: "snowflake.queries.list", Handle: listQueries},
 		{ID: "snowflake.query.overview", Method: plugin.MethodGet, Path: "/queries/{id}/overview", Permission: "snowflake.queries.read", Risk: plugin.RiskSafe, AuditEvent: "snowflake.query.overview", Handle: queryOverview},
-		{ID: "snowflake.query.abort", Method: plugin.MethodPost, Path: "/queries/{id}/abort", Permission: "snowflake.queries.cancel", Risk: plugin.RiskDestructive, AuditEvent: "snowflake.query.abort", Handle: abortQuery},
+		{ID: "snowflake.query.abort", Method: plugin.MethodPost, Path: "/queries/{id}/abort", Permission: "snowflake.queries.cancel", Risk: plugin.RiskPrivileged, AuditEvent: "snowflake.query.abort", Handle: abortQuery},
 
 		{ID: "snowflake.completion", Method: plugin.MethodGet, Path: "/completion", Permission: "snowflake.databases.read", Risk: plugin.RiskSafe, AuditEvent: "snowflake.completion", Handle: completionRoute},
 		{ID: "snowflake.query", Method: plugin.MethodWS, Path: "/query", Permission: "snowflake.query.execute", Risk: plugin.RiskPrivileged, AuditEvent: "snowflake.query", Stream: queryStream},

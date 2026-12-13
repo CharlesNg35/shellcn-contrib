@@ -3,7 +3,6 @@ package snowflake
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"strconv"
 	"time"
 
@@ -20,9 +19,10 @@ func accountMetrics(rc *plugin.RequestContext, client plugin.ClientStream) error
 	if err != nil {
 		return err
 	}
-	enc := json.NewEncoder(client)
 	history := strconv.Itoa(s.opts.HistoryWindow)
-	return pollStream(rc, client, s.opts.MetricsInterval, func(ctx context.Context) error {
+	ctx, stop := clientBound(rc.Ctx, client)
+	defer stop()
+	return plugin.ServeMetrics(rc, client, s.opts.MetricsInterval, func(context.Context, time.Time) (map[string]any, error) {
 		frame := map[string]any{}
 		var failure error
 		if rows, err := queryRows(ctx, s, `
@@ -63,9 +63,9 @@ FROM TABLE(`+informationSchema(s.opts.Database)+`.WAREHOUSE_METERING_HISTORY(DAT
 			frame["warehouses"] = started
 		}
 		if err := emptyFrameErr(frame, failure); err != nil {
-			return err
+			return nil, err
 		}
-		return enc.Encode(frame)
+		return frame, nil
 	})
 }
 
@@ -78,9 +78,10 @@ func warehouseMetrics(rc *plugin.RequestContext, client plugin.ClientStream) err
 	if err != nil {
 		return err
 	}
-	enc := json.NewEncoder(client)
 	literal := quoteLiteral(name)
-	return pollStream(rc, client, s.opts.MetricsInterval, func(ctx context.Context) error {
+	ctx, stop := clientBound(rc.Ctx, client)
+	defer stop()
+	return plugin.ServeMetrics(rc, client, s.opts.MetricsInterval, func(context.Context, time.Time) (map[string]any, error) {
 		frame := map[string]any{}
 		var failure error
 		if detail, err := showOne(ctx, s, "SHOW WAREHOUSES LIKE "+literal, warehouseSpec(), `"name"`, name); err != nil {
@@ -115,9 +116,9 @@ FROM TABLE(`+informationSchema(s.opts.Database)+`.WAREHOUSE_METERING_HISTORY(DAT
 			frame["credits"] = round2(number(rows[0]["credits"]))
 		}
 		if err := emptyFrameErr(frame, failure); err != nil {
-			return err
+			return nil, err
 		}
-		return enc.Encode(frame)
+		return frame, nil
 	})
 }
 
@@ -152,27 +153,14 @@ func startedWarehouses(ctx context.Context, s *Session) (float64, error) {
 	return number(rows[0]["started"]), nil
 }
 
-// pollStream emits a frame immediately and then on every tick. Frames run on a
-// context a browser disconnect cancels, so a poll already in flight against
-// Snowflake is abandoned rather than left to burn its query timeout.
-func pollStream(rc *plugin.RequestContext, client plugin.ClientStream, every time.Duration, frame func(context.Context) error) error {
-	ctx, cancel := context.WithCancel(rc.Ctx)
-	defer cancel()
-	defer context.AfterFunc(client.Context(), cancel)()
-
-	ticker := time.NewTicker(every)
-	defer ticker.Stop()
-	for {
-		if err := frame(ctx); err != nil {
-			if ctx.Err() != nil {
-				return nil
-			}
-			return err
-		}
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-ticker.C:
-		}
+// clientBound returns a context a browser disconnect cancels, so a poll already
+// in flight against Snowflake is abandoned rather than left to burn its query
+// timeout.
+func clientBound(parent context.Context, client plugin.ClientStream) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithCancel(parent)
+	release := context.AfterFunc(client.Context(), cancel)
+	return ctx, func() {
+		release()
+		cancel()
 	}
 }
