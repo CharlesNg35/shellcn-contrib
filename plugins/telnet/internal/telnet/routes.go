@@ -1,10 +1,6 @@
 package telnet
 
-import (
-	"io"
-
-	"github.com/charlesng35/shellcn/sdk/plugin"
-)
+import "github.com/charlesng35/shellcn/sdk/plugin"
 
 func terminalSchema() *plugin.Schema {
 	return &plugin.Schema{Groups: []plugin.Group{{Name: "Terminal", Fields: []plugin.Field{
@@ -19,24 +15,7 @@ func shell(rc *plugin.RequestContext, client plugin.ClientStream) error {
 		return err
 	}
 	defer func() { _ = ch.Close() }()
-
-	errc := make(chan error, 2)
-	go func() {
-		_, err := io.Copy(client, ch)
-		errc <- err
-	}()
-	go func() {
-		errc <- plugin.CopyTerminalInput(ch, client)
-	}()
-	select {
-	case <-client.Context().Done():
-		return nil
-	case err := <-errc:
-		if err == io.EOF {
-			return nil
-		}
-		return err
-	}
+	return plugin.ServeTerminal(client, ch)
 }
 
 func terminalParams(rc *plugin.RequestContext) map[string]string {
