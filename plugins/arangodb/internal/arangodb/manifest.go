@@ -46,8 +46,10 @@ func namedParams(key string) map[string]string {
 func tree() []plugin.TreeGroup {
 	clusterRef := plugin.ResourceIdentity{Kind: kindCluster, Name: "overview", UID: "overview"}
 	return []plugin.TreeGroup{
-		{Key: "databases", Label: "Databases", Icon: icon("database"),
-			Source: plugin.DataSource{RouteID: rid("tree.databases")}, ResourceKind: kindDatabase},
+		{
+			Key: "databases", Label: "Databases", Icon: icon("database"),
+			Source: plugin.DataSource{RouteID: rid("tree.databases")}, ResourceKind: kindDatabase,
+		},
 		{Key: "cluster", Label: "Cluster & server", Icon: icon("server"), Ref: &clusterRef},
 		{Key: "saved", Label: "Saved AQL", Icon: icon("bookmark"), ResourceKind: kindSavedQuery},
 	}
@@ -87,53 +89,89 @@ func databaseResource() plugin.ResourceType {
 		Detail: plugin.DetailView{
 			Header: plugin.HeaderSpec{Title: "${resource.name}"},
 			Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+				{
+					Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: rid("database.read"), Params: databaseParams()},
-					Config: databaseOverviewConfig()},
-				{Key: "metrics", Label: "Metrics", Icon: icon("activity"), Type: plugin.PanelMetrics,
+					Config: databaseOverviewConfig(),
+				},
+				{
+					Key: "metrics", Label: "Metrics", Icon: icon("activity"), Type: plugin.PanelMetrics,
 					Source: &plugin.DataSource{RouteID: rid("database.metrics"), Method: plugin.MethodWS, Params: databaseParams()},
-					Config: databaseMetricsConfig()},
-				{Key: "collections", Label: "Collections", Icon: icon("table"), Type: plugin.PanelTable,
+					Config: databaseMetricsConfig(),
+				},
+				{
+					Key: "collections", Label: "Collections", Icon: icon("table"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("collections.list"), Params: databaseParams()},
-					Config: plugin.TableConfig{Columns: collectionColumns(), ActionIDs: []string{rid("collection.create")},
+					Config: plugin.TableConfig{
+						Columns: collectionColumns(), ActionIDs: []string{rid("collection.create")},
 						DefaultSort: &plugin.SortKey{Field: "name"}, RefreshIntervalMs: 30000, Exportable: true,
-						EmptyText: "No collections in this database yet."}},
-				{Key: "graphs", Label: "Graphs", Icon: icon("workflow"), Type: plugin.PanelTable,
+						EmptyText: "No collections in this database yet.",
+					},
+				},
+				{
+					Key: "graphs", Label: "Graphs", Icon: icon("workflow"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("graphs.list"), Params: databaseParams()},
-					Config: plugin.TableConfig{Columns: graphColumns(), ActionIDs: []string{rid("graph.create")},
+					Config: plugin.TableConfig{
+						Columns: graphColumns(), ActionIDs: []string{rid("graph.create")},
 						DefaultSort: &plugin.SortKey{Field: "name"}, RefreshIntervalMs: 60000, Exportable: true,
-						EmptyText: "No named graphs defined in this database."}},
-				{Key: "views", Label: "Search views", Icon: icon("search"), Type: plugin.PanelTable,
+						EmptyText: "No named graphs defined in this database.",
+					},
+				},
+				{
+					Key: "views", Label: "Search views", Icon: icon("search"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("views.list"), Params: databaseParams()},
-					Config: plugin.TableConfig{Columns: viewColumns(), ActionIDs: []string{rid("view.create")},
+					Config: plugin.TableConfig{
+						Columns: viewColumns(), ActionIDs: []string{rid("view.create")},
 						DefaultSort: &plugin.SortKey{Field: "name"}, RefreshIntervalMs: 60000, Exportable: true,
-						EmptyText: "No ArangoSearch views defined in this database."}},
-				{Key: "analyzers", Label: "Analyzers", Icon: icon("scan-text"), Type: plugin.PanelTable,
+						EmptyText: "No ArangoSearch views defined in this database.",
+					},
+				},
+				{
+					Key: "analyzers", Label: "Analyzers", Icon: icon("scan-text"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("analyzers.list"), Params: databaseParams()},
-					Config: plugin.TableConfig{Columns: analyzerColumns(), ActionIDs: []string{rid("analyzer.create")},
+					Config: plugin.TableConfig{
+						Columns: analyzerColumns(), ActionIDs: []string{rid("analyzer.create")},
 						DefaultSort: &plugin.SortKey{Field: "name"}, RefreshIntervalMs: 60000, Exportable: true,
-						EmptyText: "No analyzers are visible from this database."}},
-				{Key: "foxx", Label: "Foxx", Icon: icon("boxes"), Type: plugin.PanelTable,
+						EmptyText: "No analyzers are visible from this database.",
+					},
+				},
+				{
+					Key: "foxx", Label: "Foxx", Icon: icon("boxes"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("foxx.list"), Params: databaseParams()},
-					Config: plugin.TableConfig{Columns: foxxColumns(), DefaultSort: &plugin.SortKey{Field: "mount"},
+					Config: plugin.TableConfig{
+						Columns: foxxColumns(), DefaultSort: &plugin.SortKey{Field: "mount"},
 						RefreshIntervalMs: 60000, Exportable: true,
-						EmptyText: "No Foxx microservices are mounted in this database."}},
-				{Key: "schema", Label: "Schema map", Icon: icon("share-2"), Type: plugin.PanelGraph,
+						EmptyText: "No Foxx microservices are mounted in this database.",
+					},
+				},
+				{
+					Key: "schema", Label: "Schema map", Icon: icon("share-2"), Type: plugin.PanelGraph,
 					Source: &plugin.DataSource{RouteID: rid("database.schema"), Params: databaseParams()},
-					Config: plugin.GraphConfig{Layout: plugin.GraphLayoutGrid, FitView: true}},
-				{Key: "aql", Label: "AQL", Icon: icon("square-terminal"), Type: plugin.PanelQueryEditor,
+					Config: plugin.GraphConfig{Layout: plugin.GraphLayoutGrid, FitView: true},
+				},
+				{
+					Key: "aql", Label: "AQL", Icon: icon("square-terminal"), Type: plugin.PanelQueryEditor,
 					Source: &plugin.DataSource{RouteID: rid("query"), Method: plugin.MethodWS, Params: databaseParams()},
-					Config: queryEditorConfig(databaseInitialAQL, databaseParams())},
-				{Key: "slow", Label: "Slow AQL", Icon: icon("history"), Type: plugin.PanelTimeline,
+					Config: queryEditorConfig(databaseInitialAQL, databaseParams()),
+				},
+				{
+					Key: "slow", Label: "Slow AQL", Icon: icon("history"), Type: plugin.PanelTimeline,
 					Source: &plugin.DataSource{RouteID: rid("queries.slow"), Params: databaseParams()},
-					Config: plugin.TimelineConfig{TimestampField: "started", TitleField: "state", BodyField: "query",
+					Config: plugin.TimelineConfig{
+						TimestampField: "started", TitleField: "state", BodyField: "query",
 						SeverityField: "severity", ResourceField: "database", RefreshIntervalMs: 30000,
-						EmptyText: "No slow AQL recorded for this database."}},
-				{Key: "saved", Label: "Saved AQL", Icon: icon("bookmark"), Type: plugin.PanelTable,
+						EmptyText: "No slow AQL recorded for this database.",
+					},
+				},
+				{
+					Key: "saved", Label: "Saved AQL", Icon: icon("bookmark"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("saved.list")},
-					Config: plugin.TableConfig{Columns: savedColumns(), ActionIDs: []string{rid("saved.create")},
+					Config: plugin.TableConfig{
+						Columns: savedColumns(), ActionIDs: []string{rid("saved.create")},
 						DefaultSort: &plugin.SortKey{Field: "name"}, Exportable: true,
-						EmptyText: "No saved AQL yet. Save a query to reuse it across connections."}},
+						EmptyText: "No saved AQL yet. Save a query to reuse it across connections.",
+					},
+				},
 			},
 		},
 	}
@@ -152,31 +190,51 @@ func collectionResource() plugin.ResourceType {
 		Detail: plugin.DetailView{
 			Header: plugin.HeaderSpec{Title: "${resource.name}", StatusField: "status", Severities: collectionStatusSeverities},
 			Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+				{
+					Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: rid("collection.read"), Params: params},
-					Config: collectionOverviewConfig()},
-				{Key: "documents", Label: "Documents", Icon: icon("file-json"), Type: plugin.PanelTable,
+					Config: collectionOverviewConfig(),
+				},
+				{
+					Key: "documents", Label: "Documents", Icon: icon("file-json"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("documents.list"), Params: params},
-					Config: documentsTableConfig(params)},
-				{Key: "indexes", Label: "Indexes", Icon: icon("list-tree"), Type: plugin.PanelTable,
+					Config: documentsTableConfig(params),
+				},
+				{
+					Key: "indexes", Label: "Indexes", Icon: icon("list-tree"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("indexes.list"), Params: params},
-					Config: plugin.TableConfig{Columns: indexColumns(), ActionIDs: []string{rid("index.create")},
+					Config: plugin.TableConfig{
+						Columns: indexColumns(), ActionIDs: []string{rid("index.create")},
 						RowActionIDs: []string{rid("index.delete")}, DefaultSort: &plugin.SortKey{Field: "name"},
-						RefreshIntervalMs: 60000, Exportable: true, EmptyText: "This collection has no secondary indexes."}},
-				{Key: "metrics", Label: "Metrics", Icon: icon("activity"), Type: plugin.PanelMetrics,
+						RefreshIntervalMs: 60000, Exportable: true, EmptyText: "This collection has no secondary indexes.",
+					},
+				},
+				{
+					Key: "metrics", Label: "Metrics", Icon: icon("activity"), Type: plugin.PanelMetrics,
 					Source: &plugin.DataSource{RouteID: rid("collection.metrics"), Method: plugin.MethodWS, Params: params},
-					Config: collectionMetricsConfig()},
-				{Key: "shards", Label: "Shards", Icon: icon("layers"), Type: plugin.PanelTable,
+					Config: collectionMetricsConfig(),
+				},
+				{
+					Key: "shards", Label: "Shards", Icon: icon("layers"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("collection.shards"), Params: params},
-					Config: plugin.TableConfig{Columns: shardColumns(), DefaultSort: &plugin.SortKey{Field: "shard"},
-						RefreshIntervalMs: 30000, EmptyText: "No shard placement reported for this collection."}},
-				{Key: "schema", Label: "Validation", Icon: icon("shield-check"), Type: plugin.PanelCodeEditor,
+					Config: plugin.TableConfig{
+						Columns: shardColumns(), DefaultSort: &plugin.SortKey{Field: "shard"},
+						RefreshIntervalMs: 30000, EmptyText: "No shard placement reported for this collection.",
+					},
+				},
+				{
+					Key: "schema", Label: "Validation", Icon: icon("shield-check"), Type: plugin.PanelCodeEditor,
 					Source: &plugin.DataSource{RouteID: rid("collection.schema.read"), Params: params},
-					Config: plugin.CodeEditorConfig{Language: "json", SaveRouteID: rid("collection.schema.update"),
-						SaveMethod: plugin.MethodPut, SaveParams: params, SaveBodyKey: "schema", RefreshField: "content"}},
-				{Key: "aql", Label: "AQL", Icon: icon("square-terminal"), Type: plugin.PanelQueryEditor,
+					Config: plugin.CodeEditorConfig{
+						Language: "json", SaveRouteID: rid("collection.schema.update"),
+						SaveMethod: plugin.MethodPut, SaveParams: params, SaveBodyKey: "schema", RefreshField: "content",
+					},
+				},
+				{
+					Key: "aql", Label: "AQL", Icon: icon("square-terminal"), Type: plugin.PanelQueryEditor,
 					Source: &plugin.DataSource{RouteID: rid("query"), Method: plugin.MethodWS, Params: map[string]string{"database": "${resource.namespace}"}},
-					Config: queryEditorConfig(collectionInitialAQL, map[string]string{"database": "${resource.namespace}"})},
+					Config: queryEditorConfig(collectionInitialAQL, map[string]string{"database": "${resource.namespace}"}),
+				},
 			},
 		},
 	}
@@ -195,26 +253,42 @@ func graphResource() plugin.ResourceType {
 		Detail: plugin.DetailView{
 			Header: plugin.HeaderSpec{Title: "${resource.name}"},
 			Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+				{
+					Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: rid("graph.read"), Params: params},
-					Config: graphOverviewConfig()},
-				{Key: "explorer", Label: "Explorer", Icon: icon("git-fork"), Type: plugin.PanelGraph,
+					Config: graphOverviewConfig(),
+				},
+				{
+					Key: "explorer", Label: "Explorer", Icon: icon("git-fork"), Type: plugin.PanelGraph,
 					Source: &plugin.DataSource{RouteID: rid("graph.explore"), Params: params},
-					Config: plugin.GraphConfig{FitView: true, ExpandRouteID: rid("graph.expand"), ExpandParam: "node"}},
-				{Key: "topology", Label: "Topology", Icon: icon("scan"), Type: plugin.PanelCanvas,
+					Config: plugin.GraphConfig{FitView: true, ExpandRouteID: rid("graph.expand"), ExpandParam: "node"},
+				},
+				{
+					Key: "topology", Label: "Topology", Icon: icon("scan"), Type: plugin.PanelCanvas,
 					Source: &plugin.DataSource{RouteID: rid("graph.topology"), Method: plugin.MethodWS, Params: params},
-					Config: topologyCanvasConfig()},
-				{Key: "edges", Label: "Edge definitions", Icon: icon("git-branch"), Type: plugin.PanelTable,
+					Config: topologyCanvasConfig(),
+				},
+				{
+					Key: "edges", Label: "Edge definitions", Icon: icon("git-branch"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("graph.edges"), Params: params},
-					Config: plugin.TableConfig{Columns: edgeDefinitionColumns(), DefaultSort: &plugin.SortKey{Field: "collection"},
-						RefreshIntervalMs: 60000, Exportable: true, EmptyText: "This graph has no edge definitions."}},
-				{Key: "vertices", Label: "Vertex collections", Icon: icon("circle-dot"), Type: plugin.PanelTable,
+					Config: plugin.TableConfig{
+						Columns: edgeDefinitionColumns(), DefaultSort: &plugin.SortKey{Field: "collection"},
+						RefreshIntervalMs: 60000, Exportable: true, EmptyText: "This graph has no edge definitions.",
+					},
+				},
+				{
+					Key: "vertices", Label: "Vertex collections", Icon: icon("circle-dot"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("graph.vertices"), Params: params},
-					Config: plugin.TableConfig{Columns: vertexCollectionColumns(), DefaultSort: &plugin.SortKey{Field: "name"},
-						RefreshIntervalMs: 60000, Exportable: true, EmptyText: "This graph has no vertex collections."}},
-				{Key: "aql", Label: "AQL", Icon: icon("square-terminal"), Type: plugin.PanelQueryEditor,
+					Config: plugin.TableConfig{
+						Columns: vertexCollectionColumns(), DefaultSort: &plugin.SortKey{Field: "name"},
+						RefreshIntervalMs: 60000, Exportable: true, EmptyText: "This graph has no vertex collections.",
+					},
+				},
+				{
+					Key: "aql", Label: "AQL", Icon: icon("square-terminal"), Type: plugin.PanelQueryEditor,
 					Source: &plugin.DataSource{RouteID: rid("query"), Method: plugin.MethodWS, Params: map[string]string{"database": "${resource.namespace}"}},
-					Config: queryEditorConfig(graphInitialAQL, map[string]string{"database": "${resource.namespace}"})},
+					Config: queryEditorConfig(graphInitialAQL, map[string]string{"database": "${resource.namespace}"}),
+				},
 			},
 		},
 	}
@@ -233,17 +307,27 @@ func viewResource() plugin.ResourceType {
 		Detail: plugin.DetailView{
 			Header: plugin.HeaderSpec{Title: "${resource.name}", StatusField: "type", Severities: viewTypeSeverities},
 			Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+				{
+					Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: rid("view.read"), Params: params},
-					Config: viewOverviewConfig()},
-				{Key: "links", Label: "Links", Icon: icon("link"), Type: plugin.PanelTable,
+					Config: viewOverviewConfig(),
+				},
+				{
+					Key: "links", Label: "Links", Icon: icon("link"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("view.links"), Params: params},
-					Config: plugin.TableConfig{Columns: viewLinkColumns(), DefaultSort: &plugin.SortKey{Field: "collection"},
-						RefreshIntervalMs: 60000, Exportable: true, EmptyText: "This view indexes no collections yet."}},
-				{Key: "definition", Label: "Definition", Icon: icon("braces"), Type: plugin.PanelCodeEditor,
+					Config: plugin.TableConfig{
+						Columns: viewLinkColumns(), DefaultSort: &plugin.SortKey{Field: "collection"},
+						RefreshIntervalMs: 60000, Exportable: true, EmptyText: "This view indexes no collections yet.",
+					},
+				},
+				{
+					Key: "definition", Label: "Definition", Icon: icon("braces"), Type: plugin.PanelCodeEditor,
 					Source: &plugin.DataSource{RouteID: rid("view.definition"), Params: params},
-					Config: plugin.CodeEditorConfig{Language: "json", SaveRouteID: rid("view.update"),
-						SaveMethod: plugin.MethodPut, SaveParams: params, SaveBodyKey: "properties", RefreshField: "content"}},
+					Config: plugin.CodeEditorConfig{
+						Language: "json", SaveRouteID: rid("view.update"),
+						SaveMethod: plugin.MethodPut, SaveParams: params, SaveBodyKey: "properties", RefreshField: "content",
+					},
+				},
 			},
 		},
 	}
@@ -261,7 +345,8 @@ func analyzerResource() plugin.ResourceType {
 		Detail: plugin.DetailView{
 			Header: plugin.HeaderSpec{Title: "${resource.name}"},
 			Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+				{
+					Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: rid("analyzer.read"), Params: namedParams("analyzer")},
 					Config: plugin.ObjectDetailConfig{RawToggle: true, Sections: []plugin.ObjectDetailSection{{
 						Title: "Analyzer",
@@ -273,7 +358,8 @@ func analyzerResource() plugin.ResourceType {
 							{Key: "features", Label: "Features"},
 							{Key: "properties", Label: "Properties", Type: plugin.ColumnJSON},
 						},
-					}}}},
+					}}},
+				},
 			},
 		},
 	}
@@ -292,24 +378,40 @@ func foxxResource() plugin.ResourceType {
 		Detail: plugin.DetailView{
 			Header: plugin.HeaderSpec{Title: "${resource.name}"},
 			Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+				{
+					Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: rid("foxx.read"), Params: params},
-					Config: foxxOverviewConfig()},
-				{Key: "routes", Label: "Routes", Icon: icon("route"), Type: plugin.PanelTable,
+					Config: foxxOverviewConfig(),
+				},
+				{
+					Key: "routes", Label: "Routes", Icon: icon("route"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("foxx.routes"), Params: params},
-					Config: plugin.TableConfig{Columns: foxxRouteColumns(), DefaultSort: &plugin.SortKey{Field: "path"},
-						Exportable: true, EmptyText: "This service publishes no documented routes."}},
-				{Key: "configuration", Label: "Configuration", Icon: icon("sliders-horizontal"), Type: plugin.PanelTable,
+					Config: plugin.TableConfig{
+						Columns: foxxRouteColumns(), DefaultSort: &plugin.SortKey{Field: "path"},
+						Exportable: true, EmptyText: "This service publishes no documented routes.",
+					},
+				},
+				{
+					Key: "configuration", Label: "Configuration", Icon: icon("sliders-horizontal"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("foxx.configuration"), Params: params},
-					Config: plugin.TableConfig{Columns: foxxSettingColumns(), DefaultSort: &plugin.SortKey{Field: "name"},
-						EmptyText: "This service declares no configuration."}},
-				{Key: "dependencies", Label: "Dependencies", Icon: icon("package"), Type: plugin.PanelTable,
+					Config: plugin.TableConfig{
+						Columns: foxxSettingColumns(), DefaultSort: &plugin.SortKey{Field: "name"},
+						EmptyText: "This service declares no configuration.",
+					},
+				},
+				{
+					Key: "dependencies", Label: "Dependencies", Icon: icon("package"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("foxx.dependencies"), Params: params},
-					Config: plugin.TableConfig{Columns: foxxSettingColumns(), DefaultSort: &plugin.SortKey{Field: "name"},
-						EmptyText: "This service declares no dependencies."}},
-				{Key: "readme", Label: "Readme", Icon: icon("book-open"), Type: plugin.PanelCodeEditor,
+					Config: plugin.TableConfig{
+						Columns: foxxSettingColumns(), DefaultSort: &plugin.SortKey{Field: "name"},
+						EmptyText: "This service declares no dependencies.",
+					},
+				},
+				{
+					Key: "readme", Label: "Readme", Icon: icon("book-open"), Type: plugin.PanelCodeEditor,
 					Source: &plugin.DataSource{RouteID: rid("foxx.readme"), Params: params},
-					Config: plugin.CodeEditorConfig{Language: "markdown"}},
+					Config: plugin.CodeEditorConfig{Language: "markdown"},
+				},
 			},
 		},
 	}
@@ -330,17 +432,25 @@ func clusterResource() plugin.ResourceType {
 		Detail: plugin.DetailView{
 			Header: plugin.HeaderSpec{Title: "ArangoDB deployment", StatusField: "status", Severities: serverStatusSeverities},
 			Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+				{
+					Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: rid("cluster.read")},
-					Config: clusterOverviewConfig()},
-				{Key: "servers", Label: "Servers", Icon: icon("server"), Type: plugin.PanelTable,
+					Config: clusterOverviewConfig(),
+				},
+				{
+					Key: "servers", Label: "Servers", Icon: icon("server"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("cluster.servers")},
-					Config: plugin.TableConfig{Columns: serverColumns(), DefaultSort: &plugin.SortKey{Field: "short_name"},
+					Config: plugin.TableConfig{
+						Columns: serverColumns(), DefaultSort: &plugin.SortKey{Field: "short_name"},
 						RefreshIntervalMs: 10000, Exportable: true,
-						EmptyText: "No servers reported by the health endpoint."}},
-				{Key: "metrics", Label: "Metrics", Icon: icon("activity"), Type: plugin.PanelMetrics,
+						EmptyText: "No servers reported by the health endpoint.",
+					},
+				},
+				{
+					Key: "metrics", Label: "Metrics", Icon: icon("activity"), Type: plugin.PanelMetrics,
 					Source: &plugin.DataSource{RouteID: rid("cluster.metrics"), Method: plugin.MethodWS},
-					Config: clusterMetricsConfig()},
+					Config: clusterMetricsConfig(),
+				},
 			},
 		},
 	}
@@ -358,9 +468,11 @@ func aqlQueryResource() plugin.ResourceType {
 		Detail: plugin.DetailView{
 			Header: plugin.HeaderSpec{Title: "${resource.name}", StatusField: "state", Severities: queryStateSeverities},
 			Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Query", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+				{
+					Key: "overview", Label: "Query", Icon: icon("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: rid("query.read"), Params: map[string]string{"id": "${resource.uid}"}},
-					Config: aqlQueryOverviewConfig()},
+					Config: aqlQueryOverviewConfig(),
+				},
 			},
 		},
 	}
@@ -379,7 +491,8 @@ func savedQueryResource() plugin.ResourceType {
 		Detail: plugin.DetailView{
 			Header: plugin.HeaderSpec{Title: "${resource.name}"},
 			Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Query", Icon: icon("bookmark"), Type: plugin.PanelObjectDetail,
+				{
+					Key: "overview", Label: "Query", Icon: icon("bookmark"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: rid("saved.read"), Params: map[string]string{"id": "${resource.uid}"}},
 					Config: plugin.ObjectDetailConfig{Sections: []plugin.ObjectDetailSection{{
 						Title: "Saved AQL",
@@ -391,7 +504,8 @@ func savedQueryResource() plugin.ResourceType {
 							{Key: "query", Label: "AQL", Copy: true},
 							{Key: "notes", Label: "Notes"},
 						},
-					}}}},
+					}}},
+				},
 			},
 		},
 	}
@@ -399,36 +513,51 @@ func savedQueryResource() plugin.ResourceType {
 
 func actions() []plugin.Action {
 	return []plugin.Action{
-		{ID: rid("database.create"), Label: "Create database", Icon: icon("plus"), RouteID: rid("database.create"),
-			OnSuccess: &plugin.ActionSuccess{Navigate: plugin.NavigateList}},
-		{ID: rid("database.drop"), Label: "Drop database", Icon: icon("trash-2"), RouteID: rid("database.drop"),
+		{
+			ID: rid("database.create"), Label: "Create database", Icon: icon("plus"), RouteID: rid("database.create"),
+			OnSuccess: &plugin.ActionSuccess{Navigate: plugin.NavigateList},
+		},
+		{
+			ID: rid("database.drop"), Label: "Drop database", Icon: icon("trash-2"), RouteID: rid("database.drop"),
 			Params: databaseParams(), Target: "database ${resource.name}", Confirm: true, Bulk: true,
 			ConfirmText: "Drop this database with every collection, graph, view and Foxx service inside it. This cannot be undone.",
 			VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "system", Op: plugin.OpNeq, Value: true}}},
-			OnSuccess:   &plugin.ActionSuccess{Navigate: plugin.NavigateList}},
+			OnSuccess:   &plugin.ActionSuccess{Navigate: plugin.NavigateList},
+		},
 
-		{ID: rid("collection.create"), Label: "Create collection", Icon: icon("plus"), RouteID: rid("collection.create"),
-			Params: databaseParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "collections"}},
-		{ID: rid("collection.truncate"), Label: "Truncate", Icon: icon("eraser"), RouteID: rid("collection.truncate"),
+		{
+			ID: rid("collection.create"), Label: "Create collection", Icon: icon("plus"), RouteID: rid("collection.create"),
+			Params: databaseParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "collections"},
+		},
+		{
+			ID: rid("collection.truncate"), Label: "Truncate", Icon: icon("eraser"), RouteID: rid("collection.truncate"),
 			Params: namedParams("collection"), Target: "collection ${resource.name} in ${resource.namespace}", Confirm: true, Group: "Danger zone",
 			ConfirmText: "Delete every document in this collection. Indexes and the collection itself are kept.",
-			OnSuccess:   &plugin.ActionSuccess{SelectTab: "documents"}},
-		{ID: rid("collection.drop"), Label: "Drop collection", Icon: icon("trash-2"), RouteID: rid("collection.drop"),
+			OnSuccess:   &plugin.ActionSuccess{SelectTab: "documents"},
+		},
+		{
+			ID: rid("collection.drop"), Label: "Drop collection", Icon: icon("trash-2"), RouteID: rid("collection.drop"),
 			Params: namedParams("collection"), Target: "collection ${resource.name} in ${resource.namespace}", Confirm: true, Bulk: true, Group: "Danger zone",
 			ConfirmText: "Drop this collection and every document and index it holds. This cannot be undone.",
 			VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "system", Op: plugin.OpNeq, Value: true}}},
-			OnSuccess:   &plugin.ActionSuccess{Navigate: plugin.NavigateList}},
+			OnSuccess:   &plugin.ActionSuccess{Navigate: plugin.NavigateList},
+		},
 
-		{ID: rid("index.create"), Label: "Create index", Icon: icon("plus"), RouteID: rid("index.create"),
-			Params: namedParams("collection"), OnSuccess: &plugin.ActionSuccess{SelectTab: "indexes"}},
-		{ID: rid("index.delete"), Label: "Drop index", Icon: icon("trash"), RouteID: rid("index.delete"),
+		{
+			ID: rid("index.create"), Label: "Create index", Icon: icon("plus"), RouteID: rid("index.create"),
+			Params: namedParams("collection"), OnSuccess: &plugin.ActionSuccess{SelectTab: "indexes"},
+		},
+		{
+			ID: rid("index.delete"), Label: "Drop index", Icon: icon("trash"), RouteID: rid("index.delete"),
 			Params: map[string]string{"database": "${record.database}", "collection": "${record.collection}", "index": "${record.name}"},
 			Target: "index ${record.name} on ${record.collection}", ConfirmPhrase: "${record.name}",
 			Confirm: true, Bulk: true,
 			ConfirmText: "Drop this index. Queries relying on it will fall back to full collection scans.",
-			EnabledWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "system", Op: plugin.OpNeq, Value: true}}}},
+			EnabledWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "system", Op: plugin.OpNeq, Value: true}}},
+		},
 
-		{ID: rid("document.edit"), Label: "Edit JSON", Icon: icon("file-json"), RouteID: rid("document.read"),
+		{
+			ID: rid("document.edit"), Label: "Edit JSON", Icon: icon("file-json"), RouteID: rid("document.read"),
 			Params:      documentRowParams(),
 			EnabledWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: rowScopedField, Op: plugin.OpEq, Value: true}}},
 			Open:        plugin.OpenDialog, Panel: plugin.PanelCodeEditor,
@@ -439,51 +568,76 @@ func actions() []plugin.Action {
 				SaveBodyKey: "document", RefreshField: "content", SaveDismiss: plugin.SaveDismissClose,
 				SaveToast: &plugin.SaveToast{Summary: "Document replaced", Severity: plugin.SeveritySuccess},
 			},
-			OnSuccess: &plugin.ActionSuccess{SelectTab: "documents"}},
+			OnSuccess: &plugin.ActionSuccess{SelectTab: "documents"},
+		},
 
-		{ID: rid("graph.create"), Label: "Create graph", Icon: icon("plus"), RouteID: rid("graph.create"),
-			Params: databaseParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "graphs"}},
-		{ID: rid("graph.drop"), Label: "Drop graph", Icon: icon("trash-2"), RouteID: rid("graph.drop"),
+		{
+			ID: rid("graph.create"), Label: "Create graph", Icon: icon("plus"), RouteID: rid("graph.create"),
+			Params: databaseParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "graphs"},
+		},
+		{
+			ID: rid("graph.drop"), Label: "Drop graph", Icon: icon("trash-2"), RouteID: rid("graph.drop"),
 			Params: namedParams("graph"), Target: "graph ${resource.name} in ${resource.namespace}", Confirm: true, Bulk: true,
 			ConfirmText: "Drop this named graph definition. Vertex and edge collections are kept.",
-			OnSuccess:   &plugin.ActionSuccess{Navigate: plugin.NavigateList}},
+			OnSuccess:   &plugin.ActionSuccess{Navigate: plugin.NavigateList},
+		},
 
-		{ID: rid("view.create"), Label: "Create view", Icon: icon("plus"), RouteID: rid("view.create"),
-			Params: databaseParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "views"}},
-		{ID: rid("view.drop"), Label: "Drop view", Icon: icon("trash-2"), RouteID: rid("view.drop"),
+		{
+			ID: rid("view.create"), Label: "Create view", Icon: icon("plus"), RouteID: rid("view.create"),
+			Params: databaseParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "views"},
+		},
+		{
+			ID: rid("view.drop"), Label: "Drop view", Icon: icon("trash-2"), RouteID: rid("view.drop"),
 			Params: namedParams("view"), Target: "view ${resource.name} in ${resource.namespace}", Confirm: true, Bulk: true,
 			ConfirmText: "Drop this search view. Its index is deleted and SEARCH queries against it will fail.",
-			OnSuccess:   &plugin.ActionSuccess{Navigate: plugin.NavigateList}},
+			OnSuccess:   &plugin.ActionSuccess{Navigate: plugin.NavigateList},
+		},
 
-		{ID: rid("analyzer.create"), Label: "Create analyzer", Icon: icon("plus"), RouteID: rid("analyzer.create"),
-			Params: databaseParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "analyzers"}},
-		{ID: rid("analyzer.delete"), Label: "Delete analyzer", Icon: icon("trash-2"), RouteID: rid("analyzer.delete"),
+		{
+			ID: rid("analyzer.create"), Label: "Create analyzer", Icon: icon("plus"), RouteID: rid("analyzer.create"),
+			Params: databaseParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "analyzers"},
+		},
+		{
+			ID: rid("analyzer.delete"), Label: "Delete analyzer", Icon: icon("trash-2"), RouteID: rid("analyzer.delete"),
 			Params: namedParams("analyzer"), Target: "analyzer ${resource.name} in ${resource.namespace}", Confirm: true, Bulk: true,
 			ConfirmText: "Delete this analyzer. Views that reference it stop indexing until they are updated.",
-			OnSuccess:   &plugin.ActionSuccess{Navigate: plugin.NavigateList}},
+			OnSuccess:   &plugin.ActionSuccess{Navigate: plugin.NavigateList},
+		},
 
-		{ID: rid("foxx.development"), Label: "Development mode", Icon: icon("hammer"), RouteID: rid("foxx.development"),
+		{
+			ID: rid("foxx.development"), Label: "Development mode", Icon: icon("hammer"), RouteID: rid("foxx.development"),
 			Params:    map[string]string{"service": "${resource.uid}"},
-			OnSuccess: &plugin.ActionSuccess{SelectTab: "overview"}},
-		{ID: rid("foxx.uninstall"), Label: "Uninstall service", Icon: icon("trash-2"), RouteID: rid("foxx.uninstall"),
+			OnSuccess: &plugin.ActionSuccess{SelectTab: "overview"},
+		},
+		{
+			ID: rid("foxx.uninstall"), Label: "Uninstall service", Icon: icon("trash-2"), RouteID: rid("foxx.uninstall"),
 			Params: map[string]string{"service": "${resource.uid}"}, Target: "service ${resource.name} in ${resource.namespace}", Confirm: true, Bulk: true,
 			ConfirmText: "Uninstall this Foxx service and run its teardown script. Collections it created may be removed.",
-			OnSuccess:   &plugin.ActionSuccess{Navigate: plugin.NavigateList}},
+			OnSuccess:   &plugin.ActionSuccess{Navigate: plugin.NavigateList},
+		},
 
-		{ID: rid("query.kill"), Label: "Kill query", Icon: icon("octagon-x"), RouteID: rid("query.kill"),
+		{
+			ID: rid("query.kill"), Label: "Kill query", Icon: icon("octagon-x"), RouteID: rid("query.kill"),
 			Params: map[string]string{"id": "${resource.uid}"}, Target: "query ${resource.name} in ${resource.namespace}", Confirm: true, Bulk: true,
-			ConfirmText: "Kill this running AQL query. Partial writes from a modifying query are rolled back."},
-		{ID: rid("queries.slow.clear"), Label: "Clear slow AQL log", Icon: icon("eraser"), RouteID: rid("queries.slow.clear"),
+			ConfirmText: "Kill this running AQL query. Partial writes from a modifying query are rolled back.",
+		},
+		{
+			ID: rid("queries.slow.clear"), Label: "Clear slow AQL log", Icon: icon("eraser"), RouteID: rid("queries.slow.clear"),
 			Params: databaseParams(), Target: "slow AQL log of ${resource.name}", Confirm: true, Group: "Danger zone",
 			ConfirmText: "Clear the recorded slow AQL queries for this database.",
-			OnSuccess:   &plugin.ActionSuccess{SelectTab: "slow"}},
+			OnSuccess:   &plugin.ActionSuccess{SelectTab: "slow"},
+		},
 
-		{ID: rid("saved.create"), Label: "Save AQL", Icon: icon("bookmark-plus"), RouteID: rid("saved.create"),
-			OnSuccess: &plugin.ActionSuccess{Navigate: plugin.NavigateList}},
-		{ID: rid("saved.delete"), Label: "Delete saved AQL", Icon: icon("trash-2"), RouteID: rid("saved.delete"),
+		{
+			ID: rid("saved.create"), Label: "Save AQL", Icon: icon("bookmark-plus"), RouteID: rid("saved.create"),
+			OnSuccess: &plugin.ActionSuccess{Navigate: plugin.NavigateList},
+		},
+		{
+			ID: rid("saved.delete"), Label: "Delete saved AQL", Icon: icon("trash-2"), RouteID: rid("saved.delete"),
 			Params: map[string]string{"id": "${resource.uid}"}, Target: "saved query ${resource.name}", Confirm: true, Bulk: true,
 			ConfirmText: "Delete this saved query.",
-			OnSuccess:   &plugin.ActionSuccess{Navigate: plugin.NavigateList}},
+			OnSuccess:   &plugin.ActionSuccess{Navigate: plugin.NavigateList},
+		},
 	}
 }
 
@@ -769,12 +923,14 @@ func clusterOverviewConfig() plugin.ObjectDetailConfig {
 				{Key: "server_id", Label: "Server ID", Copy: true},
 			}},
 			{Title: "Health", Fields: []plugin.ObjectDetailField{
-				{Key: "servers_percent", Label: "Healthy servers", Type: plugin.ColumnPercent,
+				{
+					Key: "servers_percent", Label: "Healthy servers", Type: plugin.ColumnPercent,
 					Usage: &plugin.UsageSpec{
 						PercentKey: "servers_percent", UsedKey: "servers_good", TotalKey: "servers_total",
 						UsedType: plugin.ColumnNumber, TotalType: plugin.ColumnNumber,
 						TotalLabel: "of", Unit: "server(s)", WarnAt: 99, CriticalAt: 60,
-					}},
+					},
+				},
 				{Key: "coordinators", Label: "Coordinators", Type: plugin.ColumnNumber},
 				{Key: "db_servers", Label: "DB servers", Type: plugin.ColumnNumber},
 				{Key: "cleaned_servers", Label: "Cleaned out servers", Type: plugin.ColumnNumber},

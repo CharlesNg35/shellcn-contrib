@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -168,18 +167,18 @@ func arangoErr(err error) error {
 		if message == "" {
 			message = arangoError.Error()
 		}
-		switch {
-		case arangoError.Code == 401:
+		switch arangoError.Code {
+		case 401:
 			return fmt.Errorf("%w: %s", plugin.ErrUnauthorized, message)
-		case arangoError.Code == 403:
+		case 403:
 			return fmt.Errorf("%w: %s", plugin.ErrForbidden, message)
-		case arangoError.Code == 404:
+		case 404:
 			return fmt.Errorf("%w: %s", plugin.ErrNotFound, message)
-		case arangoError.Code == 409 || arangoError.Code == 412:
+		case 409, 412:
 			return fmt.Errorf("%w: %s", plugin.ErrConflict, message)
-		case arangoError.Code == 400 || arangoError.Code == 422:
+		case 400, 422:
 			return fmt.Errorf("%w: %s", plugin.ErrInvalidInput, message)
-		case arangoError.Code == 501:
+		case 501:
 			return fmt.Errorf("%w: %s", plugin.ErrNotSupported, message)
 		default:
 			return fmt.Errorf("%w: %s", plugin.ErrUnavailable, message)
@@ -317,31 +316,4 @@ func parseJSONObject(text string) (map[string]any, error) {
 		return nil, fmt.Errorf("%w: expected a JSON object: %v", plugin.ErrInvalidInput, err)
 	}
 	return out, nil
-}
-
-func nextCursor(offset, got, limit int) string {
-	if got < limit {
-		return ""
-	}
-	return strconv.Itoa(offset + got)
-}
-
-func boolPtr(v bool) *bool { return &v }
-
-func intOrZero(v *int) int {
-	if v == nil {
-		return 0
-	}
-	return *v
-}
-
-func stringOrEmpty(v *string) string {
-	if v == nil {
-		return ""
-	}
-	return *v
-}
-
-func boolOrFalse(v *bool) bool {
-	return v != nil && *v
 }

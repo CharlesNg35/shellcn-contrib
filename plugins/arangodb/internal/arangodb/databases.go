@@ -36,7 +36,7 @@ func databasesList(rc *plugin.RequestContext) (any, error) {
 		if info, err := db.Info(ctx); err == nil {
 			item["id"] = info.ID
 			item["sharding"] = string(info.Sharding)
-			item["replication_factor"] = replicationFactorText(driver.ReplicationFactor(info.ReplicationFactor))
+			item["replication_factor"] = replicationFactorText(info.ReplicationFactor)
 			item["write_concern"] = info.WriteConcern
 			item["replication_version"] = string(info.ReplicationVersion)
 			item["system"] = info.IsSystem
@@ -68,7 +68,7 @@ func databaseRead(rc *plugin.RequestContext) (any, error) {
 		"system":              info.IsSystem,
 		"path":                info.Path,
 		"sharding":            string(info.Sharding),
-		"replication_factor":  replicationFactorText(driver.ReplicationFactor(info.ReplicationFactor)),
+		"replication_factor":  replicationFactorText(info.ReplicationFactor),
 		"write_concern":       info.WriteConcern,
 		"replication_version": string(info.ReplicationVersion),
 		"read_only":           s.opts.ReadOnly,
@@ -87,15 +87,19 @@ func databaseRead(rc *plugin.RequestContext) (any, error) {
 
 func databaseCreateSchema() *plugin.Schema {
 	return &plugin.Schema{Groups: []plugin.Group{{Name: "Database", Fields: []plugin.Field{
-		{Key: "name", Label: "Name", Type: plugin.FieldText, Required: true,
-			Validators: []plugin.Validator{{Type: plugin.ValidatorRegex, Value: databasePattern, Message: "most characters are allowed; not / : % ? # + or control characters"}}},
+		{
+			Key: "name", Label: "Name", Type: plugin.FieldText, Required: true,
+			Validators: []plugin.Validator{{Type: plugin.ValidatorRegex, Value: databasePattern, Message: "most characters are allowed; not / : % ? # + or control characters"}},
+		},
 		{Key: "sharding", Label: "Sharding", Type: plugin.FieldSelect, Default: "", Options: []plugin.Option{
 			{Label: "Server default", Value: ""},
 			{Label: "Single (OneShard)", Value: "single"},
 			{Label: "Flexible", Value: "flexible"},
 		}, Help: "Cluster deployments only."},
-		{Key: "replication_factor", Label: "Replication factor", Type: plugin.FieldStepper, Default: 1, Step: 1,
-			Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 1}, {Type: plugin.ValidatorMax, Value: 10}}},
+		{
+			Key: "replication_factor", Label: "Replication factor", Type: plugin.FieldStepper, Default: 1, Step: 1,
+			Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 1}, {Type: plugin.ValidatorMax, Value: 10}},
+		},
 	}}}}
 }
 

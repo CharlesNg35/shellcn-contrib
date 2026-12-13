@@ -182,8 +182,10 @@ func createReplicationSchema() *plugin.Schema {
 			Help: "Attaches this connection's username and password to local endpoints. CouchDB stores them in clear text inside the _replicator document.",
 		},
 		{Key: "selector", Label: "Selector", Type: plugin.FieldJSON, Help: "Optional Mango selector restricting which documents replicate."},
-		{Key: "doc_ids", Label: "Document ids", Type: plugin.FieldArray, AddLabel: "Add document id", ItemLabel: "Document id",
-			Item: &plugin.Field{Key: "doc_id", Label: "Document id", Type: plugin.FieldText}},
+		{
+			Key: "doc_ids", Label: "Document ids", Type: plugin.FieldArray, AddLabel: "Add document id", ItemLabel: "Document id",
+			Item: &plugin.Field{Key: "doc_id", Label: "Document id", Type: plugin.FieldText},
+		},
 	}}}}
 }
 

@@ -405,16 +405,20 @@ func newFakeCouchbase(t *testing.T) *fakeCouchbase {
 	mux.HandleFunc("/pools/default/tasks", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, []any{
 			map[string]any{"type": "rebalance", "status": "notRunning"},
-			map[string]any{"type": "xdcr", "id": "uuid/shop/shop", "source": "shop", "target": "/remoteClusters/dr/buckets/shop",
-				"status": "running", "continuous": true, "replicationType": "xmem", "changesLeft": 12.0, "docsWritten": 34.0},
+			map[string]any{
+				"type": "xdcr", "id": "uuid/shop/shop", "source": "shop", "target": "/remoteClusters/dr/buckets/shop",
+				"status": "running", "continuous": true, "replicationType": "xmem", "changesLeft": 12.0, "docsWritten": 34.0,
+			},
 		})
 	})
 	mux.HandleFunc("/pools/default/remoteClusters", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, []any{map[string]any{"name": "dr", "uuid": "uuid", "hostname": "dr:8091", "username": "xdcr", "connectivityStatus": "RC_OK"}})
 	})
 	mux.HandleFunc("/settings/rbac/users", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, []any{map[string]any{"id": "app", "name": "App", "domain": "local",
-			"roles": []any{map[string]any{"role": "data_reader", "bucket_name": "shop", "scope_name": "app"}}}})
+		writeJSON(w, []any{map[string]any{
+			"id": "app", "name": "App", "domain": "local",
+			"roles": []any{map[string]any{"role": "data_reader", "bucket_name": "shop", "scope_name": "app"}},
+		}})
 	})
 	mux.HandleFunc("/indexStatus", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, map[string]any{"indexes": []any{map[string]any{
@@ -425,10 +429,14 @@ func newFakeCouchbase(t *testing.T) *fakeCouchbase {
 	})
 	mux.HandleFunc("/logs", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, map[string]any{"list": []any{
-			map[string]any{"node": "node1", "type": "info", "code": 1, "module": "ns_memcached",
-				"shortText": "bucket online", "text": "Bucket shop is ready", "serverTime": "2026-07-26T10:00:00.000Z"},
-			map[string]any{"node": "node1", "type": "warning", "code": 2, "module": "goxdcr",
-				"shortText": "replication paused", "text": "XDCR replication paused", "serverTime": "2026-07-26T10:05:00.000Z"},
+			map[string]any{
+				"node": "node1", "type": "info", "code": 1, "module": "ns_memcached",
+				"shortText": "bucket online", "text": "Bucket shop is ready", "serverTime": "2026-07-26T10:00:00.000Z",
+			},
+			map[string]any{
+				"node": "node1", "type": "warning", "code": 2, "module": "goxdcr",
+				"shortText": "replication paused", "text": "XDCR replication paused", "serverTime": "2026-07-26T10:05:00.000Z",
+			},
 		}})
 	})
 	mux.HandleFunc("/query/service", f.query)
@@ -492,8 +500,10 @@ func (f *fakeCouchbase) query(w http.ResponseWriter, r *http.Request) {
 		id, _ := arg(0).(string)
 		doc, _ := arg(1).(map[string]any)
 		f.documents[id] = doc
-		writeJSON(w, map[string]any{"status": "success", "metrics": map[string]any{"mutationCount": 1},
-			"results": []any{map[string]any{"id": id, "cas": 4321}}})
+		writeJSON(w, map[string]any{
+			"status": "success", "metrics": map[string]any{"mutationCount": 1},
+			"results": []any{map[string]any{"id": id, "cas": 4321}},
+		})
 	case strings.HasPrefix(req.Statement, "DELETE FROM"):
 		id, _ := arg(0).(string)
 		if _, ok := f.documents[id]; !ok {
@@ -511,7 +521,8 @@ func (f *fakeCouchbase) query(w http.ResponseWriter, r *http.Request) {
 		}}}})
 	case strings.HasPrefix(req.Statement, "ADVISE"):
 		writeJSON(w, map[string]any{"status": "fatal", "errors": []any{
-			map[string]any{"code": 3230, "msg": "'Advise' is an enterprise level feature."}}})
+			map[string]any{"code": 3230, "msg": "'Advise' is an enterprise level feature."},
+		}})
 	case strings.HasPrefix(req.Statement, "EXPLAIN"):
 		writeJSON(w, map[string]any{"status": "success", "results": []any{map[string]any{"plan": map[string]any{
 			"#operator": "Sequence",
@@ -531,8 +542,10 @@ func (f *fakeCouchbase) query(w http.ResponseWriter, r *http.Request) {
 	case strings.HasPrefix(req.Statement, "CREATE INDEX"), strings.HasPrefix(req.Statement, "BUILD INDEX"), strings.HasPrefix(req.Statement, "DROP INDEX"):
 		writeJSON(w, map[string]any{"status": "success", "results": []any{}})
 	default:
-		writeJSON(w, map[string]any{"status": "success", "results": []any{map[string]any{"value": 1}},
-			"metrics": map[string]any{"resultCount": 1}})
+		writeJSON(w, map[string]any{
+			"status": "success", "results": []any{map[string]any{"value": 1}},
+			"metrics": map[string]any{"resultCount": 1},
+		})
 	}
 }
 

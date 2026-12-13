@@ -39,7 +39,7 @@ func TestIntegrationDirect(t *testing.T) {
 	if err != nil {
 		t.Fatalf("connect: %v", err)
 	}
-	defer sess.Close()
+	defer func() { _ = sess.Close() }()
 
 	if err := sess.HealthCheck(ctx); err != nil {
 		t.Fatalf("health: %v", err)

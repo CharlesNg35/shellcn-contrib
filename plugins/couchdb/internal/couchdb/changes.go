@@ -15,7 +15,7 @@ import (
 // changeOrigins feeds the log panel's "Start from" selector. CouchDB accepts any
 // update sequence, but the two useful starting points are now and the beginning
 // of history.
-func changeOrigins(rc *plugin.RequestContext) (any, error) {
+func changeOrigins(_ *plugin.RequestContext) (any, error) {
 	return []plugin.Option{
 		{Label: "New changes only", Value: "now"},
 		{Label: "Replay from the beginning", Value: "0"},

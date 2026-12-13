@@ -30,12 +30,12 @@ func routes() []plugin.Route {
 		{ID: rid("databases.tree"), Method: plugin.MethodGet, Path: "/tree/databases", Permission: "neo4j.databases.read", Risk: plugin.RiskSafe, AuditEvent: rid("databases.tree"), Handle: databasesTree},
 		{ID: rid("databases.list"), Method: plugin.MethodGet, Path: "/databases", Permission: "neo4j.databases.read", Risk: plugin.RiskSafe, AuditEvent: rid("databases.list"), Handle: databasesList},
 		{ID: rid("database.overview"), Method: plugin.MethodGet, Path: "/databases/{database}/overview", Permission: "neo4j.databases.read", Risk: plugin.RiskSafe, AuditEvent: rid("database.overview"), Handle: databaseOverview},
-		{ID: rid("labels.tree"), Method: plugin.MethodGet, Path: "/tree/labels", Permission: "neo4j.labels.read", Risk: plugin.RiskSafe, AuditEvent: rid("labels.tree"), Handle: labelsTree},
-		{ID: rid("labels.list"), Method: plugin.MethodGet, Path: "/labels", Permission: "neo4j.labels.read", Risk: plugin.RiskSafe, AuditEvent: rid("labels.list"), Handle: labelsList},
-		{ID: rid("label.overview"), Method: plugin.MethodGet, Path: "/labels/{database}/{label}/overview", Permission: "neo4j.labels.read", Risk: plugin.RiskSafe, AuditEvent: rid("label.overview"), Handle: labelOverview},
-		{ID: rid("relationship_types.tree"), Method: plugin.MethodGet, Path: "/tree/relationship-types", Permission: "neo4j.relationships.read", Risk: plugin.RiskSafe, AuditEvent: rid("relationship_types.tree"), Handle: relationshipTypesTree},
-		{ID: rid("relationship_types.list"), Method: plugin.MethodGet, Path: "/relationship-types", Permission: "neo4j.relationships.read", Risk: plugin.RiskSafe, AuditEvent: rid("relationship_types.list"), Handle: relationshipTypesList},
-		{ID: rid("relationship_type.overview"), Method: plugin.MethodGet, Path: "/relationship-types/{database}/{type}/overview", Permission: "neo4j.relationships.read", Risk: plugin.RiskSafe, AuditEvent: rid("relationship_type.overview"), Handle: relationshipTypeOverview},
+		{ID: rid("labels.tree"), Method: plugin.MethodGet, Path: "/tree/labels", Permission: "neo4j.labels.read", Risk: plugin.RiskSafe, AuditEvent: rid("labels.tree"), Handle: labels.tree},
+		{ID: rid("labels.list"), Method: plugin.MethodGet, Path: "/labels", Permission: "neo4j.labels.read", Risk: plugin.RiskSafe, AuditEvent: rid("labels.list"), Handle: labels.list},
+		{ID: rid("label.overview"), Method: plugin.MethodGet, Path: "/labels/{database}/{label}/overview", Permission: "neo4j.labels.read", Risk: plugin.RiskSafe, AuditEvent: rid("label.overview"), Handle: labels.overview},
+		{ID: rid("relationship_types.tree"), Method: plugin.MethodGet, Path: "/tree/relationship-types", Permission: "neo4j.relationships.read", Risk: plugin.RiskSafe, AuditEvent: rid("relationship_types.tree"), Handle: relationshipTypes.tree},
+		{ID: rid("relationship_types.list"), Method: plugin.MethodGet, Path: "/relationship-types", Permission: "neo4j.relationships.read", Risk: plugin.RiskSafe, AuditEvent: rid("relationship_types.list"), Handle: relationshipTypes.list},
+		{ID: rid("relationship_type.overview"), Method: plugin.MethodGet, Path: "/relationship-types/{database}/{type}/overview", Permission: "neo4j.relationships.read", Risk: plugin.RiskSafe, AuditEvent: rid("relationship_type.overview"), Handle: relationshipTypes.overview},
 		{ID: rid("schema.tree"), Method: plugin.MethodGet, Path: "/tree/schema", Permission: "neo4j.schema.read", Risk: plugin.RiskSafe, AuditEvent: rid("schema.tree"), Handle: schemaTree},
 		{ID: rid("schema.list"), Method: plugin.MethodGet, Path: "/schema", Permission: "neo4j.schema.read", Risk: plugin.RiskSafe, AuditEvent: rid("schema.list"), Handle: schemaList},
 		{ID: rid("schema.read"), Method: plugin.MethodGet, Path: "/schema/{id}", Permission: "neo4j.schema.read", Risk: plugin.RiskSafe, AuditEvent: rid("schema.read"), Handle: schemaRead},
@@ -45,14 +45,14 @@ func routes() []plugin.Route {
 		{ID: rid("constraint.create"), Method: plugin.MethodPost, Path: "/databases/{database}/constraints", Permission: "neo4j.schema.write", Risk: plugin.RiskWrite, AuditEvent: rid("constraint.create"), Input: constraintCreateSchema(), Handle: constraintCreate},
 		{ID: rid("schema.drop"), Method: plugin.MethodDelete, Path: "/schema/{id}", Permission: "neo4j.schema.delete", Risk: plugin.RiskDestructive, AuditEvent: rid("schema.drop"), Handle: schemaDrop},
 		{ID: rid("nodes.list"), Method: plugin.MethodGet, Path: "/nodes", Permission: "neo4j.nodes.read", Risk: plugin.RiskSafe, AuditEvent: rid("nodes.list"), Handle: nodesList},
-		{ID: rid("node.read"), Method: plugin.MethodGet, Path: "/nodes/{id}", Permission: "neo4j.nodes.read", Risk: plugin.RiskSafe, AuditEvent: rid("node.read"), Handle: nodeRead},
-		{ID: rid("node.properties"), Method: plugin.MethodGet, Path: "/nodes/{id}/properties", Permission: "neo4j.nodes.read", Risk: plugin.RiskSafe, AuditEvent: rid("node.properties"), Handle: nodeProperties},
-		{ID: rid("node.update"), Method: plugin.MethodPut, Path: "/nodes/{id}", Permission: "neo4j.nodes.write", Risk: plugin.RiskWrite, AuditEvent: rid("node.update"), Handle: nodeUpdate},
+		{ID: rid("node.read"), Method: plugin.MethodGet, Path: "/nodes/{id}", Permission: "neo4j.nodes.read", Risk: plugin.RiskSafe, AuditEvent: rid("node.read"), Handle: nodeEntity.read},
+		{ID: rid("node.properties"), Method: plugin.MethodGet, Path: "/nodes/{id}/properties", Permission: "neo4j.nodes.read", Risk: plugin.RiskSafe, AuditEvent: rid("node.properties"), Handle: nodeEntity.properties},
+		{ID: rid("node.update"), Method: plugin.MethodPut, Path: "/nodes/{id}", Permission: "neo4j.nodes.write", Risk: plugin.RiskWrite, AuditEvent: rid("node.update"), Handle: nodeEntity.update},
 		{ID: rid("node.relationships"), Method: plugin.MethodGet, Path: "/nodes/{id}/relationships", Permission: "neo4j.relationships.read", Risk: plugin.RiskSafe, AuditEvent: rid("node.relationships"), Handle: nodeRelationships},
 		{ID: rid("relationships.list"), Method: plugin.MethodGet, Path: "/relationships", Permission: "neo4j.relationships.read", Risk: plugin.RiskSafe, AuditEvent: rid("relationships.list"), Handle: relationshipsList},
-		{ID: rid("relationship.read"), Method: plugin.MethodGet, Path: "/relationships/{id}", Permission: "neo4j.relationships.read", Risk: plugin.RiskSafe, AuditEvent: rid("relationship.read"), Handle: relationshipRead},
-		{ID: rid("relationship.properties"), Method: plugin.MethodGet, Path: "/relationships/{id}/properties", Permission: "neo4j.relationships.read", Risk: plugin.RiskSafe, AuditEvent: rid("relationship.properties"), Handle: relationshipProperties},
-		{ID: rid("relationship.update"), Method: plugin.MethodPut, Path: "/relationships/{id}", Permission: "neo4j.relationships.write", Risk: plugin.RiskWrite, AuditEvent: rid("relationship.update"), Handle: relationshipUpdate},
+		{ID: rid("relationship.read"), Method: plugin.MethodGet, Path: "/relationships/{id}", Permission: "neo4j.relationships.read", Risk: plugin.RiskSafe, AuditEvent: rid("relationship.read"), Handle: relationshipEntity.read},
+		{ID: rid("relationship.properties"), Method: plugin.MethodGet, Path: "/relationships/{id}/properties", Permission: "neo4j.relationships.read", Risk: plugin.RiskSafe, AuditEvent: rid("relationship.properties"), Handle: relationshipEntity.properties},
+		{ID: rid("relationship.update"), Method: plugin.MethodPut, Path: "/relationships/{id}", Permission: "neo4j.relationships.write", Risk: plugin.RiskWrite, AuditEvent: rid("relationship.update"), Handle: relationshipEntity.update},
 		{ID: rid("graph"), Method: plugin.MethodGet, Path: "/graph", Permission: "neo4j.graph.read", Risk: plugin.RiskSafe, AuditEvent: rid("graph"), Handle: graphRoute},
 		{ID: rid("label.graph"), Method: plugin.MethodGet, Path: "/labels/{database}/{label}/graph", Permission: "neo4j.graph.read", Risk: plugin.RiskSafe, AuditEvent: rid("label.graph"), Handle: labelGraph},
 		{ID: rid("relationship_type.graph"), Method: plugin.MethodGet, Path: "/relationship-types/{database}/{type}/graph", Permission: "neo4j.graph.read", Risk: plugin.RiskSafe, AuditEvent: rid("relationship_type.graph"), Handle: relationshipTypeGraph},
@@ -144,55 +144,101 @@ func databaseOverview(rc *plugin.RequestContext) (any, error) {
 	return info, nil
 }
 
-func labelsTree(rc *plugin.RequestContext) (any, error) {
-	res, err := labelsList(rc)
+// catalogue is one metadata-store listing (labels or relationship types) with
+// the Cypher pattern that matches its members.
+type catalogue struct {
+	kind     string
+	icon     string
+	call     string
+	field    string
+	param    string
+	countKey string
+	variable string
+	pattern  func(name string) string
+}
+
+var (
+	labels = catalogue{
+		kind: "label", icon: "tag", call: "db.labels()", field: "label", param: "label", countKey: "nodes", variable: "n",
+		pattern: func(name string) string { return "(n:" + quoteCypherName(name) + ")" },
+	}
+	relationshipTypes = catalogue{
+		kind: "relationship_type", icon: "git-branch", call: "db.relationshipTypes()", field: "relationshipType", param: "type", countKey: "relationships", variable: "r",
+		pattern: func(name string) string { return "()-[r:" + quoteCypherName(name) + "]->()" },
+	}
+)
+
+func (c catalogue) ref(db, name string) plugin.ResourceIdentity {
+	return plugin.ResourceIdentity{Kind: c.kind, Namespace: db, Name: name, UID: db + ":" + name}
+}
+
+func (c catalogue) tree(rc *plugin.RequestContext) (any, error) {
+	page, err := c.rows(rc)
 	if err != nil {
 		return nil, err
 	}
-	page := res.(plugin.Page[row])
 	nodes := make([]plugin.TreeNode, 0, len(page.Items))
 	for _, item := range page.Items {
-		name, db := fmt.Sprint(item["name"]), fmt.Sprint(item["database"])
-		ref := plugin.ResourceIdentity{Kind: "label", Namespace: db, Name: name, UID: db + ":" + name}
-		nodes = append(nodes, plugin.TreeNode{Key: "label:" + ref.UID, Label: name, Icon: icon("tag"), Ref: &ref, Leaf: true})
+		ref := c.ref(fmt.Sprint(item["database"]), fmt.Sprint(item["name"]))
+		nodes = append(nodes, plugin.TreeNode{Key: c.kind + ":" + ref.UID, Label: ref.Name, Icon: icon(c.icon), Ref: &ref, Leaf: true})
 	}
 	return plugin.Page[plugin.TreeNode]{Items: nodes, NextCursor: page.NextCursor, Total: page.Total}, nil
 }
 
-func labelsList(rc *plugin.RequestContext) (any, error) {
+func (c catalogue) list(rc *plugin.RequestContext) (any, error) {
+	return c.rows(rc)
+}
+
+func (c catalogue) rows(rc *plugin.RequestContext) (plugin.Page[row], error) {
 	s, err := neo4jSession(rc)
 	if err != nil {
-		return nil, err
+		return plugin.Page[row]{}, err
 	}
 	db := databaseName(rc)
-	names, next, total, err := catalogueNames(rc, s, db, "db.labels()", "label")
+	names, next, total, err := catalogueNames(rc, s, db, c.call, c.field)
 	if err != nil {
-		return nil, err
+		return plugin.Page[row]{}, err
 	}
 	counts, err := unionByName(rc.Ctx, s, db, names, func(name, param string) string {
-		return "MATCH (n:" + quoteCypherName(name) + ") WITH count(n) AS nodes RETURN " + param + " AS name, nodes"
+		return "MATCH " + c.pattern(name) + " WITH count(" + c.variable + ") AS " + c.countKey + " RETURN " + param + " AS name, " + c.countKey
 	})
 	if err != nil {
-		return nil, err
+		return plugin.Page[row]{}, err
 	}
 	props, err := unionByName(rc.Ctx, s, db, names, func(name, param string) string {
-		return "MATCH (n:" + quoteCypherName(name) + ") WITH n LIMIT " + propertyProbeLimit +
-			" UNWIND keys(n) AS prop WITH collect(DISTINCT prop)[0..25] AS properties RETURN " + param + " AS name, properties"
+		return "MATCH " + c.pattern(name) + " WITH " + c.variable + " LIMIT " + propertyProbeLimit +
+			" UNWIND keys(" + c.variable + ") AS prop WITH collect(DISTINCT prop)[0..25] AS properties RETURN " + param + " AS name, properties"
 	})
 	if err != nil {
-		return nil, err
+		return plugin.Page[row]{}, err
 	}
 	rows := make([]row, 0, len(names))
 	for _, name := range names {
 		rows = append(rows, row{
 			"name":       name,
 			"database":   db,
-			"nodes":      counts[name]["nodes"],
+			c.countKey:   counts[name][c.countKey],
 			"properties": strings.Join(stringSlice(props[name]["properties"]), ", "),
-			"ref":        plugin.ResourceIdentity{Kind: "label", Namespace: db, Name: name, UID: db + ":" + name},
+			"ref":        c.ref(db, name),
 		})
 	}
 	return plugin.Page[row]{Items: rows, NextCursor: next, Total: total}, nil
+}
+
+func (c catalogue) overview(rc *plugin.RequestContext) (any, error) {
+	db, name := databaseName(rc), rc.Param(c.param)
+	s, err := neo4jSession(rc)
+	if err != nil {
+		return nil, err
+	}
+	out := row{"database": db, c.param: name}
+	q := "MATCH " + c.pattern(name) + " RETURN count(" + c.variable + ") AS " + c.countKey + ", collect(DISTINCT keys(" + c.variable + "))[0..100] AS property_sets"
+	if rows, err := queryRows(rc.Ctx, s, db, q, nil); err == nil && len(rows) > 0 {
+		for k, v := range rows[0] {
+			out[k] = v
+		}
+	}
+	return out, nil
 }
 
 // propertyProbeLimit bounds the property-name sample taken per label or
@@ -270,89 +316,6 @@ func unionByName(ctx context.Context, s *Session, db string, names []string, bra
 	return out, nil
 }
 
-func labelOverview(rc *plugin.RequestContext) (any, error) {
-	db, label := databaseName(rc), rc.Param("label")
-	s, err := neo4jSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	out := row{"database": db, "label": label}
-	q := "MATCH (n:" + quoteCypherName(label) + ") RETURN count(n) AS nodes, collect(DISTINCT keys(n))[0..100] AS property_sets"
-	if rows, err := queryRows(rc.Ctx, s, db, q, nil); err == nil && len(rows) > 0 {
-		for k, v := range rows[0] {
-			out[k] = v
-		}
-	}
-	return out, nil
-}
-
-func relationshipTypesTree(rc *plugin.RequestContext) (any, error) {
-	res, err := relationshipTypesList(rc)
-	if err != nil {
-		return nil, err
-	}
-	page := res.(plugin.Page[row])
-	nodes := make([]plugin.TreeNode, 0, len(page.Items))
-	for _, item := range page.Items {
-		name, db := fmt.Sprint(item["name"]), fmt.Sprint(item["database"])
-		ref := plugin.ResourceIdentity{Kind: "relationship_type", Namespace: db, Name: name, UID: db + ":" + name}
-		nodes = append(nodes, plugin.TreeNode{Key: "relationship_type:" + ref.UID, Label: name, Icon: icon("git-branch"), Ref: &ref, Leaf: true})
-	}
-	return plugin.Page[plugin.TreeNode]{Items: nodes, NextCursor: page.NextCursor, Total: page.Total}, nil
-}
-
-func relationshipTypesList(rc *plugin.RequestContext) (any, error) {
-	s, err := neo4jSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	db := databaseName(rc)
-	names, next, total, err := catalogueNames(rc, s, db, "db.relationshipTypes()", "relationshipType")
-	if err != nil {
-		return nil, err
-	}
-	counts, err := unionByName(rc.Ctx, s, db, names, func(name, param string) string {
-		return "MATCH ()-[r:" + quoteCypherName(name) + "]->() WITH count(r) AS relationships RETURN " + param + " AS name, relationships"
-	})
-	if err != nil {
-		return nil, err
-	}
-	props, err := unionByName(rc.Ctx, s, db, names, func(name, param string) string {
-		return "MATCH ()-[r:" + quoteCypherName(name) + "]->() WITH r LIMIT " + propertyProbeLimit +
-			" UNWIND keys(r) AS prop WITH collect(DISTINCT prop)[0..25] AS properties RETURN " + param + " AS name, properties"
-	})
-	if err != nil {
-		return nil, err
-	}
-	rows := make([]row, 0, len(names))
-	for _, name := range names {
-		rows = append(rows, row{
-			"name":          name,
-			"database":      db,
-			"relationships": counts[name]["relationships"],
-			"properties":    strings.Join(stringSlice(props[name]["properties"]), ", "),
-			"ref":           plugin.ResourceIdentity{Kind: "relationship_type", Namespace: db, Name: name, UID: db + ":" + name},
-		})
-	}
-	return plugin.Page[row]{Items: rows, NextCursor: next, Total: total}, nil
-}
-
-func relationshipTypeOverview(rc *plugin.RequestContext) (any, error) {
-	db, typ := databaseName(rc), rc.Param("type")
-	s, err := neo4jSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	out := row{"database": db, "type": typ}
-	q := "MATCH ()-[r:" + quoteCypherName(typ) + "]->() RETURN count(r) AS relationships, collect(DISTINCT keys(r))[0..100] AS property_sets"
-	if rows, err := queryRows(rc.Ctx, s, db, q, nil); err == nil && len(rows) > 0 {
-		for k, v := range rows[0] {
-			out[k] = v
-		}
-	}
-	return out, nil
-}
-
 func indexesList(rc *plugin.RequestContext) (any, error) {
 	rows, err := schemaRows(rc, "SHOW INDEXES YIELD name, type, entityType, labelsOrTypes, properties, state RETURN name, type, entityType, labelsOrTypes, properties, state")
 	if err != nil {
@@ -407,7 +370,7 @@ func schemaList(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	rows := append(indexes, constraints...)
-	sortRows(rows, "name")
+	plugin.SortRows(rows, []plugin.SortKey{{Field: "name"}})
 	return paging.Rows(rc, rows)
 }
 
@@ -659,36 +622,37 @@ func nodesList(rc *plugin.RequestContext) (any, error) {
 	return plugin.Page[row]{Items: rows, NextCursor: next}, nil
 }
 
-func nodeRead(rc *plugin.RequestContext) (any, error) {
-	_, db, id, err := decodeID3(rc.Param("id"))
-	if err != nil {
-		return nil, err
-	}
-	s, err := neo4jSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	rows, err := queryRows(rc.Ctx, s, db, "MATCH (n) WHERE elementId(n) = $id RETURN elementId(n) AS element_id, labels(n) AS labels, properties(n) AS properties, count { (n)--() } AS degree", map[string]any{"id": id})
-	if err != nil {
-		return nil, err
-	}
-	if len(rows) == 0 {
-		return nil, plugin.ErrNotFound
-	}
-	rows[0]["properties"] = redactMap(asMap(rows[0]["properties"]), s.opts.RedactPatterns)
-	return jsontext.Editor(rows[0]["properties"])
+// graphEntity addresses one node or relationship by element id.
+type graphEntity struct {
+	variable string
+	match    string
+	columns  string
 }
 
-func nodeProperties(rc *plugin.RequestContext) (any, error) {
+var (
+	nodeEntity = graphEntity{
+		variable: "n", match: "MATCH (n) WHERE elementId(n) = $id",
+		columns: "elementId(n) AS element_id, labels(n) AS labels, properties(n) AS properties, count { (n)--() } AS degree",
+	}
+	relationshipEntity = graphEntity{
+		variable: "r", match: "MATCH ()-[r]->() WHERE elementId(r) = $id",
+		columns: "elementId(r) AS element_id, type(r) AS type, elementId(startNode(r)) AS start, elementId(endNode(r)) AS end, properties(r) AS properties",
+	}
+)
+
+func entityTarget(rc *plugin.RequestContext) (*Session, string, string, error) {
 	_, db, id, err := decodeID3(rc.Param("id"))
 	if err != nil {
-		return nil, err
+		return nil, "", "", err
 	}
 	s, err := neo4jSession(rc)
 	if err != nil {
-		return nil, err
+		return nil, "", "", err
 	}
-	rows, err := queryRows(rc.Ctx, s, db, "MATCH (n) WHERE elementId(n) = $id RETURN properties(n) AS properties", map[string]any{"id": id})
+	return s, db, id, nil
+}
+
+func firstProperties(s *Session, rows []row, err error) (any, error) {
 	if err != nil {
 		return nil, err
 	}
@@ -698,12 +662,26 @@ func nodeProperties(rc *plugin.RequestContext) (any, error) {
 	return redactMap(asMap(rows[0]["properties"]), s.opts.RedactPatterns), nil
 }
 
-func nodeUpdate(rc *plugin.RequestContext) (any, error) {
-	_, db, id, err := decodeID3(rc.Param("id"))
+func (e graphEntity) read(rc *plugin.RequestContext) (any, error) {
+	s, db, id, err := entityTarget(rc)
 	if err != nil {
 		return nil, err
 	}
-	s, err := neo4jSession(rc)
+	rows, err := queryRows(rc.Ctx, s, db, e.match+" RETURN "+e.columns, map[string]any{"id": id})
+	return editorProperties(firstProperties(s, rows, err))
+}
+
+func (e graphEntity) properties(rc *plugin.RequestContext) (any, error) {
+	s, db, id, err := entityTarget(rc)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := queryRows(rc.Ctx, s, db, e.match+" RETURN properties("+e.variable+") AS properties", map[string]any{"id": id})
+	return firstProperties(s, rows, err)
+}
+
+func (e graphEntity) update(rc *plugin.RequestContext) (any, error) {
+	s, db, id, err := entityTarget(rc)
 	if err != nil {
 		return nil, err
 	}
@@ -714,16 +692,16 @@ func nodeUpdate(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	query, params := setPropertiesQuery("n", "MATCH (n) WHERE elementId(n) = $id", id, props)
-	rows, err := writeRows(rc.Ctx, s, db, query+" RETURN properties(n) AS properties", params)
+	query, params := setPropertiesQuery(e.variable, e.match, id, props)
+	rows, err := writeRows(rc.Ctx, s, db, query+" RETURN properties("+e.variable+") AS properties", params)
+	return editorProperties(firstProperties(s, rows, err))
+}
+
+func editorProperties(props any, err error) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if len(rows) == 0 {
-		return nil, plugin.ErrNotFound
-	}
-	rows[0]["properties"] = redactMap(asMap(rows[0]["properties"]), s.opts.RedactPatterns)
-	return jsontext.Editor(rows[0]["properties"])
+	return jsontext.Editor(props)
 }
 
 func nodeRelationships(rc *plugin.RequestContext) (any, error) {
@@ -774,73 +752,6 @@ func relationshipRows(rc *plugin.RequestContext, db, query string, params map[st
 		next = strconv.Itoa(skip + len(rows))
 	}
 	return plugin.Page[row]{Items: rows, NextCursor: next}, nil
-}
-
-func relationshipRead(rc *plugin.RequestContext) (any, error) {
-	_, db, id, err := decodeID3(rc.Param("id"))
-	if err != nil {
-		return nil, err
-	}
-	s, err := neo4jSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	rows, err := queryRows(rc.Ctx, s, db, "MATCH ()-[r]->() WHERE elementId(r) = $id RETURN elementId(r) AS element_id, type(r) AS type, elementId(startNode(r)) AS start, elementId(endNode(r)) AS end, properties(r) AS properties", map[string]any{"id": id})
-	if err != nil {
-		return nil, err
-	}
-	if len(rows) == 0 {
-		return nil, plugin.ErrNotFound
-	}
-	rows[0]["properties"] = redactMap(asMap(rows[0]["properties"]), s.opts.RedactPatterns)
-	return jsontext.Editor(rows[0]["properties"])
-}
-
-func relationshipProperties(rc *plugin.RequestContext) (any, error) {
-	_, db, id, err := decodeID3(rc.Param("id"))
-	if err != nil {
-		return nil, err
-	}
-	s, err := neo4jSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	rows, err := queryRows(rc.Ctx, s, db, "MATCH ()-[r]->() WHERE elementId(r) = $id RETURN properties(r) AS properties", map[string]any{"id": id})
-	if err != nil {
-		return nil, err
-	}
-	if len(rows) == 0 {
-		return nil, plugin.ErrNotFound
-	}
-	return redactMap(asMap(rows[0]["properties"]), s.opts.RedactPatterns), nil
-}
-
-func relationshipUpdate(rc *plugin.RequestContext) (any, error) {
-	_, db, id, err := decodeID3(rc.Param("id"))
-	if err != nil {
-		return nil, err
-	}
-	s, err := neo4jSession(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	props, err := bindProperties(rc)
-	if err != nil {
-		return nil, err
-	}
-	query, params := setPropertiesQuery("r", "MATCH ()-[r]->() WHERE elementId(r) = $id", id, props)
-	rows, err := writeRows(rc.Ctx, s, db, query+" RETURN properties(r) AS properties", params)
-	if err != nil {
-		return nil, err
-	}
-	if len(rows) == 0 {
-		return nil, plugin.ErrNotFound
-	}
-	rows[0]["properties"] = redactMap(asMap(rows[0]["properties"]), s.opts.RedactPatterns)
-	return jsontext.Editor(rows[0]["properties"])
 }
 
 // The graph views stream the first `limit` matches and stop. Ranking by degree
@@ -1109,35 +1020,17 @@ func databaseName(rc *plugin.RequestContext) string {
 }
 
 func queryRows(ctx context.Context, s *Session, db, query string, params map[string]any) ([]row, error) {
-	ctx, cancel := context.WithTimeout(ctx, s.opts.QueryTimeout)
-	defer cancel()
-	session := s.driver.NewSession(ctx, driver.SessionConfig{DatabaseName: db, AccessMode: driver.AccessModeRead, FetchSize: s.opts.FetchSize})
-	defer func() { _ = session.Close(context.Background()) }()
-	result, err := session.Run(ctx, query, params)
-	if err != nil {
-		return nil, neo4jErr(err)
-	}
-	records, err := result.Collect(ctx)
-	if err != nil {
-		return nil, neo4jErr(err)
-	}
-	rows := make([]row, 0, len(records))
-	for _, record := range records {
-		item := row{}
-		for i, key := range record.Keys {
-			if i < len(record.Values) {
-				item[key] = normalizeValue(record.Values[i], s.opts.RedactPatterns)
-			}
-		}
-		rows = append(rows, item)
-	}
-	return rows, nil
+	return runRows(ctx, s, db, driver.AccessModeRead, query, params)
 }
 
 func writeRows(ctx context.Context, s *Session, db, query string, params map[string]any) ([]row, error) {
+	return runRows(ctx, s, db, driver.AccessModeWrite, query, params)
+}
+
+func runRows(ctx context.Context, s *Session, db string, mode driver.AccessMode, query string, params map[string]any) ([]row, error) {
 	ctx, cancel := context.WithTimeout(ctx, s.opts.QueryTimeout)
 	defer cancel()
-	session := s.driver.NewSession(ctx, driver.SessionConfig{DatabaseName: db, AccessMode: driver.AccessModeWrite, FetchSize: s.opts.FetchSize})
+	session := s.driver.NewSession(ctx, driver.SessionConfig{DatabaseName: db, AccessMode: mode, FetchSize: s.opts.FetchSize})
 	defer func() { _ = session.Close(context.Background()) }()
 	result, err := session.Run(ctx, query, params)
 	if err != nil {

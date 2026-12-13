@@ -15,6 +15,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	awsdynamodb "github.com/aws/aws-sdk-go-v2/service/dynamodb"
 
+	"github.com/charlesng35/shellcn-contrib/shared/cockpit"
 	"github.com/charlesng35/shellcn-contrib/shared/configschema"
 	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/dbcred"
@@ -64,23 +65,20 @@ type actionResult struct {
 func New() plugin.Plugin { return Plugin{} }
 
 func (Plugin) Manifest() plugin.Manifest {
-	return plugin.Manifest{
-		APIVersion:          plugin.CurrentAPIVersion,
-		Name:                protocolName,
-		Version:             "0.1.0",
-		Title:               "DynamoDB",
-		Description:         "DynamoDB cockpit with tables, indexes, items, backups, TTL, tags, PartiQL, and guarded item/table operations.",
-		Icon:                plugin.Icon{Type: plugin.IconSVG, Value: iconSVG},
-		Category:            plugin.CategoryDatabases,
-		Config:              configSchema(),
-		Capabilities:        []plugin.Capability{"tables", "items", "indexes", "partiql", "backups"},
-		SupportedTransports: []plugin.Transport{plugin.TransportDirect},
-		Layout:              plugin.LayoutSidebarTree,
-		Tree:                tree(),
-		Resources:           resources(),
-		Actions:             actions(),
-		Streams:             []plugin.Stream{{ID: rid("partiql"), Kind: plugin.StreamQuery, RouteID: rid("partiql")}},
-	}
+	return cockpit.DirectTree(plugin.Manifest{
+		Name:         protocolName,
+		Version:      "0.1.0",
+		Title:        "DynamoDB",
+		Description:  "DynamoDB cockpit with tables, indexes, items, backups, TTL, tags, PartiQL, and guarded item/table operations.",
+		Icon:         plugin.Icon{Type: plugin.IconSVG, Value: iconSVG},
+		Category:     plugin.CategoryDatabases,
+		Config:       configSchema(),
+		Capabilities: []plugin.Capability{"tables", "items", "indexes", "partiql", "backups"},
+		Tree:         tree(),
+		Resources:    resources(),
+		Actions:      actions(),
+		Streams:      []plugin.Stream{{ID: rid("partiql"), Kind: plugin.StreamQuery, RouteID: rid("partiql")}},
+	})
 }
 
 func (Plugin) Routes() []plugin.Route { return routes() }

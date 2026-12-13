@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
+	"github.com/charlesng35/shellcn-contrib/shared/sessionroute"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -192,13 +193,7 @@ func clusterList(rc *plugin.RequestContext) (any, error) {
 	return paging.Rows(rc, []row{item})
 }
 
-func clusterOverview(rc *plugin.RequestContext) (any, error) {
-	s, err := session(rc)
-	if err != nil {
-		return nil, err
-	}
-	return s.clusterOverview(rc.Ctx)
-}
+var clusterOverview = sessionroute.Read(session, (*Session).clusterOverview)
 
 // clusterWatch pushes the overview snapshot so the object-detail panel stays
 // live without the operator refreshing it.
@@ -217,15 +212,7 @@ func clusterWatch(rc *plugin.RequestContext, client plugin.ClientStream) error {
 	})
 }
 
-func clusterMetrics(rc *plugin.RequestContext, client plugin.ClientStream) error {
-	s, err := session(rc)
-	if err != nil {
-		return err
-	}
-	return plugin.ServeMetrics(rc, client, metricsInterval, func(ctx context.Context, _ time.Time) (map[string]any, error) {
-		return s.clusterFrame(ctx)
-	})
-}
+var clusterMetrics = sessionroute.Metrics(session, metricsInterval, (*Session).clusterFrame)
 
 func (s *Session) clusterFrame(ctx context.Context) (map[string]any, error) {
 	overview, err := s.clusterOverview(ctx)

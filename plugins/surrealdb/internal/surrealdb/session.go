@@ -96,11 +96,11 @@ func (s *session) signIn(ctx context.Context, db *surrealdb.DB) error {
 	}
 	var lastErr error
 	for _, auth := range attempts {
-		if _, err := db.SignIn(ctx, auth); err == nil {
+		_, err := db.SignIn(ctx, auth)
+		if err == nil {
 			return nil
-		} else {
-			lastErr = err
 		}
+		lastErr = err
 	}
 	return fmt.Errorf("%w: sign in: %v", plugin.ErrUnauthorized, lastErr)
 }

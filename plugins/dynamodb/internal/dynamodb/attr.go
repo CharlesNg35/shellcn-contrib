@@ -44,7 +44,7 @@ func unmarshalItem(item map[string]types.AttributeValue) row {
 			out[key] = avToPlain(av)
 		}
 	}
-	return row(out)
+	return out
 }
 
 func encodeItemID(table string, key map[string]types.AttributeValue) (string, error) {

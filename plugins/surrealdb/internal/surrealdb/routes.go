@@ -1,8 +1,7 @@
 package surrealdb
 
 import (
-	"fmt"
-
+	"github.com/charlesng35/shellcn-contrib/shared/readonly"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -198,8 +197,12 @@ func routes() []plugin.Route {
 
 func readOnlyGuard(next plugin.Handler) plugin.Handler {
 	return func(rc *plugin.RequestContext) (any, error) {
-		if sess(rc).opts.readOnly {
-			return nil, fmt.Errorf("%w: read-only mode blocks write operations", plugin.ErrForbidden)
+		s, err := sess(rc)
+		if err != nil {
+			return nil, err
+		}
+		if err := readonly.Check(s.opts.readOnly); err != nil {
+			return nil, err
 		}
 		return next(rc)
 	}

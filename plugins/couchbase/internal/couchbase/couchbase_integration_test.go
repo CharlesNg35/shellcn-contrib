@@ -515,8 +515,8 @@ func provisionCluster(ctx context.Context, t *testing.T, host string, management
 		status != http.StatusUnauthorized && !strings.Contains(body, "cannot change node services") {
 		t.Fatalf("setupServices: %d %s", status, body)
 	}
-	if status, body := post("/pools/default", url.Values{"memoryQuota": {"512"}, "indexMemoryQuota": {"512"}}, false); status >= 400 {
-		if status, body = post("/pools/default", url.Values{"memoryQuota": {"512"}, "indexMemoryQuota": {"512"}}, true); status >= 400 {
+	if status, _ := post("/pools/default", url.Values{"memoryQuota": {"512"}, "indexMemoryQuota": {"512"}}, false); status >= 400 {
+		if status, body := post("/pools/default", url.Values{"memoryQuota": {"512"}, "indexMemoryQuota": {"512"}}, true); status >= 400 {
 			t.Fatalf("memory quotas: %d %s", status, body)
 		}
 	}

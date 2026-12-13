@@ -27,7 +27,7 @@ var objectKinds = map[string]objectKind{
 func objectLister(sectionKey string) plugin.Handler {
 	kind := kindForSection(sectionKey)
 	return func(rc *plugin.RequestContext) (any, error) {
-		db, err := sess(rc).client(rc.Ctx)
+		db, err := dbClient(rc)
 		if err != nil {
 			return nil, err
 		}
@@ -75,7 +75,7 @@ func objectDefinition(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	db, err := sess(rc).client(rc.Ctx)
+	db, err := dbClient(rc)
 	if err != nil {
 		return nil, err
 	}
@@ -101,7 +101,7 @@ func removeObject(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	db, err := sess(rc).client(rc.Ctx)
+	db, err := dbClient(rc)
 	if err != nil {
 		return nil, err
 	}

@@ -27,7 +27,11 @@ func listRecords(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	maxLimit := sess(rc).opts.rowLimit
+	s, err := sess(rc)
+	if err != nil {
+		return nil, err
+	}
+	maxLimit := s.opts.rowLimit
 	if maxLimit <= 0 {
 		maxLimit = defaultRowLimit
 	}
@@ -85,7 +89,7 @@ func getRecord(rc *plugin.RequestContext) (any, error) {
 	if !ok {
 		return nil, fmt.Errorf("%w: record id must be table:key", plugin.ErrInvalidInput)
 	}
-	db, err := sess(rc).client(rc.Ctx)
+	db, err := dbClient(rc)
 	if err != nil {
 		return nil, err
 	}
@@ -164,7 +168,7 @@ func insertRecord(rc *plugin.RequestContext) (any, error) {
 // updateRecord is the data grid's Update slot: the full edited row (with its id)
 // replaces the record's content.
 func updateRecord(rc *plugin.RequestContext) (any, error) {
-	db, err := sess(rc).client(rc.Ctx)
+	db, err := dbClient(rc)
 	if err != nil {
 		return nil, err
 	}
@@ -195,7 +199,7 @@ func editRecord(rc *plugin.RequestContext) (any, error) {
 	if err := rc.Bind(&in); err != nil {
 		return nil, err
 	}
-	db, err := sess(rc).client(rc.Ctx)
+	db, err := dbClient(rc)
 	if err != nil {
 		return nil, err
 	}
@@ -215,7 +219,7 @@ func replaceRecord(rc *plugin.RequestContext, db *surrealdb.DB, tb, key string, 
 // deleteRecord is the data grid's Delete slot: the row (with its id) arrives as
 // JSON.
 func deleteRecord(rc *plugin.RequestContext) (any, error) {
-	db, err := sess(rc).client(rc.Ctx)
+	db, err := dbClient(rc)
 	if err != nil {
 		return nil, err
 	}
@@ -232,7 +236,7 @@ func deleteRecord(rc *plugin.RequestContext) (any, error) {
 
 // removeRecord is the detail-action Delete: remove one record by its {id} param.
 func removeRecord(rc *plugin.RequestContext) (any, error) {
-	db, err := sess(rc).client(rc.Ctx)
+	db, err := dbClient(rc)
 	if err != nil {
 		return nil, err
 	}

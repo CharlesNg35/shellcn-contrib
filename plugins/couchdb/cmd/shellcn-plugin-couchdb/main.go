@@ -1,3 +1,4 @@
+// Command shellcn-plugin-couchdb runs the CouchDB plugin.
 package main
 
 import (

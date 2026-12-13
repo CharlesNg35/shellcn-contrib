@@ -12,6 +12,7 @@ import (
 
 	driver "github.com/arangodb/go-driver/v2/arangodb"
 
+	"github.com/charlesng35/shellcn-contrib/shared/deref"
 	"github.com/charlesng35/shellcn-contrib/shared/jsontext"
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn-contrib/shared/readonly"
@@ -88,7 +89,7 @@ func collectionsList(rc *plugin.RequestContext) (any, error) {
 		}
 		if props, err := collection.Properties(ctx); err == nil {
 			item["type"] = collectionTypeName(props.Type)
-			item["status"] = collectionStatus(props.StatusString, props.Status)
+			item["status"] = collectionStatus(props.StatusString, int(props.Status))
 			item["shards"] = props.NumberOfShards
 			item["replication_factor"] = replicationFactorText(props.ReplicationFactor)
 			item["wait_for_sync"] = props.WaitForSync
@@ -151,7 +152,7 @@ func collectionRead(rc *plugin.RequestContext) (any, error) {
 		"id":                 props.ID,
 		"globally_unique_id": props.GloballyUniqueId,
 		"type":               collectionTypeName(props.Type),
-		"status":             collectionStatus(props.StatusString, props.Status),
+		"status":             collectionStatus(props.StatusString, int(props.Status)),
 		"system":             props.IsSystem,
 		"wait_for_sync":      props.WaitForSync,
 		"key_type":           string(props.KeyOptions.Type),
@@ -440,8 +441,8 @@ func indexesList(rc *plugin.RequestContext) (any, error) {
 			"collection":  name,
 			"type":        string(index.Type),
 			"id":          index.ID,
-			"unique":      boolOrFalse(index.Unique),
-			"sparse":      boolOrFalse(index.Sparse),
+			"unique":      deref.Value(index.Unique),
+			"sparse":      deref.Value(index.Sparse),
 			"fields":      "",
 			"selectivity": 0.0,
 			"system":      index.Type == driver.PrimaryIndexType || index.Type == driver.EdgeIndexType,
@@ -611,23 +612,17 @@ func collectionTypeName(kind driver.CollectionType) string {
 	return "document"
 }
 
-func collectionStatus(text string, status driver.CollectionStatus) string {
+// collectionStatus prefers the server's status text. Current servers report
+// only two numeric statuses: 3 (loaded) and 5 (deleted).
+func collectionStatus(text string, status int) string {
 	if text != "" {
 		return strings.ToLower(text)
 	}
 	switch status {
-	case driver.CollectionStatusLoaded:
+	case 3:
 		return "loaded"
-	case driver.CollectionStatusUnloaded:
-		return "unloaded"
-	case driver.CollectionStatusLoading:
-		return "loading"
-	case driver.CollectionStatusUnloading:
-		return "unloading"
-	case driver.CollectionStatusDeleted:
+	case 5:
 		return "deleted"
-	case driver.CollectionStatusNewBorn:
-		return "new"
 	default:
 		return "unknown"
 	}

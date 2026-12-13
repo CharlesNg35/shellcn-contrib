@@ -16,6 +16,7 @@ import (
 	"github.com/arangodb/go-driver/v2/arangodb/shared"
 
 	"github.com/charlesng35/shellcn-contrib/shared/auditresult"
+	"github.com/charlesng35/shellcn-contrib/shared/deref"
 	"github.com/charlesng35/shellcn-contrib/shared/readonly"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
@@ -378,18 +379,18 @@ func aqlQueryRows(rc *plugin.RequestContext, slow bool) (any, error) {
 	}
 	rows := make([]row, 0, len(list))
 	for _, item := range list {
-		id := stringOrEmpty(item.Id)
+		id := deref.Value(item.Id)
 		runtime := 0.0
 		if item.RunTime != nil {
 			runtime = *item.RunTime
 		}
 		rows = append(rows, row{
 			"id":       id,
-			"database": stringOrEmpty(item.Database),
-			"user":     stringOrEmpty(item.User),
-			"query":    stringOrEmpty(item.Query),
-			"state":    stringOrEmpty(item.State),
-			"started":  stringOrEmpty(item.Started),
+			"database": deref.Value(item.Database),
+			"user":     deref.Value(item.User),
+			"query":    deref.Value(item.Query),
+			"state":    deref.Value(item.State),
+			"started":  deref.Value(item.Started),
 			"runtime":  runtime,
 			"peak_memory": func() int64 {
 				if item.PeakMemoryUsage == nil {
@@ -397,9 +398,9 @@ func aqlQueryRows(rc *plugin.RequestContext, slow bool) (any, error) {
 				}
 				return int64(*item.PeakMemoryUsage)
 			}(),
-			"modification": boolOrFalse(item.ModificationQuery),
-			"stream":       boolOrFalse(item.Stream),
-			"severity":     querySeverity(stringOrEmpty(item.State), runtime),
+			"modification": deref.Value(item.ModificationQuery),
+			"stream":       deref.Value(item.Stream),
+			"severity":     querySeverity(deref.Value(item.State), runtime),
 			"ref":          plugin.ResourceIdentity{Kind: kindAQLQuery, Namespace: database, Name: id, UID: encodeID(kindAQLQuery, database, id)},
 		})
 	}
@@ -488,7 +489,7 @@ func queryRead(rc *plugin.RequestContext) (any, error) {
 	}
 	for _, list := range lists {
 		for _, item := range list {
-			if stringOrEmpty(item.Id) != id {
+			if deref.Value(item.Id) != id {
 				continue
 			}
 			runtime := 0.0
@@ -501,18 +502,18 @@ func queryRead(rc *plugin.RequestContext) (any, error) {
 			}
 			return row{
 				"id": id, "database": database,
-				"user":         stringOrEmpty(item.User),
-				"query":        stringOrEmpty(item.Query),
-				"state":        stringOrEmpty(item.State),
-				"started":      stringOrEmpty(item.Started),
+				"user":         deref.Value(item.User),
+				"query":        deref.Value(item.Query),
+				"state":        deref.Value(item.State),
+				"started":      deref.Value(item.Started),
 				"runtime":      runtime,
 				"peak_memory":  peak,
-				"modification": boolOrFalse(item.ModificationQuery),
-				"stream":       boolOrFalse(item.Stream),
+				"modification": deref.Value(item.ModificationQuery),
+				"stream":       deref.Value(item.Stream),
 				// Bind variables carry the literal values a statement writes, so they
 				// go through the connection's redaction patterns like any other data.
 				"bind_vars": normalize(item.BindVars, s.opts.RedactPatterns),
-				"warnings":  intOrZero(item.Warnings),
+				"warnings":  deref.Value(item.Warnings),
 			}, nil
 		}
 	}

@@ -12,6 +12,7 @@ import (
 	"github.com/arangodb/go-driver/v2/arangodb/shared"
 
 	"github.com/charlesng35/shellcn-contrib/shared/configval"
+	"github.com/charlesng35/shellcn-contrib/shared/deref"
 	"github.com/charlesng35/shellcn-contrib/shared/jsontext"
 	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
 	"github.com/charlesng35/shellcn/sdk/plugin"
@@ -206,7 +207,7 @@ func viewCreate(rc *plugin.RequestContext) (any, error) {
 			return nil, err
 		}
 		props.Links = driver.ArangoSearchLinks{collection: driver.ArangoSearchElementProperties{
-			Analyzers: []string{analyzer}, IncludeAllFields: boolPtr(true),
+			Analyzers: []string{analyzer}, IncludeAllFields: new(true),
 		}}
 	}
 	ctx, cancel := context.WithTimeout(rc.Ctx, s.opts.Timeout)
@@ -260,8 +261,8 @@ func viewLinks(rc *plugin.RequestContext) (any, error) {
 			rows = append(rows, row{
 				"collection":      collection,
 				"analyzers":       joinStrings(link.Analyzers),
-				"include_all":     boolOrFalse(link.IncludeAllFields),
-				"track_positions": boolOrFalse(link.TrackListPositions),
+				"include_all":     deref.Value(link.IncludeAllFields),
+				"track_positions": deref.Value(link.TrackListPositions),
 				"store_values":    string(link.StoreValues),
 				"fields":          joinStrings(slices.Sorted(maps.Keys(link.Fields))),
 				"documents":       s.queryInt(rc.Ctx, database, "RETURN LENGTH(@@col)", map[string]any{"@col": collection}),
@@ -463,13 +464,13 @@ func analyzerCreate(rc *plugin.RequestContext) (any, error) {
 		// list, so an explicit empty list is required for the text analyzer.
 		definition.Properties = driver.ArangoSearchAnalyzerProperties{
 			Locale: configval.String(req.Locale, "en"), Stopwords: []string{},
-			Accent: boolPtr(false), Case: driver.ArangoSearchCaseLower, Stemming: boolPtr(true),
+			Accent: new(false), Case: driver.ArangoSearchCaseLower, Stemming: new(true),
 		}
 	case "stem":
 		definition.Properties = driver.ArangoSearchAnalyzerProperties{Locale: configval.String(req.Locale, "en")}
 	case "norm":
 		definition.Properties = driver.ArangoSearchAnalyzerProperties{
-			Locale: configval.String(req.Locale, "en"), Accent: boolPtr(false), Case: driver.ArangoSearchCaseLower,
+			Locale: configval.String(req.Locale, "en"), Accent: new(false), Case: driver.ArangoSearchCaseLower,
 		}
 	case "delimiter":
 		definition.Properties = driver.ArangoSearchAnalyzerProperties{Delimiter: configval.String(req.Delimiter, ",")}

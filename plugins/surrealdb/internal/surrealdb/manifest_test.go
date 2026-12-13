@@ -168,3 +168,38 @@ func TestReadOnlyGuardBlocksWrites(t *testing.T) {
 		t.Fatal("guard called wrapped handler in read-only mode")
 	}
 }
+
+// borrowedHandle stands in for the core's handle: it is not the plugin's
+// session type, only an accessor to it.
+type borrowedHandle struct{ live plugin.Session }
+
+func (borrowedHandle) HealthCheck(context.Context) error { return nil }
+
+func (borrowedHandle) OpenChannel(context.Context, plugin.ChannelRequest) (plugin.Channel, error) {
+	return nil, plugin.ErrNotSupported
+}
+
+func (borrowedHandle) Close() error { return nil }
+
+func (h borrowedHandle) Session() plugin.Session { return h.live }
+
+func TestSessionResolvesThroughBorrowedHandle(t *testing.T) {
+	live := &session{opts: options{readOnly: true}}
+	rc := plugin.NewRequestContext(t.Context(), plugin.User{ID: "u"}, borrowedHandle{live}, nil, nil, nil)
+	got, err := sess(rc)
+	if err != nil || got != live {
+		t.Fatalf("sess = %p, %v; want %p", got, err, live)
+	}
+	_, err = readOnlyGuard(func(*plugin.RequestContext) (any, error) {
+		t.Fatal("guard called wrapped handler in read-only mode")
+		return nil, nil
+	})(rc)
+	if !errors.Is(err, plugin.ErrForbidden) {
+		t.Fatalf("expected forbidden error, got %v", err)
+	}
+
+	other := plugin.NewRequestContext(t.Context(), plugin.User{ID: "u"}, borrowedHandle{}, nil, nil, nil)
+	if _, err := dbClient(other); !errors.Is(err, plugin.ErrInvalidInput) {
+		t.Fatalf("foreign session: err = %v, want invalid input", err)
+	}
+}

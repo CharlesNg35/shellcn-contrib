@@ -23,14 +23,17 @@ import (
 // session's terminal channel and pumps bytes both ways, exactly like a shell
 // plugin, so the gateway records the stream and tears it down on disconnect.
 func replStream(rc *plugin.RequestContext, client plugin.ClientStream) error {
-	s := rc.Session.(*session)
+	s, err := sess(rc)
+	if err != nil {
+		return err
+	}
 	ch, err := s.openREPL(rc.Ctx, func(result plugin.AuditResult, params map[string]string, err error) {
 		rc.Audit(result, params, err)
 	})
 	if err != nil {
 		return err
 	}
-	defer ch.Close()
+	defer func() { _ = ch.Close() }()
 	return plugin.ServeTerminal(client, ch)
 }
 
@@ -66,10 +69,15 @@ func newREPL(db *surrealdb.DB, opts options, audit func(plugin.AuditResult, map[
 	pr, pw := io.Pipe()
 	r := &repl{db: db, opts: opts, audit: audit, pr: pr, pw: pw}
 	go func() {
-		fmt.Fprintf(pw, "SurrealDB REPL - %s/%s. End a statement with ';' and Enter.\r\n", opts.namespace, opts.database)
-		fmt.Fprint(pw, "surreal> ")
+		r.printf("SurrealDB REPL - %s/%s. End a statement with ';' and Enter.\r\nsurreal> ", opts.namespace, opts.database)
 	}()
 	return r
+}
+
+// printf writes to the terminal; a failed write means the browser side has
+// closed the pipe, which Close handles.
+func (r *repl) printf(format string, args ...any) {
+	_, _ = fmt.Fprintf(r.pw, format, args...)
 }
 
 func (r *repl) Kind() plugin.StreamKind { return plugin.StreamTerminal }
@@ -89,21 +97,21 @@ func (r *repl) Write(p []byte) (int, error) {
 	for _, b := range p {
 		switch b {
 		case '\r', '\n':
-			fmt.Fprint(r.pw, "\r\n")
+			r.printf("\r\n")
 			stmt := strings.TrimSpace(string(r.line))
 			r.line = r.line[:0]
 			if stmt != "" {
 				r.exec(stmt)
 			}
-			fmt.Fprint(r.pw, "surreal> ")
+			r.printf("surreal> ")
 		case 0x7f, 0x08: // DEL / backspace
 			if n := len(r.line); n > 0 {
 				r.line = r.line[:n-1]
-				fmt.Fprint(r.pw, "\b \b")
+				r.printf("\b \b")
 			}
 		default:
 			r.line = append(r.line, b)
-			r.pw.Write([]byte{b}) // echo
+			_, _ = r.pw.Write([]byte{b}) // echo
 		}
 	}
 	return len(p), nil
@@ -122,7 +130,7 @@ func (r *repl) exec(stmt string) {
 		if r.opts.readOnly && !isReadOnlySurrealQL(statement) {
 			err = readOnlyError{message: "read-only mode blocks mutating SurrealQL"}
 			r.auditStatement(statement, rows, time.Since(start).Milliseconds(), err)
-			fmt.Fprintf(r.pw, "error: %v\r\n", err)
+			r.printf("error: %v\r\n", err)
 			continue
 		}
 
@@ -132,7 +140,7 @@ func (r *repl) exec(stmt string) {
 		err = qerr
 		if err != nil {
 			r.auditStatement(statement, rows, time.Since(start).Milliseconds(), err)
-			fmt.Fprintf(r.pw, "error: %v\r\n", err)
+			r.printf("error: %v\r\n", err)
 			continue
 		}
 		for _, qr := range deref(res) {
@@ -140,10 +148,10 @@ func (r *repl) exec(stmt string) {
 			rows += out.RowCount
 			raw, _ := json.Marshal(out)
 			if out.Truncated {
-				fmt.Fprintf(r.pw, "[%s] %s\r\nrows truncated at %d\r\n", qr.Status, raw, r.opts.rowLimit)
+				r.printf("[%s] %s\r\nrows truncated at %d\r\n", qr.Status, raw, r.opts.rowLimit)
 				continue
 			}
-			fmt.Fprintf(r.pw, "[%s] %s\r\n", qr.Status, raw)
+			r.printf("[%s] %s\r\n", qr.Status, raw)
 		}
 		r.auditStatement(statement, rows, time.Since(start).Milliseconds(), nil)
 	}
@@ -179,7 +187,10 @@ type queryResult struct {
 // query, executes it, and writes back a column/row grid. Each execution is
 // audited through the core hook, matching a built-in's stream-internal audit.
 func queryStream(rc *plugin.RequestContext, client plugin.ClientStream) error {
-	s := rc.Session.(*session)
+	s, err := sess(rc)
+	if err != nil {
+		return err
+	}
 	db, err := s.client(rc.Ctx)
 	if err != nil {
 		return err
@@ -335,7 +346,10 @@ func tailStream(rc *plugin.RequestContext, client plugin.ClientStream) error {
 		return nil
 	}
 
-	s := rc.Session.(*session)
+	s, err := sess(rc)
+	if err != nil {
+		return err
+	}
 	db, err := s.client(rc.Ctx)
 	if err != nil {
 		return err
@@ -397,7 +411,7 @@ func proxyURL(rc *plugin.RequestContext) (any, error) {
 func (s *session) ServeHTTPProxy(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path == "" || r.URL.Path == "/" {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		fmt.Fprintf(w, `<!doctype html><meta charset="utf-8"><title>SurrealDB - %[1]s</title>
+		_, _ = fmt.Fprintf(w, `<!doctype html><meta charset="utf-8"><title>SurrealDB - %[1]s</title>
 <body style="font-family:system-ui;max-width:40rem;margin:3rem auto;line-height:1.6">
 <h1>SurrealDB endpoint</h1>
 <p>Proxied via the gateway to <code>%[1]s</code> (namespace <code>%[2]s</code>, database <code>%[3]s</code>).</p>

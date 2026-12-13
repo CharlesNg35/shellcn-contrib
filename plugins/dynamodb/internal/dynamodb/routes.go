@@ -440,7 +440,7 @@ func tagsList(rc *plugin.RequestContext) (any, error) {
 	out, err := s.client.ListTagsOfResource(ctx, &awsdynamodb.ListTagsOfResourceInput{ResourceArn: desc.TableArn})
 	if err != nil {
 		if isUnsupportedLocal(err) {
-			return plugin.Page[row]{Items: []row{}, Total: intPtr(0)}, nil
+			return plugin.Page[row]{Items: []row{}, Total: new(0)}, nil
 		}
 		return nil, ddbErr(err)
 	}
@@ -505,7 +505,7 @@ func backupsList(rc *plugin.RequestContext) (any, error) {
 	out, err := s.client.ListBackups(ctx, input)
 	if err != nil {
 		if isUnsupportedLocal(err) {
-			return plugin.Page[row]{Items: []row{}, Total: intPtr(0)}, nil
+			return plugin.Page[row]{Items: []row{}, Total: new(0)}, nil
 		}
 		return nil, ddbErr(err)
 	}
@@ -1292,12 +1292,6 @@ func decodeKeyCursor(cursor string) (map[string]types.AttributeValue, error) {
 	return out, nil
 }
 
-func sortRows(rows []row, key string) {
-	sort.Slice(rows, func(i, j int) bool {
-		return strings.ToLower(fmt.Sprint(rows[i][key])) < strings.ToLower(fmt.Sprint(rows[j][key]))
-	})
-}
-
 func mergeRows(dst row, src row) {
 	for key, value := range src {
 		dst[key] = value
@@ -1354,5 +1348,3 @@ func awsFloat64(v *float64) float64 {
 func awsBool(v *bool) bool {
 	return v != nil && *v
 }
-
-func intPtr(v int) *int { return &v }

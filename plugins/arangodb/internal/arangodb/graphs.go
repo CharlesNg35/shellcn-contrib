@@ -12,6 +12,7 @@ import (
 	driver "github.com/arangodb/go-driver/v2/arangodb"
 	"github.com/arangodb/go-driver/v2/arangodb/shared"
 
+	"github.com/charlesng35/shellcn-contrib/shared/deref"
 	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
 	"github.com/charlesng35/shellcn/sdk/plugin"
@@ -204,9 +205,9 @@ func graphRow(graph driver.Graph, database string) row {
 		"edge_definitions":   len(edges),
 		"edge_collections":   joinStrings(names),
 		"orphan_collections": joinStrings(graph.OrphanCollections()),
-		"number_of_shards":   intOrZero(graph.NumberOfShards()),
+		"number_of_shards":   deref.Value(graph.NumberOfShards()),
 		"replication_factor": graph.ReplicationFactor(),
-		"write_concern":      intOrZero(graph.WriteConcern()),
+		"write_concern":      deref.Value(graph.WriteConcern()),
 		"ref":                plugin.ResourceIdentity{Kind: kindGraph, Namespace: database, Name: graph.Name(), UID: encodeID(kindGraph, database, graph.Name())},
 	}
 }

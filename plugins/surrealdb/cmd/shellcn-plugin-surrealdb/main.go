@@ -1,3 +1,4 @@
+// Command shellcn-plugin-surrealdb runs the SurrealDB plugin.
 package main
 
 import (

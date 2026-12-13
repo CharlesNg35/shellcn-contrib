@@ -233,12 +233,6 @@ func cursorOffset(cursor string) int {
 	return n
 }
 
-func sortRows(rows []row, key string) {
-	sort.Slice(rows, func(i, j int) bool {
-		return strings.ToLower(fmt.Sprint(rows[i][key])) < strings.ToLower(fmt.Sprint(rows[j][key]))
-	})
-}
-
 func schemaIcon(kind string) plugin.Icon {
 	if kind == "constraint" {
 		return icon("shield-check")

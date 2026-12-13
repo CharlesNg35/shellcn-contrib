@@ -1,3 +1,4 @@
+// Command shellcn-plugin-dynamodb runs the DynamoDB plugin.
 package main
 
 import (

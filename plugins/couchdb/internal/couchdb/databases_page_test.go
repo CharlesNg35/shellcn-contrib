@@ -27,9 +27,8 @@ type pagedCouch struct {
 }
 
 func (p *pagedCouch) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	path := strings.Trim(r.URL.Path, "/")
-	switch {
-	case path == "_all_dbs":
+	switch strings.Trim(r.URL.Path, "/") {
+	case "_all_dbs":
 		query := r.URL.Query()
 		p.mu.Lock()
 		p.allDBs = append(p.allDBs, query)
@@ -66,7 +65,7 @@ func (p *pagedCouch) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		writeTestJSON(w, names)
-	case path == "_dbs_info":
+	case "_dbs_info":
 		var body struct {
 			Keys []string `json:"keys"`
 		}

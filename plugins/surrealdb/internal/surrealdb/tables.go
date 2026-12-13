@@ -41,7 +41,7 @@ type tableRow struct {
 // SurrealDB exposes the schema via INFO FOR DB, whose "tables" field maps table
 // name -> DEFINE statement; the mode comes from that definition.
 func listTables(rc *plugin.RequestContext) (any, error) {
-	db, err := sess(rc).client(rc.Ctx)
+	db, err := dbClient(rc)
 	if err != nil {
 		return nil, err
 	}
@@ -129,7 +129,7 @@ func defineTable(rc *plugin.RequestContext) (any, error) {
 	if strings.EqualFold(in.Schema, "schemafull") {
 		mode = "SCHEMAFULL"
 	}
-	db, err := sess(rc).client(rc.Ctx)
+	db, err := dbClient(rc)
 	if err != nil {
 		return nil, err
 	}
@@ -144,7 +144,7 @@ func removeTable(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	db, err := sess(rc).client(rc.Ctx)
+	db, err := dbClient(rc)
 	if err != nil {
 		return nil, err
 	}
@@ -414,7 +414,7 @@ func removeIndex(rc *plugin.RequestContext) (any, error) {
 // dbOverview renders INFO FOR DB as a markdown document for the Overview tab and
 // the header "Database info" dialog.
 func dbOverview(rc *plugin.RequestContext) (any, error) {
-	db, err := sess(rc).client(rc.Ctx)
+	db, err := dbClient(rc)
 	if err != nil {
 		return nil, err
 	}
@@ -448,21 +448,6 @@ func dbOverview(rc *plugin.RequestContext) (any, error) {
 		b.WriteString("```\n")
 	}
 	return map[string]any{"content": b.String(), "format": "markdown"}, nil
-}
-
-func toInt64(v any) int64 {
-	switch x := v.(type) {
-	case int64:
-		return x
-	case int:
-		return int64(x)
-	case float64:
-		return int64(x)
-	case uint64:
-		return int64(x)
-	default:
-		return 0
-	}
 }
 
 // parseFieldType pulls the TYPE clause out of a DEFINE FIELD statement for the

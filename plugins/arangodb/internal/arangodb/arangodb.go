@@ -12,6 +12,7 @@ import (
 	driver "github.com/arangodb/go-driver/v2/arangodb"
 	"github.com/arangodb/go-driver/v2/connection"
 
+	"github.com/charlesng35/shellcn-contrib/shared/cockpit"
 	"github.com/charlesng35/shellcn-contrib/shared/sessions"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -41,8 +42,7 @@ type Session struct {
 func New() *Plugin { return &Plugin{} }
 
 func (p *Plugin) Manifest() plugin.Manifest {
-	return plugin.Manifest{
-		APIVersion:  plugin.CurrentAPIVersion,
+	return cockpit.DirectTree(plugin.Manifest{
 		Name:        protocolName,
 		Version:     "0.1.0",
 		Title:       "ArangoDB",
@@ -53,13 +53,11 @@ func (p *Plugin) Manifest() plugin.Manifest {
 		Capabilities: []plugin.Capability{
 			"documents", "graph", "aql", "arangosearch", "foxx", "cluster", "metrics",
 		},
-		SupportedTransports: []plugin.Transport{plugin.TransportDirect},
-		Layout:              plugin.LayoutSidebarTree,
-		Tree:                tree(),
-		Resources:           resources(),
-		Actions:             actions(),
-		Streams:             streams(),
-	}
+		Tree:      tree(),
+		Resources: resources(),
+		Actions:   actions(),
+		Streams:   streams(),
+	})
 }
 
 func (p *Plugin) Routes() []plugin.Route { return routes() }

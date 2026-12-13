@@ -7,6 +7,7 @@ import (
 
 	driver "github.com/arangodb/go-driver/v2/arangodb"
 
+	"github.com/charlesng35/shellcn-contrib/shared/sessionroute"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -124,15 +125,7 @@ func (s *Session) collectionFrame(ctx context.Context, database, name string) (m
 	return frame, nil
 }
 
-func clusterMetricsStream(rc *plugin.RequestContext, client plugin.ClientStream) error {
-	s, err := session(rc)
-	if err != nil {
-		return err
-	}
-	return plugin.ServeMetrics(rc, client, metricsInterval, func(ctx context.Context, _ time.Time) (map[string]any, error) {
-		return s.clusterFrame(ctx)
-	})
-}
+var clusterMetricsStream = sessionroute.Metrics(session, metricsInterval, (*Session).clusterFrame)
 
 func (s *Session) clusterFrame(ctx context.Context) (map[string]any, error) {
 	frame := map[string]any{"databases": 0, "coordinators": 0, "dbServers": 0, "serversGood": 0, "serversTotal": 0, "serversPct": 0.0}

@@ -437,49 +437,81 @@ func clusterResource() plugin.ResourceType {
 			Header:     plugin.HeaderSpec{Title: "${resource.name}", StatusField: "health", Severities: healthSeverities},
 			DefaultTab: "overview",
 			Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+				{
+					Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: rid("cluster.overview")},
-					Config: objectDetail(clusterSections(), &plugin.DataSource{RouteID: rid("cluster.watch"), Method: plugin.MethodWS})},
-				{Key: "metrics", Label: "Metrics", Icon: icon("activity"), Type: plugin.PanelMetrics,
+					Config: objectDetail(clusterSections(), &plugin.DataSource{RouteID: rid("cluster.watch"), Method: plugin.MethodWS}),
+				},
+				{
+					Key: "metrics", Label: "Metrics", Icon: icon("activity"), Type: plugin.PanelMetrics,
 					Source: &plugin.DataSource{RouteID: rid("cluster.metrics"), Method: plugin.MethodWS},
-					Config: clusterMetricsConfig()},
-				{Key: "nodes", Label: "Nodes", Icon: icon("server"), Type: plugin.PanelTable,
+					Config: clusterMetricsConfig(),
+				},
+				{
+					Key: "nodes", Label: "Nodes", Icon: icon("server"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("nodes.list")},
-					Config: plugin.TableConfig{Columns: nodeColumns(), DefaultSort: &plugin.SortKey{Field: "hostname"},
-						RefreshIntervalMs: 10000, Exportable: true, EmptyText: "No nodes reported by this cluster."}},
-				{Key: "buckets", Label: "Buckets", Icon: icon("database"), Type: plugin.PanelTable,
+					Config: plugin.TableConfig{
+						Columns: nodeColumns(), DefaultSort: &plugin.SortKey{Field: "hostname"},
+						RefreshIntervalMs: 10000, Exportable: true, EmptyText: "No nodes reported by this cluster.",
+					},
+				},
+				{
+					Key: "buckets", Label: "Buckets", Icon: icon("database"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("buckets.list")},
-					Config: plugin.TableConfig{Columns: bucketColumns(), DefaultSort: &plugin.SortKey{Field: "name"},
+					Config: plugin.TableConfig{
+						Columns: bucketColumns(), DefaultSort: &plugin.SortKey{Field: "name"},
 						ActionIDs: []string{rid("bucket.create")}, RefreshIntervalMs: 10000, Exportable: true,
-						RowClick: plugin.RowClickNavigate, EmptyText: "No buckets yet. Create one to store documents."}},
-				{Key: "datamap", Label: "Data map", Icon: icon("layout-dashboard"), Type: plugin.PanelCanvas,
+						RowClick: plugin.RowClickNavigate, EmptyText: "No buckets yet. Create one to store documents.",
+					},
+				},
+				{
+					Key: "datamap", Label: "Data map", Icon: icon("layout-dashboard"), Type: plugin.PanelCanvas,
 					Source: &plugin.DataSource{RouteID: rid("datamap"), Method: plugin.MethodWS},
-					Config: dataMapConfig()},
-				{Key: "indexes", Label: "Indexes", Icon: icon("list-tree"), Type: plugin.PanelTable,
+					Config: dataMapConfig(),
+				},
+				{
+					Key: "indexes", Label: "Indexes", Icon: icon("list-tree"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("indexes.list")},
-					Config: plugin.TableConfig{Columns: indexColumns(), DefaultSort: &plugin.SortKey{Field: "name"},
+					Config: plugin.TableConfig{
+						Columns: indexColumns(), DefaultSort: &plugin.SortKey{Field: "name"},
 						RefreshIntervalMs: 15000, Exportable: true, RowClick: plugin.RowClickNavigate,
-						EmptyText: "No global secondary indexes."}},
-				{Key: "users", Label: "Users", Icon: icon("users"), Type: plugin.PanelTable,
+						EmptyText: "No global secondary indexes.",
+					},
+				},
+				{
+					Key: "users", Label: "Users", Icon: icon("users"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("users.list")},
-					Config: plugin.TableConfig{Columns: userColumns(), DefaultSort: &plugin.SortKey{Field: "id"},
-						RefreshIntervalMs: 60000, EmptyText: "No RBAC users are defined on this cluster."}},
-				{Key: "events", Label: "Events", Icon: icon("history"), Type: plugin.PanelTimeline,
+					Config: plugin.TableConfig{
+						Columns: userColumns(), DefaultSort: &plugin.SortKey{Field: "id"},
+						RefreshIntervalMs: 60000, EmptyText: "No RBAC users are defined on this cluster.",
+					},
+				},
+				{
+					Key: "events", Label: "Events", Icon: icon("history"), Type: plugin.PanelTimeline,
 					Source: &plugin.DataSource{RouteID: rid("events.list")},
-					Config: timelineConfig(nil, "No cluster events recorded yet.")},
-				{Key: "query", Label: "SQL++", Icon: icon("square-terminal"), Type: plugin.PanelQueryEditor,
+					Config: timelineConfig(nil, "No cluster events recorded yet."),
+				},
+				{
+					Key: "query", Label: "SQL++", Icon: icon("square-terminal"), Type: plugin.PanelQueryEditor,
 					Source: &plugin.DataSource{RouteID: rid("query"), Method: plugin.MethodWS},
-					Config: queryConfig("SQL++", keyspaceCatalog(""), nil)},
-				{Key: "advisor", Label: "Index advisor", Icon: icon("lightbulb"), Type: plugin.PanelQueryEditor,
+					Config: queryConfig("SQL++", keyspaceCatalog(""), nil),
+				},
+				{
+					Key: "advisor", Label: "Index advisor", Icon: icon("lightbulb"), Type: plugin.PanelQueryEditor,
 					Source: &plugin.DataSource{RouteID: rid("advisor"), Method: plugin.MethodWS},
 					// Unordered: sorting the catalog makes the plan recommend an
 					// index on the system keyspace, which cannot be created.
-					Config: advisorConfig("SELECT k.* FROM system:keyspaces k LIMIT 25;")},
-				{Key: "saved", Label: "Saved queries", Icon: icon("bookmark"), Type: plugin.PanelTable,
+					Config: advisorConfig("SELECT k.* FROM system:keyspaces k LIMIT 25;"),
+				},
+				{
+					Key: "saved", Label: "Saved queries", Icon: icon("bookmark"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("queries.list")},
-					Config: plugin.TableConfig{Columns: savedQueryColumns(), DefaultSort: &plugin.SortKey{Field: "name"},
+					Config: plugin.TableConfig{
+						Columns: savedQueryColumns(), DefaultSort: &plugin.SortKey{Field: "name"},
 						ActionIDs: []string{rid("query.save")}, RowActionIDs: []string{rid("query.delete")},
-						RefreshIntervalMs: 30000, EmptyText: "No saved SQL++ statements for this connection yet."}},
+						RefreshIntervalMs: 30000, EmptyText: "No saved SQL++ statements for this connection yet.",
+					},
+				},
 			},
 		},
 	}
@@ -502,13 +534,16 @@ func clusterSections() []plugin.ObjectDetailSection {
 		{Title: "Capacity", Fields: []plugin.ObjectDetailField{
 			{Key: "quotaPct", Label: "Bucket RAM quota", Type: plugin.ColumnPercent, Usage: &plugin.UsageSpec{
 				PercentKey: "quotaPct", UsedKey: "quotaUsed", TotalKey: "quotaTotal",
-				UsedType: plugin.ColumnBytes, TotalType: plugin.ColumnBytes, WarnAt: 80, CriticalAt: 95}},
+				UsedType: plugin.ColumnBytes, TotalType: plugin.ColumnBytes, WarnAt: 80, CriticalAt: 95,
+			}},
 			{Key: "ramPct", Label: "Node memory", Type: plugin.ColumnPercent, Usage: &plugin.UsageSpec{
 				PercentKey: "ramPct", UsedKey: "ramUsed", TotalKey: "ramTotal",
-				UsedType: plugin.ColumnBytes, TotalType: plugin.ColumnBytes, WarnAt: 85, CriticalAt: 95}},
+				UsedType: plugin.ColumnBytes, TotalType: plugin.ColumnBytes, WarnAt: 85, CriticalAt: 95,
+			}},
 			{Key: "diskPct", Label: "Disk", Type: plugin.ColumnPercent, Usage: &plugin.UsageSpec{
 				PercentKey: "diskPct", UsedKey: "diskUsed", TotalKey: "diskTotal",
-				UsedType: plugin.ColumnBytes, TotalType: plugin.ColumnBytes, WarnAt: 80, CriticalAt: 92}},
+				UsedType: plugin.ColumnBytes, TotalType: plugin.ColumnBytes, WarnAt: 80, CriticalAt: 92,
+			}},
 			{Key: "data_memory_quota", Label: "Data service quota", Type: plugin.ColumnNumber},
 			{Key: "index_memory_quota", Label: "Index service quota", Type: plugin.ColumnNumber},
 		}},
@@ -540,10 +575,12 @@ func clusterMetricsConfig() plugin.MetricsConfig {
 		Usage: []plugin.MetricUsage{
 			{Key: "quotaPct", Label: "Bucket RAM quota", Type: plugin.ColumnPercent, Usage: &plugin.UsageSpec{
 				PercentKey: "quotaPct", UsedKey: "quotaUsed", TotalKey: "quotaTotal",
-				UsedType: plugin.ColumnBytes, TotalType: plugin.ColumnBytes, WarnAt: 80, CriticalAt: 95}},
+				UsedType: plugin.ColumnBytes, TotalType: plugin.ColumnBytes, WarnAt: 80, CriticalAt: 95,
+			}},
 			{Key: "diskPct", Label: "Disk", Type: plugin.ColumnPercent, Usage: &plugin.UsageSpec{
 				PercentKey: "diskPct", UsedKey: "diskUsed", TotalKey: "diskTotal",
-				UsedType: plugin.ColumnBytes, TotalType: plugin.ColumnBytes, WarnAt: 80, CriticalAt: 92}},
+				UsedType: plugin.ColumnBytes, TotalType: plugin.ColumnBytes, WarnAt: 80, CriticalAt: 92,
+			}},
 		},
 		Series: []plugin.MetricSeries{
 			{Key: "opsPerSec", Label: "Ops/s"},
@@ -570,40 +607,64 @@ func bucketResource() plugin.ResourceType {
 			Header:     plugin.HeaderSpec{Title: "${resource.name}", StatusField: "health", Severities: healthSeverities},
 			DefaultTab: "overview",
 			Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+				{
+					Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: rid("bucket.read"), Params: bucketParams},
-					Config: objectDetail(bucketSections(), nil)},
-				{Key: "metrics", Label: "Metrics", Icon: icon("activity"), Type: plugin.PanelMetrics,
+					Config: objectDetail(bucketSections(), nil),
+				},
+				{
+					Key: "metrics", Label: "Metrics", Icon: icon("activity"), Type: plugin.PanelMetrics,
 					Source: &plugin.DataSource{RouteID: rid("bucket.metrics"), Method: plugin.MethodWS, Params: bucketParams},
-					Config: bucketMetricsConfig()},
-				{Key: "scopes", Label: "Scopes", Icon: icon("folder-tree"), Type: plugin.PanelTable,
+					Config: bucketMetricsConfig(),
+				},
+				{
+					Key: "scopes", Label: "Scopes", Icon: icon("folder-tree"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("scopes.list"), Params: bucketParams},
-					Config: plugin.TableConfig{Columns: scopeColumns(), DefaultSort: &plugin.SortKey{Field: "name"},
+					Config: plugin.TableConfig{
+						Columns: scopeColumns(), DefaultSort: &plugin.SortKey{Field: "name"},
 						ActionIDs: []string{rid("scope.create")}, RowActionIDs: []string{rid("scope.delete")},
 						RefreshIntervalMs: 15000, RowClick: plugin.RowClickNavigate, Exportable: true,
-						EmptyText: "This bucket has no scopes beyond the defaults."}},
-				{Key: "collections", Label: "Collections", Icon: icon("table-2"), Type: plugin.PanelTable,
+						EmptyText: "This bucket has no scopes beyond the defaults.",
+					},
+				},
+				{
+					Key: "collections", Label: "Collections", Icon: icon("table-2"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("collections.list"), Params: bucketParams},
-					Config: plugin.TableConfig{Columns: collectionColumns(), DefaultSort: &plugin.SortKey{Field: "name"},
+					Config: plugin.TableConfig{
+						Columns: collectionColumns(), DefaultSort: &plugin.SortKey{Field: "name"},
 						RowActionIDs: []string{rid("collection.delete")}, RefreshIntervalMs: 15000,
 						RowClick: plugin.RowClickNavigate, Exportable: true,
-						EmptyText: "This bucket has no collections yet."}},
-				{Key: "datamap", Label: "Data map", Icon: icon("layout-dashboard"), Type: plugin.PanelCanvas,
+						EmptyText: "This bucket has no collections yet.",
+					},
+				},
+				{
+					Key: "datamap", Label: "Data map", Icon: icon("layout-dashboard"), Type: plugin.PanelCanvas,
 					Source: &plugin.DataSource{RouteID: rid("datamap"), Method: plugin.MethodWS, Params: bucketParams},
-					Config: dataMapConfig()},
-				{Key: "dcp", Label: "DCP streams", Icon: icon("radio"), Type: plugin.PanelTable,
+					Config: dataMapConfig(),
+				},
+				{
+					Key: "dcp", Label: "DCP streams", Icon: icon("radio"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("bucket.dcp"), Params: bucketParams},
-					Config: plugin.TableConfig{Columns: dcpColumns(), DefaultSort: &plugin.SortKey{Field: "consumer"},
+					Config: plugin.TableConfig{
+						Columns: dcpColumns(), DefaultSort: &plugin.SortKey{Field: "consumer"},
 						RefreshIntervalMs: 5000, Exportable: true,
-						EmptyText: "No DCP consumers are streaming from this bucket."}},
-				{Key: "indexes", Label: "Indexes", Icon: icon("list-tree"), Type: plugin.PanelTable,
+						EmptyText: "No DCP consumers are streaming from this bucket.",
+					},
+				},
+				{
+					Key: "indexes", Label: "Indexes", Icon: icon("list-tree"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("indexes.list"), Params: bucketParams},
-					Config: plugin.TableConfig{Columns: indexColumns(), DefaultSort: &plugin.SortKey{Field: "name"},
+					Config: plugin.TableConfig{
+						Columns: indexColumns(), DefaultSort: &plugin.SortKey{Field: "name"},
 						RefreshIntervalMs: 15000, RowClick: plugin.RowClickNavigate, Exportable: true,
-						EmptyText: "No indexes on this bucket."}},
-				{Key: "query", Label: "SQL++", Icon: icon("square-terminal"), Type: plugin.PanelQueryEditor,
+						EmptyText: "No indexes on this bucket.",
+					},
+				},
+				{
+					Key: "query", Label: "SQL++", Icon: icon("square-terminal"), Type: plugin.PanelQueryEditor,
 					Source: &plugin.DataSource{RouteID: rid("query"), Method: plugin.MethodWS, Params: bucketParams},
-					Config: queryConfig("SQL++", keyspaceCatalog(keyspaceBucketExpr+" = \"${resource.name}\""), bucketParams)},
+					Config: queryConfig("SQL++", keyspaceCatalog(keyspaceBucketExpr+" = \"${resource.name}\""), bucketParams),
+				},
 			},
 		},
 	}
@@ -626,7 +687,8 @@ func bucketSections() []plugin.ObjectDetailSection {
 		{Title: "Capacity", Fields: []plugin.ObjectDetailField{
 			{Key: "quotaPct", Label: "RAM quota", Type: plugin.ColumnPercent, Usage: &plugin.UsageSpec{
 				PercentKey: "quotaPct", UsedKey: "memUsed", TotalKey: "quotaTotal",
-				UsedType: plugin.ColumnBytes, TotalType: plugin.ColumnBytes, WarnAt: 80, CriticalAt: 95}},
+				UsedType: plugin.ColumnBytes, TotalType: plugin.ColumnBytes, WarnAt: 80, CriticalAt: 95,
+			}},
 			{Key: "diskUsed", Label: "Disk used", Type: plugin.ColumnBytes},
 			{Key: "dataUsed", Label: "Data size", Type: plugin.ColumnBytes},
 			{Key: "items", Label: "Documents", Type: plugin.ColumnNumber},
@@ -660,7 +722,8 @@ func bucketMetricsConfig() plugin.MetricsConfig {
 		Usage: []plugin.MetricUsage{
 			{Key: "quotaPct", Label: "RAM quota", Type: plugin.ColumnPercent, Usage: &plugin.UsageSpec{
 				PercentKey: "quotaPct", UsedKey: "quotaUsed", TotalKey: "quotaTotal",
-				UsedType: plugin.ColumnBytes, TotalType: plugin.ColumnBytes, WarnAt: 80, CriticalAt: 95}},
+				UsedType: plugin.ColumnBytes, TotalType: plugin.ColumnBytes, WarnAt: 80, CriticalAt: 95,
+			}},
 		},
 		Series: []plugin.MetricSeries{
 			{Key: "opsPerSec", Label: "Ops/s"},
@@ -687,7 +750,8 @@ func scopeResource() plugin.ResourceType {
 			Header:     plugin.HeaderSpec{Title: "${resource.scope}.${resource.name}"},
 			DefaultTab: "collections",
 			Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+				{
+					Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: rid("scope.read"), Params: keyspaceParams()},
 					Config: objectDetail([]plugin.ObjectDetailSection{{Title: "Scope", Fields: []plugin.ObjectDetailField{
 						{Key: "keyspace", Label: "Keyspace", Copy: true},
@@ -700,17 +764,24 @@ func scopeResource() plugin.ResourceType {
 						{Key: "memUsed", Label: "Resident", Type: plugin.ColumnBytes},
 						{Key: "dataSize", Label: "Data size", Type: plugin.ColumnBytes},
 						{Key: "system", Label: "System scope", Type: plugin.ColumnBool},
-					}}}, nil)},
-				{Key: "collections", Label: "Collections", Icon: icon("table-2"), Type: plugin.PanelTable,
+					}}}, nil),
+				},
+				{
+					Key: "collections", Label: "Collections", Icon: icon("table-2"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("collections.list"), Params: keyspaceParams()},
-					Config: plugin.TableConfig{Columns: collectionColumns(), DefaultSort: &plugin.SortKey{Field: "name"},
+					Config: plugin.TableConfig{
+						Columns: collectionColumns(), DefaultSort: &plugin.SortKey{Field: "name"},
 						ActionIDs: []string{rid("collection.create")}, RowActionIDs: []string{rid("collection.delete")},
 						RefreshIntervalMs: 15000, RowClick: plugin.RowClickNavigate, Exportable: true,
-						EmptyText: "This scope has no collections yet."}},
-				{Key: "query", Label: "SQL++", Icon: icon("square-terminal"), Type: plugin.PanelQueryEditor,
+						EmptyText: "This scope has no collections yet.",
+					},
+				},
+				{
+					Key: "query", Label: "SQL++", Icon: icon("square-terminal"), Type: plugin.PanelQueryEditor,
 					Source: &plugin.DataSource{RouteID: rid("query"), Method: plugin.MethodWS, Params: keyspaceParams()},
 					Config: queryConfig("SQL++", keyspaceCatalog(keyspaceBucketExpr+" = \"${resource.scope}\" AND "+
-						keyspaceScopeExpr+" = \"${resource.name}\""), keyspaceParams())},
+						keyspaceScopeExpr+" = \"${resource.name}\""), keyspaceParams()),
+				},
 			},
 		},
 	}
@@ -731,7 +802,8 @@ func collectionResource() plugin.ResourceType {
 			Header:     plugin.HeaderSpec{Title: "${resource.namespace}.${resource.name}"},
 			DefaultTab: "documents",
 			Tabs: []plugin.Panel{
-				{Key: "documents", Label: "Documents", Icon: icon("file-json"), Type: plugin.PanelTable,
+				{
+					Key: "documents", Label: "Documents", Icon: icon("file-json"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("documents.list"), Params: keyspaceParams()},
 					Config: plugin.TableConfig{
 						ColumnsSource: &plugin.DataSource{RouteID: rid("documents.columns"), Params: keyspaceParams()},
@@ -747,19 +819,29 @@ func collectionResource() plugin.ResourceType {
 						RowClick:      plugin.RowClickNavigate,
 						Exportable:    true,
 						EmptyText:     "No documents in this collection yet.",
-					}},
-				{Key: "schema", Label: "Schema", Icon: icon("scan-text"), Type: plugin.PanelTable,
+					},
+				},
+				{
+					Key: "schema", Label: "Schema", Icon: icon("scan-text"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("collection.schema"), Params: keyspaceParams()},
-					Config: plugin.TableConfig{Columns: schemaColumns(), DefaultSort: &plugin.SortKey{Field: "field"},
+					Config: plugin.TableConfig{
+						Columns: schemaColumns(), DefaultSort: &plugin.SortKey{Field: "field"},
 						RefreshIntervalMs: 60000, Exportable: true,
-						EmptyText: "No fields inferred; the collection may be empty."}},
-				{Key: "indexes", Label: "Indexes", Icon: icon("list-tree"), Type: plugin.PanelTable,
+						EmptyText: "No fields inferred; the collection may be empty.",
+					},
+				},
+				{
+					Key: "indexes", Label: "Indexes", Icon: icon("list-tree"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("indexes.list"), Params: keyspaceParams()},
-					Config: plugin.TableConfig{Columns: indexColumns(), DefaultSort: &plugin.SortKey{Field: "name"},
+					Config: plugin.TableConfig{
+						Columns: indexColumns(), DefaultSort: &plugin.SortKey{Field: "name"},
 						ActionIDs: []string{rid("index.create")}, RowActionIDs: []string{rid("index.drop")},
 						RefreshIntervalMs: 15000, RowClick: plugin.RowClickNavigate, Exportable: true,
-						EmptyText: "No indexes cover this collection; queries fall back to a primary scan."}},
-				{Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+						EmptyText: "No indexes cover this collection; queries fall back to a primary scan.",
+					},
+				},
+				{
+					Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: rid("collection.read"), Params: keyspaceParams()},
 					Config: objectDetail([]plugin.ObjectDetailSection{{Title: "Collection", Fields: []plugin.ObjectDetailField{
 						{Key: "keyspace", Label: "Keyspace", Copy: true},
@@ -774,13 +856,18 @@ func collectionResource() plugin.ResourceType {
 						{Key: "max_ttl", Label: "Expiry", Type: plugin.ColumnDuration},
 						{Key: "history", Label: "Change history", Type: plugin.ColumnBool},
 						{Key: "indexes", Label: "Indexes", Type: plugin.ColumnNumber},
-					}}}, nil)},
-				{Key: "query", Label: "SQL++", Icon: icon("square-terminal"), Type: plugin.PanelQueryEditor,
+					}}}, nil),
+				},
+				{
+					Key: "query", Label: "SQL++", Icon: icon("square-terminal"), Type: plugin.PanelQueryEditor,
 					Source: &plugin.DataSource{RouteID: rid("query"), Method: plugin.MethodWS, Params: keyspaceParams()},
-					Config: queryConfig("SQL++", collectionSample(""), keyspaceParams())},
-				{Key: "advisor", Label: "Index advisor", Icon: icon("lightbulb"), Type: plugin.PanelQueryEditor,
+					Config: queryConfig("SQL++", collectionSample(""), keyspaceParams()),
+				},
+				{
+					Key: "advisor", Label: "Index advisor", Icon: icon("lightbulb"), Type: plugin.PanelQueryEditor,
 					Source: &plugin.DataSource{RouteID: rid("advisor"), Method: plugin.MethodWS, Params: keyspaceParams()},
-					Config: advisorConfig(collectionSample("d.type = \"example\""))},
+					Config: advisorConfig(collectionSample("d.type = \"example\"")),
+				},
 			},
 		},
 	}
@@ -804,7 +891,8 @@ func documentResource() plugin.ResourceType {
 			Header:     plugin.HeaderSpec{Title: "${resource.name}"},
 			DefaultTab: "content",
 			Tabs: []plugin.Panel{
-				{Key: "content", Label: "Document", Icon: icon("file-json"), Type: plugin.PanelCodeEditor,
+				{
+					Key: "content", Label: "Document", Icon: icon("file-json"), Type: plugin.PanelCodeEditor,
 					Source: &plugin.DataSource{RouteID: rid("document.content"), Params: documentParams},
 					Config: plugin.CodeEditorConfig{
 						Language:     "json",
@@ -814,8 +902,10 @@ func documentResource() plugin.ResourceType {
 						SaveBodyKey:  "value",
 						RefreshField: "content",
 						SaveToast:    &plugin.SaveToast{Summary: "Document saved", Detail: "${response.id}", Severity: plugin.SeveritySuccess},
-					}},
-				{Key: "metadata", Label: "Metadata", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+					},
+				},
+				{
+					Key: "metadata", Label: "Metadata", Icon: icon("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: rid("document.read"), Params: documentParams},
 					Config: objectDetail([]plugin.ObjectDetailSection{{Title: "Document", Fields: []plugin.ObjectDetailField{
 						{Key: "key", Label: "Document ID", Copy: true},
@@ -826,7 +916,8 @@ func documentResource() plugin.ResourceType {
 						{Key: "encoding", Label: "Encoding", Type: plugin.ColumnBadge},
 						{Key: "size", Label: "Size", Type: plugin.ColumnBytes},
 						{Key: "fields", Label: "Top-level fields", Type: plugin.ColumnNumber},
-					}}}, nil)},
+					}}}, nil),
+				},
 			},
 		},
 	}
@@ -847,7 +938,8 @@ func indexResource() plugin.ResourceType {
 			Header:     plugin.HeaderSpec{Title: "${resource.name}", StatusField: "status", Severities: statusSeverities},
 			DefaultTab: "overview",
 			Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+				{
+					Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: rid("index.read"), Params: indexParams},
 					Config: objectDetail([]plugin.ObjectDetailSection{
 						{Title: "Index", Fields: []plugin.ObjectDetailField{
@@ -871,9 +963,12 @@ func indexResource() plugin.ResourceType {
 							{Key: "last_scan_time", Label: "Last scan"},
 							{Key: "definition", Label: "Definition", Copy: true},
 						}},
-					}, nil)},
-				{Key: "definition", Label: "Definition", Icon: icon("file-code"), Type: plugin.PanelDocument,
-					Source: &plugin.DataSource{RouteID: rid("index.read"), Params: indexParams}},
+					}, nil),
+				},
+				{
+					Key: "definition", Label: "Definition", Icon: icon("file-code"), Type: plugin.PanelDocument,
+					Source: &plugin.DataSource{RouteID: rid("index.read"), Params: indexParams},
+				},
 			},
 		},
 	}
@@ -889,7 +984,8 @@ func replicationResource() plugin.ResourceType {
 			Header:     plugin.HeaderSpec{Title: "${resource.name}", StatusField: "status", Severities: statusSeverities},
 			DefaultTab: "overview",
 			Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+				{
+					Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: rid("replication.read"), Params: map[string]string{"id": "${resource.uid}"}},
 					Config: objectDetail([]plugin.ObjectDetailSection{{Title: "Replication", Fields: []plugin.ObjectDetailField{
 						{Key: "id", Label: "Replication id", Copy: true},
@@ -903,16 +999,23 @@ func replicationResource() plugin.ResourceType {
 						{Key: "docs_checked", Label: "Docs checked", Type: plugin.ColumnNumber},
 						{Key: "docs_written", Label: "Docs written", Type: plugin.ColumnNumber},
 						{Key: "errors", Label: "Errors", Type: plugin.ColumnNumber},
-					}}}, nil)},
-				{Key: "remotes", Label: "Remote clusters", Icon: icon("globe"), Type: plugin.PanelTable,
+					}}}, nil),
+				},
+				{
+					Key: "remotes", Label: "Remote clusters", Icon: icon("globe"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("remotes.list")},
-					Config: plugin.TableConfig{Columns: remoteColumns(), DefaultSort: &plugin.SortKey{Field: "name"},
+					Config: plugin.TableConfig{
+						Columns: remoteColumns(), DefaultSort: &plugin.SortKey{Field: "name"},
 						RefreshIntervalMs: 30000, Exportable: true,
-						EmptyText: "No remote cluster references are configured."}},
-				{Key: "activity", Label: "Activity", Icon: icon("history"), Type: plugin.PanelTimeline,
+						EmptyText: "No remote cluster references are configured.",
+					},
+				},
+				{
+					Key: "activity", Label: "Activity", Icon: icon("history"), Type: plugin.PanelTimeline,
 					Source: &plugin.DataSource{RouteID: rid("events.list"), Params: map[string]string{"filter": "replication"}},
 					Config: timelineConfig(map[string]string{"filter": "replication"},
-						"No replication, rebalance, or failover events recorded yet.")},
+						"No replication, rebalance, or failover events recorded yet."),
+				},
 			},
 		},
 	}
@@ -920,62 +1023,98 @@ func replicationResource() plugin.ResourceType {
 
 func actions() []plugin.Action {
 	return []plugin.Action{
-		{ID: rid("bucket.create"), Label: "Create bucket", Icon: icon("plus"), RouteID: rid("bucket.create"),
-			OnSuccess: &plugin.ActionSuccess{SelectTab: "buckets"}},
-		{ID: rid("bucket.update"), Label: "Edit bucket", Icon: icon("settings-2"), RouteID: rid("bucket.update"),
+		{
+			ID: rid("bucket.create"), Label: "Create bucket", Icon: icon("plus"), RouteID: rid("bucket.create"),
+			OnSuccess: &plugin.ActionSuccess{SelectTab: "buckets"},
+		},
+		{
+			ID: rid("bucket.update"), Label: "Edit bucket", Icon: icon("settings-2"), RouteID: rid("bucket.update"),
 			Params:    map[string]string{"bucket": "${resource.name}"},
-			OnSuccess: &plugin.ActionSuccess{SelectTab: "overview"}},
-		{ID: rid("bucket.compact"), Label: "Compact", Icon: icon("archive-restore"), RouteID: rid("bucket.compact"),
+			OnSuccess: &plugin.ActionSuccess{SelectTab: "overview"},
+		},
+		{
+			ID: rid("bucket.compact"), Label: "Compact", Icon: icon("archive-restore"), RouteID: rid("bucket.compact"),
 			Target: "bucket ${resource.name}", Params: map[string]string{"bucket": "${resource.name}"}, Group: "Maintenance",
-			Confirm: true, ConfirmText: "Start compaction now? It runs in the background and adds disk and CPU load."},
-		{ID: rid("bucket.flush"), Label: "Flush", Icon: icon("eraser"), RouteID: rid("bucket.flush"),
+			Confirm: true, ConfirmText: "Start compaction now? It runs in the background and adds disk and CPU load.",
+		},
+		{
+			ID: rid("bucket.flush"), Label: "Flush", Icon: icon("eraser"), RouteID: rid("bucket.flush"),
 			Target: "bucket ${resource.name}", Params: map[string]string{"bucket": "${resource.name}"}, Group: "Maintenance",
-			Confirm: true, ConfirmText: "Delete every document in this bucket? The data cannot be recovered."},
-		{ID: rid("bucket.delete"), Label: "Delete bucket", Icon: icon("trash-2"), RouteID: rid("bucket.delete"),
+			Confirm: true, ConfirmText: "Delete every document in this bucket? The data cannot be recovered.",
+		},
+		{
+			ID: rid("bucket.delete"), Label: "Delete bucket", Icon: icon("trash-2"), RouteID: rid("bucket.delete"),
 			Target: "bucket ${resource.name}", Params: map[string]string{"bucket": "${resource.name}"}, Bulk: true,
 			Confirm: true, ConfirmText: "Delete this bucket with all of its scopes, collections, documents, and indexes?",
-			OnSuccess: &plugin.ActionSuccess{Navigate: plugin.NavigateList}},
+			OnSuccess: &plugin.ActionSuccess{Navigate: plugin.NavigateList},
+		},
 
-		{ID: rid("scope.create"), Label: "Create scope", Icon: icon("folder-plus"), RouteID: rid("scope.create"),
-			Params: map[string]string{"bucket": "${resource.name}"}, OnSuccess: &plugin.ActionSuccess{SelectTab: "scopes"}},
-		{ID: rid("scope.delete"), Label: "Drop scope", Icon: icon("trash-2"), RouteID: rid("scope.delete"),
+		{
+			ID: rid("scope.create"), Label: "Create scope", Icon: icon("folder-plus"), RouteID: rid("scope.create"),
+			Params: map[string]string{"bucket": "${resource.name}"}, OnSuccess: &plugin.ActionSuccess{SelectTab: "scopes"},
+		},
+		{
+			ID: rid("scope.delete"), Label: "Drop scope", Icon: icon("trash-2"), RouteID: rid("scope.delete"),
 			Target: "scope ${resource.scope}.${resource.name}", Params: keyspaceParams(), Bulk: true,
 			Confirm: true, ConfirmText: "Drop this scope with every collection and document inside it?",
-			OnSuccess: &plugin.ActionSuccess{Navigate: plugin.NavigateList}},
+			OnSuccess: &plugin.ActionSuccess{Navigate: plugin.NavigateList},
+		},
 
-		{ID: rid("collection.create"), Label: "Create collection", Icon: icon("plus"), RouteID: rid("collection.create"),
-			Params: keyspaceParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "collections"}},
-		{ID: rid("collection.delete"), Label: "Drop collection", Icon: icon("trash-2"), RouteID: rid("collection.delete"),
+		{
+			ID: rid("collection.create"), Label: "Create collection", Icon: icon("plus"), RouteID: rid("collection.create"),
+			Params: keyspaceParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "collections"},
+		},
+		{
+			ID: rid("collection.delete"), Label: "Drop collection", Icon: icon("trash-2"), RouteID: rid("collection.delete"),
 			Target: "collection ${resource.scope}.${resource.namespace}.${resource.name}", Params: keyspaceParams(), Bulk: true,
 			Confirm: true, ConfirmText: "Drop this collection and every document it holds?",
-			OnSuccess: &plugin.ActionSuccess{Navigate: plugin.NavigateList}},
+			OnSuccess: &plugin.ActionSuccess{Navigate: plugin.NavigateList},
+		},
 
-		{ID: rid("document.create"), Label: "New document", Icon: icon("file-plus"), RouteID: rid("document.insert"),
-			Params: keyspaceParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "documents"}},
-		{ID: rid("document.delete.row"), Label: "Delete document", Icon: icon("trash-2"), RouteID: rid("document.remove"),
+		{
+			ID: rid("document.create"), Label: "New document", Icon: icon("file-plus"), RouteID: rid("document.insert"),
+			Params: keyspaceParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "documents"},
+		},
+		{
+			ID: rid("document.delete.row"), Label: "Delete document", Icon: icon("trash-2"), RouteID: rid("document.remove"),
 			Target: "document ${record.ref.name}", Params: map[string]string{"id": "${record.ref.uid}"}, Bulk: true,
-			Confirm: true, ConfirmText: "Delete the selected document(s)? Couchbase cannot undo this."},
-		{ID: rid("document.delete"), Label: "Delete document", Icon: icon("trash-2"), RouteID: rid("document.remove"),
+			Confirm: true, ConfirmText: "Delete the selected document(s)? Couchbase cannot undo this.",
+		},
+		{
+			ID: rid("document.delete"), Label: "Delete document", Icon: icon("trash-2"), RouteID: rid("document.remove"),
 			Target: "document ${resource.name}", Params: map[string]string{"id": "${resource.uid}"}, Bulk: true,
 			Confirm: true, ConfirmText: "Delete this document? Couchbase cannot undo this.",
-			OnSuccess: &plugin.ActionSuccess{Navigate: plugin.NavigateList}},
+			OnSuccess: &plugin.ActionSuccess{Navigate: plugin.NavigateList},
+		},
 
-		{ID: rid("index.create"), Label: "Create index", Icon: icon("plus"), RouteID: rid("index.create"),
-			Params: keyspaceParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "indexes"}},
-		{ID: rid("index.build"), Label: "Build index", Icon: icon("hammer"), RouteID: rid("index.build"),
+		{
+			ID: rid("index.create"), Label: "Create index", Icon: icon("plus"), RouteID: rid("index.create"),
+			Params: keyspaceParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "indexes"},
+		},
+		{
+			ID: rid("index.build"), Label: "Build index", Icon: icon("hammer"), RouteID: rid("index.build"),
 			Params: map[string]string{"id": "${resource.uid}"}, Group: "Maintenance",
-			EnabledWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "status", Op: plugin.OpNeq, Value: "ready"}}}},
-		{ID: rid("index.drop"), Label: "Drop index", Icon: icon("trash-2"), RouteID: rid("index.drop"),
+			EnabledWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "status", Op: plugin.OpNeq, Value: "ready"}}},
+		},
+		{
+			ID: rid("index.drop"), Label: "Drop index", Icon: icon("trash-2"), RouteID: rid("index.drop"),
 			Target: "index ${resource.name} on ${resource.scope}.${resource.namespace}", Params: map[string]string{"id": "${resource.uid}"}, Bulk: true,
-			Confirm: true, ConfirmText: "Drop this index? Queries that relied on it fall back to a primary scan or fail."},
+			Confirm: true, ConfirmText: "Drop this index? Queries that relied on it fall back to a primary scan or fail.",
+		},
 
-		{ID: rid("query.save"), Label: "Save query", Icon: icon("bookmark"), RouteID: rid("query.save"),
-			OnSuccess: &plugin.ActionSuccess{SelectTab: "saved"}},
-		{ID: rid("query.delete"), Label: "Delete saved query", Icon: icon("trash-2"), RouteID: rid("query.delete"),
+		{
+			ID: rid("query.save"), Label: "Save query", Icon: icon("bookmark"), RouteID: rid("query.save"),
+			OnSuccess: &plugin.ActionSuccess{SelectTab: "saved"},
+		},
+		{
+			ID: rid("query.delete"), Label: "Delete saved query", Icon: icon("trash-2"), RouteID: rid("query.delete"),
 			Target: "saved query ${record.name}", Params: map[string]string{"id": "${record.id}"}, Bulk: true,
-			Confirm: true, ConfirmText: "Delete the selected saved statement(s)?"},
+			Confirm: true, ConfirmText: "Delete the selected saved statement(s)?",
+		},
 
-		{ID: rid("console.open"), Label: "Web console", Icon: icon("external-link"),
-			RouteID: rid("console.url"), Open: plugin.OpenURL},
+		{
+			ID: rid("console.open"), Label: "Web console", Icon: icon("external-link"),
+			RouteID: rid("console.url"), Open: plugin.OpenURL,
+		},
 	}
 }

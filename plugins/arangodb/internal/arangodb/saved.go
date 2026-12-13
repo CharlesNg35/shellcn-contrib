@@ -35,8 +35,10 @@ type savedQueryRow struct {
 func savedQuerySchema() *plugin.Schema {
 	return &plugin.Schema{Groups: []plugin.Group{{Name: "Saved query", Fields: []plugin.Field{
 		{Key: "name", Label: "Name", Type: plugin.FieldText, Required: true, Placeholder: "Top customers by orders"},
-		{Key: "database", Label: "Database", Type: plugin.FieldText, Placeholder: defaultDatabase,
-			Help: "Optional. Recorded so the query can be replayed against the right database."},
+		{
+			Key: "database", Label: "Database", Type: plugin.FieldText, Placeholder: defaultDatabase,
+			Help: "Optional. Recorded so the query can be replayed against the right database.",
+		},
 		{Key: "query", Label: "AQL", Type: plugin.FieldTextarea, Required: true, Placeholder: "FOR doc IN customers LIMIT 25 RETURN doc"},
 		{Key: "notes", Label: "Notes", Type: plugin.FieldTextarea},
 	}}}}

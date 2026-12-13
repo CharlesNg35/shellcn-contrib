@@ -14,10 +14,6 @@ func objectDetailConfig() plugin.ObjectDetailConfig {
 	return plugin.ObjectDetailConfig{RawToggle: true}
 }
 
-func boolPtr(v bool) *bool {
-	return &v
-}
-
 func tree() []plugin.TreeGroup {
 	return []plugin.TreeGroup{
 		{Key: "databases", Label: "Databases", Icon: icon("database"), Source: plugin.DataSource{RouteID: rid("databases.tree")}, ResourceKind: "database"},
@@ -51,7 +47,7 @@ func databaseResource() plugin.ResourceType {
 		},
 		Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "${resource.name}"}, Tabs: []plugin.Panel{
 			{Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid("database.overview"), Params: map[string]string{"database": "${resource.uid}"}}, Config: objectDetailConfig()},
-			{Key: "graph", Label: "Graph", Icon: icon("workflow"), Type: plugin.PanelGraph, Source: &plugin.DataSource{RouteID: rid("graph"), Params: map[string]string{"database": "${resource.uid}"}}, Config: plugin.GraphConfig{FitView: true, ExpandRouteID: rid("node.graph"), Exportable: boolPtr(true)}},
+			{Key: "graph", Label: "Graph", Icon: icon("workflow"), Type: plugin.PanelGraph, Source: &plugin.DataSource{RouteID: rid("graph"), Params: map[string]string{"database": "${resource.uid}"}}, Config: plugin.GraphConfig{FitView: true, ExpandRouteID: rid("node.graph"), Exportable: new(true)}},
 			{Key: "labels", Label: "Labels", Icon: icon("tags"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("labels.list"), Params: map[string]string{"database": "${resource.uid}"}}, Config: plugin.TableConfig{Columns: labelColumns(), ActionIDs: []string{rid("node.create.database")}, Exportable: true}},
 			{Key: "relationship_types", Label: "Relationship Types", Icon: icon("git-branch"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("relationship_types.list"), Params: map[string]string{"database": "${resource.uid}"}}, Config: plugin.TableConfig{Columns: relationshipTypeColumns(), ActionIDs: []string{rid("relationship.create.database")}, Exportable: true}},
 			{Key: "indexes", Label: "Indexes", Icon: icon("list-tree"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("indexes.list"), Params: map[string]string{"database": "${resource.uid}"}}, Config: plugin.TableConfig{Columns: indexColumns(), ActionIDs: []string{rid("index.create")}, RowActionIDs: []string{rid("schema.drop")}, Exportable: true}},
@@ -62,29 +58,48 @@ func databaseResource() plugin.ResourceType {
 }
 
 func labelResource() plugin.ResourceType {
-	return plugin.ResourceType{
-		Kind: "label", Title: "Labels",
-		List:    plugin.DataSource{RouteID: rid("labels.list")},
-		Columns: labelColumns(),
-		Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: ":${resource.name}"}, Tabs: []plugin.Panel{
-			{Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid("label.overview"), Params: map[string]string{"database": "${resource.namespace}", "label": "${resource.name}"}}, Config: objectDetailConfig()},
-			{Key: "graph", Label: "Graph", Icon: icon("workflow"), Type: plugin.PanelGraph, Source: &plugin.DataSource{RouteID: rid("label.graph"), Params: map[string]string{"database": "${resource.namespace}", "label": "${resource.name}"}}, Config: plugin.GraphConfig{FitView: true, ExpandRouteID: rid("node.graph"), Exportable: boolPtr(true)}},
-			{Key: "nodes", Label: "Nodes", Icon: icon("circle-dot"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("nodes.list"), Params: map[string]string{"database": "${resource.namespace}", "label": "${resource.name}"}}, Config: plugin.TableConfig{Columns: nodeColumns(), ActionIDs: []string{rid("node.create.label")}, RowActionIDs: []string{rid("node.delete")}, Exportable: true}},
-			{Key: "cypher", Label: "Cypher", Icon: icon("square-terminal"), Type: plugin.PanelQueryEditor, Source: &plugin.DataSource{RouteID: rid("query"), Method: plugin.MethodWS, Params: map[string]string{"database": "${resource.namespace}"}}, Config: queryConfig("MATCH (n:" + "`${resource.name}`" + ") RETURN n LIMIT 25")},
-		}},
-	}
+	return catalogueResource(catalogueResourceSpec{
+		kind: "label", title: "Labels", header: ":${resource.name}", param: "label", columns: labelColumns(),
+		members: membersPanel("nodes", "Nodes", "circle-dot", nodeColumns(), "node.create.label", "node.delete"),
+		cypher:  "MATCH (n:" + "`${resource.name}`" + ") RETURN n LIMIT 25",
+	})
 }
 
 func relationshipTypeResource() plugin.ResourceType {
+	return catalogueResource(catalogueResourceSpec{
+		kind: "relationship_type", title: "Relationship Types", header: "[:${resource.name}]", param: "type", columns: relationshipTypeColumns(),
+		members: membersPanel("relationships", "Relationships", "git-branch", relationshipColumns(), "relationship.create.type", "relationship.delete"),
+		cypher:  "MATCH p=()-[r:" + "`${resource.name}`" + "]->() RETURN p LIMIT 25",
+	})
+}
+
+// membersPanel lists the nodes or relationships of one catalogue entry.
+func membersPanel(key, label, iconName string, columns []plugin.Column, createAction, deleteAction string) plugin.Panel {
+	return plugin.Panel{Key: key, Label: label, Icon: icon(iconName), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid(key + ".list")}, Config: plugin.TableConfig{Columns: columns, ActionIDs: []string{rid(createAction)}, RowActionIDs: []string{rid(deleteAction)}, Exportable: true}}
+}
+
+type catalogueResourceSpec struct {
+	kind, title, header, param string
+	columns                    []plugin.Column
+	members                    plugin.Panel
+	cypher                     string
+}
+
+func catalogueResource(spec catalogueResourceSpec) plugin.ResourceType {
+	scoped := func() map[string]string {
+		return map[string]string{"database": "${resource.namespace}", spec.param: "${resource.name}"}
+	}
+	members := spec.members
+	members.Source.Params = scoped()
 	return plugin.ResourceType{
-		Kind: "relationship_type", Title: "Relationship Types",
-		List:    plugin.DataSource{RouteID: rid("relationship_types.list")},
-		Columns: relationshipTypeColumns(),
-		Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: "[:${resource.name}]"}, Tabs: []plugin.Panel{
-			{Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid("relationship_type.overview"), Params: map[string]string{"database": "${resource.namespace}", "type": "${resource.name}"}}, Config: objectDetailConfig()},
-			{Key: "graph", Label: "Graph", Icon: icon("workflow"), Type: plugin.PanelGraph, Source: &plugin.DataSource{RouteID: rid("relationship_type.graph"), Params: map[string]string{"database": "${resource.namespace}", "type": "${resource.name}"}}, Config: plugin.GraphConfig{FitView: true, ExpandRouteID: rid("node.graph"), Exportable: boolPtr(true)}},
-			{Key: "relationships", Label: "Relationships", Icon: icon("git-branch"), Type: plugin.PanelTable, Source: &plugin.DataSource{RouteID: rid("relationships.list"), Params: map[string]string{"database": "${resource.namespace}", "type": "${resource.name}"}}, Config: plugin.TableConfig{Columns: relationshipColumns(), ActionIDs: []string{rid("relationship.create.type")}, RowActionIDs: []string{rid("relationship.delete")}, Exportable: true}},
-			{Key: "cypher", Label: "Cypher", Icon: icon("square-terminal"), Type: plugin.PanelQueryEditor, Source: &plugin.DataSource{RouteID: rid("query"), Method: plugin.MethodWS, Params: map[string]string{"database": "${resource.namespace}"}}, Config: queryConfig("MATCH p=()-[r:" + "`${resource.name}`" + "]->() RETURN p LIMIT 25")},
+		Kind: spec.kind, Title: spec.title,
+		List:    plugin.DataSource{RouteID: rid(spec.kind + "s.list")},
+		Columns: spec.columns,
+		Detail: plugin.DetailView{Header: plugin.HeaderSpec{Title: spec.header}, Tabs: []plugin.Panel{
+			{Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail, Source: &plugin.DataSource{RouteID: rid(spec.kind + ".overview"), Params: scoped()}, Config: objectDetailConfig()},
+			{Key: "graph", Label: "Graph", Icon: icon("workflow"), Type: plugin.PanelGraph, Source: &plugin.DataSource{RouteID: rid(spec.kind + ".graph"), Params: scoped()}, Config: plugin.GraphConfig{FitView: true, ExpandRouteID: rid("node.graph"), Exportable: new(true)}},
+			members,
+			{Key: "cypher", Label: "Cypher", Icon: icon("square-terminal"), Type: plugin.PanelQueryEditor, Source: &plugin.DataSource{RouteID: rid("query"), Method: plugin.MethodWS, Params: map[string]string{"database": "${resource.namespace}"}}, Config: queryConfig(spec.cypher)},
 		}},
 	}
 }
