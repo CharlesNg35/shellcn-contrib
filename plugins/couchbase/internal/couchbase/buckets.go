@@ -427,13 +427,8 @@ func bucketMetrics(rc *plugin.RequestContext, client plugin.ClientStream) error 
 	if err != nil {
 		return err
 	}
-	enc := json.NewEncoder(client)
-	return tick(rc, client, 5*time.Second, func() error {
-		frame, err := s.bucketFrame(rc.Ctx, name)
-		if err != nil {
-			return nil
-		}
-		return enc.Encode(frame)
+	return plugin.ServeMetrics(rc, client, metricsInterval, func(ctx context.Context, _ time.Time) (map[string]any, error) {
+		return s.bucketFrame(ctx, name)
 	})
 }
 

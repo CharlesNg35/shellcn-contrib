@@ -1054,6 +1054,9 @@ func TestMetricsStreamEmitsAFrameImmediately(t *testing.T) {
 	if frame["buckets"] != 1.0 || frame["opsPerSec"] != 3.0 {
 		t.Fatalf("unexpected cluster metrics frame: %#v", frame)
 	}
+	if _, ok := frame["ts"]; !ok {
+		t.Fatalf("metrics frames must carry a timestamp: %#v", frame)
+	}
 
 	bucketOut := runStream(t, sess, rid("bucket.metrics"), map[string]string{"bucket": "shop"}, "", 1500*time.Millisecond)
 	bucketFrame := map[string]any{}
@@ -1062,6 +1065,11 @@ func TestMetricsStreamEmitsAFrameImmediately(t *testing.T) {
 	}
 	if bucketFrame["dcpRemaining"] != 3.0 || bucketFrame["residentRatio"] != 100.0 {
 		t.Fatalf("unexpected bucket metrics frame: %#v", bucketFrame)
+	}
+
+	missing := runStream(t, sess, rid("bucket.metrics"), map[string]string{"bucket": "gone"}, "", 1500*time.Millisecond)
+	if !strings.Contains(missing, `"metricsAvailable":false`) {
+		t.Fatalf("a failed sample must report metrics as unavailable and keep the stream open: %s", missing)
 	}
 }
 
@@ -1290,5 +1298,23 @@ func TestResourceWatchRejectsUnknownKinds(t *testing.T) {
 	}
 	if out := runStream(t, sess, rid("resource.watch"), map[string]string{"kind": "bucket"}, "", 1200*time.Millisecond); strings.TrimSpace(out) != "" {
 		t.Fatalf("the first watch poll must not replay the rendered page: %s", out)
+	}
+}
+
+func TestTypedConfirmationContract(t *testing.T) {
+	routes := map[string]plugin.Route{}
+	for _, rt := range New().Routes() {
+		routes[rt.ID] = rt
+	}
+	critical := map[string]bool{rid("bucket.flush"): true, rid("bucket.delete"): true, rid("scope.delete"): true, rid("collection.delete"): true}
+	for id, rt := range routes {
+		if rt.Critical != critical[id] {
+			t.Errorf("%s critical = %v, want %v", id, rt.Critical, critical[id])
+		}
+	}
+	for _, a := range New().Manifest().Actions {
+		if routes[a.RouteID].Risk == plugin.RiskDestructive && a.Target == "" {
+			t.Errorf("destructive action %s must name its target", a.ID)
+		}
 	}
 }

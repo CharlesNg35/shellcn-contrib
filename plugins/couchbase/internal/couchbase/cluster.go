@@ -11,7 +11,10 @@ import (
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
-const clusterUID = "cluster"
+const (
+	clusterUID      = "cluster"
+	metricsInterval = 5 * time.Second
+)
 
 type poolNode struct {
 	Hostname          string   `json:"hostname"`
@@ -219,13 +222,8 @@ func clusterMetrics(rc *plugin.RequestContext, client plugin.ClientStream) error
 	if err != nil {
 		return err
 	}
-	enc := json.NewEncoder(client)
-	return tick(rc, client, 5*time.Second, func() error {
-		frame, err := s.clusterFrame(rc.Ctx)
-		if err != nil {
-			return nil
-		}
-		return enc.Encode(frame)
+	return plugin.ServeMetrics(rc, client, metricsInterval, func(ctx context.Context, _ time.Time) (map[string]any, error) {
+		return s.clusterFrame(ctx)
 	})
 }
 
