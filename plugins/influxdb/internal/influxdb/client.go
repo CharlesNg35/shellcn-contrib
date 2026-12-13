@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charlesng35/shellcn-contrib/shared/httperr"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -146,21 +147,7 @@ func httpError(status int, data []byte) error {
 			}
 		}
 	}
-	if message == "" {
-		message = http.StatusText(status)
-	}
-	switch status {
-	case http.StatusUnauthorized:
-		return fmt.Errorf("%w: %s", plugin.ErrUnauthorized, message)
-	case http.StatusForbidden:
-		return fmt.Errorf("%w: %s", plugin.ErrForbidden, message)
-	case http.StatusNotFound:
-		return fmt.Errorf("%w: %s", plugin.ErrNotFound, message)
-	case http.StatusBadRequest, http.StatusUnprocessableEntity:
-		return fmt.Errorf("%w: %s", plugin.ErrInvalidInput, message)
-	default:
-		return fmt.Errorf("%w: InfluxDB returned %d: %s", plugin.ErrUnavailable, status, message)
-	}
+	return httperr.Mapper{Service: "InfluxDB"}.Error(status, message)
 }
 
 func parseCSVRows(data []byte) ([]row, error) {

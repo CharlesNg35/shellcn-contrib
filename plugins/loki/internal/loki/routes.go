@@ -12,7 +12,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
+	"github.com/charlesng35/shellcn-contrib/shared/readonly"
+	"github.com/charlesng35/shellcn-contrib/shared/treenode"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -113,12 +115,7 @@ func treeLabels(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	page := res.(plugin.Page[row])
-	nodes := make([]plugin.TreeNode, 0, len(page.Items))
-	for _, item := range page.Items {
-		name := fmt.Sprint(item["name"])
-		ref := plugin.ResourceIdentity{Kind: "label", Name: name, UID: name}
-		nodes = append(nodes, plugin.TreeNode{Key: "label:" + name, Label: name, Icon: icon("tag"), Ref: &ref, Leaf: true})
-	}
+	nodes := treenode.Leaves(page.Items, "label", "label:", icon("tag"))
 	return plugin.Page[plugin.TreeNode]{Items: nodes, Total: page.Total}, nil
 }
 
@@ -131,7 +128,7 @@ func listLabels(rc *plugin.RequestContext) (any, error) {
 	for _, label := range labels {
 		rows = append(rows, row{"name": label, "ref": plugin.ResourceIdentity{Kind: "label", Name: label, UID: label}})
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 // boundedRows pages a metadata listing the server answers in full. Loki's
@@ -149,15 +146,11 @@ func boundedRows[T any](rc *plugin.RequestContext, values []T, render func(T) ro
 		for _, value := range values {
 			rows = append(rows, render(value))
 		}
-		return broker.PageRows(rc, rows)
+		return paging.Rows(rc, rows)
 	}
-	offset := 0
-	if req.Cursor != "" {
-		parsed, convErr := strconv.Atoi(req.Cursor)
-		if convErr != nil || parsed < 0 {
-			return nil, fmt.Errorf("%w: invalid cursor", plugin.ErrInvalidInput)
-		}
-		offset = parsed
+	offset, err := paging.Offset(req.Cursor)
+	if err != nil {
+		return nil, err
 	}
 	if offset > len(values) {
 		offset = len(values)
@@ -251,18 +244,18 @@ func listVolume(rc *plugin.RequestContext) (any, error) {
 	for _, item := range data.Result {
 		rows = append(rows, row{"metric": item.Metric, "value": sampleValue(item.Value)})
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func listRules(rc *plugin.RequestContext) (any, error) {
 	var data any
 	if err := lokiAPI(rc, http.MethodGet, "/loki/api/v1/rules", nil, &data); err != nil {
 		if optionalLokiFeatureUnavailable(err) {
-			return broker.PageRows(rc, []row{})
+			return paging.Rows(rc, []row{})
 		}
 		return nil, err
 	}
-	return broker.PageRows(rc, flattenRules(data))
+	return paging.Rows(rc, flattenRules(data))
 }
 
 func formatQuery(rc *plugin.RequestContext) (any, error) {
@@ -283,7 +276,7 @@ func listDeletes(rc *plugin.RequestContext) (any, error) {
 	var data any
 	if err := lokiAPI(rc, http.MethodGet, "/loki/api/v1/delete", rangeBounds(rc), &data); err != nil {
 		if optionalLokiFeatureUnavailable(err) {
-			return broker.PageRows(rc, []row{})
+			return paging.Rows(rc, []row{})
 		}
 		return nil, err
 	}
@@ -295,7 +288,7 @@ func listDeletes(rc *plugin.RequestContext) (any, error) {
 		}
 		item["request_id"] = id
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func createDelete(rc *plugin.RequestContext) (any, error) {
@@ -399,7 +392,7 @@ func queryRangeRowsWith(rc *plugin.RequestContext, query string, q url.Values) (
 			rows = append(rows, row{"timestamp": parseLokiTime(value[0]), "line": value[1], "labels": stream.Stream})
 		}
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func queryInput(raw any) (string, url.Values) {
@@ -603,10 +596,7 @@ func optionalLokiFeatureUnavailable(err error) bool {
 }
 
 func ensureWritable(s *Session) error {
-	if s.opts.ReadOnly {
-		return fmt.Errorf("%w: connection is read-only", plugin.ErrForbidden)
-	}
-	return nil
+	return readonly.Check(s.opts.ReadOnly)
 }
 
 func labelParam(rc *plugin.RequestContext) string         { return rc.Param("label") }

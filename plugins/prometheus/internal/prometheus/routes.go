@@ -16,8 +16,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/auditresult"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
+	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
+	"github.com/charlesng35/shellcn-contrib/shared/treenode"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -97,12 +100,7 @@ func statusTree(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	page := res.(plugin.Page[row])
-	nodes := make([]plugin.TreeNode, 0, len(page.Items))
-	for _, item := range page.Items {
-		name := fmt.Sprint(item["name"])
-		ref := plugin.ResourceIdentity{Kind: "status", Name: name, UID: name}
-		nodes = append(nodes, plugin.TreeNode{Key: "status:" + name, Label: name, Icon: icon("activity"), Ref: &ref, Leaf: true})
-	}
+	nodes := treenode.Leaves(page.Items, "status", "status:", icon("activity"))
 	return plugin.Page[plugin.TreeNode]{Items: nodes, Total: page.Total}, nil
 }
 
@@ -112,7 +110,7 @@ func statusList(rc *plugin.RequestContext) (any, error) {
 		name := fmt.Sprint(item["name"])
 		item["ref"] = plugin.ResourceIdentity{Kind: "status", Name: name, UID: name}
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func statusRead(rc *plugin.RequestContext) (any, error) {
@@ -120,7 +118,7 @@ func statusRead(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	name := statusParam(rc)
+	name := reqparam.Value(rc, "status")
 	paths := map[string]string{
 		"buildinfo":   "/api/v1/status/buildinfo",
 		"runtimeinfo": "/api/v1/status/runtimeinfo",
@@ -165,7 +163,7 @@ func targetsPage(rc *plugin.RequestContext) (plugin.Page[row], error) {
 		label := fmt.Sprint(item["job"]) + "/" + fmt.Sprint(item["instance"])
 		item["ref"] = plugin.ResourceIdentity{Kind: "target", Name: label, UID: fmt.Sprint(item["uid"])}
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func targetList(rc *plugin.RequestContext) (any, error) {
@@ -186,7 +184,7 @@ func requestTargetScope(rc *plugin.RequestContext) targetScope {
 }
 
 func targetRead(rc *plugin.RequestContext) (any, error) {
-	return findByUID(rc, targets, targetParam(rc), "target")
+	return findByUID(rc, targets, reqparam.Value(rc, "target"), "target")
 }
 
 func targetMetadata(rc *plugin.RequestContext) (any, error) {
@@ -211,7 +209,7 @@ func targetMetadata(rc *plugin.RequestContext) (any, error) {
 	for _, item := range raw {
 		item["target"] = fmt.Sprint(target["job"]) + "/" + fmt.Sprint(target["instance"])
 	}
-	return broker.PageRows(rc, raw)
+	return paging.Rows(rc, raw)
 }
 
 func alertTree(rc *plugin.RequestContext) (any, error) {
@@ -241,11 +239,11 @@ func alertList(rc *plugin.RequestContext) (any, error) {
 	for _, item := range rows {
 		item["ref"] = plugin.ResourceIdentity{Kind: "alert", Name: fmt.Sprint(item["alertname"]), UID: fmt.Sprint(item["uid"])}
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func alertRead(rc *plugin.RequestContext) (any, error) {
-	return findByUID(rc, alerts, alertParam(rc), "alert")
+	return findByUID(rc, alerts, reqparam.Value(rc, "alert"), "alert")
 }
 
 func ruleTree(rc *plugin.RequestContext) (any, error) {
@@ -275,11 +273,11 @@ func ruleList(rc *plugin.RequestContext) (any, error) {
 	for _, item := range rows {
 		item["ref"] = plugin.ResourceIdentity{Kind: "rule", Name: fmt.Sprint(item["name"]), UID: fmt.Sprint(item["uid"])}
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func ruleRead(rc *plugin.RequestContext) (any, error) {
-	return findByUID(rc, rules, ruleParam(rc), "rule")
+	return findByUID(rc, rules, reqparam.Value(rc, "rule"), "rule")
 }
 
 func metricTree(rc *plugin.RequestContext) (any, error) {
@@ -287,12 +285,7 @@ func metricTree(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	nodes := make([]plugin.TreeNode, 0, len(page.Items))
-	for _, item := range page.Items {
-		name := fmt.Sprint(item["name"])
-		ref := plugin.ResourceIdentity{Kind: "metric", Name: name, UID: name}
-		nodes = append(nodes, plugin.TreeNode{Key: "metric:" + name, Label: name, Icon: icon("chart-line"), Ref: &ref, Leaf: true})
-	}
+	nodes := treenode.Leaves(page.Items, "metric", "metric:", icon("chart-line"))
 	return plugin.Page[plugin.TreeNode]{Items: nodes, Total: page.Total}, nil
 }
 
@@ -305,7 +298,7 @@ func metricsPage(rc *plugin.RequestContext) (plugin.Page[row], error) {
 	if err != nil {
 		return plugin.Page[row]{}, err
 	}
-	offset, err := offsetCursor(req.Cursor)
+	offset, err := paging.Offset(req.Cursor)
 	if err != nil {
 		return plugin.Page[row]{}, err
 	}
@@ -366,17 +359,6 @@ func orderNames(names []string, field string, keys []plugin.SortKey) {
 	sort.Sort(sort.Reverse(sort.StringSlice(names)))
 }
 
-func offsetCursor(cursor string) (int, error) {
-	if cursor == "" {
-		return 0, nil
-	}
-	offset, err := strconv.Atoi(cursor)
-	if err != nil || offset < 0 {
-		return 0, fmt.Errorf("%w: invalid cursor", plugin.ErrInvalidInput)
-	}
-	return offset, nil
-}
-
 func pageSlice(values []string, offset, limit int) []string {
 	if offset > len(values) {
 		offset = len(values)
@@ -419,11 +401,11 @@ func metricRead(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	meta, err := metadata(rc.Ctx, s, metricParam(rc))
+	meta, err := metadata(rc.Ctx, s, reqparam.Value(rc, "metric"))
 	if err != nil {
 		return nil, err
 	}
-	return row{"metric": metricParam(rc), "metadata": meta[metricParam(rc)]}, nil
+	return row{"metric": reqparam.Value(rc, "metric"), "metadata": meta[reqparam.Value(rc, "metric")]}, nil
 }
 
 func metricSeries(rc *plugin.RequestContext) (any, error) {
@@ -431,7 +413,7 @@ func metricSeries(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	q := url.Values{"match[]": []string{metricParam(rc)}, "limit": []string{strconv.Itoa(limitFromRequest(rc, s))}}
+	q := url.Values{"match[]": []string{reqparam.Value(rc, "metric")}, "limit": []string{strconv.Itoa(limitFromRequest(rc, s))}}
 	var raw []map[string]string
 	if err := s.client.api(rc.Ctx, http.MethodGet, "/api/v1/series", q, nil, &raw); err != nil {
 		return nil, err
@@ -440,7 +422,7 @@ func metricSeries(rc *plugin.RequestContext) (any, error) {
 	for _, labels := range raw {
 		rows = append(rows, row{"metric": labels["__name__"], "labels": labels})
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func labelTree(rc *plugin.RequestContext) (any, error) {
@@ -449,12 +431,7 @@ func labelTree(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	page := res.(plugin.Page[row])
-	nodes := make([]plugin.TreeNode, 0, len(page.Items))
-	for _, item := range page.Items {
-		name := fmt.Sprint(item["name"])
-		ref := plugin.ResourceIdentity{Kind: "label", Name: name, UID: name}
-		nodes = append(nodes, plugin.TreeNode{Key: "label:" + name, Label: name, Icon: icon("tag"), Ref: &ref, Leaf: true})
-	}
+	nodes := treenode.Leaves(page.Items, "label", "label:", icon("tag"))
 	return plugin.Page[plugin.TreeNode]{Items: nodes, Total: page.Total}, nil
 }
 
@@ -471,7 +448,7 @@ func labelList(rc *plugin.RequestContext) (any, error) {
 	for _, name := range names {
 		rows = append(rows, row{"name": name, "ref": plugin.ResourceIdentity{Kind: "label", Name: name, UID: name}})
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 // labelValues serves one page of a label's values. A high-cardinality label
@@ -486,11 +463,11 @@ func labelValues(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	offset, err := offsetCursor(req.Cursor)
+	offset, err := paging.Offset(req.Cursor)
 	if err != nil {
 		return nil, err
 	}
-	label := labelParam(rc)
+	label := reqparam.Value(rc, "label")
 	fetch := offset + req.Limit + 1
 	q := url.Values{"limit": []string{strconv.Itoa(fetch)}}
 	filter := strings.TrimSpace(rc.Query().Get("filter"))
@@ -569,7 +546,7 @@ func deleteSeries(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	if strings.TrimSpace(req.Match) == "" {
-		req.Match = metricParam(rc)
+		req.Match = reqparam.Value(rc, "metric")
 	}
 	if req.Match == "" {
 		return nil, fmt.Errorf("%w: a series selector or metric is required", plugin.ErrInvalidInput)
@@ -646,7 +623,7 @@ func queryStream(rc *plugin.RequestContext, client plugin.ClientStream) error {
 			continue
 		}
 		result, err := executeQuery(client.Context(), s, req.Query)
-		rc.Audit(auditResult(err), map[string]string{"query": req.Query}, err)
+		rc.Audit(auditresult.For(err), map[string]string{"query": req.Query}, err)
 		if err != nil {
 			if err := enc.Encode(map[string]any{"error": err.Error()}); err != nil {
 				return err
@@ -973,7 +950,7 @@ func findByUID(rc *plugin.RequestContext, load func(context.Context, *Session) (
 }
 
 func findTarget(rc *plugin.RequestContext) (row, error) {
-	v, err := findByUID(rc, targets, targetParam(rc), "target")
+	v, err := findByUID(rc, targets, reqparam.Value(rc, "target"), "target")
 	if err != nil {
 		return nil, err
 	}
@@ -1110,53 +1087,4 @@ func cloneRows(in []row) []row {
 		out = append(out, next)
 	}
 	return out
-}
-
-func statusParam(rc *plugin.RequestContext) string {
-	if v := strings.TrimSpace(rc.Param("status")); v != "" {
-		return v
-	}
-	return strings.TrimSpace(rc.Query().Get("p.status"))
-}
-
-func targetParam(rc *plugin.RequestContext) string {
-	if v := strings.TrimSpace(rc.Param("target")); v != "" {
-		return v
-	}
-	return strings.TrimSpace(rc.Query().Get("p.target"))
-}
-
-func alertParam(rc *plugin.RequestContext) string {
-	if v := strings.TrimSpace(rc.Param("alert")); v != "" {
-		return v
-	}
-	return strings.TrimSpace(rc.Query().Get("p.alert"))
-}
-
-func ruleParam(rc *plugin.RequestContext) string {
-	if v := strings.TrimSpace(rc.Param("rule")); v != "" {
-		return v
-	}
-	return strings.TrimSpace(rc.Query().Get("p.rule"))
-}
-
-func metricParam(rc *plugin.RequestContext) string {
-	if v := strings.TrimSpace(rc.Param("metric")); v != "" {
-		return v
-	}
-	return strings.TrimSpace(rc.Query().Get("p.metric"))
-}
-
-func labelParam(rc *plugin.RequestContext) string {
-	if v := strings.TrimSpace(rc.Param("label")); v != "" {
-		return v
-	}
-	return strings.TrimSpace(rc.Query().Get("p.label"))
-}
-
-func auditResult(err error) plugin.AuditResult {
-	if err != nil {
-		return plugin.AuditError
-	}
-	return plugin.AuditAllowed
 }

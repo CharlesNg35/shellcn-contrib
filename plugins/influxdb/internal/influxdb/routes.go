@@ -12,8 +12,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/auditresult"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
+	"github.com/charlesng35/shellcn-contrib/shared/reqparam"
 	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
+	"github.com/charlesng35/shellcn-contrib/shared/treenode"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -51,12 +54,7 @@ func statusTree(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	page := res.(plugin.Page[row])
-	nodes := make([]plugin.TreeNode, 0, len(page.Items))
-	for _, item := range page.Items {
-		name := fmt.Sprint(item["name"])
-		ref := plugin.ResourceIdentity{Kind: "status", Name: name, UID: name}
-		nodes = append(nodes, plugin.TreeNode{Key: "status:" + name, Label: name, Icon: icon("activity"), Ref: &ref, Leaf: true})
-	}
+	nodes := treenode.Leaves(page.Items, "status", "status:", icon("activity"))
 	return plugin.Page[plugin.TreeNode]{Items: nodes, Total: page.Total}, nil
 }
 
@@ -66,7 +64,7 @@ func statusList(rc *plugin.RequestContext) (any, error) {
 		name := fmt.Sprint(item["name"])
 		item["ref"] = plugin.ResourceIdentity{Kind: "status", Name: name, UID: name}
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func statusRead(rc *plugin.RequestContext) (any, error) {
@@ -120,7 +118,7 @@ func namespaceList(rc *plugin.RequestContext) (any, error) {
 		name := fmt.Sprint(item["name"])
 		item["ref"] = plugin.ResourceIdentity{Kind: "namespace", Name: name, UID: name}
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func namespaceRead(rc *plugin.RequestContext) (any, error) {
@@ -128,7 +126,7 @@ func namespaceRead(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	name := namespaceParam(rc)
+	name := reqparam.Value(rc, "namespace")
 	rows, err := namespaces(rc.Ctx, s)
 	if err != nil {
 		return nil, err
@@ -162,7 +160,7 @@ func measurementList(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	namespace := namespaceParam(rc)
+	namespace := reqparam.Value(rc, "namespace")
 	if namespace == "" {
 		namespace = s.opts.DefaultDatabase
 	}
@@ -175,7 +173,7 @@ func measurementList(rc *plugin.RequestContext) (any, error) {
 		ns := fmt.Sprint(item["namespace"])
 		item["ref"] = plugin.ResourceIdentity{Kind: "measurement", Namespace: ns, Name: name, UID: ns + "." + name}
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func measurementRows(rc *plugin.RequestContext) (any, error) {
@@ -183,11 +181,11 @@ func measurementRows(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, err := previewRows(rc.Ctx, s, namespaceParam(rc), measurementParam(rc), pageLimit(rc, s.opts.PageLimit))
+	rows, err := previewRows(rc.Ctx, s, reqparam.Value(rc, "namespace"), measurementParam(rc), pageLimit(rc, s.opts.PageLimit))
 	if err != nil {
 		return nil, err
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func measurementFields(rc *plugin.RequestContext) (any, error) {
@@ -195,11 +193,11 @@ func measurementFields(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, err := fields(rc.Ctx, s, namespaceParam(rc), measurementParam(rc))
+	rows, err := fields(rc.Ctx, s, reqparam.Value(rc, "namespace"), measurementParam(rc))
 	if err != nil {
 		return nil, err
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func measurementTags(rc *plugin.RequestContext) (any, error) {
@@ -207,11 +205,11 @@ func measurementTags(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, err := tags(rc.Ctx, s, namespaceParam(rc), measurementParam(rc))
+	rows, err := tags(rc.Ctx, s, reqparam.Value(rc, "namespace"), measurementParam(rc))
 	if err != nil {
 		return nil, err
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func queryStream(rc *plugin.RequestContext, stream plugin.ClientStream) error {
@@ -305,7 +303,7 @@ func writeLineProtocol(rc *plugin.RequestContext) (any, error) {
 	if precision == "" {
 		precision = "ns"
 	}
-	namespace := namespaceParam(rc)
+	namespace := reqparam.Value(rc, "namespace")
 	if namespace == "" {
 		namespace = s.opts.DefaultDatabase
 	}
@@ -384,7 +382,7 @@ func deleteNamespace(rc *plugin.RequestContext) (any, error) {
 	if s.opts.ReadOnly {
 		return nil, fmt.Errorf("%w: read-only mode blocks writes", plugin.ErrForbidden)
 	}
-	name := namespaceParam(rc)
+	name := reqparam.Value(rc, "namespace")
 	if name == "" {
 		return nil, fmt.Errorf("%w: name is required", plugin.ErrInvalidInput)
 	}
@@ -899,17 +897,10 @@ func dedupeRows(rows []row) []row {
 }
 
 func queryNamespace(rc *plugin.RequestContext, s *Session) string {
-	if ns := namespaceParam(rc); ns != "" {
+	if ns := reqparam.Value(rc, "namespace"); ns != "" {
 		return ns
 	}
 	return s.opts.DefaultDatabase
-}
-
-func namespaceParam(rc *plugin.RequestContext) string {
-	if v := strings.TrimSpace(rc.Param("namespace")); v != "" {
-		return v
-	}
-	return strings.TrimSpace(rc.Query().Get("p.namespace"))
 }
 
 func measurementParam(rc *plugin.RequestContext) string {
@@ -935,14 +926,7 @@ type confirmationError struct{ message string }
 func (e confirmationError) Error() string { return e.message }
 
 func queryAuditResult(err error) plugin.AuditResult {
-	if err == nil {
-		return plugin.AuditAllowed
-	}
-	var confirmErr confirmationError
-	if errors.As(err, &confirmErr) {
-		return plugin.AuditDenied
-	}
-	return plugin.AuditError
+	return auditresult.For(err, auditresult.As[confirmationError])
 }
 
 func collectNames(v any) []string {

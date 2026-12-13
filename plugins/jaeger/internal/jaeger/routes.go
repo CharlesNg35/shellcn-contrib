@@ -8,7 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
+	"github.com/charlesng35/shellcn-contrib/shared/treenode"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -52,12 +53,7 @@ func treeServices(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	page := res.(plugin.Page[row])
-	nodes := make([]plugin.TreeNode, 0, len(page.Items))
-	for _, item := range page.Items {
-		name := fmt.Sprint(item["name"])
-		ref := plugin.ResourceIdentity{Kind: "service", Name: name, UID: name}
-		nodes = append(nodes, plugin.TreeNode{Key: "service:" + name, Label: name, Icon: icon("box"), Ref: &ref, Leaf: true})
-	}
+	nodes := treenode.Leaves(page.Items, "service", "service:", icon("box"))
 	return plugin.Page[plugin.TreeNode]{Items: nodes, Total: page.Total}, nil
 }
 
@@ -70,7 +66,7 @@ func listServices(rc *plugin.RequestContext) (any, error) {
 	for _, service := range services {
 		rows = append(rows, row{"name": service, "ref": plugin.ResourceIdentity{Kind: "service", Name: service, UID: service}})
 	}
-	return broker.PageRows(rc, rows)
+	return paging.Rows(rc, rows)
 }
 
 func listOperations(rc *plugin.RequestContext) (any, error) {
@@ -79,7 +75,7 @@ func listOperations(rc *plugin.RequestContext) (any, error) {
 	if err := jaegerGet(rc, "/api/v3/operations", q, &resp); err != nil {
 		return nil, err
 	}
-	return broker.PageRows(rc, resp.Operations)
+	return paging.Rows(rc, resp.Operations)
 }
 
 func listTraces(rc *plugin.RequestContext) (any, error) {
@@ -109,7 +105,7 @@ func listTraces(rc *plugin.RequestContext) (any, error) {
 	if err := jaegerGet(rc, "/api/v3/traces", q, &resp); err != nil {
 		return nil, err
 	}
-	return broker.PageRows(rc, traceRows(resp.Result))
+	return paging.Rows(rc, traceRows(resp.Result))
 }
 
 func readTrace(rc *plugin.RequestContext) (any, error) {
@@ -129,7 +125,7 @@ func listSpans(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return broker.PageRows(rc, flattenSpans(trace.(row)))
+	return paging.Rows(rc, flattenSpans(trace.(row)))
 }
 
 func fetchServices(rc *plugin.RequestContext) ([]string, error) {

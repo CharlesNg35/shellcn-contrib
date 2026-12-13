@@ -4,15 +4,17 @@ package influxdb
 import (
 	"context"
 	"crypto/tls"
-	"encoding/base64"
 	"fmt"
 	"net/url"
 	"strings"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/configschema"
+	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/dbcred"
-	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
+	"github.com/charlesng35/shellcn-contrib/shared/searchrest"
+	"github.com/charlesng35/shellcn-contrib/shared/sessions"
+	"github.com/charlesng35/shellcn-contrib/shared/tlsconf"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -64,10 +66,7 @@ type Session struct {
 
 type row = plugin.TableRow
 
-type authHeader struct {
-	Header string
-	Value  string
-}
+type authHeader = searchrest.Auth
 
 type actionResult struct {
 	OK bool `json:"ok"`
@@ -129,7 +128,7 @@ func (s *Session) Close() error {
 }
 
 func parseOptions(cfg plugin.ConnectConfig) (Options, error) {
-	mode := broker.StringValue(cfg.Config, "api_mode", modeV3)
+	mode := configval.String(cfg.Config["api_mode"], modeV3)
 	endpoint := strings.TrimSpace(cfg.String("endpoint"))
 	if endpoint == "" {
 		if mode == modeV3 {
@@ -145,14 +144,14 @@ func parseOptions(cfg plugin.ConnectConfig) (Options, error) {
 	opts := Options{
 		Mode:            mode,
 		Endpoint:        strings.TrimRight(u.String(), "/"),
-		Timeout:         broker.DurationValue(cfg.Config, "timeout", defaultTimeout),
-		PageLimit:       broker.IntValue(cfg.Config, "page_limit", defaultPageLimit, 1, plugin.MaxPageLimit),
+		Timeout:         configval.Duration(cfg.Config["timeout"], defaultTimeout),
+		PageLimit:       configval.Int(cfg.Config["page_limit"], defaultPageLimit, 1, plugin.MaxPageLimit),
 		Org:             strings.TrimSpace(cfg.String("org")),
 		DefaultDatabase: strings.TrimSpace(cfg.String("database")),
 		QueryLanguage:   queryLanguage(cfg.Config, mode),
-		ReadOnly:        broker.BoolValue(cfg.Config, "read_only", true),
-		ConfirmWrites:   broker.BoolValue(cfg.Config, "confirm_writes", true),
-		Lookback:        broker.StringValue(cfg.Config, "lookback", "-1h"),
+		ReadOnly:        configval.Bool(cfg.Config["read_only"], true),
+		ConfirmWrites:   configval.Bool(cfg.Config["confirm_writes"], true),
+		Lookback:        configval.String(cfg.Config["lookback"], "-1h"),
 	}
 	switch opts.Mode {
 	case modeV3, modeV2, modeV1:
@@ -164,8 +163,8 @@ func parseOptions(cfg plugin.ConnectConfig) (Options, error) {
 		return Options{}, err
 	}
 	opts.Auth = auth
-	tlsConfig, err := sqldb.TLSConfig(sqldb.TLSOptions{
-		Mode:          broker.StringValue(cfg.Config, "tls_mode", "disable"),
+	tlsConfig, err := tlsconf.Config(tlsconf.Options{
+		Mode:          configval.String(cfg.Config["tls_mode"], "disable"),
 		Host:          u.Hostname(),
 		CACertificate: cfg.String("ca_certificate"),
 	})
@@ -179,9 +178,9 @@ func parseOptions(cfg plugin.ConnectConfig) (Options, error) {
 func parseAuth(cfg plugin.ConnectConfig, mode string) (authHeader, error) {
 	switch mode {
 	case modeV3:
-		return parseTokenOrBasicAuth(cfg, broker.StringValue(cfg.Config, "auth_v3", "token"), "InfluxDB 3", tokenFieldV3, tokenCredV3, usernameFieldV3, passwordFieldV3, basicCredV3)
+		return parseTokenOrBasicAuth(cfg, configval.String(cfg.Config["auth_v3"], "token"), "InfluxDB 3", tokenFieldV3, tokenCredV3, usernameFieldV3, passwordFieldV3, basicCredV3)
 	case modeV2:
-		switch auth := broker.StringValue(cfg.Config, "auth_v2", "token"); auth {
+		switch auth := configval.String(cfg.Config["auth_v2"], "token"); auth {
 		case "none":
 			return authHeader{}, nil
 		case "token":
@@ -200,7 +199,7 @@ func parseAuth(cfg plugin.ConnectConfig, mode string) (authHeader, error) {
 			return authHeader{}, fmt.Errorf("%w: unsupported InfluxDB 2 authentication mode %q", plugin.ErrInvalidInput, auth)
 		}
 	case modeV1:
-		switch auth := broker.StringValue(cfg.Config, "auth_v1", "none"); auth {
+		switch auth := configval.String(cfg.Config["auth_v1"], "none"); auth {
 		case "none":
 			return authHeader{}, nil
 		case "basic":
@@ -208,7 +207,7 @@ func parseAuth(cfg plugin.ConnectConfig, mode string) (authHeader, error) {
 			if username == "" {
 				return authHeader{}, fmt.Errorf("%w: username is required", plugin.ErrInvalidInput)
 			}
-			return basicAuth(username, cfg.String(passwordFieldV1)), nil
+			return searchrest.BasicAuth(username, cfg.String(passwordFieldV1)), nil
 		case "credential":
 			if kind := resolvedKindAny(cfg, basicCredV1); kind != "" && kind != plugin.CredentialKindBasicAuth {
 				return authHeader{}, fmt.Errorf("%w: InfluxDB 1 stored credentials must be basic auth", plugin.ErrInvalidInput)
@@ -217,7 +216,7 @@ func parseAuth(cfg plugin.ConnectConfig, mode string) (authHeader, error) {
 			if username == "" {
 				return authHeader{}, fmt.Errorf("%w: basic auth credential identity is required", plugin.ErrInvalidInput)
 			}
-			return basicAuth(username, resolvedSecretAny(cfg, basicCredV1)), nil
+			return searchrest.BasicAuth(username, resolvedSecretAny(cfg, basicCredV1)), nil
 		default:
 			return authHeader{}, fmt.Errorf("%w: unsupported InfluxDB 1 authentication mode %q", plugin.ErrInvalidInput, auth)
 		}
@@ -235,13 +234,13 @@ func parseTokenOrBasicAuth(cfg plugin.ConnectConfig, auth string, label string, 
 		if token == "" {
 			return authHeader{}, fmt.Errorf("%w: API token is required", plugin.ErrInvalidInput)
 		}
-		return authHeader{Header: "Authorization", Value: "Bearer " + token}, nil
+		return searchrest.BearerAuth(token), nil
 	case "basic":
 		username := strings.TrimSpace(cfg.String(usernameField))
 		if username == "" {
 			return authHeader{}, fmt.Errorf("%w: username is required", plugin.ErrInvalidInput)
 		}
-		return basicAuth(username, cfg.String(passwordField)), nil
+		return searchrest.BasicAuth(username, cfg.String(passwordField)), nil
 	case "token_credential":
 		kind := resolvedKindAny(cfg, tokenCredentialField)
 		switch kind {
@@ -250,7 +249,7 @@ func parseTokenOrBasicAuth(cfg plugin.ConnectConfig, auth string, label string, 
 			if token == "" {
 				return authHeader{}, fmt.Errorf("%w: stored token credential is required", plugin.ErrInvalidInput)
 			}
-			return authHeader{Header: "Authorization", Value: "Bearer " + token}, nil
+			return searchrest.BearerAuth(token), nil
 		default:
 			return authHeader{}, fmt.Errorf("%w: %s stored token credentials must be API tokens", plugin.ErrInvalidInput, label)
 		}
@@ -262,7 +261,7 @@ func parseTokenOrBasicAuth(cfg plugin.ConnectConfig, auth string, label string, 
 		if username == "" {
 			return authHeader{}, fmt.Errorf("%w: basic auth credential identity is required", plugin.ErrInvalidInput)
 		}
-		return basicAuth(username, resolvedSecretAny(cfg, basicCredentialField)), nil
+		return searchrest.BasicAuth(username, resolvedSecretAny(cfg, basicCredentialField)), nil
 	default:
 		return authHeader{}, fmt.Errorf("%w: unsupported %s authentication mode %q", plugin.ErrInvalidInput, label, auth)
 	}
@@ -295,15 +294,10 @@ func resolvedKindAny(cfg plugin.ConnectConfig, keys ...string) plugin.Credential
 	return cfg.CredentialKindFor(plugin.CredentialRefField)
 }
 
-func basicAuth(username, password string) authHeader {
-	raw := username + ":" + password
-	return authHeader{Header: "Authorization", Value: "Basic " + base64.StdEncoding.EncodeToString([]byte(raw))}
-}
-
 func queryLanguage(cfg map[string]any, mode string) string {
 	switch mode {
 	case modeV3:
-		return broker.StringValue(cfg, "query_language_v3", "sql")
+		return configval.String(cfg["query_language_v3"], "sql")
 	case modeV2:
 		return "flux"
 	default:
@@ -323,7 +317,6 @@ func configSchema() plugin.Schema {
 	v2StoredToken := &plugin.Condition{AllOf: []plugin.Rule{{Field: "api_mode", Op: plugin.OpEq, Value: modeV2}, {Field: "auth_v2", Op: plugin.OpEq, Value: "credential"}}}
 	v1Basic := &plugin.Condition{AllOf: []plugin.Rule{{Field: "api_mode", Op: plugin.OpEq, Value: modeV1}, {Field: "auth_v1", Op: plugin.OpEq, Value: "basic"}}}
 	v1StoredBasic := &plugin.Condition{AllOf: []plugin.Rule{{Field: "api_mode", Op: plugin.OpEq, Value: modeV1}, {Field: "auth_v1", Op: plugin.OpEq, Value: "credential"}}}
-	verifyTLS := &plugin.Condition{AllOf: []plugin.Rule{{Field: "tls_mode", Op: plugin.OpIn, Value: []any{"verify-ca", "verify-full"}}}}
 	return plugin.Schema{Groups: []plugin.Group{
 		{Name: "Server", Fields: []plugin.Field{
 			{Key: "api_mode", Label: "API mode", Type: plugin.FieldSelect, Required: true, Default: modeV3, Options: []plugin.Option{
@@ -372,38 +365,21 @@ func configSchema() plugin.Schema {
 				Kind: plugin.CredentialKindBasicAuth, Protocols: []string{protocolName},
 			}, VisibleWhen: v1StoredBasic},
 		}},
-		{Name: "TLS", Fields: []plugin.Field{
-			{Key: "tls_mode", Label: "TLS mode", Type: plugin.FieldSelect, Required: true, Default: "disable", Options: []plugin.Option{
-				{Label: "Disable", Value: "disable"},
-				{Label: "Require", Value: "require"},
-				{Label: "Verify CA", Value: "verify-ca"},
-				{Label: "Verify full", Value: "verify-full"},
-			}},
-			{Key: "ca_certificate", Label: "CA certificate", Type: plugin.FieldTextarea, Secret: true, VisibleWhen: verifyTLS},
-		}},
+		configschema.TLSGroup(),
 		{Name: "InfluxDB", Fields: []plugin.Field{
 			{Key: "query_language_v3", Label: "Query language", Type: plugin.FieldSelect, Required: true, Default: "sql", VisibleWhen: v3, Options: []plugin.Option{
 				{Label: "SQL", Value: "sql"},
 				{Label: "InfluxQL", Value: "influxql"},
 			}},
 			{Key: "lookback", Label: "Default lookback", Type: plugin.FieldText, Default: "-1h", Placeholder: "-24h", VisibleWhen: v2, Help: "Default Flux range for data previews and schema discovery."},
-			{Key: "timeout", Label: "Request timeout", Type: plugin.FieldDuration, Default: defaultTimeout.String()},
-			{Key: "page_limit", Label: "Page limit", Type: plugin.FieldNumber, Default: defaultPageLimit, Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 1}, {Type: plugin.ValidatorMax, Value: plugin.MaxPageLimit}}},
-			{Key: "read_only", Label: "Read-only mode", Type: plugin.FieldToggle, Default: true, Help: "Blocks line protocol writes and non-read query statements."},
+			configschema.TimeoutField(defaultTimeout.String()),
+			configschema.PageLimitField(defaultPageLimit),
+			configschema.ReadOnlyField("Blocks line protocol writes and non-read query statements."),
 			{Key: "confirm_writes", Label: "Confirm writes", Type: plugin.FieldToggle, Default: true, Help: "Requires confirmation before writing line protocol or running write-capable statements."},
 		}},
 	}}
 }
 
 func unwrap(sess plugin.Session) (*Session, error) {
-	if s, ok := sess.(*Session); ok {
-		return s, nil
-	}
-	// rc.Session is the core's borrowed Handle, which exposes the live session.
-	if h, ok := sess.(interface{ Session() plugin.Session }); ok {
-		if s, ok := h.Session().(*Session); ok {
-			return s, nil
-		}
-	}
-	return nil, plugin.ErrInvalidInput
+	return sessions.As[*Session](sess, plugin.ErrInvalidInput)
 }

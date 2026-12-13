@@ -4,16 +4,17 @@ package jaeger
 import (
 	"context"
 	"crypto/tls"
-	"encoding/base64"
 	"fmt"
 	"net/url"
 	"strings"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/configschema"
+	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/dbcred"
 	"github.com/charlesng35/shellcn-contrib/shared/searchrest"
-	"github.com/charlesng35/shellcn-contrib/shared/sqldb"
+	"github.com/charlesng35/shellcn-contrib/shared/sessions"
+	"github.com/charlesng35/shellcn-contrib/shared/tlsconf"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -110,16 +111,16 @@ func parseOptions(cfg plugin.ConnectConfig) (Options, error) {
 	}
 	opts := Options{
 		Endpoint:  strings.TrimRight(u.String(), "/"),
-		Timeout:   broker.DurationValue(cfg.Config, "timeout", defaultTimeout),
-		PageLimit: broker.IntValue(cfg.Config, "page_limit", defaultPageLimit, 1, plugin.MaxPageLimit),
+		Timeout:   configval.Duration(cfg.Config["timeout"], defaultTimeout),
+		PageLimit: configval.Int(cfg.Config["page_limit"], defaultPageLimit, 1, plugin.MaxPageLimit),
 	}
 	auth, err := parseAuth(cfg)
 	if err != nil {
 		return Options{}, err
 	}
 	opts.Auth = auth
-	tlsConfig, err := sqldb.TLSConfig(sqldb.TLSOptions{
-		Mode:          broker.StringValue(cfg.Config, "tls_mode", "disable"),
+	tlsConfig, err := tlsconf.Config(tlsconf.Options{
+		Mode:          configval.String(cfg.Config["tls_mode"], "disable"),
 		Host:          u.Hostname(),
 		CACertificate: cfg.String("ca_certificate"),
 	})
@@ -131,7 +132,7 @@ func parseOptions(cfg plugin.ConnectConfig) (Options, error) {
 }
 
 func parseAuth(cfg plugin.ConnectConfig) (searchrest.Auth, error) {
-	switch auth := broker.StringValue(cfg.Config, "auth", "none"); auth {
+	switch auth := configval.String(cfg.Config["auth"], "none"); auth {
 	case "none":
 		return searchrest.Auth{}, nil
 	case "basic":
@@ -139,39 +140,26 @@ func parseAuth(cfg plugin.ConnectConfig) (searchrest.Auth, error) {
 		if username == "" {
 			return searchrest.Auth{}, fmt.Errorf("%w: username is required for basic authentication", plugin.ErrInvalidInput)
 		}
-		return basicAuth(username, cfg.String("password")), nil
+		return searchrest.BasicAuth(username, cfg.String("password")), nil
 	case "bearer":
 		token := cfg.String("bearer_token")
 		if token == "" {
 			return searchrest.Auth{}, fmt.Errorf("%w: bearer token is required", plugin.ErrInvalidInput)
 		}
-		return searchrest.Auth{Header: "Authorization", Value: "Bearer " + token}, nil
+		return searchrest.BearerAuth(token), nil
 	case "stored_basic":
 		username := dbcred.ResolvedIdentity(cfg, basicCredentialField)
 		if username == "" {
 			return searchrest.Auth{}, fmt.Errorf("%w: Jaeger basic credentials require a username", plugin.ErrInvalidInput)
 		}
-		return basicAuth(username, dbcred.ResolvedSecret(cfg, basicCredentialField)), nil
+		return searchrest.BasicAuth(username, dbcred.ResolvedSecret(cfg, basicCredentialField)), nil
 	case "stored_bearer":
-		return tokenAuth(cfg, bearerCredentialField, "Jaeger bearer credentials require a token")
+		return searchrest.StoredBearerAuth(cfg, bearerCredentialField, "Jaeger bearer credentials require a token")
 	case "stored_api_token":
-		return tokenAuth(cfg, apiTokenField, "Jaeger API token credentials require a token")
+		return searchrest.StoredBearerAuth(cfg, apiTokenField, "Jaeger API token credentials require a token")
 	default:
 		return searchrest.Auth{}, fmt.Errorf("%w: unsupported authentication mode %q", plugin.ErrInvalidInput, auth)
 	}
-}
-
-func tokenAuth(cfg plugin.ConnectConfig, field string, message string) (searchrest.Auth, error) {
-	token := dbcred.ResolvedSecret(cfg, field)
-	if token == "" {
-		return searchrest.Auth{}, fmt.Errorf("%w: %s", plugin.ErrInvalidInput, message)
-	}
-	return searchrest.Auth{Header: "Authorization", Value: "Bearer " + token}, nil
-}
-
-func basicAuth(username, password string) searchrest.Auth {
-	raw := username + ":" + password
-	return searchrest.Auth{Header: "Authorization", Value: "Basic " + base64.StdEncoding.EncodeToString([]byte(raw))}
 }
 
 func configSchema() plugin.Schema {
@@ -201,30 +189,14 @@ func configSchema() plugin.Schema {
 				Kind: plugin.CredentialKindAPIToken, Protocols: []string{protocolName},
 			}, VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: "stored_api_token"}}}},
 		}},
-		{Name: "TLS", Fields: []plugin.Field{
-			{Key: "tls_mode", Label: "TLS mode", Type: plugin.FieldSelect, Required: true, Default: "disable", Options: []plugin.Option{
-				{Label: "Disable", Value: "disable"},
-				{Label: "Require", Value: "require"},
-				{Label: "Verify CA", Value: "verify-ca"},
-				{Label: "Verify full", Value: "verify-full"},
-			}},
-			{Key: "ca_certificate", Label: "CA certificate", Type: plugin.FieldTextarea, Secret: true, VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "tls_mode", Op: plugin.OpIn, Value: []any{"verify-ca", "verify-full"}}}}},
-		}},
+		configschema.TLSGroup(),
 		{Name: "Query", Fields: []plugin.Field{
-			{Key: "timeout", Label: "Request timeout", Type: plugin.FieldDuration, Default: "15s"},
+			configschema.TimeoutField("15s"),
 			{Key: "page_limit", Label: "Trace search limit", Type: plugin.FieldNumber, Default: defaultPageLimit, Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 1}, {Type: plugin.ValidatorMax, Value: plugin.MaxPageLimit}}},
 		}},
 	}}
 }
 
 func unwrap(sess plugin.Session) (*Session, error) {
-	if s, ok := sess.(*Session); ok {
-		return s, nil
-	}
-	if h, ok := sess.(interface{ Session() plugin.Session }); ok {
-		if s, ok := h.Session().(*Session); ok {
-			return s, nil
-		}
-	}
-	return nil, plugin.ErrInvalidInput
+	return sessions.As[*Session](sess, plugin.ErrInvalidInput)
 }

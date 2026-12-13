@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
-	"encoding/base64"
 	"fmt"
 	"net"
 	"net/http"
@@ -13,8 +12,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charlesng35/shellcn-contrib/shared/broker"
+	"github.com/charlesng35/shellcn-contrib/shared/configschema"
+	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/dbcred"
+	"github.com/charlesng35/shellcn-contrib/shared/searchrest"
+	"github.com/charlesng35/shellcn-contrib/shared/sessions"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -49,10 +51,7 @@ type Session struct {
 
 type row = plugin.TableRow
 
-type authHeader struct {
-	Header string
-	Value  string
-}
+type authHeader = searchrest.Auth
 
 func New() plugin.Plugin { return Plugin{} }
 
@@ -116,9 +115,9 @@ func parseOptions(cfg plugin.ConnectConfig) (Options, error) {
 	}
 	opts := Options{
 		Endpoint:     strings.TrimRight(u.String(), "/"),
-		Timeout:      broker.DurationValue(cfg.Config, "timeout", defaultTimeout),
-		PageLimit:    broker.IntValue(cfg.Config, "page_limit", defaultPageLimit, 1, plugin.MaxPageLimit),
-		PollInterval: broker.DurationValue(cfg.Config, "poll_interval", defaultInterval),
+		Timeout:      configval.Duration(cfg.Config["timeout"], defaultTimeout),
+		PageLimit:    configval.Int(cfg.Config["page_limit"], defaultPageLimit, 1, plugin.MaxPageLimit),
+		PollInterval: configval.Duration(cfg.Config["poll_interval"], defaultInterval),
 		AdminAPI:     cfg.Bool("admin_api"),
 		LifecycleAPI: cfg.Bool("lifecycle_api"),
 	}
@@ -128,7 +127,7 @@ func parseOptions(cfg plugin.ConnectConfig) (Options, error) {
 	}
 	opts.Auth = auth
 	tlsConfig, err := tlsConfig(tlsOptions{
-		Mode:          broker.StringValue(cfg.Config, "tls_mode", "disable"),
+		Mode:          configval.String(cfg.Config["tls_mode"], "disable"),
 		Host:          u.Hostname(),
 		CACertificate: cfg.String("ca_certificate"),
 	})
@@ -140,7 +139,7 @@ func parseOptions(cfg plugin.ConnectConfig) (Options, error) {
 }
 
 func parseAuth(cfg plugin.ConnectConfig) (authHeader, error) {
-	switch auth := broker.StringValue(cfg.Config, "auth", "none"); auth {
+	switch auth := configval.String(cfg.Config["auth"], "none"); auth {
 	case "none":
 		return authHeader{}, nil
 	case "basic":
@@ -148,33 +147,28 @@ func parseAuth(cfg plugin.ConnectConfig) (authHeader, error) {
 		if username == "" {
 			return authHeader{}, fmt.Errorf("%w: username is required for basic authentication", plugin.ErrInvalidInput)
 		}
-		return basicAuth(username, cfg.String("password")), nil
+		return searchrest.BasicAuth(username, cfg.String("password")), nil
 	case "bearer":
 		token := cfg.String("bearer_token")
 		if token == "" {
 			return authHeader{}, fmt.Errorf("%w: bearer token is required", plugin.ErrInvalidInput)
 		}
-		return authHeader{Header: "Authorization", Value: "Bearer " + token}, nil
+		return searchrest.BearerAuth(token), nil
 	case "stored_basic":
 		username := dbcred.ResolvedIdentity(cfg, basicCredentialField)
 		if username == "" {
 			return authHeader{}, fmt.Errorf("%w: Prometheus basic credentials require a username", plugin.ErrInvalidInput)
 		}
-		return basicAuth(username, dbcred.ResolvedSecret(cfg, basicCredentialField)), nil
+		return searchrest.BasicAuth(username, dbcred.ResolvedSecret(cfg, basicCredentialField)), nil
 	case "stored_bearer":
 		token := dbcred.ResolvedSecret(cfg, bearerCredentialField)
 		if token == "" {
 			return authHeader{}, fmt.Errorf("%w: Prometheus bearer credentials require a token", plugin.ErrInvalidInput)
 		}
-		return authHeader{Header: "Authorization", Value: "Bearer " + token}, nil
+		return searchrest.BearerAuth(token), nil
 	default:
 		return authHeader{}, fmt.Errorf("%w: unsupported authentication mode %q", plugin.ErrInvalidInput, auth)
 	}
-}
-
-func basicAuth(username, password string) authHeader {
-	raw := username + ":" + password
-	return authHeader{Header: "Authorization", Value: "Basic " + base64.StdEncoding.EncodeToString([]byte(raw))}
 }
 
 func configSchema() plugin.Schema {
@@ -200,19 +194,11 @@ func configSchema() plugin.Schema {
 				Kind: plugin.CredentialKindBearerToken, Protocols: []string{protocolName},
 			}, VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: "stored_bearer"}}}},
 		}},
-		{Name: "TLS", Fields: []plugin.Field{
-			{Key: "tls_mode", Label: "TLS mode", Type: plugin.FieldSelect, Required: true, Default: "disable", Options: []plugin.Option{
-				{Label: "Disable", Value: "disable"},
-				{Label: "Require", Value: "require"},
-				{Label: "Verify CA", Value: "verify-ca"},
-				{Label: "Verify full", Value: "verify-full"},
-			}},
-			{Key: "ca_certificate", Label: "CA certificate", Type: plugin.FieldTextarea, Secret: true, VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "tls_mode", Op: plugin.OpIn, Value: []any{"verify-ca", "verify-full"}}}}},
-		}},
+		configschema.TLSGroup(),
 		{Name: "Prometheus", Fields: []plugin.Field{
-			{Key: "timeout", Label: "Request timeout", Type: plugin.FieldDuration, Default: "15s"},
+			configschema.TimeoutField("15s"),
 			{Key: "poll_interval", Label: "Live metrics interval", Type: plugin.FieldDuration, Default: "5s"},
-			{Key: "page_limit", Label: "Page limit", Type: plugin.FieldNumber, Default: defaultPageLimit, Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 1}, {Type: plugin.ValidatorMax, Value: plugin.MaxPageLimit}}},
+			configschema.PageLimitField(defaultPageLimit),
 			{Key: "admin_api", Label: "Admin API enabled", Type: plugin.FieldToggle, Help: "Enable actions that require Prometheus --web.enable-admin-api."},
 			{Key: "lifecycle_api", Label: "Lifecycle API enabled", Type: plugin.FieldToggle, Help: "Enable reload action for Prometheus servers started with --web.enable-lifecycle."},
 		}},
@@ -220,16 +206,7 @@ func configSchema() plugin.Schema {
 }
 
 func unwrap(sess plugin.Session) (*Session, error) {
-	if s, ok := sess.(*Session); ok {
-		return s, nil
-	}
-	// rc.Session is the core's borrowed Handle, which exposes the live session.
-	if h, ok := sess.(interface{ Session() plugin.Session }); ok {
-		if s, ok := h.Session().(*Session); ok {
-			return s, nil
-		}
-	}
-	return nil, plugin.ErrInvalidInput
+	return sessions.As[*Session](sess, plugin.ErrInvalidInput)
 }
 
 type tlsOptions struct {
