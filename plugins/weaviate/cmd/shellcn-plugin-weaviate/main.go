@@ -1,3 +1,4 @@
+// Command shellcn-plugin-weaviate runs the Weaviate plugin.
 package main
 
 import (

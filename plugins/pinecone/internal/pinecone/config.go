@@ -10,6 +10,7 @@ import (
 	"github.com/charlesng35/shellcn-contrib/shared/configschema"
 	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/dbcred"
+	"github.com/charlesng35/shellcn-contrib/shared/restconn"
 	"github.com/charlesng35/shellcn-contrib/shared/tlsconf"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -28,37 +29,37 @@ const (
 )
 
 type Options struct {
-	Endpoint   string
+	restconn.Base
 	Scheme     string
 	APIKey     string
 	APIVersion string
 	Namespace  string
 	PrivateNet bool
-	TLSConfig  *tls.Config
-	Timeout    time.Duration
-	PageLimit  int
 	ReadOnly   bool
 }
 
 func parseOptions(cfg plugin.ConnectConfig) (Options, error) {
-	rawURL := strings.TrimSpace(cfg.String("endpoint"))
-	if rawURL == "" {
-		rawURL = controlPlaneDefault
+	base, err := restconn.Parse(cfg, restconn.Spec{
+		Endpoint:  controlPlaneDefault,
+		Timeout:   defaultTimeout,
+		PageLimit: defaultPageLimit,
+		TLS: func(o tlsconf.Options) (*tls.Config, error) {
+			o.Mode = configval.String(cfg.Config["tls_mode"], "verify-full")
+			return tlsconf.Config(o)
+		},
+	})
+	if err != nil {
+		return Options{}, err
 	}
-	u, err := url.Parse(rawURL)
-	if err != nil || u.Scheme == "" || u.Host == "" {
-		return Options{}, fmt.Errorf("%w: endpoint must be an absolute URL", plugin.ErrInvalidInput)
-	}
+	u, _ := url.Parse(base.Endpoint)
 	opts := Options{
-		Endpoint: strings.TrimRight(u.String(), "/"),
+		Base: base,
 		// Index hosts are returned without a scheme; a plaintext control plane
 		// (a local mock or a proxy) must not be upgraded to TLS behind the user.
 		Scheme:     u.Scheme,
 		APIVersion: configval.String(cfg.Config["api_version"], defaultAPIVer),
 		Namespace:  strings.TrimSpace(cfg.String("namespace")),
 		PrivateNet: configval.Bool(cfg.Config["private_host"], false),
-		Timeout:    configval.Duration(cfg.Config["timeout"], defaultTimeout),
-		PageLimit:  configval.Int(cfg.Config["page_limit"], defaultPageLimit, 1, plugin.MaxPageLimit),
 		ReadOnly:   configval.Bool(cfg.Config["read_only"], true),
 	}
 	if opts.Namespace == "" {
@@ -84,15 +85,6 @@ func parseOptions(cfg plugin.ConnectConfig) (Options, error) {
 	if opts.APIKey == "" {
 		return Options{}, fmt.Errorf("%w: a Pinecone API key is required", plugin.ErrInvalidInput)
 	}
-	tlsConfig, err := tlsconf.Config(tlsconf.Options{
-		Mode:          configval.String(cfg.Config["tls_mode"], "verify-full"),
-		Host:          u.Hostname(),
-		CACertificate: cfg.String("ca_certificate"),
-	})
-	if err != nil {
-		return Options{}, err
-	}
-	opts.TLSConfig = tlsConfig
 	return opts, nil
 }
 

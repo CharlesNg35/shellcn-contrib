@@ -1,3 +1,4 @@
+// Command shellcn-plugin-qdrant runs the Qdrant plugin.
 package main
 
 import (

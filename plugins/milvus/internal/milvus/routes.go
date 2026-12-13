@@ -3,10 +3,12 @@ package milvus
 import (
 	"context"
 	"fmt"
+	"sort"
 	"strings"
 
 	"github.com/milvus-io/milvus/client/v2/milvusclient"
 
+	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn-contrib/shared/readonly"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -162,4 +164,53 @@ func ok(result any, err error) (any, error) {
 		return row{"ok": true}, nil
 	}
 	return result, nil
+}
+
+// listDescribed pages the names list returns in sorted order, one row per name
+// built by describe.
+func listDescribed(rc *plugin.RequestContext, list func(context.Context, *milvusclient.Client) ([]string, error), describe func(context.Context, *milvusclient.Client, string) row) (any, error) {
+	s, c, err := clientOf(rc)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := withTimeout(rc, s)
+	defer cancel()
+	names, err := list(ctx, c)
+	if err != nil {
+		return nil, mapError(err)
+	}
+	sort.Strings(names)
+	rows := make([]row, 0, len(names))
+	for _, name := range names {
+		rows = append(rows, describe(ctx, c, name))
+	}
+	return paging.Rows(rc, rows)
+}
+
+// namedRow is the row of a named object that also feeds select options.
+func namedRow(kind, name string) row {
+	return row{
+		"name":  name,
+		"value": name,
+		"label": name,
+		"ref":   plugin.ResourceIdentity{Kind: kind, Name: name, UID: name},
+	}
+}
+
+// boundName reads the request's collection and the name its body carries,
+// validated as an identifier of kind.
+func boundName(rc *plugin.RequestContext, kind string) (collection, name string, err error) {
+	if collection, err = collectionParam(rc); err != nil {
+		return "", "", err
+	}
+	var req struct {
+		Name string `json:"name" validate:"required"`
+	}
+	if err := rc.Bind(&req); err != nil {
+		return "", "", err
+	}
+	if name, err = identifier(kind, req.Name); err != nil {
+		return "", "", err
+	}
+	return collection, name, nil
 }

@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/charlesng35/shellcn-contrib/shared/decimals"
+	"github.com/charlesng35/shellcn-contrib/shared/deref"
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -475,7 +477,7 @@ func collectionRead(rc *plugin.RequestContext) (any, error) {
 	}
 	if params := col.params(); params != nil {
 		out["resize_factor"] = params.ResizeFactor
-		out["sync_threshold"] = intOrZero(params.SyncThreshold)
+		out["sync_threshold"] = deref.Value(params.SyncThreshold)
 	}
 	out["embedding_function"] = col.Configuration.EmbeddingFunction
 	return out, nil
@@ -757,8 +759,8 @@ func recordNeighbors(rc *plugin.RequestContext) (any, error) {
 		}
 		item := set.row(i, col)
 		if i < len(distances) && distances[i] != nil {
-			item["distance"] = round(*distances[i], 6)
-			item["similarity"] = round(similarity(col.space(), *distances[i]), 6)
+			item["distance"] = decimals.Round(*distances[i], 6)
+			item["similarity"] = decimals.Round(similarity(col.space(), *distances[i]), 6)
 		}
 		item["rank"] = len(rows) + 1
 		rows = append(rows, item)

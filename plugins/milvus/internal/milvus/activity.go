@@ -20,11 +20,11 @@ type activityLog struct {
 	records []row
 }
 
-func newActivityLog(max int) *activityLog {
-	if max <= 0 {
-		max = 100
+func newActivityLog(limit int) *activityLog {
+	if limit <= 0 {
+		limit = 100
 	}
-	return &activityLog{max: max}
+	return &activityLog{max: limit}
 }
 
 func (a *activityLog) record(operation, target, message string, err error) {

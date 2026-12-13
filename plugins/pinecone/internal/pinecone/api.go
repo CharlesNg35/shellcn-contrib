@@ -3,12 +3,14 @@ package pinecone
 import (
 	"context"
 	"errors"
-	"math"
 	"net/http"
 	"net/url"
 	"strings"
 
 	"github.com/charlesng35/shellcn-contrib/shared/configval"
+	"github.com/charlesng35/shellcn-contrib/shared/decimals"
+	"github.com/charlesng35/shellcn-contrib/shared/searchrest"
+	"github.com/charlesng35/shellcn-contrib/shared/vecmath"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -267,7 +269,7 @@ func (v vectorRecord) row(index, namespace string) row {
 	if len(v.Values) > 0 {
 		out["values"] = v.Values
 		out["dimension"] = len(v.Values)
-		out["norm"] = round(norm(v.Values), 6)
+		out["norm"] = decimals.Round(vecmath.Norm(v.Values), 6)
 	}
 	if v.SparseValues != nil && len(v.SparseValues.Indices) > 0 {
 		out["sparse_values"] = v.SparseValues
@@ -278,7 +280,7 @@ func (v vectorRecord) row(index, namespace string) row {
 
 func (s *Session) listIndexes(ctx context.Context) ([]indexInfo, error) {
 	var out indexList
-	if err := s.control.do(ctx, http.MethodGet, "/indexes", nil, nil, &out); err != nil {
+	if err := s.control.Do(ctx, http.MethodGet, "/indexes", nil, nil, &out); err != nil {
 		return nil, err
 	}
 	return out.Indexes, nil
@@ -289,7 +291,7 @@ func (s *Session) describeIndex(ctx context.Context, name string) (indexInfo, er
 		return indexInfo{}, err
 	}
 	var out indexInfo
-	if err := s.control.do(ctx, http.MethodGet, "/indexes/"+url.PathEscape(name), nil, nil, &out); err != nil {
+	if err := s.control.Do(ctx, http.MethodGet, "/indexes/"+url.PathEscape(name), nil, nil, &out); err != nil {
 		return indexInfo{}, err
 	}
 	if out.Name == "" {
@@ -300,7 +302,7 @@ func (s *Session) describeIndex(ctx context.Context, name string) (indexInfo, er
 
 func (s *Session) listCollections(ctx context.Context) ([]collectionInfo, error) {
 	var out collectionList
-	if err := s.control.do(ctx, http.MethodGet, "/collections", nil, nil, &out); err != nil {
+	if err := s.control.Do(ctx, http.MethodGet, "/collections", nil, nil, &out); err != nil {
 		return nil, err
 	}
 	return out.Collections, nil
@@ -312,7 +314,7 @@ func (s *Session) stats(ctx context.Context, index string) (indexStats, error) {
 		return indexStats{}, err
 	}
 	var out indexStats
-	err = client.do(ctx, http.MethodPost, "/describe_index_stats", nil, map[string]any{}, &out)
+	err = client.Do(ctx, http.MethodPost, "/describe_index_stats", nil, map[string]any{}, &out)
 	return out, err
 }
 
@@ -341,7 +343,7 @@ func unsupportedEndpoint(err error) bool {
 
 // fetchVectors reads records by id. The ids ride the query string, so requests
 // are chunked well below Pinecone's 1000-id ceiling.
-func (s *Session) fetchVectors(ctx context.Context, client *restClient, namespace string, ids []string) (map[string]vectorRecord, error) {
+func (s *Session) fetchVectors(ctx context.Context, client *searchrest.Client, namespace string, ids []string) (map[string]vectorRecord, error) {
 	out := make(map[string]vectorRecord, len(ids))
 	for chunk := range chunks(ids, fetchBatchSize) {
 		query := url.Values{}
@@ -352,7 +354,7 @@ func (s *Session) fetchVectors(ctx context.Context, client *restClient, namespac
 			query.Set("namespace", namespace)
 		}
 		var page fetchResult
-		if err := client.do(ctx, http.MethodGet, "/vectors/fetch", query, nil, &page); err != nil {
+		if err := client.Do(ctx, http.MethodGet, "/vectors/fetch", query, nil, &page); err != nil {
 			return nil, err
 		}
 		for id, record := range page.Vectors {
@@ -384,26 +386,10 @@ func chunks[T any](items []T, size int) func(func([]T) bool) {
 	}
 }
 
-func (s *Session) queryVectors(ctx context.Context, client *restClient, body map[string]any) (queryResult, error) {
+func (s *Session) queryVectors(ctx context.Context, client *searchrest.Client, body map[string]any) (queryResult, error) {
 	var out queryResult
-	err := client.do(ctx, http.MethodPost, "/query", nil, body, &out)
+	err := client.Do(ctx, http.MethodPost, "/query", nil, body, &out)
 	return out, err
 }
 
-func norm(values []float64) float64 {
-	total := 0.0
-	for _, v := range values {
-		total += v * v
-	}
-	return math.Sqrt(total)
-}
-
-func round(v float64, digits int) float64 {
-	if math.IsNaN(v) || math.IsInf(v, 0) {
-		return 0
-	}
-	scale := math.Pow(10, float64(digits))
-	return math.Round(v*scale) / scale
-}
-
-func percent(v float64) float64 { return round(v*100, 4) }
+func percent(v float64) float64 { return decimals.Round(v*100, 4) }

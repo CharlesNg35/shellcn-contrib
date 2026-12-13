@@ -5,15 +5,18 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 	"sync"
 
+	"github.com/charlesng35/shellcn-contrib/shared/detailscan"
 	"github.com/charlesng35/shellcn-contrib/shared/jsontext"
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
-	"github.com/charlesng35/shellcn-contrib/shared/readonly"
+	"github.com/charlesng35/shellcn-contrib/shared/restroute"
+	"github.com/charlesng35/shellcn-contrib/shared/selectopts"
 	"github.com/charlesng35/shellcn-contrib/shared/treenode"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -53,7 +56,7 @@ func collectionCreateSchema() *plugin.Schema {
 	return &plugin.Schema{Groups: []plugin.Group{{Name: "Collection", Fields: []plugin.Field{
 		{Key: "name", Label: "Name", Type: plugin.FieldText, Required: true},
 		{Key: "vector_size", Label: "Vector size", Type: plugin.FieldNumber, Required: true, Default: 384, Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 1}}},
-		{Key: "distance", Label: "Distance", Type: plugin.FieldSelect, Required: true, Default: "Cosine", Options: []plugin.Option{{Label: "Cosine", Value: "Cosine"}, {Label: "Dot", Value: "Dot"}, {Label: "Euclid", Value: "Euclid"}, {Label: "Manhattan", Value: "Manhattan"}}},
+		{Key: "distance", Label: "Distance", Type: plugin.FieldSelect, Required: true, Default: "Cosine", Options: selectopts.Verbatim("Cosine", "Dot", "Euclid", "Manhattan")},
 		{Key: "on_disk_payload", Label: "On-disk payload", Type: plugin.FieldToggle},
 	}}}}
 }
@@ -107,6 +110,17 @@ func qdrantAPI(ctx *plugin.RequestContext, method, path string, query url.Values
 	return json.Unmarshal(env.Result, out)
 }
 
+// qdrantWrite runs a write on a writable connection, reporting the result.
+// Handlers that read a request body check writability before binding it.
+func qdrantWrite(rc *plugin.RequestContext, method, path string, query url.Values, body any) (any, error) {
+	if _, err := restroute.Writable(rc, session); err != nil {
+		return nil, err
+	}
+	var out any
+	err := qdrantAPI(rc, method, path, query, body, &out)
+	return row{"ok": err == nil, "result": out}, err
+}
+
 func overview(rc *plugin.RequestContext) (any, error) {
 	out := row{}
 	var collections any
@@ -134,20 +148,12 @@ func listCollections(rc *plugin.RequestContext) (any, error) {
 	// the per-collection describe fills in, so those calls have to run before
 	// paging. A bounded prefix keeps the fan-out in check on deployments that
 	// run thousands of collections.
-	if req.Search() != "" || sortsOnCollectionDetail(req.Sort) {
+	if detailscan.Needed(req, "name") {
 		rows, err := collectionRows(rc)
 		if err != nil {
 			return nil, err
 		}
-		truncated := false
-		if len(rows) > detailScanLimit {
-			// Too many to describe: narrow by the columns the bare listing
-			// already carries, so a name search still spans every collection.
-			rows = plugin.FilterRows(rows, req.Search())
-			if len(rows) > detailScanLimit {
-				rows, truncated = rows[:detailScanLimit], true
-			}
-		}
+		rows, truncated := detailscan.Prefix(rows, req.Search(), detailScanLimit)
 		describeCollections(rc, rows)
 		page, err := paging.Rows(rc, rows)
 		if err != nil {
@@ -171,17 +177,6 @@ func listCollections(rc *plugin.RequestContext) (any, error) {
 // detailScanLimit caps how many collections a search or a detail-column sort
 // describes before paging.
 const detailScanLimit = plugin.MaxPageLimit
-
-// sortsOnCollectionDetail reports whether the grid ordered by a column the
-// bare listing does not carry.
-func sortsOnCollectionDetail(keys []plugin.SortKey) bool {
-	for _, key := range keys {
-		if key.Field != "" && key.Field != "name" {
-			return true
-		}
-	}
-	return false
-}
 
 // collectionNamePage pages the bare name list. Qdrant's /collections has no
 // limit parameter and per-tenant deployments run thousands of collections, so
@@ -222,7 +217,7 @@ func describeCollections(rc *plugin.RequestContext, rows []row) {
 			defer func() { <-sem }()
 			var detail row
 			if err := qdrantAPI(rc, http.MethodGet, "/collections/"+url.PathEscape(fmt.Sprint(item["name"])), nil, nil, &detail); err == nil {
-				merge(item, detail)
+				maps.Copy(item, detail)
 			}
 		}(item)
 	}
@@ -236,11 +231,7 @@ func readCollection(rc *plugin.RequestContext) (any, error) {
 }
 
 func createCollection(rc *plugin.RequestContext) (any, error) {
-	s, err := session(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
+	if _, err := restroute.Writable(rc, session); err != nil {
 		return nil, err
 	}
 	var req struct {
@@ -253,22 +244,11 @@ func createCollection(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	body := row{"vectors": row{"size": req.VectorSize, "distance": req.Distance}, "on_disk_payload": req.OnDiskPayload}
-	var out any
-	err = qdrantAPI(rc, http.MethodPut, "/collections/"+url.PathEscape(req.Name), url.Values{"wait": []string{"true"}}, body, &out)
-	return row{"ok": err == nil, "result": out}, err
+	return qdrantWrite(rc, http.MethodPut, "/collections/"+url.PathEscape(req.Name), url.Values{"wait": []string{"true"}}, body)
 }
 
 func deleteCollection(rc *plugin.RequestContext) (any, error) {
-	s, err := session(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	var out any
-	err = qdrantAPI(rc, http.MethodDelete, "/collections/"+url.PathEscape(collectionParam(rc)), url.Values{"wait": []string{"true"}}, nil, &out)
-	return row{"ok": err == nil, "result": out}, err
+	return qdrantWrite(rc, http.MethodDelete, "/collections/"+url.PathEscape(collectionParam(rc)), url.Values{"wait": []string{"true"}}, nil)
 }
 
 func listCollectionAliases(rc *plugin.RequestContext) (any, error) {
@@ -287,11 +267,7 @@ func listCollectionAliases(rc *plugin.RequestContext) (any, error) {
 }
 
 func createAlias(rc *plugin.RequestContext) (any, error) {
-	s, err := session(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
+	if _, err := restroute.Writable(rc, session); err != nil {
 		return nil, err
 	}
 	var req struct {
@@ -301,23 +277,12 @@ func createAlias(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	body := row{"actions": []any{row{"create_alias": row{"collection_name": collectionParam(rc), "alias_name": req.AliasName}}}}
-	var out any
-	err = qdrantAPI(rc, http.MethodPost, "/collections/aliases", url.Values{"timeout": []string{"30"}}, body, &out)
-	return row{"ok": err == nil, "result": out}, err
+	return qdrantWrite(rc, http.MethodPost, "/collections/aliases", url.Values{"timeout": []string{"30"}}, body)
 }
 
 func deleteAlias(rc *plugin.RequestContext) (any, error) {
-	s, err := session(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
 	body := row{"actions": []any{row{"delete_alias": row{"alias_name": aliasParam(rc)}}}}
-	var out any
-	err = qdrantAPI(rc, http.MethodPost, "/collections/aliases", url.Values{"timeout": []string{"30"}}, body, &out)
-	return row{"ok": err == nil, "result": out}, err
+	return qdrantWrite(rc, http.MethodPost, "/collections/aliases", url.Values{"timeout": []string{"30"}}, body)
 }
 
 func listPoints(rc *plugin.RequestContext) (any, error) {
@@ -368,42 +333,23 @@ func readPoint(rc *plugin.RequestContext) (any, error) {
 }
 
 func upsertPoints(rc *plugin.RequestContext) (any, error) {
-	s, err := session(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
+	if _, err := restroute.Writable(rc, session); err != nil {
 		return nil, err
 	}
 	body, err := requestBody(rc)
 	if err != nil {
 		return nil, err
 	}
-	var out any
-	err = qdrantAPI(rc, http.MethodPut, "/collections/"+url.PathEscape(collectionParam(rc))+"/points", url.Values{"wait": []string{"true"}}, body, &out)
-	return row{"ok": err == nil, "result": out}, err
+	return qdrantWrite(rc, http.MethodPut, "/collections/"+url.PathEscape(collectionParam(rc))+"/points", url.Values{"wait": []string{"true"}}, body)
 }
 
 func deletePoint(rc *plugin.RequestContext) (any, error) {
-	s, err := session(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
 	body := row{"points": []any{pointID(pointParam(rc))}}
-	var out any
-	err = qdrantAPI(rc, http.MethodPost, "/collections/"+url.PathEscape(collectionParam(rc))+"/points/delete", url.Values{"wait": []string{"true"}}, body, &out)
-	return row{"ok": err == nil, "result": out}, err
+	return qdrantWrite(rc, http.MethodPost, "/collections/"+url.PathEscape(collectionParam(rc))+"/points/delete", url.Values{"wait": []string{"true"}}, body)
 }
 
 func createPayloadIndex(rc *plugin.RequestContext) (any, error) {
-	s, err := session(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
+	if _, err := restroute.Writable(rc, session); err != nil {
 		return nil, err
 	}
 	var req struct {
@@ -413,9 +359,7 @@ func createPayloadIndex(rc *plugin.RequestContext) (any, error) {
 	if err := rc.Bind(&req); err != nil {
 		return nil, err
 	}
-	var out any
-	err = qdrantAPI(rc, http.MethodPut, "/collections/"+url.PathEscape(collectionParam(rc))+"/index", url.Values{"wait": []string{"true"}}, row{"field_name": req.FieldName, "field_schema": req.FieldSchema}, &out)
-	return row{"ok": err == nil, "result": out}, err
+	return qdrantWrite(rc, http.MethodPut, "/collections/"+url.PathEscape(collectionParam(rc))+"/index", url.Values{"wait": []string{"true"}}, row{"field_name": req.FieldName, "field_schema": req.FieldSchema})
 }
 
 func listSnapshots(rc *plugin.RequestContext) (any, error) {
@@ -427,16 +371,7 @@ func listSnapshots(rc *plugin.RequestContext) (any, error) {
 }
 
 func createSnapshot(rc *plugin.RequestContext) (any, error) {
-	s, err := session(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	var out any
-	err = qdrantAPI(rc, http.MethodPost, "/collections/"+url.PathEscape(collectionParam(rc))+"/snapshots", nil, nil, &out)
-	return row{"ok": err == nil, "result": out}, err
+	return qdrantWrite(rc, http.MethodPost, "/collections/"+url.PathEscape(collectionParam(rc))+"/snapshots", nil, nil)
 }
 
 func queryStream(rc *plugin.RequestContext, client plugin.ClientStream) error {
@@ -560,7 +495,7 @@ func rowsFromAny(items []any) []row {
 	rows := make([]row, 0, len(items))
 	for _, item := range items {
 		if m, ok := item.(map[string]any); ok {
-			rows = append(rows, row(m))
+			rows = append(rows, m)
 		}
 	}
 	return rows
@@ -580,15 +515,5 @@ func shouldRetryQdrant(method, path string, err error) bool {
 		return strings.Contains(path, "/points") && !strings.Contains(path, "/delete")
 	default:
 		return false
-	}
-}
-
-func ensureWritable(s *Session) error {
-	return readonly.Check(s.opts.ReadOnly)
-}
-
-func merge(dst row, src row) {
-	for k, v := range src {
-		dst[k] = v
 	}
 }

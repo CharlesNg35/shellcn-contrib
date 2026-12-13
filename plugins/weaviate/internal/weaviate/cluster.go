@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/charlesng35/shellcn-contrib/shared/configval"
+	"github.com/charlesng35/shellcn-contrib/shared/decimals"
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 	"github.com/go-openapi/strfmt"
@@ -43,7 +44,7 @@ func (c *clusterSnapshot) HealthyPct() float64 {
 	if c == nil || c.Nodes == 0 {
 		return 0
 	}
-	return round(float64(c.Healthy)/float64(c.Nodes)*100, 1)
+	return decimals.Round(float64(c.Healthy)/float64(c.Nodes)*100, 1)
 }
 
 // clusterStats returns the shard-level cluster snapshot. It is served from the
@@ -162,7 +163,7 @@ func nodeMetricsFrame(live, shards *clusterSnapshot, name string) (row, error) {
 	frame := row{
 		"nodes":        1,
 		"healthyNodes": healthy,
-		"nodesPct":     round(float64(healthy)*100, 1),
+		"nodesPct":     decimals.Round(float64(healthy)*100, 1),
 	}
 	if status.BatchStats != nil {
 		if status.BatchStats.QueueLength != nil {

@@ -3,6 +3,8 @@ package chroma
 import (
 	"math"
 	"sort"
+
+	"github.com/charlesng35/shellcn-contrib/shared/vecmath"
 )
 
 const (
@@ -24,35 +26,18 @@ func spaceLabel(space string) string {
 	}
 }
 
-func norm(v []float64) float64 {
-	total := 0.0
-	for _, x := range v {
-		total += x * x
-	}
-	return math.Sqrt(total)
-}
-
-func dot(a, b []float64) float64 {
-	n := min(len(a), len(b))
-	total := 0.0
-	for i := 0; i < n; i++ {
-		total += a[i] * b[i]
-	}
-	return total
-}
-
 // distance mirrors Chroma's space semantics: lower is closer for every space,
 // including inner product, which Chroma reports as 1 - dot.
 func distance(space string, a, b []float64) float64 {
 	switch space {
 	case spaceCosine:
-		na, nb := norm(a), norm(b)
+		na, nb := vecmath.Norm(a), vecmath.Norm(b)
 		if na == 0 || nb == 0 {
 			return 1
 		}
-		return 1 - dot(a, b)/(na*nb)
+		return 1 - vecmath.Dot(a, b)/(na*nb)
 	case spaceIP:
-		return 1 - dot(a, b)
+		return 1 - vecmath.Dot(a, b)
 	default:
 		n := min(len(a), len(b))
 		total := 0.0
@@ -154,7 +139,7 @@ func project2D(vectors [][]float64) projection {
 	second, lambda2 := principalAxis(centered, first)
 	points := make([]point2D, rows)
 	for i, v := range centered {
-		points[i] = point2D{X: dot(v, first), Y: dot(v, second)}
+		points[i] = point2D{X: vecmath.Dot(v, first), Y: vecmath.Dot(v, second)}
 	}
 	return projection{Points: points, Variance: [2]float64{lambda1, lambda2}, Total: total}
 }
@@ -181,7 +166,7 @@ func principalAxis(centered [][]float64, deflate []float64) ([]float64, float64)
 			scratch[j] = 0
 		}
 		for _, row := range centered {
-			p := dot(row, vec)
+			p := vecmath.Dot(row, vec)
 			if p == 0 {
 				continue
 			}
@@ -192,7 +177,7 @@ func principalAxis(centered [][]float64, deflate []float64) ([]float64, float64)
 		if deflate != nil {
 			orthogonalize(scratch, deflate)
 		}
-		length := norm(scratch)
+		length := vecmath.Norm(scratch)
 		if length == 0 {
 			break
 		}
@@ -205,7 +190,7 @@ func principalAxis(centered [][]float64, deflate []float64) ([]float64, float64)
 }
 
 func orthogonalize(vec, basis []float64) {
-	p := dot(vec, basis)
+	p := vecmath.Dot(vec, basis)
 	for j := range vec {
 		vec[j] -= p * basis[j]
 	}
@@ -220,7 +205,7 @@ func seedVector(dim int) []float64 {
 		state = state*6364136223846793005 + 1442695040888963407
 		out[i] = float64(int64(state>>11))/float64(int64(1)<<52) - 0.5
 	}
-	length := norm(out)
+	length := vecmath.Norm(out)
 	if length == 0 {
 		out[0] = 1
 		return out

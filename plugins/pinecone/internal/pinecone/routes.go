@@ -13,7 +13,11 @@ import (
 	"sync"
 
 	"github.com/charlesng35/shellcn-contrib/shared/configval"
+	"github.com/charlesng35/shellcn-contrib/shared/decimals"
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
+	"github.com/charlesng35/shellcn-contrib/shared/searchrest"
+	"github.com/charlesng35/shellcn-contrib/shared/selectopts"
+	"github.com/charlesng35/shellcn-contrib/shared/vecmath"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -352,7 +356,7 @@ func indexCreate(rc *plugin.RequestContext) (any, error) {
 		return nil, fmt.Errorf("%w: deployment must be serverless or pod", plugin.ErrInvalidInput)
 	}
 	var out indexInfo
-	if err := s.control.do(rc.Ctx, http.MethodPost, "/indexes", nil, body, &out); err != nil {
+	if err := s.control.Do(rc.Ctx, http.MethodPost, "/indexes", nil, body, &out); err != nil {
 		return nil, err
 	}
 	return row{"ok": true, "name": req.Name, "host": out.Host, "state": out.Status.State}, nil
@@ -404,7 +408,7 @@ func indexConfigure(rc *plugin.RequestContext) (any, error) {
 		return nil, fmt.Errorf("%w: nothing to update", plugin.ErrInvalidInput)
 	}
 	var out indexInfo
-	if err := s.control.do(rc.Ctx, http.MethodPatch, "/indexes/"+url.PathEscape(name), nil, body, &out); err != nil {
+	if err := s.control.Do(rc.Ctx, http.MethodPatch, "/indexes/"+url.PathEscape(name), nil, body, &out); err != nil {
 		return nil, err
 	}
 	return row{"ok": true, "name": name, "state": out.Status.State}, nil
@@ -422,7 +426,7 @@ func indexDelete(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := s.control.do(rc.Ctx, http.MethodDelete, "/indexes/"+url.PathEscape(name), nil, nil, nil); err != nil {
+	if err := s.control.Do(rc.Ctx, http.MethodDelete, "/indexes/"+url.PathEscape(name), nil, nil, nil); err != nil {
 		return nil, err
 	}
 	s.forgetIndex(name)
@@ -500,7 +504,7 @@ func collectionRead(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	var out collectionInfo
-	if err := s.control.do(rc.Ctx, http.MethodGet, "/collections/"+url.PathEscape(name), nil, nil, &out); err != nil {
+	if err := s.control.Do(rc.Ctx, http.MethodGet, "/collections/"+url.PathEscape(name), nil, nil, &out); err != nil {
 		return nil, err
 	}
 	if out.Name == "" {
@@ -531,7 +535,7 @@ func collectionCreate(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	var out collectionInfo
-	if err := s.control.do(rc.Ctx, http.MethodPost, "/collections", nil, row{"name": req.Name, "source": req.Source}, &out); err != nil {
+	if err := s.control.Do(rc.Ctx, http.MethodPost, "/collections", nil, row{"name": req.Name, "source": req.Source}, &out); err != nil {
 		return nil, err
 	}
 	return row{"ok": true, "name": req.Name, "source": req.Source, "status": out.Status}, nil
@@ -549,7 +553,7 @@ func collectionDelete(rc *plugin.RequestContext) (any, error) {
 	if err := validateName("collection", name); err != nil {
 		return nil, err
 	}
-	if err := s.control.do(rc.Ctx, http.MethodDelete, "/collections/"+url.PathEscape(name), nil, nil, nil); err != nil {
+	if err := s.control.Do(rc.Ctx, http.MethodDelete, "/collections/"+url.PathEscape(name), nil, nil, nil); err != nil {
 		return nil, err
 	}
 	return row{"ok": true, "name": name}, nil
@@ -578,7 +582,7 @@ func namespacesList(rc *plugin.RequestContext) (any, error) {
 			query.Set("paginationToken", token)
 		}
 		var out namespaceList
-		if err := client.do(ctx, http.MethodGet, "/namespaces", query, nil, &out); err != nil {
+		if err := client.Do(ctx, http.MethodGet, "/namespaces", query, nil, &out); err != nil {
 			return nil, "", err
 		}
 		rows := make([]row, 0, len(out.Namespaces))
@@ -641,7 +645,7 @@ func namespaceRead(rc *plugin.RequestContext) (any, error) {
 		return nil, err
 	}
 	var out namespaceInfo
-	if err := client.do(rc.Ctx, http.MethodGet, "/namespaces/"+url.PathEscape(ns), nil, nil, &out); err != nil {
+	if err := client.Do(rc.Ctx, http.MethodGet, "/namespaces/"+url.PathEscape(ns), nil, nil, &out); err != nil {
 		if !unsupportedEndpoint(err) {
 			return nil, err
 		}
@@ -682,7 +686,7 @@ func namespaceDelete(rc *plugin.RequestContext) (any, error) {
 	if err := s.ensureWritable(); err != nil {
 		return nil, err
 	}
-	if err := client.do(rc.Ctx, http.MethodDelete, "/namespaces/"+url.PathEscape(ns), nil, nil, nil); err != nil {
+	if err := client.Do(rc.Ctx, http.MethodDelete, "/namespaces/"+url.PathEscape(ns), nil, nil, nil); err != nil {
 		return nil, err
 	}
 	return row{"ok": true, "index": name, "namespace": ns}, nil
@@ -707,7 +711,7 @@ func vectorsList(rc *plugin.RequestContext) (any, error) {
 			query.Set("prefix", prefix)
 		}
 		var out vectorIDList
-		if err := client.do(ctx, http.MethodGet, "/vectors/list", query, nil, &out); err != nil {
+		if err := client.Do(ctx, http.MethodGet, "/vectors/list", query, nil, &out); err != nil {
 			return nil, "", err
 		}
 		rows := make([]row, 0, len(out.Vectors))
@@ -769,7 +773,7 @@ func sortsOnFetchedField(keys []plugin.SortKey) bool {
 }
 
 // hydrate fills values and metadata for rows that carry only an id.
-func (s *Session) hydrate(ctx context.Context, client *restClient, namespace string, rows []row) error {
+func (s *Session) hydrate(ctx context.Context, client *searchrest.Client, namespace string, rows []row) error {
 	if len(rows) == 0 {
 		return nil
 	}
@@ -796,7 +800,7 @@ func (s *Session) hydrate(ctx context.Context, client *restClient, namespace str
 		if len(record.Values) > 0 {
 			item["values"] = record.Values
 			item["dimension"] = len(record.Values)
-			item["norm"] = round(norm(record.Values), 6)
+			item["norm"] = decimals.Round(vecmath.Norm(record.Values), 6)
 		}
 		if record.SparseValues != nil {
 			item["sparse_terms"] = len(record.SparseValues.Indices)
@@ -863,7 +867,7 @@ func vectorsUpsert(rc *plugin.RequestContext) (any, error) {
 			UpsertedCount int `json:"upsertedCount"`
 		}
 		body := row{"vectors": batch, "namespace": target}
-		if err := client.do(rc.Ctx, http.MethodPost, "/vectors/upsert", nil, body, &out); err != nil {
+		if err := client.Do(rc.Ctx, http.MethodPost, "/vectors/upsert", nil, body, &out); err != nil {
 			return nil, fmt.Errorf("%w (%d record(s) were already written)", err, upserted)
 		}
 		upserted += out.UpsertedCount
@@ -937,7 +941,7 @@ func vectorsDelete(rc *plugin.RequestContext) (any, error) {
 	deleted := 0
 	for batch := range chunks(ids, writeBatchSize) {
 		body := row{"namespace": ns, "ids": batch}
-		if err := client.do(rc.Ctx, http.MethodPost, "/vectors/delete", nil, body, nil); err != nil {
+		if err := client.Do(rc.Ctx, http.MethodPost, "/vectors/delete", nil, body, nil); err != nil {
 			return nil, fmt.Errorf("%w (%d record(s) were already deleted)", err, deleted)
 		}
 		deleted += len(batch)
@@ -965,12 +969,12 @@ func vectorsPurge(rc *plugin.RequestContext) (any, error) {
 	out := row{"ok": true, "index": name, "namespace": ns}
 	switch {
 	case len(req.Filter) > 0:
-		if err := client.do(rc.Ctx, http.MethodPost, "/vectors/delete", nil, row{"namespace": ns, "filter": req.Filter}, nil); err != nil {
+		if err := client.Do(rc.Ctx, http.MethodPost, "/vectors/delete", nil, row{"namespace": ns, "filter": req.Filter}, nil); err != nil {
 			return nil, err
 		}
 		out["target"] = "filter"
 	case req.DeleteAll:
-		if err := client.do(rc.Ctx, http.MethodPost, "/vectors/delete", nil, row{"namespace": ns, "deleteAll": true}, nil); err != nil {
+		if err := client.Do(rc.Ctx, http.MethodPost, "/vectors/delete", nil, row{"namespace": ns, "deleteAll": true}, nil); err != nil {
 			return nil, err
 		}
 		out["target"] = "namespace"
@@ -1020,13 +1024,7 @@ func indexCreateSchema() *plugin.Schema {
 				{Label: "GCP", Value: "gcp"},
 				{Label: "Azure", Value: "azure"},
 			}},
-			{Key: "region", Label: "Region", Type: plugin.FieldAutocomplete, Default: "us-east-1", VisibleWhen: isServerless, Options: []plugin.Option{
-				{Label: "us-east-1", Value: "us-east-1"},
-				{Label: "us-west-2", Value: "us-west-2"},
-				{Label: "eu-west-1", Value: "eu-west-1"},
-				{Label: "us-central1", Value: "us-central1"},
-				{Label: "eastus2", Value: "eastus2"},
-			}},
+			{Key: "region", Label: "Region", Type: plugin.FieldAutocomplete, Default: "us-east-1", VisibleWhen: isServerless, Options: selectopts.Verbatim("us-east-1", "us-west-2", "eu-west-1", "us-central1", "eastus2")},
 			{Key: "environment", Label: "Environment", Type: plugin.FieldText, VisibleWhen: isPod, Placeholder: "us-east-1-aws"},
 			{Key: "pod_type", Label: "Pod type", Type: plugin.FieldAutocomplete, Default: "p1.x1", VisibleWhen: isPod, Options: podTypeOptions()},
 			{Key: "pods", Label: "Pods", Type: plugin.FieldNumber, Default: 1, VisibleWhen: isPod, Validators: []plugin.Validator{{Type: plugin.ValidatorMin, Value: 1}}},

@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/charlesng35/shellcn-contrib/shared/vecmath"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 	"github.com/charlesng35/shellcn/sdk/plugin/canvas"
 	"github.com/weaviate/weaviate/entities/models"
@@ -527,7 +528,7 @@ func projectPCA(vectors [][]float32) ([][2]float64, [2]float64) {
 	coords := make([][2]float64, rows)
 	maxAbs := 0.0
 	for i, sample := range centred {
-		x, y := dot(sample, first), dot(sample, second)
+		x, y := vecmath.Dot(sample, first), vecmath.Dot(sample, second)
 		coords[i] = [2]float64{x, y}
 		maxAbs = math.Max(maxAbs, math.Max(math.Abs(x), math.Abs(y)))
 	}
@@ -557,12 +558,12 @@ func principalComponent(data [][]float64) ([]float64, float64) {
 			scratch[i] = 0
 		}
 		for _, sample := range data {
-			projection := dot(sample, vector)
+			projection := vecmath.Dot(sample, vector)
 			for j, value := range sample {
 				scratch[j] += projection * value
 			}
 		}
-		length := math.Sqrt(dot(scratch, scratch))
+		length := vecmath.Norm(scratch)
 		if length == 0 {
 			break
 		}
@@ -572,7 +573,7 @@ func principalComponent(data [][]float64) ([]float64, float64) {
 	}
 	eigenvalue := 0.0
 	for _, sample := range data {
-		projection := dot(sample, vector)
+		projection := vecmath.Dot(sample, vector)
 		eigenvalue += projection * projection
 	}
 	return vector, eigenvalue / float64(len(data))
@@ -580,19 +581,11 @@ func principalComponent(data [][]float64) ([]float64, float64) {
 
 func deflate(data [][]float64, component []float64) {
 	for _, sample := range data {
-		projection := dot(sample, component)
+		projection := vecmath.Dot(sample, component)
 		for j := range sample {
 			sample[j] -= projection * component[j]
 		}
 	}
-}
-
-func dot(a, b []float64) float64 {
-	sum := 0.0
-	for i := range a {
-		sum += a[i] * b[i]
-	}
-	return sum
 }
 
 // kmeans groups the projected points so visually distinct regions get distinct
@@ -659,12 +652,4 @@ func kmeans(points [][2]float64, k int) ([]int, int) {
 func squared(a, b [2]float64) float64 {
 	dx, dy := a[0]-b[0], a[1]-b[1]
 	return dx*dx + dy*dy
-}
-
-func norm(vector []float32) float64 {
-	sum := 0.0
-	for _, value := range vector {
-		sum += float64(value) * float64(value)
-	}
-	return math.Sqrt(sum)
 }

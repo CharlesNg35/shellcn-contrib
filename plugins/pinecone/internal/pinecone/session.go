@@ -1,19 +1,17 @@
 package pinecone
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net"
 	"net/http"
-	"net/url"
 	"strings"
 	"sync"
 
 	"github.com/charlesng35/shellcn-contrib/shared/httperr"
 	"github.com/charlesng35/shellcn-contrib/shared/readonly"
+	"github.com/charlesng35/shellcn-contrib/shared/searchrest"
 	"github.com/charlesng35/shellcn-contrib/shared/sessions"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -27,10 +25,10 @@ type dialFunc func(ctx context.Context, network, addr string) (net.Conn, error)
 type Session struct {
 	opts    Options
 	dial    dialFunc
-	control *restClient
+	control *searchrest.Client
 
 	mu    sync.Mutex
-	data  map[string]*restClient
+	data  map[string]*searchrest.Client
 	hosts map[string]string
 }
 
@@ -38,7 +36,7 @@ func newSession(opts Options, dial dialFunc) *Session {
 	s := &Session{
 		opts:  opts,
 		dial:  dial,
-		data:  map[string]*restClient{},
+		data:  map[string]*searchrest.Client{},
 		hosts: map[string]string{},
 	}
 	s.control = s.newClient(opts.Endpoint)
@@ -47,7 +45,7 @@ func newSession(opts Options, dial dialFunc) *Session {
 
 func (s *Session) HealthCheck(ctx context.Context) error {
 	var out indexList
-	return s.control.do(ctx, http.MethodGet, "/indexes", nil, nil, &out)
+	return s.control.Do(ctx, http.MethodGet, "/indexes", nil, nil, &out)
 }
 
 func (s *Session) OpenChannel(context.Context, plugin.ChannelRequest) (plugin.Channel, error) {
@@ -56,15 +54,15 @@ func (s *Session) OpenChannel(context.Context, plugin.ChannelRequest) (plugin.Ch
 
 func (s *Session) Close() error {
 	s.mu.Lock()
-	clients := make([]*restClient, 0, len(s.data)+1)
+	clients := make([]*searchrest.Client, 0, len(s.data)+1)
 	for _, c := range s.data {
 		clients = append(clients, c)
 	}
-	s.data = map[string]*restClient{}
+	s.data = map[string]*searchrest.Client{}
 	s.hosts = map[string]string{}
 	s.mu.Unlock()
 	for _, c := range append(clients, s.control) {
-		c.close()
+		c.Close()
 	}
 	return nil
 }
@@ -73,23 +71,24 @@ func (s *Session) ensureWritable() error {
 	return readonly.Check(s.opts.ReadOnly)
 }
 
-func (s *Session) newClient(base string) *restClient {
-	return &restClient{
-		http: &http.Client{
-			Transport: &http.Transport{TLSClientConfig: s.opts.TLSConfig, DialContext: s.dial},
-			Timeout:   s.opts.Timeout,
-		},
-		base: strings.TrimRight(base, "/"),
-		headers: map[string]string{
+func (s *Session) newClient(base string) *searchrest.Client {
+	return searchrest.New(searchrest.Options{
+		Endpoint:  base,
+		TLSConfig: s.opts.TLSConfig,
+		Timeout:   s.opts.Timeout,
+		Dialer:    s.dial,
+		Headers: map[string]string{
 			apiKeyHeader:     s.opts.APIKey,
 			apiVersionHeader: s.opts.APIVersion,
 		},
-	}
+		Errors:      apiError,
+		MaxResponse: maxResponseBytes,
+	})
 }
 
 // indexClient resolves an index's data-plane host and returns a client bound to
 // it. Hosts never change for the lifetime of an index, so they are cached.
-func (s *Session) indexClient(ctx context.Context, name string) (*restClient, error) {
+func (s *Session) indexClient(ctx context.Context, name string) (*searchrest.Client, error) {
 	if err := validateName("index", name); err != nil {
 		return nil, err
 	}
@@ -143,61 +142,6 @@ func dataPlaneURL(opts Options, idx indexInfo) string {
 		return strings.TrimRight(host, "/")
 	}
 	return opts.Scheme + "://" + strings.TrimRight(host, "/")
-}
-
-type restClient struct {
-	http    *http.Client
-	base    string
-	headers map[string]string
-}
-
-func (c *restClient) close() { c.http.CloseIdleConnections() }
-
-func (c *restClient) do(ctx context.Context, method, path string, query url.Values, body, out any) error {
-	var reader io.Reader
-	if body != nil {
-		data, err := json.Marshal(body)
-		if err != nil {
-			return fmt.Errorf("%w: request body is not JSON-encodable: %v", plugin.ErrInvalidInput, err)
-		}
-		reader = bytes.NewReader(data)
-	}
-	endpoint := c.base + path
-	if len(query) > 0 {
-		endpoint += "?" + query.Encode()
-	}
-	req, err := http.NewRequestWithContext(ctx, method, endpoint, reader)
-	if err != nil {
-		return fmt.Errorf("%w: %v", plugin.ErrInvalidInput, err)
-	}
-	req.Header.Set("Accept", "application/json")
-	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
-	for key, value := range c.headers {
-		if value != "" {
-			req.Header.Set(key, value)
-		}
-	}
-	resp, err := c.http.Do(req)
-	if err != nil {
-		return fmt.Errorf("%w: %v", plugin.ErrUnavailable, err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-	data, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes))
-	if err != nil {
-		return fmt.Errorf("%w: %v", plugin.ErrUnavailable, err)
-	}
-	if resp.StatusCode >= 400 {
-		return apiError(resp.StatusCode, data)
-	}
-	if out == nil || len(data) == 0 {
-		return nil
-	}
-	if err := json.Unmarshal(data, out); err != nil {
-		return fmt.Errorf("%w: malformed Pinecone response: %v", plugin.ErrUnavailable, err)
-	}
-	return nil
 }
 
 // codeStatus maps Pinecone's error codes, which outrank the HTTP status, to the
@@ -280,7 +224,7 @@ func indexOf(rc *plugin.RequestContext) (string, error) {
 
 // indexTarget resolves the session, the index name, the namespace, and a client
 // bound to that index's data plane in one step.
-func indexTarget(rc *plugin.RequestContext) (*Session, string, string, *restClient, error) {
+func indexTarget(rc *plugin.RequestContext) (*Session, string, string, *searchrest.Client, error) {
 	s, err := session(rc)
 	if err != nil {
 		return nil, "", "", nil, err

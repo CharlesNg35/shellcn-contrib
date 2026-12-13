@@ -1,6 +1,9 @@
 package chroma
 
-import "github.com/charlesng35/shellcn/sdk/plugin"
+import (
+	"github.com/charlesng35/shellcn-contrib/shared/vectorui"
+	"github.com/charlesng35/shellcn/sdk/plugin"
+)
 
 func icon(name string) plugin.Icon { return plugin.Icon{Type: plugin.IconLucide, Value: name} }
 
@@ -90,18 +93,30 @@ func resources() []plugin.ResourceType {
 				Header:     plugin.HeaderSpec{Title: "${resource.name}", StatusField: "status", Severities: statusSeverities},
 				DefaultTab: "overview",
 				Tabs: []plugin.Panel{
-					{Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
-						Source: &plugin.DataSource{RouteID: rid("overview")}, Config: serverDetailConfig()},
-					{Key: "metrics", Label: "Metrics", Icon: icon("activity"), Type: plugin.PanelMetrics,
-						Source: &plugin.DataSource{RouteID: rid("server.metrics"), Method: plugin.MethodWS}, Config: serverMetricsConfig()},
-					{Key: "databases", Label: "Databases", Icon: icon("database"), Type: plugin.PanelTable,
-						Source: &plugin.DataSource{RouteID: rid("databases.list")}, Config: databaseTableConfig()},
-					{Key: "collections", Label: "Collections", Icon: icon("layers"), Type: plugin.PanelTable,
-						Source: &plugin.DataSource{RouteID: rid("collections.list")}, Config: collectionTableConfig()},
-					{Key: "tenant", Label: "Tenant", Icon: icon("building-2"), Type: plugin.PanelObjectDetail,
-						Source: &plugin.DataSource{RouteID: rid("tenant.read")}, Config: tenantDetailConfig()},
-					{Key: "saved", Label: "Saved queries", Icon: icon("bookmark"), Type: plugin.PanelTable,
-						Source: &plugin.DataSource{RouteID: rid("queries.list")}, Config: savedQueryTableConfig()},
+					{
+						Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+						Source: &plugin.DataSource{RouteID: rid("overview")}, Config: serverDetailConfig(),
+					},
+					{
+						Key: "metrics", Label: "Metrics", Icon: icon("activity"), Type: plugin.PanelMetrics,
+						Source: &plugin.DataSource{RouteID: rid("server.metrics"), Method: plugin.MethodWS}, Config: serverMetricsConfig(),
+					},
+					{
+						Key: "databases", Label: "Databases", Icon: icon("database"), Type: plugin.PanelTable,
+						Source: &plugin.DataSource{RouteID: rid("databases.list")}, Config: databaseTableConfig(),
+					},
+					{
+						Key: "collections", Label: "Collections", Icon: icon("layers"), Type: plugin.PanelTable,
+						Source: &plugin.DataSource{RouteID: rid("collections.list")}, Config: collectionTableConfig(),
+					},
+					{
+						Key: "tenant", Label: "Tenant", Icon: icon("building-2"), Type: plugin.PanelObjectDetail,
+						Source: &plugin.DataSource{RouteID: rid("tenant.read")}, Config: tenantDetailConfig(),
+					},
+					{
+						Key: "saved", Label: "Saved queries", Icon: icon("bookmark"), Type: plugin.PanelTable,
+						Source: &plugin.DataSource{RouteID: rid("queries.list")}, Config: savedQueryTableConfig(),
+					},
 				},
 			},
 		},
@@ -121,77 +136,100 @@ func resources() []plugin.ResourceType {
 				Header:     plugin.HeaderSpec{Title: "${resource.name}", StatusField: "space", Severities: spaceSeverities},
 				DefaultTab: "overview",
 				Tabs: []plugin.Panel{
-					{Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
-						Source: &plugin.DataSource{RouteID: rid("collection.read"), Params: collectionParams()}, Config: collectionDetailConfig()},
-					{Key: "records", Label: "Records", Icon: icon("table"), Type: plugin.PanelTable,
-						Source: &plugin.DataSource{RouteID: rid("records.list"), Params: collectionParams()}, Config: recordTableConfig()},
-					{Key: "query", Label: "Search", Icon: icon("search"), Type: plugin.PanelQueryEditor,
-						Source: &plugin.DataSource{RouteID: rid("query"), Method: plugin.MethodWS, Params: collectionParams()}, Config: queryConfig()},
-					{Key: "map", Label: "Embedding map", Icon: icon("scatter-chart"), Type: plugin.PanelCanvas,
-						Source: &plugin.DataSource{RouteID: rid("projection"), Method: plugin.MethodWS, Params: collectionParams()}, Config: projectionConfig()},
-					{Key: "spaces", Label: "Distance spaces", Icon: icon("git-compare"), Type: plugin.PanelCanvas,
-						Source: &plugin.DataSource{RouteID: rid("spaces"), Method: plugin.MethodWS, Params: collectionParams()}, Config: spacesConfig()},
-					{Key: "schema", Label: "Schema", Icon: icon("list-tree"), Type: plugin.PanelTable,
-						Source: &plugin.DataSource{RouteID: rid("collection.schema"), Params: collectionParams()}, Config: schemaTableConfig()},
-					{Key: "metrics", Label: "Metrics", Icon: icon("activity"), Type: plugin.PanelMetrics,
-						Source: &plugin.DataSource{RouteID: rid("collection.metrics"), Method: plugin.MethodWS, Params: collectionParams()}, Config: collectionMetricsConfig()},
-					{Key: "history", Label: "History", Icon: icon("history"), Type: plugin.PanelTimeline,
-						Source: &plugin.DataSource{RouteID: rid("history.list"), Params: collectionParams()}, Config: historyConfig()},
+					{
+						Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+						Source: &plugin.DataSource{RouteID: rid("collection.read"), Params: collectionParams()}, Config: collectionDetailConfig(),
+					},
+					{
+						Key: "records", Label: "Records", Icon: icon("table"), Type: plugin.PanelTable,
+						Source: &plugin.DataSource{RouteID: rid("records.list"), Params: collectionParams()}, Config: recordTableConfig(),
+					},
+					{
+						Key: "query", Label: "Search", Icon: icon("search"), Type: plugin.PanelQueryEditor,
+						Source: &plugin.DataSource{RouteID: rid("query"), Method: plugin.MethodWS, Params: collectionParams()}, Config: queryConfig(),
+					},
+					{
+						Key: "map", Label: "Embedding map", Icon: icon("scatter-chart"), Type: plugin.PanelCanvas,
+						Source: &plugin.DataSource{RouteID: rid("projection"), Method: plugin.MethodWS, Params: collectionParams()}, Config: projectionConfig(),
+					},
+					{
+						Key: "spaces", Label: "Distance spaces", Icon: icon("git-compare"), Type: plugin.PanelCanvas,
+						Source: &plugin.DataSource{RouteID: rid("spaces"), Method: plugin.MethodWS, Params: collectionParams()}, Config: spacesConfig(),
+					},
+					{
+						Key: "schema", Label: "Schema", Icon: icon("list-tree"), Type: plugin.PanelTable,
+						Source: &plugin.DataSource{RouteID: rid("collection.schema"), Params: collectionParams()}, Config: schemaTableConfig(),
+					},
+					{
+						Key: "metrics", Label: "Metrics", Icon: icon("activity"), Type: plugin.PanelMetrics,
+						Source: &plugin.DataSource{RouteID: rid("collection.metrics"), Method: plugin.MethodWS, Params: collectionParams()}, Config: collectionMetricsConfig(),
+					},
+					{
+						Key: "history", Label: "History", Icon: icon("history"), Type: plugin.PanelTimeline,
+						Source: &plugin.DataSource{RouteID: rid("history.list"), Params: collectionParams()}, Config: historyConfig(),
+					},
 				},
 			},
 		},
-		{
-			Kind: "record", Title: "Records",
-			List:    plugin.DataSource{RouteID: rid("records.list")},
-			Columns: recordColumns(),
-			Actions: plugin.ResourceActions{
-				Row:    []string{rid("record.delete")},
-				Detail: []string{rid("record.delete")},
-			},
-			Detail: plugin.DetailView{
-				Header:     plugin.HeaderSpec{Title: "${resource.name}"},
-				DefaultTab: "overview",
-				Tabs: []plugin.Panel{
-					{Key: "overview", Label: "Record", Icon: icon("file-text"), Type: plugin.PanelObjectDetail,
-						Source: &plugin.DataSource{RouteID: rid("record.read"), Params: recordParams()}, Config: recordDetailConfig()},
-					{Key: "neighbors", Label: "Nearest neighbors", Icon: icon("radar"), Type: plugin.PanelTable,
-						Source: &plugin.DataSource{RouteID: rid("record.neighbors"), Params: recordParams()}, Config: neighborTableConfig()},
-				},
-			},
-		},
+		vectorui.RecordResource(vectorui.Records{
+			Kind: "record", Title: "Records", RouteID: rid, Columns: recordColumns(), Params: recordParams,
+			Detail: recordDetailConfig(), Neighbors: neighborTableConfig(),
+		}),
 	}
 }
 
 func actions() []plugin.Action {
 	return []plugin.Action{
-		{ID: rid("tenant.create"), Label: "Create tenant", Icon: icon("building"), RouteID: rid("tenant.create"), Group: "Create",
-			OnSuccess: &plugin.ActionSuccess{SelectTab: "tenant"}},
-		{ID: rid("database.create"), Label: "Create database", Icon: icon("database"), RouteID: rid("database.create"), Group: "Create",
-			OnSuccess: &plugin.ActionSuccess{SelectTab: "databases"}},
-		{ID: rid("database.delete"), Label: "Delete database", Icon: icon("trash-2"), RouteID: rid("database.delete"),
+		{
+			ID: rid("tenant.create"), Label: "Create tenant", Icon: icon("building"), RouteID: rid("tenant.create"), Group: "Create",
+			OnSuccess: &plugin.ActionSuccess{SelectTab: "tenant"},
+		},
+		{
+			ID: rid("database.create"), Label: "Create database", Icon: icon("database"), RouteID: rid("database.create"), Group: "Create",
+			OnSuccess: &plugin.ActionSuccess{SelectTab: "databases"},
+		},
+		{
+			ID: rid("database.delete"), Label: "Delete database", Icon: icon("trash-2"), RouteID: rid("database.delete"),
 			Params: databaseRecordParams(), Target: "database ${record.tenant}/${record.name}", ConfirmPhrase: "${record.name}", Confirm: true, Bulk: true,
-			ConfirmText: "Delete this database and every collection inside it? Vectors, documents, and metadata are removed permanently."},
-		{ID: rid("collection.create"), Label: "Create collection", Icon: icon("plus"), RouteID: rid("collection.create"), Group: "Create",
-			OnSuccess: &plugin.ActionSuccess{SelectTab: "collections"}},
-		{ID: rid("collection.update"), Label: "Edit collection", Icon: icon("pencil"), RouteID: rid("collection.update"), Params: collectionParams(),
-			OnSuccess: &plugin.ActionSuccess{SelectTab: "overview"}},
-		{ID: rid("collection.delete"), Label: "Delete", Icon: icon("trash-2"), RouteID: rid("collection.delete"), Params: collectionParams(),
+			ConfirmText: "Delete this database and every collection inside it? Vectors, documents, and metadata are removed permanently.",
+		},
+		{
+			ID: rid("collection.create"), Label: "Create collection", Icon: icon("plus"), RouteID: rid("collection.create"), Group: "Create",
+			OnSuccess: &plugin.ActionSuccess{SelectTab: "collections"},
+		},
+		{
+			ID: rid("collection.update"), Label: "Edit collection", Icon: icon("pencil"), RouteID: rid("collection.update"), Params: collectionParams(),
+			OnSuccess: &plugin.ActionSuccess{SelectTab: "overview"},
+		},
+		{
+			ID: rid("collection.delete"), Label: "Delete", Icon: icon("trash-2"), RouteID: rid("collection.delete"), Params: collectionParams(),
 			Target: "collection ${resource.namespace}/${resource.name}", ConfirmPhrase: "${resource.name}", Confirm: true, Bulk: true, ConfirmText: "Delete this collection and every record in it? Embeddings cannot be recovered.",
-			OnSuccess: &plugin.ActionSuccess{Navigate: plugin.NavigateList}},
-		{ID: rid("records.add"), Label: "Add records", Icon: icon("file-plus"), RouteID: rid("records.add"), Params: collectionParams(),
+			OnSuccess: &plugin.ActionSuccess{Navigate: plugin.NavigateList},
+		},
+		{
+			ID: rid("records.add"), Label: "Add records", Icon: icon("file-plus"), RouteID: rid("records.add"), Params: collectionParams(),
 			Open: plugin.OpenDialog, Panel: plugin.PanelCodeEditor, Config: recordEditorConfig(),
-			OnSuccess: &plugin.ActionSuccess{SelectTab: "records"}},
-		{ID: rid("record.delete"), Label: "Delete", Icon: icon("trash"), RouteID: rid("records.delete"),
+			OnSuccess: &plugin.ActionSuccess{SelectTab: "records"},
+		},
+		{
+			ID: rid("record.delete"), Label: "Delete", Icon: icon("trash"), RouteID: rid("records.delete"),
 			Params: recordScopeParams(), Body: map[string]any{"id": "${resource.name}"},
-			Target: "record ${resource.name}", Confirm: true, Bulk: true, ConfirmText: "Delete the selected record(s) from this collection?"},
-		{ID: rid("query.save"), Label: "Save query", Icon: icon("bookmark-plus"), RouteID: rid("queries.save"), Group: "Queries",
-			OnSuccess: &plugin.ActionSuccess{SelectTab: "query"}},
-		{ID: rid("query.delete"), Label: "Delete", Icon: icon("trash"), RouteID: rid("queries.delete"),
+			Target: "record ${resource.name}", Confirm: true, Bulk: true, ConfirmText: "Delete the selected record(s) from this collection?",
+		},
+		{
+			ID: rid("query.save"), Label: "Save query", Icon: icon("bookmark-plus"), RouteID: rid("queries.save"), Group: "Queries",
+			OnSuccess: &plugin.ActionSuccess{SelectTab: "query"},
+		},
+		{
+			ID: rid("query.delete"), Label: "Delete", Icon: icon("trash"), RouteID: rid("queries.delete"),
 			Params: map[string]string{"id": "${record.id}"}, Target: "saved query ${record.name}", Confirm: true, Bulk: true,
-			ConfirmText: "Delete this saved query?"},
-		{ID: rid("history.clear"), Label: "Clear history", Icon: icon("eraser"), RouteID: rid("history.clear"), Params: collectionParams(),
+			ConfirmText: "Delete this saved query?",
+		},
+		{
+			ID: rid("history.clear"), Label: "Clear history", Icon: icon("eraser"), RouteID: rid("history.clear"), Params: collectionParams(),
 			Confirm: true, ConfirmText: "Delete the recorded search history for this collection?", Group: "Queries",
-			OnSuccess: &plugin.ActionSuccess{SelectTab: "history"}},
+			OnSuccess: &plugin.ActionSuccess{SelectTab: "history"},
+		},
 	}
 }
 

@@ -17,6 +17,7 @@ import (
 	"github.com/charlesng35/shellcn-contrib/shared/dbcred"
 	"github.com/charlesng35/shellcn-contrib/shared/httperr"
 	"github.com/charlesng35/shellcn-contrib/shared/readonly"
+	"github.com/charlesng35/shellcn-contrib/shared/selectopts"
 	"github.com/charlesng35/shellcn-contrib/shared/sessions"
 	"github.com/charlesng35/shellcn-contrib/shared/tlsconf"
 	"github.com/charlesng35/shellcn/sdk/plugin"
@@ -332,16 +333,7 @@ func configSchema() plugin.Schema {
 			}, VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "auth", Op: plugin.OpEq, Value: "credential"}}}},
 		}},
 		{Name: "Vectorizer modules", Fields: []plugin.Field{
-			{Key: "inference_header", Label: "Inference API header", Type: plugin.FieldAutocomplete, Help: "Header a vectorizer or reranker module needs for nearText and generative queries.", Options: []plugin.Option{
-				{Label: "X-OpenAI-Api-Key", Value: "X-OpenAI-Api-Key"},
-				{Label: "X-Cohere-Api-Key", Value: "X-Cohere-Api-Key"},
-				{Label: "X-HuggingFace-Api-Key", Value: "X-HuggingFace-Api-Key"},
-				{Label: "X-Google-Api-Key", Value: "X-Google-Api-Key"},
-				{Label: "X-Anthropic-Api-Key", Value: "X-Anthropic-Api-Key"},
-				{Label: "X-Jinaai-Api-Key", Value: "X-Jinaai-Api-Key"},
-				{Label: "X-VoyageAI-Api-Key", Value: "X-VoyageAI-Api-Key"},
-				{Label: "X-Mistral-Api-Key", Value: "X-Mistral-Api-Key"},
-			}},
+			{Key: "inference_header", Label: "Inference API header", Type: plugin.FieldAutocomplete, Help: "Header a vectorizer or reranker module needs for nearText and generative queries.", Options: selectopts.Verbatim("X-OpenAI-Api-Key", "X-Cohere-Api-Key", "X-HuggingFace-Api-Key", "X-Google-Api-Key", "X-Anthropic-Api-Key", "X-Jinaai-Api-Key", "X-VoyageAI-Api-Key", "X-Mistral-Api-Key")},
 			{Key: inferenceCredentialField, Label: "Inference API key", Type: plugin.FieldCredentialRef, Credential: &plugin.CredentialSelector{
 				Kind: plugin.CredentialKindAPIToken, Protocols: []string{protocolName},
 			}, VisibleWhen: &plugin.Condition{AllOf: []plugin.Rule{{Field: "inference_header", Op: plugin.OpNotEmpty}}}},

@@ -188,7 +188,7 @@ func TestConfigSchemaVisibility(t *testing.T) {
 	}
 }
 
-func TestAuthHeaders(t *testing.T) {
+func TestParseAuth(t *testing.T) {
 	cases := []struct {
 		name   string
 		config map[string]any
@@ -200,18 +200,18 @@ func TestAuthHeaders(t *testing.T) {
 		{"basic", map[string]any{"auth": "basic", "username": "u", "password": "p"}, "Authorization", "Basic dTpw"},
 	}
 	for _, tc := range cases {
-		headers, err := authHeaders(plugin.ConnectConfig{Config: tc.config})
+		auth, err := parseAuth(plugin.ConnectConfig{Config: tc.config})
 		if err != nil {
 			t.Fatalf("%s: %v", tc.name, err)
 		}
-		if headers[tc.header] != tc.value {
-			t.Fatalf("%s: got %q, want %q", tc.name, headers[tc.header], tc.value)
+		if auth.Header != tc.header || auth.Value != tc.value {
+			t.Fatalf("%s: got %s=%q, want %s=%q", tc.name, auth.Header, auth.Value, tc.header, tc.value)
 		}
 	}
-	if _, err := authHeaders(plugin.ConnectConfig{Config: map[string]any{"auth": "token"}}); err == nil {
+	if _, err := parseAuth(plugin.ConnectConfig{Config: map[string]any{"auth": "token"}}); err == nil {
 		t.Fatal("expected a missing token to fail")
 	}
-	if _, err := authHeaders(plugin.ConnectConfig{Config: map[string]any{"auth": "wat"}}); err == nil {
+	if _, err := parseAuth(plugin.ConnectConfig{Config: map[string]any{"auth": "wat"}}); err == nil {
 		t.Fatal("expected an unknown auth mode to fail")
 	}
 }
@@ -901,8 +901,10 @@ func testSample() sample {
 		set.Metadatas = append(set.Metadatas, map[string]any{"tag": doc[:1]})
 		set.Embeddings = append(set.Embeddings, vectors[i])
 	}
-	col := collection{ID: "col", Name: "docs", Tenant: "t", Database: "d",
-		Configuration: configuration{HNSW: &indexParams{Space: spaceCosine}}}
+	col := collection{
+		ID: "col", Name: "docs", Tenant: "t", Database: "d",
+		Configuration: configuration{HNSW: &indexParams{Space: spaceCosine}},
+	}
 	out := sample{Collection: col, Records: set}
 	for i := range set.IDs {
 		out.Vectors = append(out.Vectors, set.Embeddings[i])
@@ -920,8 +922,10 @@ func largeSample(n int) sample {
 		set.Metadatas = append(set.Metadatas, map[string]any{"row": i})
 		set.Embeddings = append(set.Embeddings, []float64{float64(i % 37), float64(i / 37), float64(i%11) / 3})
 	}
-	col := collection{ID: "big", Name: "big", Tenant: "t", Database: "d",
-		Configuration: configuration{HNSW: &indexParams{Space: spaceL2}}}
+	col := collection{
+		ID: "big", Name: "big", Tenant: "t", Database: "d",
+		Configuration: configuration{HNSW: &indexParams{Space: spaceL2}},
+	}
 	out := sample{Collection: col, Records: set}
 	for i := range set.IDs {
 		out.Vectors = append(out.Vectors, set.Embeddings[i])

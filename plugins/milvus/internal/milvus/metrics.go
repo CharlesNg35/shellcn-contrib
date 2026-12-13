@@ -8,6 +8,7 @@ import (
 
 	"github.com/milvus-io/milvus/client/v2/milvusclient"
 
+	"github.com/charlesng35/shellcn-contrib/shared/decimals"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -93,7 +94,7 @@ func clusterStats(ctx context.Context, c *milvusclient.Client) (row, error) {
 	out["partitions"] = partitions
 	out["indexes"] = indexes
 	if total, ok := out["collections"].(int); ok && total > 0 {
-		out["loaded_pct"] = round1(float64(loaded) / float64(total) * 100)
+		out["loaded_pct"] = decimals.Round(float64(loaded)/float64(total)*100, 1)
 	} else {
 		out["loaded_pct"] = float64(0)
 	}
@@ -163,7 +164,7 @@ func collectionFrame(ctx context.Context, c *milvusclient.Client, collection str
 		frame["segmentRows"] = rows
 		frame["flushedRows"] = flushedRows
 		if rows > 0 {
-			frame["flushedPct"] = round1(float64(flushedRows) / float64(rows) * 100)
+			frame["flushedPct"] = decimals.Round(float64(flushedRows)/float64(rows)*100, 1)
 		} else {
 			frame["flushedPct"] = float64(0)
 		}
@@ -182,7 +183,7 @@ func collectionFrame(ctx context.Context, c *milvusclient.Client, collection str
 		frame["indexedRows"] = indexed
 		frame["indexTotalRows"] = total
 		if total > 0 {
-			frame["indexedPct"] = round1(float64(indexed) / float64(total) * 100)
+			frame["indexedPct"] = decimals.Round(float64(indexed)/float64(total)*100, 1)
 		} else {
 			frame["indexedPct"] = float64(0)
 		}
@@ -244,7 +245,7 @@ func indexProgress(rc *plugin.RequestContext, client plugin.ClientStream) error 
 			"startedAt": startedAt,
 		}
 		if desc.TotalRows > 0 {
-			frame["progress"] = round1(float64(desc.IndexedRows) / float64(desc.TotalRows) * 100)
+			frame["progress"] = decimals.Round(float64(desc.IndexedRows)/float64(desc.TotalRows)*100, 1)
 		} else {
 			frame["progress"] = float64(0)
 		}

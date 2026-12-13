@@ -13,7 +13,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charlesng35/shellcn-contrib/shared/decimals"
 	"github.com/charlesng35/shellcn-contrib/shared/jsontext"
+	"github.com/charlesng35/shellcn-contrib/shared/searchrest"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -61,7 +63,7 @@ func vectorNeighbors(rc *plugin.RequestContext) (any, error) {
 			continue
 		}
 		item := match.row(name, ns)
-		item["score"] = round(match.Score, 6)
+		item["score"] = decimals.Round(match.Score, 6)
 		item["rank"] = len(rows) + 1
 		rows = append(rows, item)
 		if len(rows) >= topK {
@@ -219,7 +221,7 @@ func queryTable(result queryResult, index, namespace string) row {
 	for _, match := range result.Matches {
 		rows = append(rows, []any{
 			match.ID,
-			round(match.Score, 6),
+			decimals.Round(match.Score, 6),
 			ns,
 			jsontext.Compact(match.Metadata),
 			len(match.Values),
@@ -277,13 +279,13 @@ func queryComplete(rc *plugin.RequestContext) (any, error) {
 }
 
 // metadataKeys samples a namespace so completions offer the metadata it stores.
-func (s *Session) metadataKeys(ctx context.Context, client *restClient, namespace string) []string {
+func (s *Session) metadataKeys(ctx context.Context, client *searchrest.Client, namespace string) []string {
 	query := url.Values{
 		"limit":     []string{strconv.Itoa(metadataSampleSize)},
 		"namespace": []string{namespace},
 	}
 	var listed vectorIDList
-	if err := client.do(ctx, http.MethodGet, "/vectors/list", query, nil, &listed); err != nil {
+	if err := client.Do(ctx, http.MethodGet, "/vectors/list", query, nil, &listed); err != nil {
 		return nil
 	}
 	ids := make([]string, 0, len(listed.Vectors))
@@ -328,7 +330,7 @@ func (s *Session) metricsFrame(ctx context.Context, name string) (row, error) {
 		return nil, err
 	}
 	frame := row{
-		"latencyMs":   round(float64(time.Since(start).Microseconds())/1000, 3),
+		"latencyMs":   decimals.Round(float64(time.Since(start).Microseconds())/1000, 3),
 		"vectors":     stats.TotalVectorCount,
 		"namespaces":  len(stats.Namespaces),
 		"fullnessPct": percent(stats.IndexFullness),

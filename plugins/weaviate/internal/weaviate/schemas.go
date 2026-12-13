@@ -1,6 +1,9 @@
 package weaviate
 
-import "github.com/charlesng35/shellcn/sdk/plugin"
+import (
+	"github.com/charlesng35/shellcn-contrib/shared/selectopts"
+	"github.com/charlesng35/shellcn/sdk/plugin"
+)
 
 func collectionCreateSchema() *plugin.Schema {
 	multiTenant := &plugin.Condition{AllOf: []plugin.Rule{{Field: "multi_tenancy", Op: plugin.OpEq, Value: true}}}
@@ -53,33 +56,9 @@ func propertyCreateSchema() *plugin.Schema {
 		{Key: "name", Label: "Name", Type: plugin.FieldText, Required: true, Validators: []plugin.Validator{
 			{Type: plugin.ValidatorRegex, Value: `^[A-Za-z_][A-Za-z0-9_]*$`, Message: "letters, digits, and underscores only"},
 		}},
-		{Key: "data_type", Label: "Data type", Type: plugin.FieldAutocomplete, Required: true, Default: "text", Help: "Use a collection name to create a cross-reference.", Options: []plugin.Option{
-			{Label: "text", Value: "text"},
-			{Label: "text[]", Value: "text[]"},
-			{Label: "int", Value: "int"},
-			{Label: "int[]", Value: "int[]"},
-			{Label: "number", Value: "number"},
-			{Label: "number[]", Value: "number[]"},
-			{Label: "boolean", Value: "boolean"},
-			{Label: "boolean[]", Value: "boolean[]"},
-			{Label: "date", Value: "date"},
-			{Label: "date[]", Value: "date[]"},
-			{Label: "uuid", Value: "uuid"},
-			{Label: "uuid[]", Value: "uuid[]"},
-			{Label: "object", Value: "object"},
-			{Label: "object[]", Value: "object[]"},
-			{Label: "blob", Value: "blob"},
-			{Label: "geoCoordinates", Value: "geoCoordinates"},
-			{Label: "phoneNumber", Value: "phoneNumber"},
-		}},
+		{Key: "data_type", Label: "Data type", Type: plugin.FieldAutocomplete, Required: true, Default: "text", Help: "Use a collection name to create a cross-reference.", Options: selectopts.Verbatim("text", "text[]", "int", "int[]", "number", "number[]", "boolean", "boolean[]", "date", "date[]", "uuid", "uuid[]", "object", "object[]", "blob", "geoCoordinates", "phoneNumber")},
 		{Key: "description", Label: "Description", Type: plugin.FieldTextarea},
-		{Key: "tokenization", Label: "Tokenization", Type: plugin.FieldSelect, Options: []plugin.Option{
-			{Label: "word", Value: "word"},
-			{Label: "lowercase", Value: "lowercase"},
-			{Label: "whitespace", Value: "whitespace"},
-			{Label: "field", Value: "field"},
-			{Label: "trigram", Value: "trigram"},
-		}},
+		{Key: "tokenization", Label: "Tokenization", Type: plugin.FieldSelect, Options: selectopts.Verbatim("word", "lowercase", "whitespace", "field", "trigram")},
 		{Key: "index_filterable", Label: "Filterable index", Type: plugin.FieldToggle, Default: true},
 		{Key: "index_searchable", Label: "Searchable index", Type: plugin.FieldToggle, Default: true},
 	}}}}
@@ -95,9 +74,11 @@ func referenceSchema() *plugin.Schema {
 
 func batchDeleteSchema() *plugin.Schema {
 	return &plugin.Schema{Groups: []plugin.Group{{Name: "Delete by filter", Fields: []plugin.Field{
-		{Key: "where", Label: "Where filter", Type: plugin.FieldTextarea, Required: true,
+		{
+			Key: "where", Label: "Where filter", Type: plugin.FieldTextarea, Required: true,
 			Placeholder: `{"operator":"Equal","path":["title"],"valueText":"draft"}`,
-			Help:        "Weaviate where-filter JSON. Every matching object and its vectors are deleted."},
+			Help:        "Weaviate where-filter JSON. Every matching object and its vectors are deleted.",
+		},
 		{Key: "dry_run", Label: "Dry run", Type: plugin.FieldToggle, Help: "Count the matches without deleting anything."},
 		{Key: "tenant", Label: "Tenant", Type: plugin.FieldText, Help: "Required for multi-tenant collections."},
 	}}}}

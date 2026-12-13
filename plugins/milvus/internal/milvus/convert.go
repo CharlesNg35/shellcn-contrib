@@ -15,7 +15,7 @@ type signed interface {
 	~int8 | ~int16 | ~int32 | ~int64
 }
 
-type real interface{ ~float32 | ~float64 }
+type float interface{ ~float32 | ~float64 }
 
 func asBool(v any) (bool, error) {
 	switch value := v.(type) {
@@ -65,7 +65,7 @@ func asInt[T signed](v any) (T, error) {
 	}
 }
 
-func asFloat[T real](v any) (T, error) {
+func asFloat[T float](v any) (T, error) {
 	switch value := v.(type) {
 	case float64:
 		return T(value), nil
@@ -148,13 +148,6 @@ func asFloat32Slice(v any) ([]float32, error) {
 	default:
 		return nil, fmt.Errorf("expected an array of numbers, got %T", v)
 	}
-}
-
-func round4(v float64) float64 {
-	if math.IsNaN(v) || math.IsInf(v, 0) {
-		return 0
-	}
-	return math.Round(v*10000) / 10000
 }
 
 func nowUnixNano() int64 { return time.Now().UnixNano() }

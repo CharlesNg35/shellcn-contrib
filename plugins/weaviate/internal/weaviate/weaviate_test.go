@@ -115,18 +115,18 @@ const nodesFixture = `{"nodes":[{"name":"node1","status":"HEALTHY","version":"1.
 func fixtureHandler(t *testing.T) http.HandlerFunc {
 	t.Helper()
 	return func(w http.ResponseWriter, r *http.Request) {
-		switch {
-		case r.URL.Path == "/v1/.well-known/ready":
+		switch r.URL.Path {
+		case "/v1/.well-known/ready":
 			w.WriteHeader(http.StatusOK)
-		case r.URL.Path == "/v1/meta":
+		case "/v1/meta":
 			_, _ = w.Write([]byte(`{"version":"1.38.6","hostname":"http://[::]:8080","modules":{"backup-filesystem":{"backupsPath":"/tmp"},"text2vec-openai":{"name":"OpenAI Module"}}}`))
-		case r.URL.Path == "/v1/schema":
+		case "/v1/schema":
 			_, _ = w.Write([]byte(schemaFixture))
-		case r.URL.Path == "/v1/schema/Article":
+		case "/v1/schema/Article":
 			_, _ = w.Write([]byte(`{"class":"Article","vectorizer":"none","vectorIndexType":"hnsw","vectorIndexConfig":{"distance":"cosine"},"properties":[{"name":"title","dataType":["text"]},{"name":"author","dataType":["Author"]}]}`))
-		case r.URL.Path == "/v1/nodes":
+		case "/v1/nodes":
 			_, _ = w.Write([]byte(nodesFixture))
-		case r.URL.Path == "/v1/graphql":
+		case "/v1/graphql":
 			_, _ = w.Write([]byte(`{"data":{"Get":{"Article":[{"title":"Ada","_additional":{"id":"11111111-1111-1111-1111-111111111111","creationTimeUnix":1700000000000,"lastUpdateTimeUnix":1700000001000}}]}}}`))
 		default:
 			http.NotFound(w, r)
@@ -530,8 +530,12 @@ func TestMetricsFrameSummarisesCluster(t *testing.T) {
 
 func TestProjectPCASeparatesClusters(t *testing.T) {
 	vectors := [][]float32{
-		{1, 0, 0}, {1.05, 0.02, 0}, {0.98, -0.01, 0},
-		{-1, 0, 0}, {-1.02, 0.01, 0}, {-0.97, -0.02, 0},
+		{1, 0, 0},
+		{1.05, 0.02, 0},
+		{0.98, -0.01, 0},
+		{-1, 0, 0},
+		{-1.02, 0.01, 0},
+		{-0.97, -0.02, 0},
 	}
 	coords, variance := projectPCA(vectors)
 	if len(coords) != len(vectors) {

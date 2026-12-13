@@ -3,19 +3,16 @@ package chroma
 
 import (
 	"context"
-	"crypto/tls"
-	"encoding/base64"
 	"fmt"
-	"net/url"
 	"strings"
 	"time"
 
 	"github.com/charlesng35/shellcn-contrib/shared/configschema"
 	"github.com/charlesng35/shellcn-contrib/shared/configval"
 	"github.com/charlesng35/shellcn-contrib/shared/dbcred"
+	"github.com/charlesng35/shellcn-contrib/shared/restconn"
 	"github.com/charlesng35/shellcn-contrib/shared/searchrest"
 	"github.com/charlesng35/shellcn-contrib/shared/sessions"
-	"github.com/charlesng35/shellcn-contrib/shared/tlsconf"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -41,15 +38,11 @@ const iconSVG = `<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 
 type Plugin struct{}
 
 type Options struct {
-	Endpoint  string
-	Tenant    string
-	Database  string
-	Headers   map[string]string
-	TLSConfig *tls.Config
-	Timeout   time.Duration
-	PageLimit int
-	Sample    int
-	ReadOnly  bool
+	restconn.Base
+	Tenant   string
+	Database string
+	Sample   int
+	ReadOnly bool
 }
 
 type Session struct {
@@ -91,16 +84,7 @@ func (Plugin) Connect(ctx context.Context, cfg plugin.ConnectConfig) (plugin.Ses
 	if err != nil {
 		return nil, err
 	}
-	s := &Session{
-		client: searchrest.New(searchrest.Options{
-			Endpoint:  opts.Endpoint,
-			Headers:   opts.Headers,
-			TLSConfig: opts.TLSConfig,
-			Timeout:   opts.Timeout,
-			Dialer:    cfg.Net.DialContext,
-		}),
-		opts: opts,
-	}
+	s := &Session{client: opts.Client(cfg.Net.DialContext, nil), opts: opts}
 	return s, s.HealthCheck(ctx)
 }
 
@@ -119,22 +103,16 @@ func (s *Session) Close() error {
 }
 
 func parseOptions(cfg plugin.ConnectConfig) (Options, error) {
-	rawURL := strings.TrimSpace(cfg.String("endpoint"))
-	if rawURL == "" {
-		rawURL = defaultEndpoint
-	}
-	u, err := url.Parse(rawURL)
-	if err != nil || u.Scheme == "" || u.Host == "" {
-		return Options{}, fmt.Errorf("%w: endpoint must be an absolute URL", plugin.ErrInvalidInput)
+	base, err := restconn.Parse(cfg, restconn.Spec{Endpoint: defaultEndpoint, Timeout: defaultTimeout, PageLimit: defaultPageLimit, Auth: parseAuth})
+	if err != nil {
+		return Options{}, err
 	}
 	opts := Options{
-		Endpoint:  strings.TrimRight(u.String(), "/"),
-		Tenant:    configval.String(cfg.Config["tenant"], defaultTenant),
-		Database:  configval.String(cfg.Config["database"], defaultDatabase),
-		Timeout:   configval.Duration(cfg.Config["timeout"], defaultTimeout),
-		PageLimit: configval.Int(cfg.Config["page_limit"], defaultPageLimit, 1, plugin.MaxPageLimit),
-		Sample:    configval.Int(cfg.Config["sample_limit"], defaultSample, minSample, maxSample),
-		ReadOnly:  configval.Bool(cfg.Config["read_only"], true),
+		Base:     base,
+		Tenant:   configval.String(cfg.Config["tenant"], defaultTenant),
+		Database: configval.String(cfg.Config["database"], defaultDatabase),
+		Sample:   configval.Int(cfg.Config["sample_limit"], defaultSample, minSample, maxSample),
+		ReadOnly: configval.Bool(cfg.Config["read_only"], true),
 	}
 	if err := validateName("tenant", opts.Tenant); err != nil {
 		return Options{}, err
@@ -142,54 +120,39 @@ func parseOptions(cfg plugin.ConnectConfig) (Options, error) {
 	if err := validateName("database", opts.Database); err != nil {
 		return Options{}, err
 	}
-	headers, err := authHeaders(cfg)
-	if err != nil {
-		return Options{}, err
-	}
-	opts.Headers = headers
-	tlsConfig, err := tlsconf.Config(tlsconf.Options{
-		Mode:          configval.String(cfg.Config["tls_mode"], "disable"),
-		Host:          u.Hostname(),
-		CACertificate: cfg.String("ca_certificate"),
-	})
-	if err != nil {
-		return Options{}, err
-	}
-	opts.TLSConfig = tlsConfig
 	return opts, nil
 }
 
-func authHeaders(cfg plugin.ConnectConfig) (map[string]string, error) {
+func parseAuth(cfg plugin.ConnectConfig) (searchrest.Auth, error) {
 	switch mode := configval.String(cfg.Config["auth"], "none"); mode {
 	case "none":
-		return nil, nil
+		return searchrest.Auth{}, nil
 	case "token":
-		return tokenHeader("x-chroma-token", strings.TrimSpace(cfg.String("token")))
+		return tokenAuth("x-chroma-token", strings.TrimSpace(cfg.String("token")))
 	case "bearer":
-		token := strings.TrimSpace(cfg.String("token"))
-		return tokenHeader("Authorization", bearerValue(token))
+		return tokenAuth("Authorization", bearerValue(strings.TrimSpace(cfg.String("token"))))
 	case "basic":
-		return basicHeader(strings.TrimSpace(cfg.String("username")), cfg.String("password"))
+		return basicAuth(strings.TrimSpace(cfg.String("username")), cfg.String("password"))
 	case "credential_token":
 		if kind := cfg.CredentialKindFor(tokenCredentialField); kind != "" && kind != plugin.CredentialKindAPIToken {
-			return nil, fmt.Errorf("%w: stored Chroma tokens must be API tokens", plugin.ErrInvalidInput)
+			return searchrest.Auth{}, fmt.Errorf("%w: stored Chroma tokens must be API tokens", plugin.ErrInvalidInput)
 		}
-		return tokenHeader("x-chroma-token", dbcred.ResolvedSecret(cfg, tokenCredentialField))
+		return tokenAuth("x-chroma-token", dbcred.ResolvedSecret(cfg, tokenCredentialField))
 	case "credential_basic":
 		if kind := cfg.CredentialKindFor(basicCredentialField); kind != "" && kind != plugin.CredentialKindBasicAuth {
-			return nil, fmt.Errorf("%w: stored Chroma basic auth must be a basic-auth credential", plugin.ErrInvalidInput)
+			return searchrest.Auth{}, fmt.Errorf("%w: stored Chroma basic auth must be a basic-auth credential", plugin.ErrInvalidInput)
 		}
-		return basicHeader(dbcred.ResolvedIdentity(cfg, basicCredentialField), dbcred.ResolvedSecret(cfg, basicCredentialField))
+		return basicAuth(dbcred.ResolvedIdentity(cfg, basicCredentialField), dbcred.ResolvedSecret(cfg, basicCredentialField))
 	default:
-		return nil, fmt.Errorf("%w: unsupported authentication mode %q", plugin.ErrInvalidInput, mode)
+		return searchrest.Auth{}, fmt.Errorf("%w: unsupported authentication mode %q", plugin.ErrInvalidInput, mode)
 	}
 }
 
-func tokenHeader(header, value string) (map[string]string, error) {
+func tokenAuth(header, value string) (searchrest.Auth, error) {
 	if strings.TrimSpace(value) == "" {
-		return nil, fmt.Errorf("%w: an API token is required for the selected authentication mode", plugin.ErrInvalidInput)
+		return searchrest.Auth{}, fmt.Errorf("%w: an API token is required for the selected authentication mode", plugin.ErrInvalidInput)
 	}
-	return map[string]string{header: value}, nil
+	return searchrest.Auth{Header: header, Value: value}, nil
 }
 
 func bearerValue(token string) string {
@@ -199,12 +162,11 @@ func bearerValue(token string) string {
 	return "Bearer " + token
 }
 
-func basicHeader(username, password string) (map[string]string, error) {
+func basicAuth(username, password string) (searchrest.Auth, error) {
 	if strings.TrimSpace(username) == "" || password == "" {
-		return nil, fmt.Errorf("%w: a username and password are required for basic authentication", plugin.ErrInvalidInput)
+		return searchrest.Auth{}, fmt.Errorf("%w: a username and password are required for basic authentication", plugin.ErrInvalidInput)
 	}
-	encoded := base64.StdEncoding.EncodeToString([]byte(username + ":" + password))
-	return map[string]string{"Authorization": "Basic " + encoded}, nil
+	return searchrest.BasicAuth(username, password), nil
 }
 
 // validateName rejects values that would change the meaning of a Chroma REST

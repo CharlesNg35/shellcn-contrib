@@ -15,6 +15,7 @@ import (
 	"github.com/milvus-io/milvus/client/v2/entity"
 	"github.com/milvus-io/milvus/client/v2/milvusclient"
 
+	"github.com/charlesng35/shellcn-contrib/shared/vecmath"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 	"github.com/charlesng35/shellcn/sdk/plugin/canvas"
 )
@@ -512,7 +513,7 @@ func (s *projectionScene) computeProjection() {
 			axes[k] = axis
 			energy := 0.0
 			for i := range data {
-				score := dot(data[i], axis)
+				score := vecmath.Dot(data[i], axis)
 				energy += score * score
 				for j := range data[i] {
 					data[i][j] -= score * axis[j]
@@ -533,8 +534,8 @@ func (s *projectionScene) computeProjection() {
 	minX, maxX := math.Inf(1), math.Inf(-1)
 	minY, maxY := math.Inf(1), math.Inf(-1)
 	for i := range s.points {
-		x := dot(data[i], axes[0])
-		y := dot(data[i], axes[1])
+		x := vecmath.Dot(data[i], axes[0])
+		y := vecmath.Dot(data[i], axes[1])
 		s.points[i].x, s.points[i].y = x, y
 		minX, maxX = math.Min(minX, x), math.Max(maxX, x)
 		minY, maxY = math.Min(minY, y), math.Max(maxY, y)
@@ -560,12 +561,12 @@ func principalAxis(data [][]float64, d int, seed int64) []float64 {
 			next[j] = 0
 		}
 		for i := range data {
-			score := dot(data[i], axis)
+			score := vecmath.Dot(data[i], axis)
 			for j := range data[i] {
 				next[j] += score * data[i][j]
 			}
 		}
-		if norm(next) == 0 {
+		if vecmath.Norm(next) == 0 {
 			break
 		}
 		normalize(next)
@@ -629,8 +630,10 @@ func (s *projectionScene) frame() canvas.Frame {
 	commands = append(commands, s.lassoCommands(c)...)
 	commands = append(commands, s.panelCommands(c)...)
 	commands = append(commands,
-		canvas.FillText{Paint: canvas.Paint{Fill: c.muted, Font: "11px Inter, system-ui, sans-serif"}, X: plotMargin, Y: s.height - 12,
-			Text: "Drag to lasso · R resample · P projection · F vector field · C clear · 0 reset view · +/- zoom · arrows pan"},
+		canvas.FillText{
+			Paint: canvas.Paint{Fill: c.muted, Font: "11px Inter, system-ui, sans-serif"}, X: plotMargin, Y: s.height - 12,
+			Text: "Drag to lasso · R resample · P projection · F vector field · C clear · 0 reset view · +/- zoom · arrows pan",
+		},
 	)
 	return canvas.Frame{Commands: commands, Regions: s.regions()}
 }
@@ -642,8 +645,8 @@ func (s *projectionScene) gridCommands(c paletteColors, left, top, right, bottom
 		x := left + (right-left)*float64(i)/float64(steps)
 		y := top + (bottom-top)*float64(i)/float64(steps)
 		out = append(out,
-			canvas.Line{Paint: canvas.Paint{Stroke: c.border, LineWidth: 0.5, Alpha: alpha(0.5)}, X1: x, Y1: top, X2: x, Y2: bottom},
-			canvas.Line{Paint: canvas.Paint{Stroke: c.border, LineWidth: 0.5, Alpha: alpha(0.5)}, X1: left, Y1: y, X2: right, Y2: y},
+			canvas.Line{Paint: canvas.Paint{Stroke: c.border, LineWidth: 0.5, Alpha: new(0.5)}, X1: x, Y1: top, X2: x, Y2: bottom},
+			canvas.Line{Paint: canvas.Paint{Stroke: c.border, LineWidth: 0.5, Alpha: new(0.5)}, X1: left, Y1: y, X2: right, Y2: y},
 		)
 	}
 	return out
@@ -825,21 +828,8 @@ func pointInPolygon(x, y float64, polygon []canvas.Point) bool {
 	return inside
 }
 
-func dot(a, b []float64) float64 {
-	sum := 0.0
-	for i := range a {
-		if i >= len(b) {
-			break
-		}
-		sum += a[i] * b[i]
-	}
-	return sum
-}
-
-func norm(v []float64) float64 { return math.Sqrt(dot(v, v)) }
-
 func normalize(v []float64) {
-	n := norm(v)
+	n := vecmath.Norm(v)
 	if n == 0 {
 		return
 	}
@@ -850,11 +840,9 @@ func normalize(v []float64) {
 
 func clampFloat(v, lo, hi float64) float64 { return math.Max(lo, math.Min(hi, v)) }
 
-func alpha(v float64) *float64 { return &v }
-
-func truncate(s string, max int) string {
-	if len(s) <= max {
+func truncate(s string, limit int) string {
+	if len(s) <= limit {
 		return s
 	}
-	return s[:max-1] + "…"
+	return s[:limit-1] + "…"
 }

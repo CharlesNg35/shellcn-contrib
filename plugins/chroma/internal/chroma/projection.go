@@ -282,7 +282,7 @@ func (s *projectionScene) Frame() canvas.Frame {
 		for _, neighbor := range s.neighbors {
 			nx, ny := s.screen(s.proj.Points[neighbor.Index])
 			commands = append(commands, canvas.Line{
-				Paint: canvas.Paint{Stroke: c.Accent, LineWidth: 1.5, Alpha: alpha(0.45)},
+				Paint: canvas.Paint{Stroke: c.Accent, LineWidth: 1.5, Alpha: new(0.45)},
 				X1:    sx, Y1: sy, X2: nx, Y2: ny,
 			})
 		}
@@ -303,7 +303,7 @@ func (s *projectionScene) Frame() canvas.Frame {
 			size = radius + 2
 		}
 		commands = append(commands, canvas.Circle{
-			Paint: canvas.Paint{Fill: fill, Alpha: alpha(0.85)}, X: px, Y: py, Radius: size,
+			Paint: canvas.Paint{Fill: fill, Alpha: new(0.85)}, X: px, Y: py, Radius: size,
 		})
 		regions = append(regions, canvas.CircleRegion("pt:"+strconv.Itoa(i), px, py, math.Max(size+3, 7),
 			canvas.WithCursor("pointer"), canvas.WithLabel(s.data.id(i))))
@@ -400,5 +400,3 @@ func (s *projectionScene) details(c palette) []canvas.Command {
 		Text: strings.Join(lines, "\n"),
 	}}
 }
-
-func alpha(v float64) *float64 { return &v }

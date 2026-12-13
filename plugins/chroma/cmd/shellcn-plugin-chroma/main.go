@@ -1,3 +1,4 @@
+// Command shellcn-plugin-chroma runs the Chroma plugin.
 package main
 
 import (

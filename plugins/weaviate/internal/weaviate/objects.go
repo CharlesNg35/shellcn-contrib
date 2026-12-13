@@ -8,7 +8,9 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/charlesng35/shellcn-contrib/shared/decimals"
 	"github.com/charlesng35/shellcn-contrib/shared/paging"
+	"github.com/charlesng35/shellcn-contrib/shared/vecmath"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 	"github.com/weaviate/weaviate-go-client/v5/weaviate/crossref"
 	"github.com/weaviate/weaviate-go-client/v5/weaviate/filters"
@@ -267,7 +269,7 @@ func readObject(rc *plugin.RequestContext) (any, error) {
 		"created":       unixMillis(float64(object.CreationTimeUnix)),
 		"updated":       unixMillis(float64(object.LastUpdateTimeUnix)),
 		"vectorDims":    len(vector),
-		"vectorNorm":    round(norm(vector), 6),
+		"vectorNorm":    decimals.Round(vecmath.Norm(vector), 6),
 		"namedVectors":  vectorNames(object),
 		"properties":    object.Properties,
 		"propertyCount": propertyCount(object),
@@ -667,35 +669,49 @@ func parseObjectRequest(rc *plugin.RequestContext) (objectRequest, error) {
 }
 
 func createReference(rc *plugin.RequestContext) (any, error) {
-	s, err := session(rc)
-	if err != nil {
-		return nil, err
-	}
-	if err := ensureWritable(s); err != nil {
-		return nil, err
-	}
-	className, id, property, target, targetClass, err := referenceTarget(rc)
-	if err != nil {
-		return nil, err
-	}
-	payload := s.client.data.ReferencePayloadBuilder().WithClassName(targetClass).WithID(target).Payload()
-	creator := s.client.data.ReferenceCreator().
-		WithClassName(className).
-		WithID(id).
-		WithReferenceProperty(property).
-		WithReference(payload).
-		WithConsistencyLevel(s.opts.Consistency)
-	if tenant := strings.TrimSpace(rc.Param("tenant")); tenant != "" {
-		creator = creator.WithTenant(tenant)
-	}
-	if err := creator.Do(rc.Ctx); err != nil {
-		return nil, mapError(err)
-	}
-	record(rc, "references", plugin.SeveritySuccess, "Reference added", className+"/"+id+" -> "+targetClass+"/"+target)
-	return row{"ok": true, "property": property, "target": target}, nil
+	return changeReference(rc, plugin.SeveritySuccess, "Reference added", func(s *Session, ref referenceChange) error {
+		return applyReference(rc.Ctx, s.client.data.ReferenceCreator(), s.opts.Consistency, ref)
+	})
 }
 
 func deleteReference(rc *plugin.RequestContext) (any, error) {
+	return changeReference(rc, plugin.SeverityWarn, "Reference removed", func(s *Session, ref referenceChange) error {
+		return applyReference(rc.Ctx, s.client.data.ReferenceDeleter(), s.opts.Consistency, ref)
+	})
+}
+
+// referenceBuilder is the request builder the client offers for both adding
+// and removing a cross-reference.
+type referenceBuilder[B any] interface {
+	WithClassName(string) B
+	WithID(string) B
+	WithReferenceProperty(string) B
+	WithReference(*models.SingleRef) B
+	WithConsistencyLevel(string) B
+	WithTenant(string) B
+	Do(context.Context) error
+}
+
+func applyReference[B referenceBuilder[B]](ctx context.Context, b B, consistency string, ref referenceChange) error {
+	b = b.WithClassName(ref.className).
+		WithID(ref.id).
+		WithReferenceProperty(ref.property).
+		WithReference(ref.payload).
+		WithConsistencyLevel(consistency)
+	if ref.tenant != "" {
+		b = b.WithTenant(ref.tenant)
+	}
+	return b.Do(ctx)
+}
+
+type referenceChange struct {
+	className, id, property, tenant string
+	payload                         *models.SingleRef
+}
+
+// changeReference applies a cross-reference change on a writable connection
+// and records it.
+func changeReference(rc *plugin.RequestContext, severity plugin.Severity, title string, apply func(*Session, referenceChange) error) (any, error) {
 	s, err := session(rc)
 	if err != nil {
 		return nil, err
@@ -707,20 +723,15 @@ func deleteReference(rc *plugin.RequestContext) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	payload := s.client.data.ReferencePayloadBuilder().WithClassName(targetClass).WithID(target).Payload()
-	deleter := s.client.data.ReferenceDeleter().
-		WithClassName(className).
-		WithID(id).
-		WithReferenceProperty(property).
-		WithReference(payload).
-		WithConsistencyLevel(s.opts.Consistency)
-	if tenant := strings.TrimSpace(rc.Param("tenant")); tenant != "" {
-		deleter = deleter.WithTenant(tenant)
+	ref := referenceChange{
+		className: className, id: id, property: property,
+		tenant:  strings.TrimSpace(rc.Param("tenant")),
+		payload: s.client.data.ReferencePayloadBuilder().WithClassName(targetClass).WithID(target).Payload(),
 	}
-	if err := deleter.Do(rc.Ctx); err != nil {
+	if err := apply(s, ref); err != nil {
 		return nil, mapError(err)
 	}
-	record(rc, "references", plugin.SeverityWarn, "Reference removed", className+"/"+id+" -> "+targetClass+"/"+target)
+	record(rc, "references", severity, title, className+"/"+id+" -> "+targetClass+"/"+target)
 	return row{"ok": true, "property": property, "target": target}, nil
 }
 
@@ -995,18 +1006,10 @@ func shortID(id string) string {
 	return id[:8]
 }
 
-func truncate(value string, max int) string {
+func truncate(value string, limit int) string {
 	value = strings.TrimSpace(value)
-	if len(value) <= max {
+	if len(value) <= limit {
 		return value
 	}
-	return value[:max-1] + "…"
-}
-
-func round(value float64, digits int) float64 {
-	factor := 1.0
-	for i := 0; i < digits; i++ {
-		factor *= 10
-	}
-	return float64(int64(value*factor+0.5)) / factor
+	return value[:limit-1] + "…"
 }

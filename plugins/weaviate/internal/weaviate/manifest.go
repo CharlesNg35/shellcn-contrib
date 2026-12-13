@@ -97,11 +97,16 @@ func serverResource() plugin.ResourceType {
 			Header:     plugin.HeaderSpec{Title: "Weaviate"},
 			DefaultTab: "overview",
 			Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
-					Source: &plugin.DataSource{RouteID: rid("overview")}, Config: serverDetailConfig()},
-				{Key: "live", Label: "Live", Icon: icon("activity"), Type: plugin.PanelMetrics,
-					Source: &plugin.DataSource{RouteID: rid("metrics"), Method: plugin.MethodWS}, Config: clusterMetricsConfig()},
-				{Key: "collections", Label: "Collections", Icon: icon("layers"), Type: plugin.PanelTable,
+				{
+					Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+					Source: &plugin.DataSource{RouteID: rid("overview")}, Config: serverDetailConfig(),
+				},
+				{
+					Key: "live", Label: "Live", Icon: icon("activity"), Type: plugin.PanelMetrics,
+					Source: &plugin.DataSource{RouteID: rid("metrics"), Method: plugin.MethodWS}, Config: clusterMetricsConfig(),
+				},
+				{
+					Key: "collections", Label: "Collections", Icon: icon("layers"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("collections.list")}, Config: plugin.TableConfig{
 						Columns:     collectionColumns(),
 						Watch:       watchSource("collection", nil),
@@ -110,22 +115,30 @@ func serverResource() plugin.ResourceType {
 						EmptyText:   "No collections yet. Create one to define a schema and start importing objects.",
 						Exportable:  true,
 						RowClick:    plugin.RowClickNavigate,
-					}},
-				{Key: "schema", Label: "Schema graph", Icon: icon("workflow"), Type: plugin.PanelGraph,
+					},
+				},
+				{
+					Key: "schema", Label: "Schema graph", Icon: icon("workflow"), Type: plugin.PanelGraph,
 					Source: &plugin.DataSource{RouteID: rid("schema.graph")}, Config: plugin.GraphConfig{
 						Layout: plugin.GraphLayoutGrid, FitView: true,
 						ExpandRouteID: rid("schema.graph.expand"), ExpandParam: "node",
-					}},
-				{Key: "graphql", Label: "GraphQL", Icon: icon("square-terminal"), Type: plugin.PanelQueryEditor,
-					Source: &plugin.DataSource{RouteID: rid("graphql"), Method: plugin.MethodWS}, Config: graphqlEditorConfig()},
-				{Key: "modules", Label: "Modules", Icon: icon("puzzle"), Type: plugin.PanelTable,
+					},
+				},
+				{
+					Key: "graphql", Label: "GraphQL", Icon: icon("square-terminal"), Type: plugin.PanelQueryEditor,
+					Source: &plugin.DataSource{RouteID: rid("graphql"), Method: plugin.MethodWS}, Config: graphqlEditorConfig(),
+				},
+				{
+					Key: "modules", Label: "Modules", Icon: icon("puzzle"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("modules.list")}, Config: plugin.TableConfig{
 						Columns:     moduleColumns(),
 						DefaultSort: &plugin.SortKey{Field: "name"},
 						EmptyText:   "This server runs without optional modules.",
 						Exportable:  true,
-					}},
-				{Key: "activity", Label: "Activity", Icon: icon("history"), Type: plugin.PanelTimeline,
+					},
+				},
+				{
+					Key: "activity", Label: "Activity", Icon: icon("history"), Type: plugin.PanelTimeline,
 					Source: &plugin.DataSource{RouteID: rid("activity.list")}, Config: plugin.TimelineConfig{
 						TimestampField:    "time",
 						TitleField:        "title",
@@ -135,7 +148,8 @@ func serverResource() plugin.ResourceType {
 						ResourceField:     "category",
 						EmptyText:         "Schema changes, writes, and queries you run from this connection appear here.",
 						RefreshIntervalMs: 10000,
-					}},
+					},
+				},
 			},
 		},
 	}
@@ -157,26 +171,39 @@ func collectionResource() plugin.ResourceType {
 			Header:     plugin.HeaderSpec{Title: "${resource.name}", StatusField: "status", Severities: indexingSeverities},
 			DefaultTab: "overview",
 			Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
-					Source: &plugin.DataSource{RouteID: rid("collection.read"), Params: collectionParams()}, Config: collectionDetailConfig()},
-				{Key: "properties", Label: "Properties", Icon: icon("list"), Type: plugin.PanelTable,
+				{
+					Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+					Source: &plugin.DataSource{RouteID: rid("collection.read"), Params: collectionParams()}, Config: collectionDetailConfig(),
+				},
+				{
+					Key: "properties", Label: "Properties", Icon: icon("list"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("properties.list"), Params: collectionParams()}, Config: plugin.TableConfig{
 						Columns:     propertyColumns(),
 						ActionIDs:   []string{rid("property.create")},
 						DefaultSort: &plugin.SortKey{Field: "name"},
 						EmptyText:   "This collection has no properties. Add one to make objects searchable.",
 						Exportable:  true,
-					}},
-				{Key: "objects", Label: "Objects", Icon: icon("braces"), Type: plugin.PanelTable,
-					Source: &plugin.DataSource{RouteID: rid("objects.list"), Params: collectionParams()}, Config: objectsTableConfig()},
-				{Key: "search", Label: "Vector search", Icon: icon("search"), Type: plugin.PanelQueryEditor,
-					Source: &plugin.DataSource{RouteID: rid("search"), Method: plugin.MethodWS, Params: collectionParams()}, Config: searchEditorConfig()},
-				{Key: "embedding", Label: "Embedding map", Icon: icon("scatter-chart"), Type: plugin.PanelCanvas,
-					Source: &plugin.DataSource{RouteID: rid("embedding"), Method: plugin.MethodWS, Params: collectionParams()}, Config: embeddingCanvasConfig()},
-				{Key: "references", Label: "References", Icon: icon("workflow"), Type: plugin.PanelGraph,
+					},
+				},
+				{
+					Key: "objects", Label: "Objects", Icon: icon("braces"), Type: plugin.PanelTable,
+					Source: &plugin.DataSource{RouteID: rid("objects.list"), Params: collectionParams()}, Config: objectsTableConfig(),
+				},
+				{
+					Key: "search", Label: "Vector search", Icon: icon("search"), Type: plugin.PanelQueryEditor,
+					Source: &plugin.DataSource{RouteID: rid("search"), Method: plugin.MethodWS, Params: collectionParams()}, Config: searchEditorConfig(),
+				},
+				{
+					Key: "embedding", Label: "Embedding map", Icon: icon("scatter-chart"), Type: plugin.PanelCanvas,
+					Source: &plugin.DataSource{RouteID: rid("embedding"), Method: plugin.MethodWS, Params: collectionParams()}, Config: embeddingCanvasConfig(),
+				},
+				{
+					Key: "references", Label: "References", Icon: icon("workflow"), Type: plugin.PanelGraph,
 					Source: &plugin.DataSource{RouteID: rid("schema.graph.expand"), Params: map[string]string{"node": "class:${resource.name}"}},
-					Config: plugin.GraphConfig{Layout: plugin.GraphLayoutGrid, FitView: true, ExpandRouteID: rid("schema.graph.expand"), ExpandParam: "node"}},
-				{Key: "definition", Label: "Definition", Icon: icon("code"), Type: plugin.PanelCodeEditor,
+					Config: plugin.GraphConfig{Layout: plugin.GraphLayoutGrid, FitView: true, ExpandRouteID: rid("schema.graph.expand"), ExpandParam: "node"},
+				},
+				{
+					Key: "definition", Label: "Definition", Icon: icon("code"), Type: plugin.PanelCodeEditor,
 					Source: &plugin.DataSource{RouteID: rid("collection.definition"), Params: collectionParams()}, Config: plugin.CodeEditorConfig{
 						Language:     "json",
 						SaveRouteID:  rid("collection.update"),
@@ -185,8 +212,10 @@ func collectionResource() plugin.ResourceType {
 						SaveBodyKey:  "class",
 						RefreshField: "content",
 						SaveToast:    &plugin.SaveToast{Summary: "Definition applied", Detail: "${response.name} updated", Severity: plugin.SeveritySuccess},
-					}},
-				{Key: "shards", Label: "Shards", Icon: icon("server"), Type: plugin.PanelTable,
+					},
+				},
+				{
+					Key: "shards", Label: "Shards", Icon: icon("server"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("shards.list"), Params: collectionParams()}, Config: plugin.TableConfig{
 						Columns:           shardColumns(),
 						RowActionIDs:      []string{rid("shard.update")},
@@ -194,8 +223,10 @@ func collectionResource() plugin.ResourceType {
 						RefreshIntervalMs: 15000,
 						EmptyText:         "No shards reported for this collection.",
 						Exportable:        true,
-					}},
-				{Key: "tenants", Label: "Tenants", Icon: icon("users"), Type: plugin.PanelTable,
+					},
+				},
+				{
+					Key: "tenants", Label: "Tenants", Icon: icon("users"), Type: plugin.PanelTable,
 					VisibleWhen: multiTenant,
 					Source:      &plugin.DataSource{RouteID: rid("tenants.list"), Params: collectionParams()}, Config: plugin.TableConfig{
 						Columns:      tenantColumns(),
@@ -204,15 +235,18 @@ func collectionResource() plugin.ResourceType {
 						DefaultSort:  &plugin.SortKey{Field: "name"},
 						EmptyText:    "No tenants yet. Create one to isolate this collection's data.",
 						Exportable:   true,
-					}},
-				{Key: "aliases", Label: "Aliases", Icon: icon("tag"), Type: plugin.PanelTable,
+					},
+				},
+				{
+					Key: "aliases", Label: "Aliases", Icon: icon("tag"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("aliases.list"), Params: collectionParams()}, Config: plugin.TableConfig{
 						Columns:     aliasColumns(),
 						ActionIDs:   []string{rid("alias.create")},
 						DefaultSort: &plugin.SortKey{Field: "name"},
 						EmptyText:   "No aliases point at this collection.",
 						Exportable:  true,
-					}},
+					},
+				},
 			},
 		},
 	}
@@ -231,9 +265,12 @@ func objectResource() plugin.ResourceType {
 			Header:     plugin.HeaderSpec{Title: "${resource.namespace} · ${resource.name}"},
 			DefaultTab: "overview",
 			Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
-					Source: &plugin.DataSource{RouteID: rid("object.read"), Params: objectParams()}, Config: objectDetailConfig()},
-				{Key: "properties", Label: "Properties", Icon: icon("code"), Type: plugin.PanelCodeEditor,
+				{
+					Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+					Source: &plugin.DataSource{RouteID: rid("object.read"), Params: objectParams()}, Config: objectDetailConfig(),
+				},
+				{
+					Key: "properties", Label: "Properties", Icon: icon("code"), Type: plugin.PanelCodeEditor,
 					Source: &plugin.DataSource{RouteID: rid("object.document"), Params: objectParams()}, Config: plugin.CodeEditorConfig{
 						Language:     "json",
 						SaveRouteID:  rid("object.update"),
@@ -242,12 +279,15 @@ func objectResource() plugin.ResourceType {
 						SaveBodyKey:  "properties",
 						RefreshField: "content",
 						SaveToast:    &plugin.SaveToast{Summary: "Object updated", Detail: "${response.id}", Severity: plugin.SeveritySuccess},
-					}},
-				{Key: "references", Label: "References", Icon: icon("link"), Type: plugin.PanelGraph,
+					},
+				},
+				{
+					Key: "references", Label: "References", Icon: icon("link"), Type: plugin.PanelGraph,
 					Source: &plugin.DataSource{RouteID: rid("object.references"), Params: objectParams()}, Config: plugin.GraphConfig{
 						Layout: plugin.GraphLayoutGrid, FitView: true,
 						ExpandRouteID: rid("object.references.expand"), ExpandParam: "node",
-					}},
+					},
+				},
 			},
 		},
 	}
@@ -263,18 +303,24 @@ func nodeResource() plugin.ResourceType {
 			Header:     plugin.HeaderSpec{Title: "${resource.name}", StatusField: "status", Severities: nodeSeverities},
 			DefaultTab: "overview",
 			Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
-					Source: &plugin.DataSource{RouteID: rid("node.read"), Params: nodeParams()}, Config: nodeDetailConfig()},
-				{Key: "live", Label: "Live", Icon: icon("activity"), Type: plugin.PanelMetrics,
-					Source: &plugin.DataSource{RouteID: rid("metrics"), Method: plugin.MethodWS, Params: nodeParams()}, Config: nodeMetricsConfig()},
-				{Key: "shards", Label: "Shards", Icon: icon("database"), Type: plugin.PanelTable,
+				{
+					Key: "overview", Label: "Overview", Icon: icon("info"), Type: plugin.PanelObjectDetail,
+					Source: &plugin.DataSource{RouteID: rid("node.read"), Params: nodeParams()}, Config: nodeDetailConfig(),
+				},
+				{
+					Key: "live", Label: "Live", Icon: icon("activity"), Type: plugin.PanelMetrics,
+					Source: &plugin.DataSource{RouteID: rid("metrics"), Method: plugin.MethodWS, Params: nodeParams()}, Config: nodeMetricsConfig(),
+				},
+				{
+					Key: "shards", Label: "Shards", Icon: icon("database"), Type: plugin.PanelTable,
 					Source: &plugin.DataSource{RouteID: rid("node.shards"), Params: nodeParams()}, Config: plugin.TableConfig{
 						Columns:           nodeShardColumns(),
 						DefaultSort:       &plugin.SortKey{Field: "name"},
 						RefreshIntervalMs: 15000,
 						EmptyText:         "This node hosts no shards.",
 						Exportable:        true,
-					}},
+					},
+				},
 			},
 		},
 	}
@@ -293,14 +339,16 @@ func aliasResource() plugin.ResourceType {
 		Detail: plugin.DetailView{
 			Header: plugin.HeaderSpec{Title: "${resource.name}"},
 			Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Overview", Icon: icon("tag"), Type: plugin.PanelObjectDetail,
+				{
+					Key: "overview", Label: "Overview", Icon: icon("tag"), Type: plugin.PanelObjectDetail,
 					Source: &plugin.DataSource{RouteID: rid("alias.read"), Params: aliasParams()}, Config: plugin.ObjectDetailConfig{
 						Sections: []plugin.ObjectDetailSection{{Title: "Alias", Fields: []plugin.ObjectDetailField{
 							{Key: "name", Label: "Alias", Copy: true},
 							{Key: "collection", Label: "Target collection", Copy: true},
 						}}},
 						RawToggle: true,
-					}},
+					},
+				},
 			},
 		},
 	}
@@ -320,8 +368,10 @@ func backupResource() plugin.ResourceType {
 		Detail: plugin.DetailView{
 			Header: plugin.HeaderSpec{Title: "${resource.name}", StatusField: "status", Severities: backupSeverities},
 			Tabs: []plugin.Panel{
-				{Key: "overview", Label: "Overview", Icon: icon("archive"), Type: plugin.PanelObjectDetail,
-					Source: &plugin.DataSource{RouteID: rid("backup.read"), Params: backupParams()}, Config: backupDetailConfig()},
+				{
+					Key: "overview", Label: "Overview", Icon: icon("archive"), Type: plugin.PanelObjectDetail,
+					Source: &plugin.DataSource{RouteID: rid("backup.read"), Params: backupParams()}, Config: backupDetailConfig(),
+				},
 			},
 		},
 	}
@@ -340,7 +390,8 @@ func savedQueryResource() plugin.ResourceType {
 		Detail: plugin.DetailView{
 			Header: plugin.HeaderSpec{Title: "${resource.name}"},
 			Tabs: []plugin.Panel{
-				{Key: "editor", Label: "Query", Icon: icon("code"), Type: plugin.PanelCodeEditor,
+				{
+					Key: "editor", Label: "Query", Icon: icon("code"), Type: plugin.PanelCodeEditor,
 					Source: &plugin.DataSource{RouteID: rid("query.read"), Params: savedQueryParams()},
 					Config: savedQueryEditorConfig("graphql"),
 					Variants: []plugin.PanelVariant{{
@@ -367,16 +418,23 @@ func savedQueryEditorConfig(language string) plugin.CodeEditorConfig {
 
 func actions() []plugin.Action {
 	return []plugin.Action{
-		{ID: rid("collection.create"), Label: "Create collection", Icon: icon("plus"), RouteID: rid("collection.create"),
-			OnSuccess: &plugin.ActionSuccess{SelectTab: "collections"}},
-		{ID: rid("collection.delete"), Label: "Delete collection", Icon: icon("trash-2"), RouteID: rid("collection.delete"),
+		{
+			ID: rid("collection.create"), Label: "Create collection", Icon: icon("plus"), RouteID: rid("collection.create"),
+			OnSuccess: &plugin.ActionSuccess{SelectTab: "collections"},
+		},
+		{
+			ID: rid("collection.delete"), Label: "Delete collection", Icon: icon("trash-2"), RouteID: rid("collection.delete"),
 			Params: collectionParams(), Target: "collection ${resource.name}", Confirm: true, Bulk: true,
 			ConfirmText: "Delete this collection with every object, vector, and shard it holds? This cannot be undone.",
-			OnSuccess:   &plugin.ActionSuccess{Navigate: plugin.NavigateList}},
-		{ID: rid("property.create"), Label: "Add property", Icon: icon("list-plus"), RouteID: rid("property.create"),
-			Params: collectionParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "properties"}},
+			OnSuccess:   &plugin.ActionSuccess{Navigate: plugin.NavigateList},
+		},
+		{
+			ID: rid("property.create"), Label: "Add property", Icon: icon("list-plus"), RouteID: rid("property.create"),
+			Params: collectionParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "properties"},
+		},
 
-		{ID: rid("object.create"), Label: "Insert object", Icon: icon("plus"), RouteID: rid("object.create"),
+		{
+			ID: rid("object.create"), Label: "Insert object", Icon: icon("plus"), RouteID: rid("object.create"),
 			Params: collectionParams(), Open: plugin.OpenDialog, Panel: plugin.PanelCodeEditor,
 			Config: plugin.CodeEditorConfig{
 				Language:       "json",
@@ -388,46 +446,66 @@ func actions() []plugin.Action {
 				SaveDismiss:    plugin.SaveDismissClose,
 				SaveToast:      &plugin.SaveToast{Summary: "Object inserted", Detail: "${response.id}", Severity: plugin.SeveritySuccess},
 			},
-			OnSuccess: &plugin.ActionSuccess{SelectTab: "objects"}},
-		{ID: rid("object.delete"), Label: "Delete object", Icon: icon("trash"), RouteID: rid("object.delete"),
+			OnSuccess: &plugin.ActionSuccess{SelectTab: "objects"},
+		},
+		{
+			ID: rid("object.delete"), Label: "Delete object", Icon: icon("trash"), RouteID: rid("object.delete"),
 			Params: objectParams(), Target: "object ${resource.name} in ${resource.namespace}", Confirm: true,
 			ConfirmText: "Delete this object and its vectors? This cannot be undone.",
-			OnSuccess:   &plugin.ActionSuccess{Navigate: plugin.NavigateList}},
-		{ID: rid("objects.delete"), Label: "Delete by filter", Icon: icon("list-x"), RouteID: rid("objects.delete"),
+			OnSuccess:   &plugin.ActionSuccess{Navigate: plugin.NavigateList},
+		},
+		{
+			ID: rid("objects.delete"), Label: "Delete by filter", Icon: icon("list-x"), RouteID: rid("objects.delete"),
 			Params: collectionParams(), Target: "matching objects in ${resource.name}", ConfirmPhrase: "${resource.name}", Confirm: true,
 			ConfirmText: "Delete every object matching this filter, with its vectors? Run it as a dry run first to see how many match.",
-			OnSuccess:   &plugin.ActionSuccess{SelectTab: "objects"}},
+			OnSuccess:   &plugin.ActionSuccess{SelectTab: "objects"},
+		},
 
-		{ID: rid("reference.create"), Label: "Add reference", Icon: icon("link"), RouteID: rid("reference.create"),
-			Params: objectParams(), Group: "References", OnSuccess: &plugin.ActionSuccess{SelectTab: "references"}},
-		{ID: rid("reference.delete"), Label: "Remove reference", Icon: icon("unlink"), RouteID: rid("reference.delete"),
+		{
+			ID: rid("reference.create"), Label: "Add reference", Icon: icon("link"), RouteID: rid("reference.create"),
+			Params: objectParams(), Group: "References", OnSuccess: &plugin.ActionSuccess{SelectTab: "references"},
+		},
+		{
+			ID: rid("reference.delete"), Label: "Remove reference", Icon: icon("unlink"), RouteID: rid("reference.delete"),
 			Params: objectParams(), Target: "a reference on object ${resource.name}", Group: "References", Confirm: true,
 			ConfirmText: "Remove this cross-reference? The target object is kept.",
-			OnSuccess:   &plugin.ActionSuccess{SelectTab: "references"}},
+			OnSuccess:   &plugin.ActionSuccess{SelectTab: "references"},
+		},
 
-		{ID: rid("shard.update"), Label: "Set shard status", Icon: icon("toggle-left"), RouteID: rid("shard.update"),
+		{
+			ID: rid("shard.update"), Label: "Set shard status", Icon: icon("toggle-left"), RouteID: rid("shard.update"),
 			Params:      map[string]string{"collection": "${record.collection}", "shard": "${record.name}"},
 			Target:      "shard ${record.name} of ${record.collection}",
 			Confirm:     true,
-			ConfirmText: "Change this shard's status? READONLY stops accepting writes on this shard."},
+			ConfirmText: "Change this shard's status? READONLY stops accepting writes on this shard.",
+		},
 
-		{ID: rid("tenant.create"), Label: "Create tenant", Icon: icon("user-plus"), RouteID: rid("tenant.create"),
-			Params: collectionParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "tenants"}},
-		{ID: rid("tenant.update"), Label: "Set tenant status", Icon: icon("toggle-left"), RouteID: rid("tenant.update"),
+		{
+			ID: rid("tenant.create"), Label: "Create tenant", Icon: icon("user-plus"), RouteID: rid("tenant.create"),
+			Params: collectionParams(), OnSuccess: &plugin.ActionSuccess{SelectTab: "tenants"},
+		},
+		{
+			ID: rid("tenant.update"), Label: "Set tenant status", Icon: icon("toggle-left"), RouteID: rid("tenant.update"),
 			Params: map[string]string{"collection": "${record.collection}", "tenant": "${record.name}"},
 			Target: "tenant ${record.name} of ${record.collection}", Confirm: true,
-			ConfirmText: "Change this tenant's activity status? INACTIVE and OFFLOADED take its objects out of service."},
-		{ID: rid("tenant.delete"), Label: "Delete tenant", Icon: icon("trash"), RouteID: rid("tenant.delete"),
+			ConfirmText: "Change this tenant's activity status? INACTIVE and OFFLOADED take its objects out of service.",
+		},
+		{
+			ID: rid("tenant.delete"), Label: "Delete tenant", Icon: icon("trash"), RouteID: rid("tenant.delete"),
 			Params: map[string]string{"collection": "${record.collection}", "tenant": "${record.name}"},
 			Target: "tenant ${record.name} of ${record.collection}", ConfirmPhrase: "${record.name}",
-			Confirm: true, Bulk: true, ConfirmText: "Delete the selected tenant(s) and every object stored under them?"},
+			Confirm: true, Bulk: true, ConfirmText: "Delete the selected tenant(s) and every object stored under them?",
+		},
 
 		{ID: rid("alias.create"), Label: "Create alias", Icon: icon("tag"), RouteID: rid("alias.create")},
 		{ID: rid("alias.update"), Label: "Retarget alias", Icon: icon("shuffle"), RouteID: rid("alias.update"), Params: aliasParams()},
-		{ID: rid("alias.delete"), Label: "Delete alias", Icon: icon("trash"), RouteID: rid("alias.delete"),
-			Params: aliasParams(), Target: "alias ${resource.name}", Confirm: true, Bulk: true, ConfirmText: "Delete the selected alias(es)? The target collection is kept."},
+		{
+			ID: rid("alias.delete"), Label: "Delete alias", Icon: icon("trash"), RouteID: rid("alias.delete"),
+			Params: aliasParams(), Target: "alias ${resource.name}", Confirm: true, Bulk: true, ConfirmText: "Delete the selected alias(es)? The target collection is kept.",
+		},
 
-		{ID: rid("backup.create"), Label: "Create backup", Icon: icon("archive"), RouteID: rid("backup.create"),
+		{
+			ID: rid("backup.create"), Label: "Create backup", Icon: icon("archive"), RouteID: rid("backup.create"),
 			OnSuccess: &plugin.ActionSuccess{Effects: []plugin.ActionEffect{{
 				Type: plugin.ActionEffectOpenPanel,
 				OpenPanel: &plugin.OpenPanelEffect{
@@ -437,17 +515,24 @@ func actions() []plugin.Action {
 					Source: &plugin.DataSource{RouteID: rid("backup.read"), Params: map[string]string{"backend": "${response.backend}", "backup": "${response.id}"}},
 					Config: backupDetailConfig(),
 				},
-			}}}},
-		{ID: rid("backup.restore"), Label: "Restore backup", Icon: icon("rotate-ccw"), RouteID: rid("backup.restore"),
+			}}},
+		},
+		{
+			ID: rid("backup.restore"), Label: "Restore backup", Icon: icon("rotate-ccw"), RouteID: rid("backup.restore"),
 			Params: backupParams(), Target: "backup ${resource.name} from ${resource.namespace}", Confirm: true,
-			ConfirmText: "Restore this backup? Collections in the backup must not already exist on this cluster."},
-		{ID: rid("backup.cancel"), Label: "Cancel backup", Icon: icon("circle-stop"), RouteID: rid("backup.cancel"),
+			ConfirmText: "Restore this backup? Collections in the backup must not already exist on this cluster.",
+		},
+		{
+			ID: rid("backup.cancel"), Label: "Cancel backup", Icon: icon("circle-stop"), RouteID: rid("backup.cancel"),
 			Params: backupParams(), Target: "backup ${resource.name}", Confirm: true, Bulk: true,
-			ConfirmText: "Cancel the selected backup(s)? Partially written data is discarded."},
+			ConfirmText: "Cancel the selected backup(s)? Partially written data is discarded.",
+		},
 
 		{ID: rid("query.save"), Label: "Save query", Icon: icon("bookmark-plus"), RouteID: rid("query.save")},
-		{ID: rid("query.delete"), Label: "Delete saved query", Icon: icon("trash"), RouteID: rid("query.delete"),
-			Params: savedQueryParams(), Target: "saved query ${resource.name}", Confirm: true, Bulk: true, ConfirmText: "Delete the selected saved query(s)?"},
+		{
+			ID: rid("query.delete"), Label: "Delete saved query", Icon: icon("trash"), RouteID: rid("query.delete"),
+			Params: savedQueryParams(), Target: "saved query ${resource.name}", Confirm: true, Bulk: true, ConfirmText: "Delete the selected saved query(s)?",
+		},
 	}
 }
 

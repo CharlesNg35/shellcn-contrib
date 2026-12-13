@@ -1,6 +1,9 @@
 package milvus
 
-import "github.com/charlesng35/shellcn/sdk/plugin"
+import (
+	"github.com/charlesng35/shellcn-contrib/shared/selectopts"
+	"github.com/charlesng35/shellcn/sdk/plugin"
+)
 
 func nameField(label, help string) plugin.Field {
 	return plugin.Field{
@@ -63,10 +66,7 @@ func fieldDesignerFields(dimVisible, varcharVisible, arrayVisible *plugin.Condit
 		{Key: "max_length", Label: "Max length", Type: plugin.FieldNumber, VisibleWhen: varcharVisible, Default: 512, Validators: []plugin.Validator{
 			{Type: plugin.ValidatorMin, Value: 1}, {Type: plugin.ValidatorMax, Value: 65535},
 		}},
-		{Key: "element_type", Label: "Element type", Type: plugin.FieldSelect, VisibleWhen: arrayVisible, Default: "VarChar", Options: []plugin.Option{
-			{Label: "Int64", Value: "Int64"}, {Label: "Int32", Value: "Int32"}, {Label: "Bool", Value: "Bool"},
-			{Label: "Float", Value: "Float"}, {Label: "Double", Value: "Double"}, {Label: "VarChar", Value: "VarChar"},
-		}},
+		{Key: "element_type", Label: "Element type", Type: plugin.FieldSelect, VisibleWhen: arrayVisible, Default: "VarChar", Options: selectopts.Verbatim("Int64", "Int32", "Bool", "Float", "Double", "VarChar")},
 		{Key: "max_capacity", Label: "Max capacity", Type: plugin.FieldNumber, VisibleWhen: arrayVisible, Default: 64, Validators: []plugin.Validator{
 			{Type: plugin.ValidatorMin, Value: 1}, {Type: plugin.ValidatorMax, Value: 4096},
 		}},
@@ -84,12 +84,7 @@ func collectionSchema() *plugin.Schema {
 		{Name: "Collection", Fields: []plugin.Field{
 			nameField("Collection name", ""),
 			{Key: "description", Label: "Description", Type: plugin.FieldText},
-			{Key: "consistency_level", Label: "Consistency level", Type: plugin.FieldSelect, Default: "Bounded", Options: []plugin.Option{
-				{Label: "Strong", Value: "Strong"},
-				{Label: "Bounded", Value: "Bounded"},
-				{Label: "Session", Value: "Session"},
-				{Label: "Eventually", Value: "Eventually"},
-			}},
+			{Key: "consistency_level", Label: "Consistency level", Type: plugin.FieldSelect, Default: "Bounded", Options: selectopts.Verbatim("Strong", "Bounded", "Session", "Eventually")},
 			{Key: "shard_num", Label: "Shards", Type: plugin.FieldNumber, Default: 1, Validators: []plugin.Validator{
 				{Type: plugin.ValidatorMin, Value: 1}, {Type: plugin.ValidatorMax, Value: 64},
 			}},
@@ -215,22 +210,7 @@ func roleRefSchema() *plugin.Schema {
 
 func privilegeSchema() *plugin.Schema {
 	return &plugin.Schema{Groups: []plugin.Group{{Name: "Privilege", Fields: []plugin.Field{
-		{Key: "privilege", Label: "Privilege", Type: plugin.FieldAutocomplete, Required: true, Help: "Privilege or privilege-group name.", Options: []plugin.Option{
-			{Label: "Search", Value: "Search"},
-			{Label: "Query", Value: "Query"},
-			{Label: "Insert", Value: "Insert"},
-			{Label: "Delete", Value: "Delete"},
-			{Label: "Load", Value: "Load"},
-			{Label: "Release", Value: "Release"},
-			{Label: "CreateIndex", Value: "CreateIndex"},
-			{Label: "DropIndex", Value: "DropIndex"},
-			{Label: "CreateCollection", Value: "CreateCollection"},
-			{Label: "DropCollection", Value: "DropCollection"},
-			{Label: "DescribeCollection", Value: "DescribeCollection"},
-			{Label: "ShowCollections", Value: "ShowCollections"},
-			{Label: "Flush", Value: "Flush"},
-			{Label: "Compaction", Value: "Compaction"},
-		}},
+		{Key: "privilege", Label: "Privilege", Type: plugin.FieldAutocomplete, Required: true, Help: "Privilege or privilege-group name.", Options: selectopts.Verbatim("Search", "Query", "Insert", "Delete", "Load", "Release", "CreateIndex", "DropIndex", "CreateCollection", "DropCollection", "DescribeCollection", "ShowCollections", "Flush", "Compaction")},
 		{Key: "collection", Label: "Collection", Type: plugin.FieldText, Default: "*", Help: "Use * for every collection in the database."},
 		{Key: "db", Label: "Database", Type: plugin.FieldText, Help: "Defaults to the selected database."},
 	}}}}

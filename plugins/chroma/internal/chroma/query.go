@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charlesng35/shellcn-contrib/shared/decimals"
 	"github.com/charlesng35/shellcn-contrib/shared/jsontext"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
@@ -265,19 +266,19 @@ func includeList(requested, fallback []string) []string {
 }
 
 func elapsed(start time.Time) float64 {
-	return round(float64(time.Since(start).Microseconds())/1000, 3)
+	return decimals.Round(float64(time.Since(start).Microseconds())/1000, 3)
 }
 
 func roundAt(values [][]*float64, q, i int) any {
 	if q < len(values) && i < len(values[q]) && values[q][i] != nil {
-		return round(*values[q][i], 6)
+		return decimals.Round(*values[q][i], 6)
 	}
 	return nil
 }
 
 func similarityAt(space string, values [][]*float64, q, i int) any {
 	if q < len(values) && i < len(values[q]) && values[q][i] != nil {
-		return round(similarity(space, *values[q][i]), 6)
+		return decimals.Round(similarity(space, *values[q][i]), 6)
 	}
 	return nil
 }

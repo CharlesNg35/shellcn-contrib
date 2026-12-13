@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/charlesng35/shellcn-contrib/shared/decimals"
+	"github.com/charlesng35/shellcn-contrib/shared/deref"
 	"github.com/charlesng35/shellcn/sdk/plugin"
 )
 
@@ -25,7 +27,7 @@ func serverFrame(ctx context.Context, s *Session, sc scope, at time.Time) (row, 
 	if err := s.do(ctx, http.MethodGet, "/heartbeat", nil, nil, &beat); err != nil {
 		return nil, err
 	}
-	frame := row{"heartbeatMs": round(float64(time.Since(at).Microseconds())/1000, 3)}
+	frame := row{"heartbeatMs": decimals.Round(float64(time.Since(at).Microseconds())/1000, 3)}
 	if databases, err := s.databases(ctx, sc.Tenant); err == nil {
 		frame["databases"] = len(databases)
 	}
@@ -85,8 +87,8 @@ func collectionFrame(ctx context.Context, s *Session, sc scope, id string) (row,
 		}
 	}
 	if params := col.params(); params != nil {
-		frame["efSearch"] = intOrZero(params.EFSearch)
-		frame["maxNeighbors"] = intOrZero(params.MaxNeighbors)
+		frame["efSearch"] = deref.Value(params.EFSearch)
+		frame["maxNeighbors"] = deref.Value(params.MaxNeighbors)
 	}
 	// Indexing status only exists on distributed Chroma; a single-node server
 	// answers "not implemented", so the usage row simply stays empty there.
@@ -96,7 +98,7 @@ func collectionFrame(ctx context.Context, s *Session, sc scope, id string) (row,
 		Total    int64   `json:"total_ops"`
 	}
 	if err := s.do(ctx, http.MethodGet, sc.collectionPath(id)+"/indexing_status", nil, nil, &status); err == nil && status.Total > 0 {
-		frame["indexPct"] = round(status.Progress*100, 2)
+		frame["indexPct"] = decimals.Round(status.Progress*100, 2)
 		frame["indexedOps"] = status.Indexed
 		frame["totalOps"] = status.Total
 	}
