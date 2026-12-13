@@ -22,7 +22,7 @@ config="$(pwd)/.golangci.yml"
 status=0
 for dir in "${modules[@]}"; do
   echo "::group::${dir}"
-  (cd "$dir" && golangci-lint run --config "$config" ./...) || status=1
+  (cd "$dir" && golangci-lint run --allow-parallel-runners --config "$config" ./...) || status=1
   echo "::endgroup::"
 done
 exit "$status"

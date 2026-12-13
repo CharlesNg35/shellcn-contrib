@@ -47,3 +47,8 @@ jobs:
         env:
           GONOSUMDB: github.com/charlesng35/shellcn,github.com/charlesng35/shellcn/sdk
         run: ./scripts/check.sh
+
+      - name: Check the README plugin table is current
+        env:
+          GONOSUMDB: github.com/charlesng35/shellcn,github.com/charlesng35/shellcn/sdk
+        run: ./scripts/readme-plugins.sh --check
