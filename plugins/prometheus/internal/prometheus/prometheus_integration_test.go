@@ -91,8 +91,8 @@ func TestPrometheusPluginIntegration(t *testing.T) {
 	if result, err := executeQuery(ctx, s, rangeQuery); err != nil || result.RowCount < 1 {
 		t.Fatalf("range query: result=%#v err=%v", result, err)
 	}
-	frame := liveFrame(ctx, s)
-	if frame["targets"] == nil {
+	frame, err := liveFrame(ctx, s)
+	if err != nil || frame["targets"] == nil {
 		t.Fatalf("unexpected live frame: %#v", frame)
 	}
 

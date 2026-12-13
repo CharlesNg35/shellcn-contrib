@@ -107,7 +107,7 @@ func resources() []plugin.ResourceType {
 func actions() []plugin.Action {
 	return []plugin.Action{
 		{ID: rid("snapshot.create"), Label: "Snapshot", Icon: icon("archive"), RouteID: rid("snapshot.create"), Confirm: true, ConfirmText: "Create a Prometheus TSDB snapshot?"},
-		{ID: rid("series.delete"), Label: "Delete series", Icon: icon("eraser"), RouteID: rid("series.delete"), Params: metricParams(), Confirm: true, ConfirmText: "Delete matching Prometheus series data?"},
+		{ID: rid("series.delete"), Label: "Delete series", Icon: icon("eraser"), RouteID: rid("series.delete"), Params: metricParams(), Target: "metric ${resource.name}", Confirm: true, ConfirmText: "Delete matching Prometheus series data?"},
 		{ID: rid("tombstones.clean"), Label: "Clean tombstones", Icon: icon("trash"), RouteID: rid("tombstones.clean"), Confirm: true, ConfirmText: "Clean deleted-series tombstones now?"},
 		{ID: rid("config.reload"), Label: "Reload config", Icon: icon("refresh-cw"), RouteID: rid("config.reload"), Confirm: true, ConfirmText: "Reload Prometheus configuration?"},
 	}
@@ -120,12 +120,14 @@ func liveMetricsConfig() plugin.MetricsConfig {
 			{Key: "targets_up", Label: "Up"},
 			{Key: "head_series", Label: "Head series"},
 			{Key: "queries", Label: "Queries"},
+			{Key: "ingest_rate", Label: "Samples/s"},
 		},
 		Gauges: []plugin.MetricGauge{{Key: "target_health", Label: "Target health", Unit: "%", Max: 100}},
 		Series: []plugin.MetricSeries{
 			{Key: "targets_up", Label: "Up targets"},
 			{Key: "head_series", Label: "Head series"},
 			{Key: "queries", Label: "Queries"},
+			{Key: "ingest_rate", Label: "Samples appended/s"},
 		},
 		History: 120,
 	}

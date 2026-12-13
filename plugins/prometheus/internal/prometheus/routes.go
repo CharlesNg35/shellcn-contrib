@@ -48,7 +48,7 @@ func Routes() []plugin.Route {
 		{ID: rid("metrics.live"), Method: plugin.MethodWS, Path: "/metrics/live", Permission: "prometheus.metrics.read", Risk: plugin.RiskSafe, AuditEvent: rid("metrics.live"), Stream: liveMetricsStream},
 		{ID: rid("completion"), Method: plugin.MethodGet, Path: "/completion", Permission: "prometheus.read", Risk: plugin.RiskSafe, AuditEvent: rid("completion"), Handle: completionRoute},
 		{ID: rid("snapshot.create"), Method: plugin.MethodPost, Path: "/admin/snapshot", Permission: "prometheus.admin.write", Risk: plugin.RiskWrite, AuditEvent: rid("snapshot.create"), Input: snapshotSchema(), Handle: createSnapshot},
-		{ID: rid("series.delete"), Method: plugin.MethodPost, Path: "/admin/delete-series", Permission: "prometheus.admin.delete", Risk: plugin.RiskDestructive, AuditEvent: rid("series.delete"), Input: deleteSeriesSchema(), Handle: deleteSeries},
+		{ID: rid("series.delete"), Method: plugin.MethodPost, Path: "/admin/delete-series", Permission: "prometheus.admin.delete", Risk: plugin.RiskDestructive, Critical: true, AuditEvent: rid("series.delete"), Input: deleteSeriesSchema(), Handle: deleteSeries},
 		{ID: rid("tombstones.clean"), Method: plugin.MethodPost, Path: "/admin/clean-tombstones", Permission: "prometheus.admin.delete", Risk: plugin.RiskDestructive, AuditEvent: rid("tombstones.clean"), Handle: cleanTombstones},
 		{ID: rid("config.reload"), Method: plugin.MethodPost, Path: "/admin/reload", Permission: "prometheus.lifecycle.write", Risk: plugin.RiskWrite, AuditEvent: rid("config.reload"), Handle: reloadConfig},
 	}
@@ -62,7 +62,7 @@ func snapshotSchema() *plugin.Schema {
 
 func deleteSeriesSchema() *plugin.Schema {
 	return &plugin.Schema{Groups: []plugin.Group{{Name: "Delete series", Fields: []plugin.Field{
-		{Key: "match", Label: "Series selector", Type: plugin.FieldText, Required: true, Default: "{__name__=~\".+\"}"},
+		{Key: "match", Label: "Series selector", Type: plugin.FieldText, Required: true, Default: "${resource.name}", Help: "Every series matching this selector is deleted."},
 		{Key: "start", Label: "Start", Type: plugin.FieldText, Placeholder: "2026-05-27T00:00:00Z"},
 		{Key: "end", Label: "End", Type: plugin.FieldText, Placeholder: "now"},
 	}}}}
@@ -571,6 +571,9 @@ func deleteSeries(rc *plugin.RequestContext) (any, error) {
 	if strings.TrimSpace(req.Match) == "" {
 		req.Match = metricParam(rc)
 	}
+	if req.Match == "" {
+		return nil, fmt.Errorf("%w: a series selector or metric is required", plugin.ErrInvalidInput)
+	}
 	q := url.Values{"match[]": []string{req.Match}}
 	if req.Start != "" {
 		q.Set("start", req.Start)
@@ -764,24 +767,22 @@ func liveMetricsStream(rc *plugin.RequestContext, stream plugin.ClientStream) er
 	if err != nil {
 		return err
 	}
-	enc := json.NewEncoder(stream)
-	ticker := time.NewTicker(s.opts.PollInterval)
-	defer ticker.Stop()
-	for {
-		frame := liveFrame(stream.Context(), s)
-		if err := enc.Encode(frame); err != nil {
-			return err
+	rates := &plugin.CounterRates{}
+	return plugin.ServeMetrics(rc, stream, s.opts.PollInterval, func(ctx context.Context, at time.Time) (map[string]any, error) {
+		frame, err := liveFrame(ctx, s)
+		if err != nil {
+			return nil, err
 		}
-		select {
-		case <-stream.Context().Done():
-			return nil
-		case <-ticker.C:
-		}
-	}
+		rates.Apply(frame, at, plugin.RatePair{Counter: "samples_appended", Rate: "ingest_rate"})
+		return frame, nil
+	})
 }
 
-func liveFrame(ctx context.Context, s *Session) row {
-	targetRows, _ := scopedTargets(ctx, s, targetScope{})
+func liveFrame(ctx context.Context, s *Session) (map[string]any, error) {
+	targetRows, err := scopedTargets(ctx, s, targetScope{})
+	if err != nil {
+		return nil, err
+	}
 	targetsTotal := float64(len(targetRows))
 	upTargets := 0.0
 	for _, item := range targetRows {
@@ -789,13 +790,17 @@ func liveFrame(ctx context.Context, s *Session) row {
 			upTargets++
 		}
 	}
-	return row{
+	frame := map[string]any{
 		"targets":       targetsTotal,
 		"targets_up":    upTargets,
 		"target_health": pct(upTargets, targetsTotal),
 		"head_series":   instantValue(ctx, s, "prometheus_tsdb_head_series"),
 		"queries":       instantValue(ctx, s, "prometheus_engine_queries"),
 	}
+	if appended, ok := instantSample(ctx, s, "sum(prometheus_tsdb_head_samples_appended_total)"); ok {
+		frame["samples_appended"] = appended
+	}
+	return frame, nil
 }
 
 func completionRoute(*plugin.RequestContext) (any, error) {
@@ -976,18 +981,23 @@ func findTarget(rc *plugin.RequestContext) (row, error) {
 }
 
 func instantValue(ctx context.Context, s *Session, query string) float64 {
+	v, _ := instantSample(ctx, s, query)
+	return v
+}
+
+func instantSample(ctx context.Context, s *Session, query string) (float64, bool) {
 	res, err := executeQuery(ctx, s, query)
 	if err != nil || len(res.Rows) == 0 || len(res.Rows[0]) < 3 {
-		return 0
+		return 0, false
 	}
 	switch v := res.Rows[0][2].(type) {
 	case float64:
-		return v
+		return v, true
 	case string:
-		f, _ := strconv.ParseFloat(v, 64)
-		return f
+		f, err := strconv.ParseFloat(v, 64)
+		return f, err == nil
 	default:
-		return 0
+		return 0, false
 	}
 }
 

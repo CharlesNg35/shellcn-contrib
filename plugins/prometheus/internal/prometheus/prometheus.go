@@ -119,8 +119,8 @@ func parseOptions(cfg plugin.ConnectConfig) (Options, error) {
 		Timeout:      broker.DurationValue(cfg.Config, "timeout", defaultTimeout),
 		PageLimit:    broker.IntValue(cfg.Config, "page_limit", defaultPageLimit, 1, plugin.MaxPageLimit),
 		PollInterval: broker.DurationValue(cfg.Config, "poll_interval", defaultInterval),
-		AdminAPI:     broker.BoolValue(cfg.Config, "admin_api", false),
-		LifecycleAPI: broker.BoolValue(cfg.Config, "lifecycle_api", false),
+		AdminAPI:     cfg.Bool("admin_api"),
+		LifecycleAPI: cfg.Bool("lifecycle_api"),
 	}
 	auth, err := parseAuth(cfg)
 	if err != nil {
